@@ -15,11 +15,10 @@ import (
 
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	_ "github.com/wzshiming/bridge/protocols/connect"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
+	_ "github.com/wzshiming/permuteproxy/protocols/httpproxy"
 )
 
 // envShuntElsewhere matches neither the hop nor the target.
@@ -83,9 +82,8 @@ func envShuntDial(test *testing.T, hop, target string) []string {
 	registry := metrics.NewRegistry()
 	registry.Sync([]config.Rule{rule}, "", nil)
 	recorder := &envShuntBase{}
-	base := *local.LOCAL
-	base.Dialer = recorder
-	dialer, err := (&App{}).buildDialer(context.Background(), rule, registry.Rule(rule.Name), exit{base: &base})
+	base := localBase{Network: localNetwork, dialer: recorder, packet: localNetwork}
+	dialer, err := (&App{}).buildDialer(context.Background(), rule, registry.Rule(rule.Name), exit{base: base})
 	if err != nil {
 		test.Fatal(err)
 	}

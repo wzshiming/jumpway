@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/permuteproxy"
 )
 
 func TestRetryDialerSucceedsAfterFailures(t *testing.T) {
@@ -81,25 +82,27 @@ func TestRetryDialerExhaustsRetries(t *testing.T) {
 }
 
 func TestRetryDialerReturnsUnsupportedAtOnce(t *testing.T) {
-	unsupported := fmt.Errorf("unsupported network: %w", errors.ErrUnsupported)
-	calls := 0
-	var attempts []int
-	dialer := NewRetryDialer(bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
-		calls++
-		return nil, unsupported
-	}), 3, time.Millisecond, func(ctx context.Context, network, address string, attempt int, err error) {
-		attempts = append(attempts, attempt)
-	})
+	for _, sentinel := range []error{errors.ErrUnsupported, permuteproxy.ErrUnsupported} {
+		unsupported := fmt.Errorf("unsupported network: %w", sentinel)
+		calls := 0
+		var attempts []int
+		dialer := NewRetryDialer(bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+			calls++
+			return nil, unsupported
+		}), 3, time.Millisecond, func(ctx context.Context, network, address string, attempt int, err error) {
+			attempts = append(attempts, attempt)
+		})
 
-	conn, err := dialer.DialContext(context.Background(), "udp", "example.com:53")
-	if conn != nil || !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("DialContext = (%v, %v), want nil connection and errors.ErrUnsupported", conn, err)
-	}
-	if calls != 1 {
-		t.Errorf("dial calls = %d, want 1", calls)
-	}
-	if !slices.Equal(attempts, []int{1}) {
-		t.Errorf("retry attempts = %v, want [1]", attempts)
+		conn, err := dialer.DialContext(context.Background(), "udp", "example.com:53")
+		if conn != nil || !errors.Is(err, sentinel) {
+			t.Fatalf("DialContext = (%v, %v), want nil connection and %v", conn, err, sentinel)
+		}
+		if calls != 1 {
+			t.Errorf("dial calls = %d, want 1", calls)
+		}
+		if !slices.Equal(attempts, []int{1}) {
+			t.Errorf("retry attempts = %v, want [1]", attempts)
+		}
 	}
 }
 

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wzshiming/bridge/protocols/local"
+	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 )
@@ -33,7 +33,7 @@ func (a *App) listenWebUI(address string) {
 			previousServer.Close()
 		}()
 	}
-	listener, err := local.LOCAL.Listen(context.Background(), "tcp", address)
+	listener, err := chain.Local.Listen(context.Background(), "tcp", address)
 	if err != nil {
 		log.Error(err, i18n.Listen(address), "web_ui", true)
 		a.mu.Lock()

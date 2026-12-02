@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/bridge/protocols/local"
+	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/socks5"
 )
 
@@ -147,7 +147,7 @@ type listenPacketCall struct {
 // recordingDialer opens real target sockets and reports every ListenPacket call.
 func recordingDialer(calls *atomic.Int32, record chan<- listenPacketCall) packetDialer {
 	return packetDialer{
-		Dialer: local.LOCAL,
+		Dialer: chain.Local,
 		ListenPacketConfig: bridge.ListenPacketConfigFunc(func(ctx context.Context, network, address string) (net.PacketConn, error) {
 			calls.Add(1)
 			conn, err := (&net.ListenConfig{}).ListenPacket(ctx, network, address)
@@ -291,7 +291,7 @@ func TestRunProxySOCKS5AssociateClosesDialerSocketWhenClientCloses(test *testing
 func TestRunProxySOCKS5AssociateFailsWhenListenPacketRefuses(test *testing.T) {
 	var calls atomic.Int32
 	dialer := packetDialer{
-		Dialer: local.LOCAL,
+		Dialer: chain.Local,
 		ListenPacketConfig: bridge.ListenPacketConfigFunc(func(ctx context.Context, network, address string) (net.PacketConn, error) {
 			calls.Add(1)
 			return nil, errors.New("udp refused by rule")
@@ -344,7 +344,7 @@ func TestRunProxySOCKS5AssociateClosesDialerSocketWhenRelayFails(test *testing.T
 }
 
 func TestRunProxySOCKS5AssociateWithoutListenPacketRelaysLocally(test *testing.T) {
-	dialer := bridge.DialFunc(local.LOCAL.DialContext)
+	dialer := bridge.DialFunc(chain.Local.DialContext)
 	if _, ok := any(dialer).(bridge.ListenPacketConfig); ok {
 		test.Fatal("test dialer must not implement bridge.ListenPacketConfig")
 	}

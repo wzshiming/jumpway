@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/bridge/protocols/local"
+	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/tunproxy"
+	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/bypass"
 	"github.com/wzshiming/tun/stack"
@@ -42,22 +43,42 @@ func tunName() string {
 // tunSupported reports whether this platform can open a TUN; tun.Open returns ErrUnsupported elsewhere.
 var tunSupported = runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows"
 
+// localNetwork reaches the networks of this machine by name, as cmd runs the commands of cmd: and nc: hops.
+var localNetwork = chain.Local
+
+// directBase is the first-hop base without a TUN; its net.Dialer connects a udp conn to its peer, as chain.Local does not.
+var directBase permuteproxy.Network = localBase{Network: localNetwork, dialer: &net.Dialer{}, packet: localNetwork}
+
 // bypassBase is the first-hop base while a TUN captures capture: its dials and packet sockets escape the TUN.
-func bypassBase(capture []netip.Prefix) *local.Local {
+func bypassBase(capture []netip.Prefix) permuteproxy.Network {
 	if !tunSupported {
-		return local.LOCAL
+		return directBase
 	}
-	// A *local.Local keeps command:// hops working.
-	base := *local.LOCAL
-	base.Dialer = newBypassDialer(capture)
-	base.ListenConfig = bypassListenConfig{ListenConfig: local.LOCAL.ListenConfig, ListenPacketConfig: newDirectUDP(capture)}
-	return &base
+	return localBase{Network: localNetwork, dialer: newBypassDialer(capture), packet: newDirectUDP(capture)}
 }
 
-// bypassListenConfig listens for streams through ListenConfig and opens packet sockets through ListenPacketConfig.
-type bypassListenConfig struct {
-	bridge.ListenConfig
-	bridge.ListenPacketConfig
+// localBase dials tcp and udp through dialer and opens udp sockets through packet; stream listens and every other
+// network, such as cmd, go to Network.
+type localBase struct {
+	permuteproxy.Network
+	dialer bridge.Dialer
+	packet bridge.ListenPacketConfig
+}
+
+func (base localBase) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	switch network {
+	case "tcp", "tcp4", "tcp6", "udp", "udp4", "udp6":
+		return base.dialer.DialContext(ctx, network, address)
+	}
+	return base.Network.DialContext(ctx, network, address)
+}
+
+func (base localBase) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
+	switch network {
+	case "udp", "udp4", "udp6":
+		return base.packet.ListenPacket(ctx, network, address)
+	}
+	return base.Network.ListenPacket(ctx, network, address)
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, and restarts the rules it moves between.

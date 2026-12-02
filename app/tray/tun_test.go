@@ -24,14 +24,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/tunproxy"
+	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/socks5"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/stack"
@@ -999,9 +998,21 @@ func TestBypassBaseFollowsTUNSupported(test *testing.T) {
 	test.Cleanup(func() { tunSupported = previous })
 	for _, supported := range []bool{false, true} {
 		tunSupported = supported
-		if got := bypassBase(nil) != local.LOCAL; got != supported {
+		if got := bypassBase(nil) != directBase; got != supported {
 			test.Errorf("tunSupported = %v: bypassBase applies the bypass dialer = %v, want %v", supported, got, supported)
 		}
+	}
+}
+
+// A connected socket reaches its destination only, which is what tunproxy.Proxied takes a direct conn to be.
+func TestDirectBaseConnectsUDPConns(test *testing.T) {
+	conn, err := directBase.DialContext(context.Background(), "udp4", "127.0.0.1:9")
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer conn.Close()
+	if _, connected := conn.(*net.UDPConn); !connected {
+		test.Fatalf("directBase udp conn is %T, want a connected *net.UDPConn", conn)
 	}
 }
 
@@ -1026,31 +1037,41 @@ func TestBypassBaseListensForPacketsThroughDirect(test *testing.T) {
 	}
 }
 
-func TestBypassBaseListensForStreamsThroughLOCAL(test *testing.T) {
+func TestBypassBaseLeavesStreamListensAndOtherNetworksToLocalNetwork(test *testing.T) {
 	ttForceTUNSupported(test)
-	recorder := &ttStreamListenRecorder{ListenConfig: local.LOCAL.ListenConfig}
-	previous := local.LOCAL.ListenConfig
-	local.LOCAL.ListenConfig = recorder
-	test.Cleanup(func() { local.LOCAL.ListenConfig = previous })
-	listener, err := bypassBase([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}).Listen(context.Background(), "tcp4", "127.0.0.1:0")
+	recorder := &ttLocalRecorder{Network: localNetwork}
+	previous := localNetwork
+	localNetwork = recorder
+	test.Cleanup(func() { localNetwork = previous })
+	base := bypassBase([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")})
+	listener, err := base.Listen(context.Background(), "tcp4", "127.0.0.1:0")
 	if err != nil {
 		test.Fatal(err)
 	}
 	listener.Close()
-	if want := []string{"tcp4"}; !slices.Equal(recorder.networks, want) {
-		test.Fatalf("local.LOCAL stream listens %v, want %v", recorder.networks, want)
+	// A cmd: hop runs its command by dialing cmd.
+	if conn, err := base.DialContext(context.Background(), "cmd", "true"); err == nil {
+		conn.Close()
+	}
+	if want := []string{"listen tcp4", "dial cmd"}; !slices.Equal(recorder.calls, want) {
+		test.Fatalf("localNetwork calls %v, want %v", recorder.calls, want)
 	}
 }
 
-// ttStreamListenRecorder records the network of each stream listen before passing it to ListenConfig.
-type ttStreamListenRecorder struct {
-	bridge.ListenConfig
-	networks []string
+// ttLocalRecorder records the network of each listen and dial before passing it to Network.
+type ttLocalRecorder struct {
+	permuteproxy.Network
+	calls []string
 }
 
-func (recorder *ttStreamListenRecorder) Listen(ctx context.Context, network, address string) (net.Listener, error) {
-	recorder.networks = append(recorder.networks, network)
-	return recorder.ListenConfig.Listen(ctx, network, address)
+func (recorder *ttLocalRecorder) Listen(ctx context.Context, network, address string) (net.Listener, error) {
+	recorder.calls = append(recorder.calls, "listen "+network)
+	return recorder.Network.Listen(ctx, network, address)
+}
+
+func (recorder *ttLocalRecorder) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	recorder.calls = append(recorder.calls, "dial "+network)
+	return recorder.Network.DialContext(ctx, network, address)
 }
 
 func TestSelectTUNBypassDialer(test *testing.T) {

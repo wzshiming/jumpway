@@ -14,13 +14,32 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
-	_ "github.com/wzshiming/bridge/protocols/connect"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/httpproxy"
+	"github.com/wzshiming/permuteproxy"
+	_ "github.com/wzshiming/permuteproxy/protocols/httpproxy"
 	"github.com/wzshiming/socks5"
 	"github.com/wzshiming/sshproxy"
 	"golang.org/x/crypto/ssh"
 )
+
+// testHop builds the client of a testhop:// URL over the previous hop; the test dialing one sets it.
+var testHop func(previous permuteproxy.Network, address string) (permuteproxy.Network, error)
+
+func init() {
+	permuteproxy.RegisterNetwork("testhop", permuteproxy.NetworkSpec{
+		Plane:       permuteproxy.Stream,
+		AddressKind: permuteproxy.AddressHost,
+		NewClient: func(previous permuteproxy.Network, address string) (permuteproxy.Network, error) {
+			return testHop(previous, address)
+		},
+	})
+}
+
+// useTestHop makes the testhop:// URLs build with build until the test ends.
+func useTestHop(t *testing.T, build func(previous permuteproxy.Network, address string) (permuteproxy.Network, error)) {
+	testHop = build
+	t.Cleanup(func() { testHop = nil })
+}
 
 func TestNewChainDialerHopOrder(t *testing.T) {
 	type hop struct {
@@ -44,19 +63,18 @@ func TestNewChainDialerHopOrder(t *testing.T) {
 		server.Close()
 		return client, nil
 	})
-	if err := chain.Default.Register("testhop", bridge.BridgeFunc(func(ctx context.Context, dialer bridge.Dialer, address string) (bridge.Dialer, error) {
+	useTestHop(t, func(previous permuteproxy.Network, address string) (permuteproxy.Network, error) {
+		url := "testhop://" + address
 		mu.Lock()
-		built = append(built, address)
+		built = append(built, url)
 		mu.Unlock()
-		return bridge.DialFunc(func(ctx context.Context, network, target string) (net.Conn, error) {
+		return permuteproxy.NetworkFuncs{DialContextFunc: func(ctx context.Context, network, target string) (net.Conn, error) {
 			mu.Lock()
-			calls = append(calls, address)
+			calls = append(calls, url)
 			mu.Unlock()
-			return dialer.DialContext(ctx, network, target)
-		}), nil
-	})); err != nil {
-		t.Fatal(err)
-	}
+			return previous.DialContext(ctx, network, target)
+		}}, nil
+	})
 	for _, testCase := range []struct {
 		name      string
 		way       []config.Node
@@ -181,6 +199,40 @@ func TestNewChainDialerUnsupportedScheme(t *testing.T) {
 	}
 }
 
+func TestNewChainDialerFailsOverToTheLeastUsedURL(t *testing.T) {
+	ctx := context.Background()
+	var mu sync.Mutex
+	var calls []string
+	useTestHop(t, func(previous permuteproxy.Network, address string) (permuteproxy.Network, error) {
+		return permuteproxy.NetworkFuncs{DialContextFunc: func(ctx context.Context, network, target string) (net.Conn, error) {
+			mu.Lock()
+			calls = append(calls, address)
+			mu.Unlock()
+			if address == "down" {
+				return nil, errors.New("hop down")
+			}
+			client, server := net.Pipe()
+			server.Close()
+			return client, nil
+		}}, nil
+	})
+	dialer, err := NewChainDialer(ctx, &net.Dialer{}, []config.Node{{LB: []string{"testhop://down", "testhop://up"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		conn, err := dialer.DialContext(ctx, "tcp", "target.example:443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.Close()
+	}
+	// The failed URL counts as nine uses, so the dials after the failover stay on the other.
+	if want := []string{"down", "up", "up", "up"}; !slices.Equal(calls, want) {
+		t.Fatalf("hop dials = %v, want %v", calls, want)
+	}
+}
+
 func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -211,7 +263,7 @@ func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	}
 	defer server.Close()
 	proxyURL := server.ProxyURL()
-	dialer, err := NewChainDialer(ctx, local.LOCAL, []config.Node{{LB: []string{proxyURL}}}, nil)
+	dialer, err := NewChainDialer(ctx, chain.Local, []config.Node{{LB: []string{proxyURL}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/permuteproxy"
 )
 
 const (
@@ -77,7 +78,7 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 		if ctx.Err() != nil {
 			return nil, joinContextErr(errs, ctx.Err())
 		}
-		if attempt > r.retries || errors.Is(err, errors.ErrUnsupported) {
+		if attempt > r.retries || errors.Is(err, errors.ErrUnsupported) || errors.Is(err, permuteproxy.ErrUnsupported) {
 			return nil, errors.Join(errs...)
 		}
 		timer := time.NewTimer(backoff)

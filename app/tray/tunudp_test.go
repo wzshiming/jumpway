@@ -14,13 +14,13 @@ import (
 
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/httpproxy"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/tunproxy"
+	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/socks5"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/stack"
@@ -69,7 +69,7 @@ func TestUDPListenConfigDirectRuleUsesDirect(test *testing.T) {
 	inner := ttNewEchoConn()
 	calls := ttSeamTUNUDP(test, ttListenPacket(func(context.Context, string, string) (net.PacketConn, error) { return inner, nil }))
 	capture := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
-	listen := ttUDPListenConfig(test, config.Rule{Name: "direct"}, exit{base: local.LOCAL, capture: capture}, nil)
+	listen := ttUDPListenConfig(test, config.Rule{Name: "direct"}, exit{base: directBase, capture: capture}, nil)
 	if len(calls.direct) != 1 || !slices.Equal(calls.direct[0], capture) {
 		test.Fatalf("tunproxy.Direct calls %v, want one with %v", calls.direct, capture)
 	}
@@ -83,7 +83,7 @@ func TestUDPListenConfigAccountsDirectSession(test *testing.T) {
 	envShuntSetenv(test, "", "")
 	registry := metrics.NewRegistry()
 	registry.Sync([]config.Rule{{Name: "direct"}}, "", nil)
-	listen := newUDPListenConfig(config.Rule{Name: "direct"}, exit{base: local.LOCAL}, nil, registry.Rule("direct").WrapPacketConn)
+	listen := newUDPListenConfig(config.Rule{Name: "direct"}, exit{base: directBase}, nil, registry.Rule("direct").WrapPacketConn)
 	client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 	conn, err := listen.ListenPacket(stack.WithClientAddr(context.Background(), client), "udp4", ":0")
 	if err != nil {
@@ -107,7 +107,7 @@ func TestUDPListenConfigUnsupportedExits(test *testing.T) {
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			calls := ttSeamTUNUDP(test, nil)
-			listen := ttUDPListenConfig(test, config.Rule{Name: "unsupported", Forward: scenario.forward}, exit{base: local.LOCAL}, nil)
+			listen := ttUDPListenConfig(test, config.Rule{Name: "unsupported", Forward: scenario.forward}, exit{base: directBase}, nil)
 			if len(calls.direct) != 0 {
 				test.Fatalf("tunproxy.Direct calls %v, want none", calls.direct)
 			}
@@ -137,7 +137,7 @@ func TestUDPListenConfigProxiesThroughRuleDialer(test *testing.T) {
 			calls := ttSeamTUNUDP(test, nil)
 			dialer := &ttControlDialer{refuse: errors.New("tt refused")}
 			rule := config.Rule{Name: "proxied", Forward: config.Forward{Way: scenario.way}}
-			listen := ttUDPListenConfig(test, rule, exit{base: local.LOCAL}, dialer)
+			listen := ttUDPListenConfig(test, rule, exit{base: directBase}, dialer)
 			client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 			conn := ttSession(test, listen, client)
 			if _, err := conn.WriteTo([]byte("x"), &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 53}); !errors.Is(err, dialer.refuse) {
@@ -173,7 +173,7 @@ func TestUDPListenConfigShuntingRuleStaysSymmetric(test *testing.T) {
 			calls := ttSeamTUNUDP(test, ttListenPacket(func(context.Context, string, string) (net.PacketConn, error) { return ttNewEchoConn(), nil }))
 			envShuntSetenv(test, scenario.envNo, scenario.envOnly)
 			rule := config.Rule{Name: "shunt", Forward: config.Forward{Way: scenario.way}}
-			policy := exit{noProxy: scenario.noProxy, base: local.LOCAL, capture: tun.CaptureRoutes(tunConfig(scenario.noProxy))}
+			policy := exit{noProxy: scenario.noProxy, base: directBase, capture: tun.CaptureRoutes(tunConfig(scenario.noProxy))}
 			dialer := &ttEchoDialer{}
 			dials := ttSessionDials(test, newUDPListenConfig(rule, policy, dialer, nil), dialer)
 			if got := len(dials) == 2; got != scenario.symmetric {
@@ -225,7 +225,7 @@ func TestUDPListenConfigSOCKS5WayIsOneAssociation(test *testing.T) {
 			if want := []ttDial{{network: "tcp", address: proxy, client: client.String()}}; !slices.Equal(base.recorded(), want) {
 				test.Fatalf("base dials %+v, want one control connection %+v", base.recorded(), want)
 			}
-			if want := []ttDial{{network: "udp4", address: ":0", client: client.String()}}; !slices.Equal(base.listened(), want) {
+			if want := []ttDial{{network: "udp", address: ":0", client: client.String()}}; !slices.Equal(base.listened(), want) {
 				test.Fatalf("base packet listens %+v, want one relay socket %+v", base.listened(), want)
 			}
 			payload := int64(len("first") + len("second"))
@@ -261,61 +261,32 @@ func TestUDPListenConfigSOCKS5WayBehindHTTPHopAssociates(test *testing.T) {
 	if want := []ttDial{{network: "tcp", address: hop.Address, client: client.String()}}; !slices.Equal(base.recorded(), want) {
 		test.Fatalf("base dials %+v, want only the hop %+v", base.recorded(), want)
 	}
-	if want := []ttDial{{network: "udp4", address: ":0", client: client.String()}}; !slices.Equal(base.listened(), want) {
+	if want := []ttDial{{network: "udp", address: ":0", client: client.String()}}; !slices.Equal(base.listened(), want) {
 		test.Fatalf("base packet listens %+v, want one relay socket %+v", base.listened(), want)
 	}
 }
 
 func TestUDPListenConfigHTTPExitDropsDatagrams(test *testing.T) {
-	// The proxy host's UDP port is bound and silent, so the dial gets neither a reply nor a refusal on any OS.
-	proxy, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		test.Fatal(err)
-	}
-	test.Cleanup(func() { proxy.Close() })
 	target, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		test.Fatal(err)
 	}
 	test.Cleanup(func() { target.Close() })
-	rule := config.Rule{Name: "http", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"http://" + proxy.LocalAddr().String()}}}}}
-	listen, _ := ttRuleUDP(test, rule, &ttControlDialer{})
+	rule := config.Rule{Name: "http", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"http://127.0.0.1:1"}}}}}
+	base := &ttControlDialer{}
+	listen, registry := ttRuleUDP(test, rule, base)
 	conn := ttSession(test, listen, &net.UDPAddr{IP: net.IPv4(198, 18, 0, 1), Port: 50000})
-	written := make(chan error, 1)
-	go func() {
-		_, err := conn.WriteTo([]byte("x"), target.LocalAddr())
-		written <- err
-	}()
-	if err := proxy.SetReadDeadline(time.Now().Add(ttWait)); err != nil {
-		test.Fatal(err)
+	// An http hop carries no UDP, so its dial is refused before any I/O, and not retried.
+	if _, err := conn.WriteTo([]byte("x"), target.LocalAddr()); !errors.Is(err, permuteproxy.ErrUnsupported) {
+		test.Fatalf("write through an http exit = %v, want %v", err, permuteproxy.ErrUnsupported)
 	}
-	if _, _, err := proxy.ReadFrom(make([]byte, 1024)); err != nil {
-		test.Fatalf("the proxy host got no datagram of the dial within %v: %v", ttWait, err)
+	if stats := registry.Snapshot().Rules[0].Forward[0].URLs[0].Stats; stats.Dials != 1 || stats.DialFailures != 1 {
+		test.Fatalf("forward hop 0 = %+v, want one failed dial", stats)
 	}
-	select {
-	case err := <-written:
-		test.Fatalf("write = %v before the session closed, want it pending on the silent proxy", err)
-	default:
+	if dials, listens := base.recorded(), base.listened(); len(dials) != 0 || len(listens) != 0 {
+		test.Fatalf("base dials %+v and packet listens %+v, want none", dials, listens)
 	}
-	closed := make(chan error, 1)
-	go func() { closed <- conn.Close() }()
-	select {
-	case err := <-closed:
-		if err != nil {
-			test.Fatalf("Close = %v, want nil", err)
-		}
-	case <-time.After(ttWait):
-		test.Fatalf("Close still blocked %v while the dial was in flight", ttWait)
-	}
-	select {
-	case err := <-written:
-		if err == nil {
-			test.Fatal("write through an http exit succeeded, want an error")
-		}
-	case <-time.After(ttWait):
-		test.Fatalf("write still pending %v after the session closed", ttWait)
-	}
-	// A sentinel sent after the session closed is queued behind anything that reached the target.
+	// A sentinel is queued behind anything that reached the target.
 	sentinel, err := net.Dial("udp4", target.LocalAddr().String())
 	if err != nil {
 		test.Fatal(err)
@@ -418,7 +389,7 @@ func TestUDPListenConfigSOCKS5RelaySocketComesFromBypassBase(test *testing.T) {
 	ttAssertFullCone(test, conn)
 	mu.Lock()
 	defer mu.Unlock()
-	if want := []string{"udp4"}; !slices.Equal(networks, want) {
+	if want := []string{"udp"}; !slices.Equal(networks, want) {
 		test.Fatalf("base packet listens %v, want one relay socket %v", networks, want)
 	}
 	if _, dialed := recorder.recorded(); !slices.Equal(dialed, []string{proxy}) {
@@ -474,7 +445,7 @@ func ttRuleUDP(test *testing.T, rule config.Rule, base *ttControlDialer) (stack.
 	registry := metrics.NewRegistry()
 	registry.Sync([]config.Rule{rule}, "", nil)
 	rs := registry.Rule(rule.Name)
-	policy := exit{base: ttLocal(base)}
+	policy := exit{base: base}
 	dialer, err := (&App{}).buildDialer(context.Background(), rule, rs, policy)
 	if err != nil {
 		test.Fatal(err)
@@ -495,14 +466,6 @@ func ttSession(test *testing.T, listen stack.ListenConfig, client net.Addr) net.
 	}
 	test.Cleanup(func() { conn.Close() })
 	return conn
-}
-
-// ttLocal is a copy of local.LOCAL dialing and listening through dialer.
-func ttLocal(dialer *ttControlDialer) *local.Local {
-	base := *local.LOCAL
-	base.Dialer = dialer
-	base.ListenConfig = dialer
-	return &base
 }
 
 // ttControlDialer dials and listens for real, or fails dials with refuse unless nil, and records each dial and packet
@@ -754,7 +717,7 @@ func TestUDPListenConfigProxyModeIsTheDefault(test *testing.T) {
 				forward := shape.forward
 				forward.UDP.Mode = mode
 				dialer := &ttEchoDialer{}
-				conn, err := ttUDPListenConfig(test, config.Rule{Name: "rule", Forward: forward}, exit{base: local.LOCAL}, dialer).ListenPacket(context.Background(), "udp4", ":0")
+				conn, err := ttUDPListenConfig(test, config.Rule{Name: "rule", Forward: forward}, exit{base: directBase}, dialer).ListenPacket(context.Background(), "udp4", ":0")
 				if err == nil {
 					guard := time.AfterFunc(ttWait, func() { conn.Close() })
 					ttExchange(test, conn)
@@ -783,7 +746,7 @@ func TestUDPListenConfigDirectModeLeavesFromThisMachine(test *testing.T) {
 			registry.Sync([]config.Rule{rule}, "", nil)
 			capture := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
 			dialer := &ttEchoDialer{}
-			listen := newUDPListenConfig(rule, exit{base: local.LOCAL, capture: capture}, dialer, registry.Rule(rule.Name).WrapPacketConn)
+			listen := newUDPListenConfig(rule, exit{base: directBase, capture: capture}, dialer, registry.Rule(rule.Name).WrapPacketConn)
 			client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 			conn := ttSession(test, listen, client)
 			guard := time.AfterFunc(ttWait, func() { conn.Close() })
@@ -810,7 +773,7 @@ func TestUDPListenConfigBlockModeOpensNothing(test *testing.T) {
 			rule.Forward.UDP = config.UDP{Mode: config.UDPModeBlock, NAT: config.NATSymmetric}
 			base := &ttControlDialer{}
 			dialer := &ttEchoDialer{}
-			conn, err := ttUDPListenConfig(test, rule, exit{base: ttLocal(base)}, dialer).ListenPacket(context.Background(), "udp4", ":0")
+			conn, err := ttUDPListenConfig(test, rule, exit{base: base}, dialer).ListenPacket(context.Background(), "udp4", ":0")
 			if err == nil {
 				conn.Close()
 				test.Fatal("ListenPacket opened a session, want it refused")
@@ -837,7 +800,7 @@ func TestUDPListenConfigNAT(test *testing.T) {
 			envShuntSetenv(test, scenario.envNo, "")
 			rule := config.Rule{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"socks5://127.0.0.1:1"}}}, UDP: config.UDP{NAT: scenario.nat}}}
 			dialer := &ttEchoDialer{}
-			dials := ttSessionDials(test, newUDPListenConfig(rule, exit{base: local.LOCAL}, dialer, nil), dialer)
+			dials := ttSessionDials(test, newUDPListenConfig(rule, exit{base: directBase}, dialer, nil), dialer)
 			if got := len(dials) == 2; got != scenario.symmetric {
 				test.Fatalf("UDP symmetric = %v with dials %v, want %v", got, dials, scenario.symmetric)
 			}
@@ -875,7 +838,7 @@ func TestUDPListenConfigSymmetricDirectDialsEachDestinationFromBase(test *testin
 			registry.Sync([]config.Rule{rule}, "", nil)
 			base := &ttControlDialer{}
 			dialer := &ttEchoDialer{}
-			listen := newUDPListenConfig(rule, exit{base: ttLocal(base)}, dialer, registry.Rule(rule.Name).WrapPacketConn)
+			listen := newUDPListenConfig(rule, exit{base: base}, dialer, registry.Rule(rule.Name).WrapPacketConn)
 			client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 1), Port: 50000}
 			echoes := ttAssertFullCone(test, ttSession(test, listen, client))
 			// Each destination is dialed on its own goroutine, so the dials come in any order.
@@ -900,7 +863,7 @@ func TestUDPListenConfigSymmetricDirectDialsEachDestinationFromBase(test *testin
 func TestUDPListenConfigIdleClosesIdleDestinationConn(test *testing.T) {
 	rule := config.Rule{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"socks5://127.0.0.1:1"}}}, UDP: config.UDP{NAT: config.NATSymmetric, Idle: 1}}}
 	dialer := &ttEchoDialer{}
-	conn := ttSession(test, ttUDPListenConfig(test, rule, exit{base: local.LOCAL}, dialer), &net.UDPAddr{IP: net.IPv4(198, 18, 0, 1), Port: 50000})
+	conn := ttSession(test, ttUDPListenConfig(test, rule, exit{base: directBase}, dialer), &net.UDPAddr{IP: net.IPv4(198, 18, 0, 1), Port: 50000})
 	guard := time.AfterFunc(ttWait+2*time.Second, func() { conn.Close() })
 	defer guard.Stop()
 	idled, other := &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 53}, &net.UDPAddr{IP: net.IPv4(192, 0, 2, 2), Port: 53}

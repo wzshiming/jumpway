@@ -40,12 +40,6 @@ func newHTTPServeConn(ctx context.Context, scheme, address string, conf *anyprox
 	if err != nil {
 		return nil, nil, err
 	}
-	server.Server.BaseContext = func(net.Listener) context.Context {
-		return ctx
-	}
-	server.Server.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
-		return WithClientAddr(ctx, conn.RemoteAddr())
-	}
 	if conf.Users != nil {
 		auth := map[string]string{}
 		for _, user := range conf.Users {
@@ -62,7 +56,11 @@ func newHTTPServeConn(ctx context.Context, scheme, address string, conf *anyprox
 		server.ProxyDial = conf.Dialer.DialContext
 	}
 	server.BytesPool = conf.BytesPool
-	return anyproxy.NewHttpServeConn(&server.Server), httpPatterns, nil
+	return serveConnFunc(func(conn net.Conn) {
+		server := server.Server
+		server.Context = WithClientAddr(ctx, conn.RemoteAddr())
+		server.ServeConn(conn)
+	}), httpPatterns, nil
 }
 
 func newSOCKS5ServeConn(ctx context.Context, scheme, address string, conf *anyproxy.Config) (anyproxy.ServeConn, []string, error) {

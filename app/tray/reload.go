@@ -13,13 +13,13 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/stack"
 )
@@ -32,7 +32,7 @@ const firstEventTimeout = 2 * time.Second
 type exit struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
-	base    *local.Local
+	base    permuteproxy.Network
 	capture []netip.Prefix
 	tun     bool
 }
@@ -59,7 +59,7 @@ func (a *App) reload() error {
 
 	a.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(a.store.Dir())
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: local.LOCAL}
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase}
 	tunRule := a.syncTUNSelection(conf.Rules)
 	var capture []netip.Prefix
 	if tunRule != "" {
@@ -340,7 +340,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 		return nil, err
 	}
 	if target == "" && len(rule.Forward.Way) > 0 {
-		// chain.NewEnvDialer's shunts, direct through policy.base: its local.LOCAL would re-enter a TUN.
+		// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.
 		if chain.OnlyProxy != nil {
 			dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
 		}
