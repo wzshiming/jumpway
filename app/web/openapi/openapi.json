@@ -606,6 +606,10 @@
      "client": {
       "type": "string"
      },
+     "host": {
+      "type": "string",
+      "description": "Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.\n"
+     },
      "id": {
       "type": "integer",
       "format": "uint64"
@@ -622,7 +626,7 @@
         "$ref": "#/components/schemas/Process"
        }
       ],
-      "description": "Process identifies the local process that owns a TCP socket.\n"
+      "description": "Process identifies the local process that owns a socket.\n"
      },
      "started": {
       "type": "string"
@@ -879,7 +883,7 @@
       "format": "int64"
      }
     },
-    "description": "Process identifies the local process that owns a TCP socket.\n"
+    "description": "Process identifies the local process that owns a socket.\n"
    },
    "Protocol": {
     "required": [
@@ -1201,6 +1205,10 @@
     "properties": {
      "address": {
       "type": "string"
+     },
+     "host": {
+      "type": "string",
+      "description": "Host is the name a DNS reply through the TUN last answered with Address's IP.\n"
      },
      "stats": {
       "allOf": [

@@ -43,6 +43,11 @@
 			>
 				{name}
 			</span>
+			{#if connection.host}
+				<span class="min-w-0 text-[13px] [overflow-wrap:anywhere] text-fg-muted" data-host>
+					{connection.host}
+				</span>
+			{/if}
 			<a
 				href={statsRoute('stats', connection.rule)}
 				class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg hover:text-accent"

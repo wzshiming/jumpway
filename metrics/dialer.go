@@ -12,6 +12,7 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/netproc"
 )
 
 type dialer struct {
@@ -93,13 +94,14 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		rule:    d.rule,
 		client:  jumpway.ClientAddr(ctx),
 		target:  address,
+		host:    registry.hosts.host(address),
 		via:     key.via,
 		path:    d.rule.path(trace.urls),
 		started: now,
 		count:   newCounter(registry.lastTick),
 		conn:    wrapped,
 	}
-	entry.pending = d.rule.pending(entry.client)
+	entry.pending = d.rule.pending(jumpway.ClientNetwork(ctx), entry.client)
 	wrapped.extra = entry.count
 	registry.live[entry.id] = entry
 	wrapped.onClose = func() {
@@ -129,17 +131,20 @@ func (r *Rule) path(dialed map[int]string) []PathHop {
 	return path
 }
 
-// pending is the client address whose process a snapshot looks up, or zero when client is not local to this machine.
-func (r *Rule) pending(client string) netip.AddrPort {
+// pending is the client socket whose process a snapshot looks up, or zero when client is not local to this machine.
+func (r *Rule) pending(network, client string) netproc.Socket {
 	if len(r.ways[Listen]) != 0 {
-		return netip.AddrPort{}
+		return netproc.Socket{}
 	}
 	addr, err := netip.ParseAddrPort(client)
 	if err != nil {
-		return netip.AddrPort{}
+		return netproc.Socket{}
+	}
+	if network != "udp" {
+		network = "tcp"
 	}
 	if ip := addr.Addr().Unmap(); ip.IsLoopback() || slices.Contains(r.local, ip) {
-		return netip.AddrPortFrom(ip, addr.Port())
+		return netproc.Socket{Network: network, Addr: netip.AddrPortFrom(ip, addr.Port())}
 	}
-	return netip.AddrPort{}
+	return netproc.Socket{}
 }

@@ -129,6 +129,8 @@ export interface Hop {
 
 export interface Target {
 	address: string;
+	// The name a DNS reply through the TUN answered with the address's IP.
+	host?: string;
 	via: string;
 	stats: Stats;
 }
@@ -150,6 +152,7 @@ export interface Connection {
 	client?: string;
 	process?: Process;
 	target: string;
+	host?: string;
 	via: string;
 	path: Nullable<PathHop[]>;
 	started: string;

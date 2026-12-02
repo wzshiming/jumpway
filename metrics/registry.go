@@ -34,8 +34,9 @@ type Registry struct {
 	rules     map[string]*Rule
 	order     []string
 	live      map[uint64]*live
-	lookup    func(context.Context) (map[netip.AddrPort]netproc.Process, error)
+	lookup    func(context.Context) (map[netproc.Socket]netproc.Process, error)
 	resolving sync.Mutex
+	hosts     hosts
 }
 
 type Rule struct {
@@ -88,9 +89,10 @@ type live struct {
 	id      uint64
 	rule    *Rule
 	client  string
-	pending netip.AddrPort
+	pending netproc.Socket
 	process netproc.Process
 	target  string
+	host    string
 	via     string
 	path    []PathHop
 	started time.Time
@@ -165,6 +167,11 @@ func (r *Rule) syncWay(role Role, nodes []bridgeconfig.Node, counters map[hopKey
 		}
 	}
 	return way
+}
+
+// RecordDNS learns from reply, a DNS response sent to a client, the names of the addresses it answers with.
+func (r *Registry) RecordDNS(reply []byte) {
+	r.hosts.record(reply)
 }
 
 func (r *Registry) Rule(name string) *Rule {

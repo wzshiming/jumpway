@@ -261,7 +261,13 @@ func TestHandlerAnswersRepeatedDNSQueryFromCache(test *testing.T) {
 		test.Fatal(err)
 	}
 	server := &ttDNSServer{reply: reply}
-	handler := Handler(Options{Dialer: server, WrapConn: (&ttWraps{}).wrap})
+	var seen sync.Mutex
+	var replies [][]byte
+	handler := Handler(Options{Dialer: server, WrapConn: (&ttWraps{}).wrap, DNSReply: func(reply []byte) {
+		seen.Lock()
+		replies = append(replies, bytes.Clone(reply))
+		seen.Unlock()
+	}})
 	ask := func(port uint16) []byte {
 		test.Helper()
 		client := netip.AddrPortFrom(netip.MustParseAddr("198.18.0.2"), port)
@@ -297,6 +303,11 @@ func TestHandlerAnswersRepeatedDNSQueryFromCache(test *testing.T) {
 	}
 	if dials, frames := server.dials.Load(), server.frames.Load(); dials != 1 || frames != 1 {
 		test.Fatalf("the upstream was dialed %d times and read %d frames, want once each: the cache answers the query repeated from another port", dials, frames)
+	}
+	seen.Lock()
+	defer seen.Unlock()
+	if len(replies) != 2 || !bytes.Equal(replies[0], reply) || ttTimeless(replies[1]) != ttTimeless(reply) {
+		test.Fatalf("DNSReply saw %d replies, want the upstream's and the cached one", len(replies))
 	}
 }
 

@@ -13,7 +13,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var getExtendedTCPTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
+var (
+	getExtendedTCPTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
+	getExtendedUDPTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedUdpTable")
+)
+
+const (
+	tcpTableOwnerPIDConnections = 4
+	udpTableOwnerPID            = 1
+)
 
 type tcpRow struct {
 	State      uint32
@@ -35,16 +43,29 @@ type tcp6Row struct {
 	PID         uint32
 }
 
-func readTCPTable(ctx context.Context, family uint32) ([]byte, error) {
+type udpRow struct {
+	LocalAddr [4]byte
+	LocalPort uint32
+	PID       uint32
+}
+
+type udp6Row struct {
+	LocalAddr  [16]byte
+	LocalScope uint32
+	LocalPort  uint32
+	PID        uint32
+}
+
+func readTable(ctx context.Context, proc *windows.LazyProc, family, class uint32) ([]byte, error) {
 	buffer := make([]byte, 4)
 	for attempt := 0; attempt < 5; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		size := uint32(len(buffer))
-		result, _, _ := getExtendedTCPTable.Call(
+		result, _, _ := proc.Call(
 			uintptr(unsafe.Pointer(&buffer[0])), uintptr(unsafe.Pointer(&size)),
-			0, uintptr(family), 4, 0,
+			0, uintptr(family), uintptr(class), 0,
 		)
 		if result == 0 {
 			return buffer[:min(int(size), len(buffer))], nil
@@ -57,19 +78,37 @@ func readTCPTable(ctx context.Context, family uint32) ([]byte, error) {
 	return nil, windows.ERROR_INSUFFICIENT_BUFFER
 }
 
-// Owners returns the visible established TCP socket owners.
-func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
-	table4, err := readTCPTable(ctx, windows.AF_INET)
-	if err != nil {
-		return nil, err
+// rows are the rows of table, a count followed by rows of T.
+func rows[T any](table []byte) []T {
+	size := int(unsafe.Sizeof(*new(T)))
+	if len(table) < 4+size {
+		return nil
 	}
-	table6, err := readTCPTable(ctx, windows.AF_INET6)
-	if err != nil {
-		return nil, err
+	count := min(uint64(binary.LittleEndian.Uint32(table[:4])), uint64((len(table)-4)/size))
+	return unsafe.Slice((*T)(unsafe.Pointer(&table[4])), int(count))
+}
+
+// Owners returns the visible established TCP and bound UDP socket owners.
+func Owners(ctx context.Context) (map[Socket]Process, error) {
+	var tables [4][]byte
+	for index, kind := range []struct {
+		proc          *windows.LazyProc
+		family, class uint32
+	}{
+		{getExtendedTCPTable, windows.AF_INET, tcpTableOwnerPIDConnections},
+		{getExtendedTCPTable, windows.AF_INET6, tcpTableOwnerPIDConnections},
+		{getExtendedUDPTable, windows.AF_INET, udpTableOwnerPID},
+		{getExtendedUDPTable, windows.AF_INET6, udpTableOwnerPID},
+	} {
+		table, err := readTable(ctx, kind.proc, kind.family, kind.class)
+		if err != nil {
+			return nil, err
+		}
+		tables[index] = table
 	}
-	owners := make(map[netip.AddrPort]Process)
+	owners := make(map[Socket]Process)
 	names := make(map[uint32]string)
-	processForPID := func(pid uint32) Process {
+	add := func(network string, address netip.Addr, port uint32, pid uint32) {
 		name, ok := names[pid]
 		if !ok {
 			handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
@@ -83,35 +122,37 @@ func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
 			}
 			names[pid] = name
 		}
-		return Process{PID: int(pid), Name: name}
+		// The port is in network byte order in the low 16 bits.
+		swapped := uint16(port)
+		owners[Socket{network, netip.AddrPortFrom(address.Unmap(), swapped>>8|swapped<<8)}] = Process{PID: int(pid), Name: name}
 	}
-	if len(table4) >= 4+24 {
-		count := min(uint64(binary.LittleEndian.Uint32(table4[:4])), uint64((len(table4)-4)/24))
-		for _, row := range unsafe.Slice((*tcpRow)(unsafe.Pointer(&table4[4])), int(count)) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if row.State != 5 {
-				continue
-			}
-			port := uint16(row.LocalPort)
-			address := netip.AddrPortFrom(netip.AddrFrom4(row.LocalAddr).Unmap(), port>>8|port<<8)
-			owners[address] = processForPID(row.PID)
+	for _, row := range rows[tcpRow](tables[0]) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if row.State == 5 {
+			add("tcp", netip.AddrFrom4(row.LocalAddr), row.LocalPort, row.PID)
 		}
 	}
-	if len(table6) >= 4+56 {
-		count := min(uint64(binary.LittleEndian.Uint32(table6[:4])), uint64((len(table6)-4)/56))
-		for _, row := range unsafe.Slice((*tcp6Row)(unsafe.Pointer(&table6[4])), int(count)) {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if row.State != 5 {
-				continue
-			}
-			port := uint16(row.LocalPort)
-			address := netip.AddrPortFrom(netip.AddrFrom16(row.LocalAddr).Unmap(), port>>8|port<<8)
-			owners[address] = processForPID(row.PID)
+	for _, row := range rows[tcp6Row](tables[1]) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
+		if row.State == 5 {
+			add("tcp", netip.AddrFrom16(row.LocalAddr), row.LocalPort, row.PID)
+		}
+	}
+	for _, row := range rows[udpRow](tables[2]) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		add("udp", netip.AddrFrom4(row.LocalAddr), row.LocalPort, row.PID)
+	}
+	for _, row := range rows[udp6Row](tables[3]) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		add("udp", netip.AddrFrom16(row.LocalAddr), row.LocalPort, row.PID)
 	}
 	return owners, nil
 }

@@ -13,13 +13,14 @@ import (
 // WrapPacketConn accounts a UDP session's socket as one connection of the rule from the client in ctx, from its first
 // WriteTo, whose destination is its target, until Close.
 func (r *Rule) WrapPacketConn(ctx context.Context, inner net.PacketConn) net.PacketConn {
-	return &packetConn{PacketConn: inner, rule: r, client: jumpway.ClientAddr(ctx)}
+	return &packetConn{PacketConn: inner, rule: r, client: jumpway.ClientAddr(ctx), network: jumpway.ClientNetwork(ctx)}
 }
 
 type packetConn struct {
 	net.PacketConn
-	rule   *Rule
-	client string
+	rule    *Rule
+	client  string
+	network string
 
 	mu         sync.Mutex
 	closed     bool
@@ -74,8 +75,9 @@ func (c *packetConn) open(addr net.Addr) {
 		id:      registry.nextID.Add(1),
 		rule:    c.rule,
 		client:  c.client,
-		pending: c.rule.pending(c.client),
+		pending: c.rule.pending(c.network, c.client),
 		target:  address,
+		host:    registry.hosts.host(address),
 		via:     via,
 		path:    path,
 		started: time.Now(),

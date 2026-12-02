@@ -559,9 +559,9 @@ func TestRuleDialerPendingTUNClient(t *testing.T) {
 			registry.Sync([]config.Rule{{Name: "tun"}, {Name: "plain"}}, "tun", ttTUNPrefixes)
 			client := netip.MustParseAddrPort(test.client)
 			var calls atomic.Int32
-			registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+			registry.lookup = func(context.Context) (map[netproc.Socket]netproc.Process, error) {
 				calls.Add(1)
-				return map[netip.AddrPort]netproc.Process{client: want}, nil
+				return map[netproc.Socket]netproc.Process{{Network: "tcp", Addr: client}: want}, nil
 			}
 			inner, peer := net.Pipe()
 			closeOnCleanup(t, peer)

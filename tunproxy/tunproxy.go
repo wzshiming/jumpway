@@ -45,6 +45,8 @@ type Options struct {
 	DNS DNS
 	// WrapConn, unless nil, wraps the conn of every flow a handler accepts.
 	WrapConn func(net.Conn) net.Conn
+	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53, in either DNS mode.
+	DNSReply func(reply []byte)
 }
 
 // DNS configures the flows to UDP port 53; the zero value relays them as DNS over TCP through the Dialer.
@@ -81,12 +83,48 @@ func Handler(opts Options) stack.Handler {
 		m.Handle("udp", ":53", &dns.Handler{Dialer: opts.Dialer, Target: opts.DNS.Server, Idle: opts.DNS.Idle})
 	}
 	m.Handle("udp", "", &udp.Handler{Dialer: opts.Dialer, ListenConfig: opts.ListenConfig, Idle: opts.UDPIdle})
-	if opts.WrapConn == nil {
+	if opts.WrapConn == nil && opts.DNSReply == nil {
 		return m
 	}
 	return stack.HandlerFunc(func(ctx context.Context, f stack.Flow) {
-		m.ServeFlow(ctx, wrappingFlow{Flow: f, wrap: opts.WrapConn})
+		wrap := opts.WrapConn
+		if opts.DNSReply != nil && f.Network() == "udp" {
+			wrap = func(conn net.Conn) net.Conn {
+				if opts.WrapConn != nil {
+					conn = opts.WrapConn(conn)
+				}
+				if packet, ok := conn.(net.PacketConn); ok {
+					return dnsReplyConn{Conn: conn, packet: packet, reply: opts.DNSReply}
+				}
+				return conn
+			}
+		}
+		if wrap == nil {
+			m.ServeFlow(ctx, f)
+			return
+		}
+		m.ServeFlow(ctx, wrappingFlow{Flow: f, wrap: wrap})
 	})
+}
+
+// dnsReplyConn is a UDP session that hands reply each datagram it writes from port 53.
+type dnsReplyConn struct {
+	net.Conn
+	packet net.PacketConn
+	reply  func([]byte)
+}
+
+func (c dnsReplyConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	return c.packet.ReadFrom(p)
+}
+
+func (c dnsReplyConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if addr != nil {
+		if _, port, err := net.SplitHostPort(addr.String()); err == nil && port == "53" {
+			c.reply(p)
+		}
+	}
+	return c.packet.WriteTo(p, addr)
 }
 
 // wrappingFlow is a Flow whose accepted conn passes through wrap.

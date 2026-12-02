@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"net/netip"
 	"sort"
 	"time"
 
@@ -56,8 +55,10 @@ type URLStats struct {
 
 type Target struct {
 	Address string `json:"address"`
-	Via     string `json:"via"`
-	Stats   Stats  `json:"stats"`
+	// Host is the name a DNS reply through the TUN last answered with Address's IP.
+	Host  string `json:"host,omitempty"`
+	Via   string `json:"via"`
+	Stats Stats  `json:"stats"`
 }
 
 type Connection struct {
@@ -65,10 +66,12 @@ type Connection struct {
 	Client  string           `json:"client,omitempty"`
 	Process *netproc.Process `json:"process,omitempty"`
 	Target  string           `json:"target"`
-	Via     string           `json:"via"`
-	Path    []PathHop        `json:"path"`
-	Started string           `json:"started"`
-	Stats   Stats            `json:"stats"`
+	// Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.
+	Host    string    `json:"host,omitempty"`
+	Via     string    `json:"via"`
+	Path    []PathHop `json:"path"`
+	Started string    `json:"started"`
+	Stats   Stats     `json:"stats"`
 }
 
 // PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
@@ -93,7 +96,7 @@ func (r *Registry) resolveProcesses() {
 	var pending []*live
 	if lookup != nil {
 		for _, entry := range r.live {
-			if entry.pending.IsValid() {
+			if entry.pending.Addr.IsValid() {
 				pending = append(pending, entry)
 			}
 		}
@@ -111,10 +114,10 @@ func (r *Registry) resolveProcesses() {
 	cancel()
 	r.mu.Lock()
 	for _, entry := range pending {
-		if process, ok := owners[entry.pending]; ok {
+		if process, ok := netproc.Owner(owners, entry.pending); ok {
 			entry.process = process
 		}
-		entry.pending = netip.AddrPort{}
+		entry.pending = netproc.Socket{}
 	}
 	r.mu.Unlock()
 }
@@ -130,6 +133,7 @@ func (r *Registry) Snapshot() Snapshot {
 			ID:      entry.id,
 			Client:  entry.client,
 			Target:  entry.target,
+			Host:    entry.host,
 			Via:     entry.via,
 			Path:    append([]PathHop{}, entry.path...),
 			Started: entry.started.UTC().Format(time.RFC3339Nano),
@@ -153,7 +157,7 @@ func (r *Registry) Snapshot() Snapshot {
 			Stats:          rule.count.snapshot().stats,
 			Listen:         snapshotWay(rule.ways[Listen]),
 			Forward:        snapshotWay(rule.ways[Forward]),
-			Targets:        snapshotTargets(rule.targets),
+			Targets:        snapshotTargets(rule.targets, &r.hosts),
 			Connections:    current,
 			TargetsEvicted: rule.targetsEvicted,
 		})
@@ -183,10 +187,10 @@ func snapshotWay(way []hop) []Hop {
 	return hops
 }
 
-func snapshotTargets(targets map[targetKey]*counter) []Target {
+func snapshotTargets(targets map[targetKey]*counter, hosts *hosts) []Target {
 	result := make([]Target, 0, len(targets))
 	for key, count := range targets {
-		result = append(result, Target{Address: key.address, Via: key.via, Stats: count.snapshot().stats})
+		result = append(result, Target{Address: key.address, Host: hosts.host(key.address), Via: key.via, Stats: count.snapshot().stats})
 	}
 	sort.Slice(result, func(left, right int) bool {
 		first, second := result[left], result[right]

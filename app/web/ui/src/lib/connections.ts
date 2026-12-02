@@ -44,7 +44,13 @@ export function filterConnections(
 			(!rule || connection.rule === rule) &&
 			fuzzyMatch(
 				query,
-				[connection.target, connection.client, connection.rule, connection.process?.name],
+				[
+					connection.target,
+					connection.host,
+					connection.client,
+					connection.rule,
+					connection.process?.name
+				],
 				language
 			)
 	);
