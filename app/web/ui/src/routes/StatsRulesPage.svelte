@@ -270,6 +270,11 @@
 									>
 										{item.address}
 									</p>
+									{#if item.host}
+										<p class="text-xs [overflow-wrap:anywhere] text-fg-muted" data-target-host>
+											{item.host}
+										</p>
+									{/if}
 									{#if item.via}
 										<p
 											class="text-xs [overflow-wrap:anywhere] text-fg-muted"

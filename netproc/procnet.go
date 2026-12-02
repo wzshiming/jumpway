@@ -10,12 +10,13 @@ import (
 	"strings"
 )
 
-func parseProcNet(reader io.Reader) map[uint64]netip.AddrPort {
+// parseProcNet reads a /proc/net table into the local addresses of its socket inodes; state, unless empty, keeps only sockets in that state.
+func parseProcNet(reader io.Reader, state string) map[uint64]netip.AddrPort {
 	addresses := make(map[uint64]netip.AddrPort)
 	scanner := bufio.NewScanner(reader)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) < 10 || fields[3] != "01" {
+		if len(fields) < 10 || state != "" && fields[3] != state {
 			continue
 		}
 		host, portText, ok := strings.Cut(fields[1], ":")

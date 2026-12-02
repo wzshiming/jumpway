@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,11 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/bridge/protocols/local"
-	_ "github.com/wzshiming/bridge/protocols/socks5"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
@@ -34,6 +32,8 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/permuteproxy"
+	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
 	"github.com/wzshiming/shadowsocks"
 	"github.com/wzshiming/socks4"
 	"github.com/wzshiming/socks5"
@@ -175,7 +175,8 @@ func TestReloadCountsProxyTraffic(test *testing.T) {
 			len(rule.Targets) == 1 && rule.Targets[0].Stats.Active == 0
 	})
 	rule := snapshot.Rules[0]
-	if rule.Name != "direct" || rule.Stats.Dials != 1 || rule.Stats.DialFailures != 0 || rule.Stats.LatencyMs <= 0 {
+	// The coarse Windows monotonic clock can measure a loopback dial as 0 ms.
+	if rule.Name != "direct" || rule.Stats.Dials != 1 || rule.Stats.DialFailures != 0 || (runtime.GOOS != "windows" && rule.Stats.LatencyMs <= 0) {
 		test.Fatalf("unexpected proxy statistics: %+v", rule)
 	}
 	entry := rule.Targets[0]
@@ -995,16 +996,13 @@ func TestReloadReportsWebAndRuleErrors(test *testing.T) {
 }
 
 func TestReloadSharedDeadlineAndFirstEvent(test *testing.T) {
-	previousChain := chain.Default
-	chain.Default = chain.NewBridgeChain()
-	test.Cleanup(func() { chain.Default = previousChain })
 	bridger := &testListenBridger{listen: func(ctx context.Context, address string) (net.Listener, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}}
-	chain.Default.Register("slow", bridger)
+	useTestListenBridger(test, "slow", bridger)
 	var dropped atomic.Int32
-	chain.Default.Register("dropped", &testListenBridger{listen: func(ctx context.Context, address string) (net.Listener, error) {
+	useTestListenBridger(test, "dropped", &testListenBridger{listen: func(ctx context.Context, address string) (net.Listener, error) {
 		if dropped.Add(1) == 1 {
 			return &droppedListener{}, nil
 		}
@@ -1047,17 +1045,14 @@ func TestReloadSharedDeadlineAndFirstEvent(test *testing.T) {
 }
 
 func TestReloadReusesRemoteListenConfig(test *testing.T) {
-	previousChain := chain.Default
-	chain.Default = chain.NewBridgeChain()
-	test.Cleanup(func() { chain.Default = previousChain })
 	var attempts atomic.Int32
 	bridger := &testListenBridger{listen: func(ctx context.Context, address string) (net.Listener, error) {
 		if attempts.Add(1) == 1 {
 			return nil, errors.New("temporary bind failure")
 		}
-		return local.LOCAL.Listen(ctx, "tcp", address)
+		return chain.Local.Listen(ctx, "tcp", address)
 	}}
-	chain.Default.Register("retry", bridger)
+	useTestListenBridger(test, "retry", bridger)
 	app := newTestApp(test, &config.Config{Rules: []config.Rule{
 		{Name: "remote", Listen: config.Listen{Way: []bridgeconfig.Node{{LB: []string{"retry://remote"}}}}},
 	}})
@@ -1579,23 +1574,45 @@ func waitForSnapshot(test *testing.T, app *App, ready func(metrics.Snapshot) boo
 	}
 }
 
+// testListenBridgers serve the hops of the fake schemes slow, dropped and retry, each set by the test using it.
+var testListenBridgers sync.Map
+
+func init() {
+	for _, scheme := range []string{"slow", "dropped", "retry"} {
+		permuteproxy.RegisterNetwork(scheme, permuteproxy.NetworkSpec{
+			Plane:       permuteproxy.Stream,
+			AddressKind: permuteproxy.AddressHost,
+			NewClient: func(previous permuteproxy.Network, _ string) (permuteproxy.Network, error) {
+				bridger, ok := testListenBridgers.Load(scheme)
+				if !ok {
+					return nil, errors.New("no " + scheme + " hop in this test")
+				}
+				return bridger.(*testListenBridger).client(previous), nil
+			},
+		})
+	}
+}
+
+// useTestListenBridger serves the hops of scheme with bridger until the test ends.
+func useTestListenBridger(test *testing.T, scheme string, bridger *testListenBridger) {
+	testListenBridgers.Store(scheme, bridger)
+	test.Cleanup(func() { testListenBridgers.Delete(scheme) })
+}
+
+// testListenBridger builds hops that dial through the previous hop and listen with listen.
 type testListenBridger struct {
 	listen func(context.Context, string) (net.Listener, error)
 	builds atomic.Int32
 }
 
-func (bridger *testListenBridger) Bridge(ctx context.Context, dialer bridge.Dialer, address string) (bridge.Dialer, error) {
+func (bridger *testListenBridger) client(previous permuteproxy.Network) permuteproxy.Network {
 	bridger.builds.Add(1)
-	return &testListenDialer{Dialer: dialer, listen: bridger.listen}, nil
-}
-
-type testListenDialer struct {
-	bridge.Dialer
-	listen func(context.Context, string) (net.Listener, error)
-}
-
-func (dialer *testListenDialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
-	return dialer.listen(ctx, address)
+	return permuteproxy.NetworkFuncs{
+		DialContextFunc: previous.DialContext,
+		ListenFunc: func(ctx context.Context, _, address string) (net.Listener, error) {
+			return bridger.listen(ctx, address)
+		},
+	}
 }
 
 type droppedListener struct{}

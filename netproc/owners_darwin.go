@@ -6,13 +6,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/netip"
 	"os/exec"
 )
 
-// Owners returns established TCP owners the caller may inspect, normally the same user without root.
-func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
-	output, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:ESTABLISHED", "-F", "pcn").Output()
+// Owners returns the established TCP and the bound UDP socket owners the caller may inspect, normally the same user without root.
+func Owners(ctx context.Context) (map[Socket]Process, error) {
+	output, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-iTCP", "-sTCP:ESTABLISHED", "-iUDP", "-F", "pctPn").Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -23,5 +22,5 @@ func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
 	if err != nil && !errors.As(err, &exitError) {
 		return nil, err
 	}
-	return make(map[netip.AddrPort]Process), nil
+	return make(map[Socket]Process), nil
 }
