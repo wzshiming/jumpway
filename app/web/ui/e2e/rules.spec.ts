@@ -74,12 +74,14 @@ test('the overview cards carry state, name, mode, address, target and chain size
 	);
 	await expect(office).toContainText('Proxy');
 	await expect(office).toContainText('127.0.0.1:18097');
-	await expect(office).toContainText('2 hops');
+	await expect(office).toContainText('Exit chain · 2 hops');
 	const tunnel = cards(page).nth(2);
-	await expect(tunnel).toContainText('Port forward · remote');
+	await expect(tunnel.locator('header p')).toHaveText(/^\s*Port forward\s*$/);
+	await expect(tunnel).toContainText('Listens on edge.example');
 	await expect(tunnel).toContainText('0.0.0.0:18099');
+	await expect(tunnel).toContainText('Listen chain · 1 hop');
+	await expect(tunnel).toContainText('Exit chain · direct');
 	await expect(tunnel).toContainText('127.0.0.1:5432');
-	await expect(tunnel).toContainText('direct');
 	await expect(office.getByRole('link', { name: 'Edit' })).toHaveAttribute(
 		'href',
 		'#/rules/office'
@@ -928,12 +930,25 @@ test('the cards follow the content width: one column beside the expanded sidebar
 					)
 						out.push(`${name}: title clipped`);
 					// Listen and target: 13px mono on one line is about 20px tall; two lines are 37px.
-					for (const address of Array.from(article.querySelectorAll<HTMLElement>('dl dd')).slice(
-						0,
-						2
+					for (const address of Array.from(
+						article.querySelectorAll<HTMLElement>('[data-route-address]')
 					))
 						if (address.getBoundingClientRect().height >= 24)
 							out.push(`${name}: address wraps: ${address.textContent!.trim()}`);
+					// The route's rail runs straight down through the centre of its node circles.
+					const circle = article
+						.querySelector('[data-route-node] [aria-hidden="true"] > span')!
+						.getBoundingClientRect();
+					for (const rail of Array.from(
+						article.querySelectorAll('[data-route] [aria-hidden="true"] > span.border-l')
+					)) {
+						// The line drawn is the left border, wherever the box itself ends.
+						const line =
+							rail.getBoundingClientRect().left +
+							parseFloat(getComputedStyle(rail).borderLeftWidth) / 2;
+						const offset = line - (circle.left + circle.width / 2);
+						if (Math.abs(offset) > 0.5) out.push(`${name}: rail off centre by ${offset}px`);
+					}
 					return out;
 				})
 			};

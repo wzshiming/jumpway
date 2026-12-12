@@ -258,12 +258,14 @@ export const en = {
 		'State: whether the rule\u2019s listener is running. Retrying: it could not be started yet; the count is the consecutive failed attempts.',
 	'help.mode':
 		'Mode: a proxy rule serves HTTP, SOCKS4, SOCKS5 and SSH clients that pick their own destination; a port-forward rule pipes every connection to one target.',
-	'help.listen':
-		'Listen: the host and port clients connect to. With a listen-through chain, the first hop binds it on its side.',
-	'help.target':
-		'Target: the host and port every connection of a port-forward rule is piped to, reached from the exit node.',
-	'help.exitChain':
-		'Exit chain: the proxies dialed from this machine on the way out. Hop 1 is the exit node next to the target; the last hop is the first one dialed. Empty means connecting directly.',
+	'help.route.entry':
+		'Entry: where clients connect. On this machine, on the side of the first listen hop (which binds the port and carries connections back here), or on a virtual channel another rule forwards into.',
+	'help.route.listenChain':
+		'Listen chain: the proxies that bring connections from the remote entry back to this machine, in the order connections pass through them. Hop 1 binds the port; the last hop is dialed from this machine.',
+	'help.route.target':
+		'Target: where connections end, reached from the last hop of the exit chain. A port-forward rule pipes every connection to one host:port; a proxy rule takes the host:port each client asks for; a virtual channel hands connections to the rule listening on it.',
+	'help.route.exitChain':
+		'Exit chain: the proxies connections leave through, in the order they pass through them. The first is dialed from this machine; the last is the exit node that reaches the target. Direct means no proxy.',
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':
@@ -281,6 +283,15 @@ export const en = {
 	edit: 'Edit',
 	hopCount: '{count} hops',
 	hopCountOne: '1 hop',
+	routeEntryLocal: 'Listens on this machine',
+	routeEntryRemote: 'Listens on {host}',
+	routeEntryVirtual: 'Listens on a virtual channel',
+	routeListenChain: 'Listen chain',
+	routeExitChain: 'Exit chain',
+	routeTarget: 'Target',
+	routeTargetProxy: 'Target chosen by each client',
+	routeTargetVirtual: 'Into a virtual channel',
+	routeAnyTarget: 'any host:port',
 	disabled: 'Disabled',
 
 	// Forms and dialogs

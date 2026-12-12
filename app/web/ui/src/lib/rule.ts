@@ -1,5 +1,7 @@
+import { displayURL } from './format';
 import { t, type MessageKey } from './i18n.svelte';
-import type { Rule } from './types';
+import type { Rule, WayHop } from './types';
+import { normalizeWay } from './way';
 
 // forward.port 0 or absent means proxy mode: clients pick their own target.
 export const isForward = (rule: Rule): boolean =>
@@ -97,4 +99,51 @@ export function stageTitle(index: number, count: number, role: 'listen' | 'forwa
 		labels.push(t('hopDialed'));
 	}
 	return labels.join(SEPARATOR);
+}
+
+// A hop as the overview's route shows it: a short host label, every URL for the tooltip.
+export interface RouteHop {
+	label: string;
+	title: string;
+	urls: readonly string[];
+}
+
+export interface RouteSummary {
+	// Where clients connect: on this machine, on the first listen hop's side, or an in-app channel.
+	entry: 'local' | 'remote' | 'virtual';
+	// Where connections end: one fixed target, a target each proxy client picks, or a channel.
+	exit: 'target' | 'proxy' | 'virtual';
+	// Both lists are in the order a connection passes through them: listen hop 1 (binds) first,
+	// the exit chain from the hop dialed first to hop 1 (the exit node).
+	listenHops: RouteHop[];
+	exitHops: RouteHop[];
+}
+
+// The host of a proxy URL; cmd:/nc: hops are not URLs and keep their display form.
+export function hopHost(url: string): string {
+	try {
+		const host = new URL(url).hostname;
+		if (host) return host.replace(/^\[(.*)\]$/, '$1');
+	} catch {
+		// Fall through to the display form.
+	}
+	return displayURL(url);
+}
+
+const routeHops = (way: readonly WayHop[], role: 'listen' | 'forward'): RouteHop[] =>
+	way.map((hop, index) => ({
+		label: hopHost(hop.lb[0] ?? '') + (hop.lb.length > 1 ? ' +' + (hop.lb.length - 1) : ''),
+		title: stageTitle(index, way.length, role),
+		urls: hop.lb
+	}));
+
+export function routeSummary(rule: Rule): RouteSummary {
+	const listenWay = normalizeWay(rule.listen.way);
+	const forwardWay = normalizeWay(rule.forward.way);
+	return {
+		entry: rule.listen.virtual ? 'virtual' : listenWay.length ? 'remote' : 'local',
+		exit: rule.forward.virtual ? 'virtual' : isForward(rule) ? 'target' : 'proxy',
+		listenHops: routeHops(listenWay, 'listen'),
+		exitHops: routeHops(forwardWay, 'forward').reverse()
+	};
 }

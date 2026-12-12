@@ -505,8 +505,8 @@ test('the overview KPIs and the rule card facts are explained too, and the cards
 		'About Mode',
 		'About State',
 		'About Listen',
-		'About Target',
-		'About Exit chain'
+		'About Exit chain',
+		'About Target'
 	]);
 	button('About Mode', office)!.dispatchEvent(new Event('pointerenter'));
 	flushSync();

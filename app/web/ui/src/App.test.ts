@@ -169,7 +169,7 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	expect(cards[1].textContent).toContain('10.0.0.5:5432');
 	expect(cards[2].textContent).toContain('Retrying (3)');
 	expect(cards[2].textContent).toContain('connection refused');
-	expect(cards[2].textContent).toContain('remote');
+	expect(cards[2].textContent).toContain('Listens on edge.example');
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();
 	expect(stats.active).toBe(true);

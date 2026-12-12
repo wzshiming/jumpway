@@ -8,6 +8,8 @@ import {
 	isForward,
 	LISTEN_ROLES,
 	listenAddress,
+	hopHost,
+	routeSummary,
 	stageTitle,
 	virtualChannels,
 	virtualPeers
@@ -144,5 +146,58 @@ describe('chain labels', () => {
 		expect(stageTitle(0, 1, 'listen')).toBe(
 			'Hop 1 \u00b7 binds the port \u00b7 dialed from this machine'
 		);
+	});
+});
+
+describe('routeSummary', () => {
+	test('a local proxy entry with no chains goes straight to the target its clients pick', () => {
+		expect(routeSummary(rule({}))).toEqual({
+			entry: 'local',
+			exit: 'proxy',
+			listenHops: [],
+			exitHops: []
+		});
+	});
+
+	test('both chains read in the order a connection passes them; load-balanced hops count their spares', () => {
+		const route = routeSummary(
+			rule(
+				{
+					host: '10.0.0.5',
+					port: 22,
+					way: ['socks5://u:p@exit.example:1080', { lb: ['ssh://a.example', 'ssh://b.example'] }]
+				},
+				{ way: ['ssh://ops@edge.example:22', 'nc: inner 22'] }
+			)
+		);
+		expect(route.entry).toBe('remote');
+		expect(route.exit).toBe('target');
+		expect(route.listenHops.map((hop) => [hop.label, hop.title])).toEqual([
+			['edge.example', 'Hop 1 \u00b7 binds the port'],
+			['nc: inner 22', 'Hop 2 \u00b7 dialed from this machine']
+		]);
+		// The hop dialed first leads; the exit node next to the target closes the chain.
+		expect(route.exitHops.map((hop) => [hop.label, hop.title, hop.urls])).toEqual([
+			[
+				'a.example +1',
+				'Hop 2 \u00b7 entry node \u00b7 dialed from this machine',
+				['ssh://a.example', 'ssh://b.example']
+			],
+			['exit.example', 'Hop 1 \u00b7 exit node', ['socks5://u:p@exit.example:1080']]
+		]);
+	});
+
+	test('virtual channels are entries and exits of their own', () => {
+		expect(
+			routeSummary(rule({ virtual: 'exit' }, { host: '', port: 0, virtual: 'in' }))
+		).toMatchObject({
+			entry: 'virtual',
+			exit: 'virtual'
+		});
+	});
+
+	test('hopHost keeps only the host of a URL and the display form of anything else', () => {
+		expect(hopHost('ssh://ops:secret@[::1]:22')).toBe('::1');
+		expect(hopHost('cmd:ssh -W %h:%p jump')).toBe('cmd:ssh -W %h:%p jump');
 	});
 });
