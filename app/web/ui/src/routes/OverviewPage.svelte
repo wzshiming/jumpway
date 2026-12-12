@@ -342,11 +342,23 @@
 								<Skeleton class="h-5 w-9 rounded-full" />
 							</div>
 						</div>
-						<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-							{#each { length: 3 } as _, row (row)}
-								<Skeleton class="my-0.5 h-4 w-14" />
-								<Skeleton class="my-0.5 h-4 w-3/4" />
-							{/each}
+						<!-- A local entry, an exit chain with one row of hops and a target: rails, captions and values one line (1lh) of the type they stand in for. -->
+						<div class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 text-sm">
+							<Skeleton class="size-6 rounded-full" />
+							<div class="pb-2">
+								<Skeleton class="h-[1lh] w-2/5 text-xs" />
+								<Skeleton class="h-[1lh] w-3/5 text-[13px]" />
+							</div>
+							<span></span>
+							<div class="pb-2 text-xs">
+								<Skeleton class="h-[1lh] w-1/3" />
+								<Skeleton class="mt-1 h-[calc(1lh+4px)] w-1/2 rounded text-[12px]" />
+							</div>
+							<Skeleton class="size-6 rounded-full" />
+							<div>
+								<Skeleton class="h-[1lh] w-1/2 text-xs" />
+								<Skeleton class="h-[1lh] w-2/5 text-[13px]" />
+							</div>
 						</div>
 						<!-- Sized like the stacked rates with their line and the icon actions so the footer wraps where a card's does. -->
 						<div

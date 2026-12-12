@@ -87,7 +87,7 @@ test('the overview shows KPIs and one card per rule from the API', async ({ page
 	const office = cards.nth(0);
 	await expect(office).toContainText('office');
 	await expect(office).toContainText('127.0.0.1:18097');
-	await expect(office).toContainText('2 hops');
+	await expect(office).toContainText('Exit chain · 2 hops');
 	await expect(office).toContainText('12.0 KB/s');
 	await expect(office.getByRole('link', { name: 'Edit' })).toHaveAttribute(
 		'href',
@@ -904,7 +904,12 @@ test('a card switch re-reads the rule, writes it back with only `disabled` chang
 	]);
 	await expect(page.getByRole('status').filter({ hasText: 'Saved and applied.' })).toBeVisible();
 	await expect.poll(() => count(api, 'GET /apis/configs/status')).toBeGreaterThan(statusReads);
-	expect(await page.content()).not.toContain('third.example');
+	// The card now draws the stored rule: the hop added behind its back is dialed first.
+	await expect(office.locator('[data-route-segment="forward"] [data-route-hop]')).toHaveText([
+		'third.example',
+		'bastion.example +1',
+		'hop-a.example'
+	]);
 
 	// Enabling drops `disabled` and keeps the credentials exactly as stored.
 	const lab = cards.nth(3);

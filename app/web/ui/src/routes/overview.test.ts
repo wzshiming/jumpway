@@ -300,7 +300,12 @@ test('switching a rule off re-reads it, PUTs it back with only `disabled` added,
 	expect(requested('GET /apis/configs/status')).toBe(statusReads + 1);
 	expect(toastTexts('status')).toEqual(['Saved and applied.']);
 	expect(toastTexts('alert')).toEqual([]);
-	expect(target.innerHTML).not.toContain('third.example');
+	// The card now draws the stored rule: the hop added behind its back is dialed first.
+	expect(
+		Array.from(
+			card('office').querySelectorAll('[data-route-segment="forward"] [data-route-hop]')
+		).map((hop) => hop.textContent?.trim())
+	).toEqual(['third.example', 'bastion.example +1', 'hop-a.example']);
 });
 
 test('switching a disabled rule on drops `disabled` and keeps its credentials and every other field', async () => {
@@ -736,15 +741,18 @@ test('virtual cards label channels as virtual:// and link peers by channel; a da
 		'lan-entry',
 		'orphan'
 	]);
-	const dds = (name: string) => Array.from(card(name).querySelectorAll('dl dd'));
+	const node = (name: string, kind: 'entry' | 'target') =>
+		card(name).querySelector(`[data-route-node="${kind}"]`)!;
 	expect(compact(card('shared-exit').querySelector('header p'))).toBe('Proxy');
-	expect(dds('shared-exit')[0].textContent).toContain('virtual://exit');
-	expect(compact(dds('shared-exit')[0].querySelector('[data-virtual-peers]'))).toBe(
+	expect(node('shared-exit', 'entry').textContent).toContain('Listens on a virtual channel');
+	expect(node('shared-exit', 'entry').textContent).toContain('virtual://exit');
+	expect(compact(node('shared-exit', 'entry').querySelector('[data-virtual-peers]'))).toBe(
 		'Incoming rules lan-entry'
 	);
 	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/rules/lan-entry']]);
 	expect(compact(card('lan-entry').querySelector('header p'))).toBe('Port forward');
-	expect(dds('lan-entry')[1].textContent).toContain('virtual://exit');
+	expect(node('lan-entry', 'target').textContent).toContain('Into a virtual channel');
+	expect(node('lan-entry', 'target').textContent).toContain('virtual://exit');
 	expect(peersOf('lan-entry')).toEqual([['shared-exit', '#/rules/shared-exit']]);
 	expect(peersOf('orphan')).toEqual([]);
 	expect(compact(card('orphan').querySelector('[data-virtual-peers]'))).toBe(
@@ -798,6 +806,67 @@ test('the Rules KPI counts running rules and lists the other states in the card 
 	sinceSpans()[0].dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toBe(formatDateTime(since));
+});
+
+test('a card draws its route: a multi-hop listen chain carries a remote entry back here, the exit chain runs on to the target, hops name their role with masked URLs', async () => {
+	rules.push(
+		{
+			name: 'deep-listen',
+			listen: {
+				host: '0.0.0.0',
+				port: 8443,
+				way: ['ssh://ops:secret@public.example:22', 'ssh://ops@dmz.example:22']
+			},
+			forward: { host: '127.0.0.1', port: 3000 }
+		},
+		{
+			name: 'both-ways',
+			listen: { host: '0.0.0.0', port: 9000, way: ['ssh://ops@edge.example:22'] },
+			forward: { way: ['ssh://ops@exit-us.example:22', 'socks5://mid.example:1080'] }
+		}
+	);
+	await render();
+	const steps = (name: string) =>
+		Array.from(card(name).querySelectorAll<HTMLElement>('[data-route] > li')).map(
+			(step) => step.dataset.routeNode ?? step.dataset.routeSegment
+		);
+	const hops = (name: string, role: 'listen' | 'forward') =>
+		Array.from(card(name).querySelectorAll(`[data-route-segment="${role}"] [data-route-hop]`)).map(
+			(hop) => hop.textContent?.trim()
+		);
+	// A local entry is this machine itself: no listen chain, no separate machine node.
+	expect(steps('office')).toEqual(['entry', 'forward', 'target']);
+	expect(steps('deep-listen')).toEqual(['entry', 'listen', 'local', 'forward', 'target']);
+	expect(steps('both-ways')).toEqual(['entry', 'listen', 'local', 'forward', 'target']);
+	expect(compact(card('deep-listen').querySelector('[data-route-node="entry"]'))).toBe(
+		'Listens on public.example 0.0.0.0:8443'
+	);
+	expect(hops('deep-listen', 'listen')).toEqual(['public.example', 'dmz.example']);
+	expect(hops('deep-listen', 'forward')).toEqual([]);
+	expect(compact(card('deep-listen').querySelector('[data-route-segment="forward"]'))).toBe(
+		'Exit chain \u00b7 direct'
+	);
+	expect(hops('both-ways', 'listen')).toEqual(['edge.example']);
+	expect(hops('both-ways', 'forward')).toEqual(['mid.example', 'exit-us.example']);
+	expect(compact(card('both-ways').querySelector('[data-route-segment="listen"] p'))).toBe(
+		'Listen chain \u00b7 1 hop'
+	);
+	expect(compact(card('both-ways').querySelector('[data-route-segment="forward"] p'))).toBe(
+		'Exit chain \u00b7 2 hops'
+	);
+	// A listen chain is drawn dashed, an exit chain solid.
+	const rail = (name: string, role: string) =>
+		card(name).querySelector(`[data-route-segment="${role}"] [aria-hidden="true"] span`)!;
+	expect(rail('both-ways', 'listen').classList.contains('border-dashed')).toBe(true);
+	expect(rail('both-ways', 'forward').classList.contains('border-dashed')).toBe(false);
+
+	const chip = card('deep-listen').querySelector<HTMLElement>(
+		'[data-route-segment="listen"] [data-route-hop] span'
+	)!;
+	chip.dispatchEvent(new Event('pointerenter'));
+	flushSync();
+	expect(tooltipText()).toBe('Hop 1 \u00b7 binds the port\nssh://xxxxx@public.example:22');
+	expect(target.innerHTML).not.toContain('secret');
 });
 
 test('the KPI strip reads in Chinese too', async () => {
@@ -863,11 +932,13 @@ test('the card grid follows its own width, titles wrap to two lines instead of t
 		expect(title.classList.contains('line-clamp-2'), name).toBe(true);
 		expect(title.classList.contains('break-words'), name).toBe(true);
 		expect(title.classList.contains('truncate'), name).toBe(false);
-		const addresses = Array.from(card(name!).querySelectorAll<HTMLElement>('dl dd')).slice(0, 2);
-		expect(addresses.map((address) => address.classList.contains('font-mono'))).toEqual([
-			true,
-			true
-		]);
+		const addresses = Array.from(
+			card(name!).querySelectorAll<HTMLElement>('[data-route-address].font-mono')
+		);
+		// The entry always, the target unless a proxy client picks it.
+		expect(addresses.length, name).toBe(
+			rules.find((rule) => rule.name === name)!.forward.port ? 2 : 1
+		);
 		for (const address of addresses) {
 			expect(address.classList.contains('break-all'), name).toBe(false);
 			expect(address.classList.contains('[overflow-wrap:anywhere]'), name).toBe(true);

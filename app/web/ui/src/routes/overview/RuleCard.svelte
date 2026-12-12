@@ -6,7 +6,7 @@
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import DirectionArrow from '../../lib/components/stats/DirectionArrow.svelte';
 	import Sparkline from '../../lib/components/stats/Sparkline.svelte';
-	import VirtualPeers from '../../lib/components/rules/VirtualPeers.svelte';
+	import RoutePath from '../../lib/components/rules/RoutePath.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
 	import StatusChip, { type ChipState } from '../../lib/components/ui/StatusChip.svelte';
@@ -18,7 +18,6 @@
 	import { DIRECTIONS } from '../../lib/traffic';
 	import { trend } from '../../lib/trend.svelte';
 	import type { Rule, RuleStatus, Stats } from '../../lib/types';
-	import { normalizeWay } from '../../lib/way';
 
 	interface Props {
 		rule: Rule;
@@ -55,8 +54,6 @@
 	});
 	const address = $derived(runtime?.address ?? listenAddress(rule));
 	const target = $derived(runtime?.target ?? forwardTarget(rule));
-	const remote = $derived(runtime?.remote ?? normalizeWay(rule.listen.way).length > 0);
-	const hops = $derived(normalizeWay(rule.forward.way).length);
 	const titleId = $derived('rule-' + encodeURIComponent(rule.name));
 </script>
 
@@ -75,8 +72,7 @@
 				{rule.name}
 			</a>
 			<p class="mt-0.5 text-xs text-fg-muted">
-				{isForward(rule) ? t('portForward') : t('proxy')}{#if remote}
-					&nbsp;&middot; {t('remote')}{/if}
+				{isForward(rule) ? t('portForward') : t('proxy')}
 				<HelpTip concept={t('mode')} text={t('help.mode')} />
 			</p>
 		</div>
@@ -103,35 +99,7 @@
 			/>
 		</div>
 	</header>
-	<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-		<dt class="flex items-center gap-1 text-fg-muted">
-			{t('listen')}
-			<HelpTip concept={t('listen')} text={t('help.listen')} />
-		</dt>
-		<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">
-			{address}
-			{#if rule.listen.virtual}
-				<VirtualPeers side="listen" channel={rule.listen.virtual} {rules} self={rule.name} />
-			{/if}
-		</dd>
-		<dt class="flex items-center gap-1 text-fg-muted">
-			{t('target')}
-			<HelpTip concept={t('target')} text={t('help.target')} />
-		</dt>
-		<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">
-			{target || DASH}
-			{#if rule.forward.virtual}
-				<VirtualPeers side="forward" channel={rule.forward.virtual} {rules} self={rule.name} />
-			{/if}
-		</dd>
-		<dt class="flex items-center gap-1 text-fg-muted">
-			{t('exitChain')}
-			<HelpTip concept={t('exitChain')} text={t('help.exitChain')} />
-		</dt>
-		<dd>
-			{hops === 0 ? t('direct') : hops === 1 ? t('hopCountOne') : t('hopCount', { count: hops })}
-		</dd>
-	</dl>
+	<RoutePath {rule} {rules} {address} {target} />
 	{#if runtime?.error}
 		<p class="line-clamp-2 text-xs break-words text-danger">{redactCredentials(runtime.error)}</p>
 	{/if}

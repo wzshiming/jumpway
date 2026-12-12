@@ -253,11 +253,14 @@ export const zh = {
 		'状态：规则的监听是否正在运行。重试中：监听尚未启动成功，括号内为连续失败次数，仍在继续尝试。',
 	'help.mode':
 		'模式：代理规则为 HTTP、SOCKS4、SOCKS5 和 SSH 客户端服务，由客户端自行选择目标；端口转发规则把每条连接都转发到同一个目标。',
-	'help.listen':
-		'监听：客户端连接的主机和端口。配置了经由监听链路时，由第一个节点在其所在机器上绑定。',
-	'help.target': '目标：端口转发规则把每条连接转发到的主机和端口，从出口节点连接。',
-	'help.exitChain':
-		'出口链路：出站时由本机连接的代理。节点 1 是紧邻目标的出口节点，最后一个节点最先被连接；留空表示直连。',
+	'help.route.entry':
+		'入口：客户端连接的位置。可以在本机；也可以在监听链路第一个节点所在的机器上，由它绑定端口并把连接接回本机；或者是一个虚拟通道，由其他规则转发进来。',
+	'help.route.listenChain':
+		'监听链路：把远端入口的连接接回本机的代理，按连接经过的顺序排列。节点 1 绑定端口，最后一个节点由本机直接连接。',
+	'help.route.target':
+		'目标：连接的终点，从出口链路的最后一个节点连接。端口转发规则把每条连接都转发到同一个 host:port；代理规则连接客户端请求的 host:port；虚拟通道则把连接交给监听该通道的规则。',
+	'help.route.exitChain':
+		'出口链路：连接离开时经过的代理，按经过顺序排列。第一个由本机直接连接，最后一个是连接目标的出口节点。直连表示不经过代理。',
 	'help.endpoints': '端点：这台主机上不同的代理 URL（scheme://host:port），涵盖所有规则和节点。',
 	'help.path':
 		'路径：此连接实际经过的路线，从本机依次经过各代理 URL 到达目标；“复用连接”表示该节点通过已有的传输通道到达。',
@@ -274,6 +277,15 @@ export const zh = {
 	edit: '编辑',
 	hopCount: '{count} 个节点',
 	hopCountOne: '1 个节点',
+	routeEntryLocal: '在本机监听',
+	routeEntryRemote: '在 {host} 上监听',
+	routeEntryVirtual: '在虚拟通道上监听',
+	routeListenChain: '监听链路',
+	routeExitChain: '出口链路',
+	routeTarget: '目标',
+	routeTargetProxy: '目标由客户端指定',
+	routeTargetVirtual: '转入虚拟通道',
+	routeAnyTarget: '任意 host:port',
 	disabled: '已禁用',
 
 	// Forms and dialogs
