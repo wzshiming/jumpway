@@ -744,7 +744,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	const sets = form.getByLabel('Sets', { exact: true });
 	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('pf');
 	await expect(rules).toHaveValue(
-		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353\ntcp\nudp'
+		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
 	);
 	await expect(sets).toHaveValue('office = 10.8.0.0/16');
 

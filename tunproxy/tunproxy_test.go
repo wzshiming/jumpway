@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/tun"
 	"golang.org/x/net/dns/dnsmessage"
 	wgtun "golang.zx2c4.com/wireguard/tun"
@@ -884,5 +885,62 @@ func TestDNSDialSendsTheDirectServersThroughTheDirectDialer(test *testing.T) {
 	}
 	if dnsDial(dial, DNS{}) == nil {
 		test.Fatal("dnsDial without Direct is nil")
+	}
+}
+
+func TestDirectFallbackAsksTheAddressedDirectServerAfterTheGlobalOne(test *testing.T) {
+	query, err := (&dnsmessage.Message{
+		Header:    dnsmessage.Header{ID: 7, RecursionDesired: true},
+		Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName("host.tailnet.ts.net."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+	}).Pack()
+	if err != nil {
+		test.Fatal(err)
+	}
+	reply := func(rcode dnsmessage.RCode) []byte {
+		b, err := (&dnsmessage.Message{Header: dnsmessage.Header{ID: 7, Response: true, RCode: rcode}}).Pack()
+		if err != nil {
+			test.Fatal(err)
+		}
+		return b
+	}
+	direct := func(server netip.AddrPort) bool {
+		return server.Addr().Is4() && server.Addr().IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(server.Addr())
+	}
+	const global = "1.1.1.1:53"
+	for _, scenario := range []struct {
+		name     string
+		server   string
+		global   func() ([]byte, error)
+		wantAsks []string
+		want     dnsmessage.RCode
+	}{
+		{"a direct server after NXDOMAIN", "100.100.100.100:53", func() ([]byte, error) { return reply(dnsmessage.RCodeNameError), nil }, []string{global, "100.100.100.100:53"}, dnsmessage.RCodeSuccess},
+		{"a direct server after a failure", "192.168.1.1:53", func() ([]byte, error) { return nil, errors.ErrUnsupported }, []string{global, "192.168.1.1:53"}, dnsmessage.RCodeSuccess},
+		{"a direct server after no reply", "192.168.1.1:53", func() ([]byte, error) { return nil, nil }, []string{global, "192.168.1.1:53"}, dnsmessage.RCodeSuccess},
+		{"the global answer of a direct server", "100.100.100.100:53", func() ([]byte, error) { return reply(dnsmessage.RCodeSuccess), nil }, []string{global}, dnsmessage.RCodeSuccess},
+		{"NXDOMAIN of another server", "8.8.8.8:53", func() ([]byte, error) { return reply(dnsmessage.RCodeNameError), nil }, []string{global}, dnsmessage.RCodeNameError},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var asks []string
+			next := dns.ResolverFunc(func(_ context.Context, q *dns.Query) ([]byte, error) {
+				asks = append(asks, q.Upstreams...)
+				if q.Upstreams[0] == global {
+					return scenario.global()
+				}
+				return reply(dnsmessage.RCodeSuccess), nil
+			})
+			got, err := directFallback(direct)(next).Resolve(context.Background(), &dns.Query{Message: query, Server: scenario.server, Upstreams: []string{global}})
+			if err != nil {
+				test.Fatal(err)
+			}
+			if !reflect.DeepEqual(asks, scenario.wantAsks) {
+				test.Fatalf("asked %q, want %q", asks, scenario.wantAsks)
+			}
+			var p dnsmessage.Parser
+			header, err := p.Start(got)
+			if err != nil || header.RCode != scenario.want {
+				test.Fatalf("got rcode %v (%v), want %v", header.RCode, err, scenario.want)
+			}
+		})
 	}
 }

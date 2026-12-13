@@ -5,6 +5,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/wzshiming/netflow"
@@ -12,6 +13,7 @@ import (
 	"github.com/wzshiming/netflow/handler/tcp"
 	"github.com/wzshiming/netflow/handler/udp"
 	"github.com/wzshiming/tun"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // BypassPrefixes keeps the entries of a NO_PROXY-style list that are IPs or CIDRs, as routes cannot match hostnames.
@@ -53,7 +55,8 @@ type Options struct {
 type DNS struct {
 	// AsUDP serves port 53 like any other UDP port instead of relaying it as DNS over TCP.
 	AsUDP bool
-	// Server, unless empty, is the host:port every DNS-over-TCP connection dials instead of the addressed server.
+	// Server, unless empty, is the host:port every DNS-over-TCP connection dials instead of the addressed server;
+	// a query sent to a server of Direct goes on to that server when Server answers NXDOMAIN or fails, see directFallback.
 	Server string
 	// Idle ends a DNS session after this long without queries or replies; 0 means 10s.
 	Idle time.Duration
@@ -103,6 +106,10 @@ func Handler(opts Options) netflow.Handler {
 		}
 		if opts.DNS.NoIPv6 {
 			handler.Middleware = append(handler.Middleware, dns.FilterAAAA(nil))
+		}
+		if opts.DNS.Server != "" && opts.DNS.Direct != nil {
+			// Innermost, so that the filters see the reply it settles on.
+			handler.Middleware = append(handler.Middleware, directFallback(opts.DNS.Direct))
 		}
 		m.Handle("udp", ":53", handler)
 	}
@@ -167,6 +174,40 @@ func (f wrappingFlow) Accept() (net.Conn, error) {
 		return nil, err
 	}
 	return f.wrap(conn), nil
+}
+
+// directFallback asks the server a query was sent to, when direct names it, once the upstreams answered NXDOMAIN, gave
+// no reply or failed: a server of the LAN, a VPN or the machine itself knows names the global server does not, such as
+// those MagicDNS of Tailscale answers at 100.100.100.100, while every other name keeps the answer of the global server.
+func directFallback(direct func(netip.AddrPort) bool) dns.Middleware {
+	return func(next dns.Resolver) dns.Resolver {
+		return dns.ResolverFunc(func(ctx context.Context, q *dns.Query) ([]byte, error) {
+			server, err := netip.ParseAddrPort(q.Server)
+			if err != nil || !direct(netip.AddrPortFrom(server.Addr().Unmap(), server.Port())) || slices.Equal(q.Upstreams, []string{q.Server}) {
+				return next.Resolve(ctx, q)
+			}
+			reply, err := next.Resolve(ctx, q)
+			if err == nil && reply != nil && !nxdomain(reply) {
+				return reply, nil
+			}
+			if ctx.Err() != nil {
+				return reply, err
+			}
+			addressed := *q
+			addressed.Upstreams = []string{q.Server}
+			if local, localErr := next.Resolve(ctx, &addressed); localErr == nil && local != nil {
+				return local, nil
+			}
+			return reply, err
+		})
+	}
+}
+
+// nxdomain reports whether reply is a DNS reply of NXDOMAIN.
+func nxdomain(reply []byte) bool {
+	var p dnsmessage.Parser
+	header, err := p.Start(reply)
+	return err == nil && header.RCode == dnsmessage.RCodeNameError
 }
 
 // dnsDial is dial, but for the servers options.Direct names, which go through options.DirectDialer.

@@ -532,7 +532,7 @@ test("TUN: stored settings load into their own form, which validates the MTU, sa
 	// Unset lists show their defaults.
 	expect(field('tun-routes').value).toBe('0.0.0.0/0\n::/0');
 	expect(field('tun-exclude').value).toBe(
-		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8'
+		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8\n100.64.0.0/10\nfd7a:115c:a1e0::/48'
 	);
 	expect(field('tun-include').value).toBe('169.254.169.254');
 	expect(target.querySelector<HTMLSelectElement>('#tun-strict-routes')!.value).toBe('');
@@ -573,7 +573,7 @@ test("TUN: stored settings load into their own form, which validates the MTU, sa
 	click(button('Reset Exclude to its default', tunForm()));
 	await settle();
 	expect(field('tun-exclude').value).toBe(
-		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8'
+		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8\n100.64.0.0/10\nfd7a:115c:a1e0::/48'
 	);
 
 	fail.set('PUT /apis/configs/tun', 'tun.routes[0]: "lan" must be an IP or a CIDR');
@@ -593,7 +593,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(backend.value).toBe('pf');
 	// Unset rules show the defaults.
 	expect(field('tproxy-rules').value).toBe(
-		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353\ntcp\nudp'
+		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
 	);
 	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
 	expect(badge(tproxyForm())).toBeNull();

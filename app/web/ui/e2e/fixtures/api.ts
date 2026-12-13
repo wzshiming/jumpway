@@ -557,7 +557,7 @@ export const defaultsFixture: Defaults = {
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 1500,
 		routes: ['0.0.0.0/0', '::/0'],
-		exclude: ['127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/3', '::/8', 'fe80::/10', 'ff00::/8'],
+		exclude: ['127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/3', '::/8', 'fe80::/10', 'ff00::/8', '100.64.0.0/10', 'fd7a:115c:a1e0::/48'],
 		include: ['64:ff9b::/96', '64:ff9b:1::/48']
 	},
 	tproxy: {
@@ -565,7 +565,7 @@ export const defaultsFixture: Defaults = {
 		rules: [
 			'udp:53',
 			'pass@reserved,local,no_proxy',
-			'pass:udp:67-68,137-138,1900,5353',
+			'pass:udp:67-68,137-138,1900,5353,41641',
 			'tcp',
 			'udp'
 		]

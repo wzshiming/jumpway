@@ -1563,7 +1563,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Exclude lists the IPs and CIDRs of Routes left to the existing routes; empty means DefaultTUNExclude, the blocks no route reaches.\n"
+      "description": "Exclude lists the IPs and CIDRs of Routes left to the existing routes; empty means DefaultTUNExclude, the blocks no route reaches and those of overlay networks such as Tailscale.\n"
      },
      "include": {
       "type": "array",

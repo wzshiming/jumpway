@@ -1464,8 +1464,8 @@ func TestTUNConfigKeepsTheDefaultsOfUnsetSettings(test *testing.T) {
 	defaults := tun.DefaultConfig()
 	got := tunConfig(nil, config.TUN{})
 	if got.Name != tunName() || !reflect.DeepEqual(got.Addresses, defaults.Addresses) || got.MTU != defaults.MTU ||
-		!reflect.DeepEqual(got.Routes, defaults.Routes) || got.Linux.StrictRoutes {
-		test.Fatalf("tunConfig without settings = %+v, want tun's defaults named %q", got, tunName())
+		!reflect.DeepEqual(got.Routes, ttTUNRoutes(defaults.Addresses)) || got.Linux.StrictRoutes {
+		test.Fatalf("tunConfig without settings = %+v, want tun's defaults named %q but for the overlay networks", got, tunName())
 	}
 	if addresses := tunAddresses(config.TUN{Addresses: []string{"fd00::1/64"}}); !reflect.DeepEqual(addresses, []netip.Prefix{netip.MustParsePrefix("fd00::1/64")}) {
 		test.Fatalf("tunAddresses = %v, want the configured one", addresses)
@@ -1509,10 +1509,13 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 	}
 }
 
-// ttTUNRoutes is what tun routes by default for addresses, less the networks of bypass.
+// ttOverlayNetworks are the blocks of overlay networks such as Tailscale that JumpWay leaves off the TUN on top of tun's defaults.
+var ttOverlayNetworks = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
+
+// ttTUNRoutes is what JumpWay routes by default for addresses, tun's default routes less the overlay networks, less the networks of bypass.
 func ttTUNRoutes(addresses []netip.Prefix, bypass ...string) []netip.Prefix {
 	var prefixes []netip.Prefix
-	for _, network := range bypass {
+	for _, network := range slices.Concat(ttOverlayNetworks, bypass) {
 		prefixes = append(prefixes, netip.MustParsePrefix(network))
 	}
 	return tun.DefaultRoutes(addresses).Difference(netset.PrefixesOf(prefixes...)).Prefixes()
@@ -1521,8 +1524,20 @@ func ttTUNRoutes(addresses []netip.Prefix, bypass ...string) []netip.Prefix {
 func TestTUNConfigDefaultsRouteWhatTunRoutes(test *testing.T) {
 	for _, addresses := range [][]string{nil, {"198.18.0.1/30"}, {"fd00::1/64"}} {
 		got := tunConfig(nil, config.TUN{Addresses: addresses})
-		if want := tun.DefaultRoutes(got.Addresses).Prefixes(); !reflect.DeepEqual(got.Routes, want) {
-			test.Errorf("tunConfig of %v routes %v, want tun's %v", addresses, got.Routes, want)
+		if want := ttTUNRoutes(got.Addresses); !reflect.DeepEqual(got.Routes, want) {
+			test.Errorf("tunConfig of %v routes %v, want tun's %v less the overlay networks", addresses, got.Routes, want)
+		}
+	}
+	// Tailscale's hosts and MagicDNS stay with Tailscale's interface, and JumpWay's own sockets to them unbound.
+	routes := netset.PrefixesOf(tunConfig(nil, config.TUN{}).Routes...)
+	for _, addr := range []string{"100.100.100.100", "100.101.102.103", "fd7a:115c:a1e0::53"} {
+		if routes.Contains(netip.MustParseAddr(addr)) {
+			test.Errorf("the default TUN routes %s", addr)
+		}
+	}
+	for _, addr := range []string{"100.63.255.255", "100.128.0.0", "fd7a:115c:a1e1::1"} {
+		if !routes.Contains(netip.MustParseAddr(addr)) {
+			test.Errorf("the default TUN leaves %s out", addr)
 		}
 	}
 	// The NAT64 prefixes stay routed though no_proxy holds ::/8.

@@ -182,7 +182,7 @@ type TUN struct {
 	MTU uint32 `yaml:"mtu,omitempty" json:"mtu,omitempty"`
 	// Routes lists the IPs and CIDRs routed into the TUN; empty means DefaultTUNRoutes, every destination.
 	Routes []string `yaml:"routes,omitempty" json:"routes,omitempty"`
-	// Exclude lists the IPs and CIDRs of Routes left to the existing routes; empty means DefaultTUNExclude, the blocks no route reaches.
+	// Exclude lists the IPs and CIDRs of Routes left to the existing routes; empty means DefaultTUNExclude, the blocks no route reaches and those of overlay networks such as Tailscale.
 	Exclude []string `yaml:"exclude,omitempty" json:"exclude,omitempty"`
 	// Include lists the IPs and CIDRs routed into the TUN all the same though Exclude or no_proxy holds them; empty means DefaultTUNInclude, the NAT64 prefixes.
 	Include []string `yaml:"include,omitempty" json:"include,omitempty"`
@@ -190,10 +190,13 @@ type TUN struct {
 	StrictRoutes bool `yaml:"strict_routes,omitempty" json:"strict_routes,omitempty"`
 }
 
-// The destinations the TUN entry captures by default: every one that a route reaches, the NAT64 prefixes within ::/8 included.
+// The destinations the TUN entry captures by default: every one that a route reaches, the NAT64 prefixes within ::/8
+// included, but the shared address space 100.64.0.0/10 and the IPv6 block of Tailscale, fd7a:115c:a1e0::/48, where
+// Tailscale and other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections
+// to such a host, a hop or the DNS server 100.100.100.100, leave through those interfaces rather than the default one.
 var (
 	DefaultTUNRoutes  = []string{"0.0.0.0/0", "::/0"}
-	DefaultTUNExclude = []string{"127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3", "::/8", "fe80::/10", "ff00::/8"}
+	DefaultTUNExclude = []string{"127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3", "::/8", "fe80::/10", "ff00::/8", "100.64.0.0/10", "fd7a:115c:a1e0::/48"}
 	DefaultTUNInclude = []string{"64:ff9b::/96", "64:ff9b:1::/48"}
 )
 
@@ -213,11 +216,12 @@ type TPROXY struct {
 const NoProxySet = "no_proxy"
 
 // DefaultTPROXYRules capture the DNS queries to every server, then let the reserved blocks, the machine itself, no_proxy
-// and the UDP the machine needs on its local network through, and capture every other TCP connection and UDP datagram.
+// and the UDP the machine needs on its local network or Tailscale its WireGuard tunnels through, and capture every other
+// TCP connection and UDP datagram.
 var DefaultTPROXYRules = []string{
 	"udp:53",
 	"pass@reserved,local," + NoProxySet,
-	"pass:udp:67-68,137-138,1900,5353",
+	"pass:udp:67-68,137-138,1900,5353,41641",
 	"tcp",
 	"udp",
 }
