@@ -228,9 +228,9 @@ func TestE2ETrayTPROXYUDPThroughRule(t *testing.T) {
 func TestE2ETrayTPROXYRefusesTheDisabledFamilyAtOnce(t *testing.T) {
 	ttE2ETPROXYGate(t)
 	hop := ttStartE2EHop(t, bypass.NewDialer(), ttE2ETarget4)
-	// With IPv4 kept out of the DNS answers, a captured IPv4 connection is refused rather than dialed through the way;
+	// With ip.disable_ipv4, a captured IPv4 connection is refused rather than dialed through the way;
 	// the runner has no IPv6 to test the usual case, IPv6 kept out, with.
-	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}, DNS: config.DNS{DisableIPv4: true}}
+	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}, IP: config.IP{DisableIPv4: true}}
 	conf.Rules[0].Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + hop.addr}}}
 	app := ttE2ETPROXYApp(t, conf)
 	ttE2ESelectTPROXY(t, app)

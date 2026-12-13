@@ -4,6 +4,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	IP,
 	NoProxy,
 	RawConfig,
 	Rule,
@@ -128,6 +129,9 @@ export const configsApi = {
 	getDNS: (signal?: AbortSignal) => request<DNS>(CONFIGS + '/dns', { signal }),
 	updateDNS: (dns: DNS, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/dns', { method: 'PUT', body: dns, signal }),
+	getIP: (signal?: AbortSignal) => request<IP>(CONFIGS + '/ip', { signal }),
+	updateIP: (ip: IP, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/ip', { method: 'PUT', body: ip, signal }),
 	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
 	getTUN: (signal?: AbortSignal) => request<TUN>(CONFIGS + '/tun', { signal }),
 	updateTUN: (tun: TUN, signal?: AbortSignal) =>

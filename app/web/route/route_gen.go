@@ -130,6 +130,20 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/dns").Handler(__operationPutConfigsDNS)
 
+	// Registered routing GET /configs/ip
+	var __operationGetConfigsIP http.Handler
+	__operationGetConfigsIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsIP(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/ip").Handler(__operationGetConfigsIP)
+
+	// Registered routing PUT /configs/ip
+	var __operationPutConfigsIP http.Handler
+	__operationPutConfigsIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsIP(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/ip").Handler(__operationPutConfigsIP)
+
 	var __operationGetConfigsUDP http.Handler
 	__operationGetConfigsUDP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationGetConfigsUDP(_configsService, w, r)
@@ -368,6 +382,29 @@ func _requestBodyDNS(w http.ResponseWriter, r *http.Request) (_dns *githubComWzs
 	}
 
 	err = json.Unmarshal(__dns, &_dns)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyIP Parsing the body for of ip
+func _requestBodyIP(w http.ResponseWriter, r *http.Request) (_ip *githubComWzshimingJumpwayConfig.IP, err error) {
+
+	defer r.Body.Close()
+
+	var __ip []byte
+	__ip, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__ip, &_ip)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 
@@ -631,6 +668,35 @@ func _operationPutConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 
 	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.
 	_err = s.UpdateDNS(_dns)
+
+	// Response code 400 Bad Request for err.
+	if _err != nil {
+		http.Error(w, _err.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsIP Is the route of UpdateIP
+func _operationPutConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.ip
+	var _ip *githubComWzshimingJumpwayConfig.IP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.err
+	var _err error
+
+	// Parsing ip.
+	_ip, _err = _requestBodyIP(w, r)
+	if _err != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.
+	_err = s.UpdateIP(_ip)
 
 	// Response code 400 Bad Request for err.
 	if _err != nil {
@@ -1094,6 +1160,53 @@ func _operationGetConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 	w.Write(__dns_1)
+
+	return
+}
+
+// _operationGetConfigsIP Is the route of GetIP
+func _operationGetConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.ip
+	var _ip_1 *githubComWzshimingJumpwayConfig.IP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.err
+	var _err error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.
+	_ip_1, _err = s.GetIP()
+
+	// Response code 200 OK for ip.
+	if _ip_1 != nil {
+		var __ip_1 []byte
+		__ip_1, _err = json.Marshal(_ip_1)
+		if _err != nil {
+			http.Error(w, _err.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__ip_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err != nil {
+		http.Error(w, _err.Error(), 400)
+		return
+	}
+
+	var __ip_1 []byte
+	__ip_1, _err = json.Marshal(_ip_1)
+	if _err != nil {
+		http.Error(w, _err.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__ip_1)
 
 	return
 }

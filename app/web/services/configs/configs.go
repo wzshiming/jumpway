@@ -40,6 +40,7 @@ type RuleStatus struct {
 type Defaults struct {
 	UDP    config.UDP    `json:"udp"`
 	DNS    config.DNS    `json:"dns"`
+	IP     config.IP     `json:"ip"`
 	TUN    config.TUN    `json:"tun"`
 	TPROXY config.TPROXY `json:"tproxy"`
 }
@@ -339,6 +340,28 @@ func (s *ConfigsService) UpdateDNS(dns *config.DNS) (err error) {
 	}
 	return s.modify(func(conf *config.Config) error {
 		conf.DNS = *dns
+		return nil
+	})
+}
+
+// GetIP returns the IP families the TUN and TPROXY entries use
+// #route:"GET /ip"#
+func (s *ConfigsService) GetIP() (ip *config.IP, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.IP, nil
+}
+
+// UpdateIP replaces the IP families the TUN and TPROXY entries use
+// #route:"PUT /ip"#
+func (s *ConfigsService) UpdateIP(ip *config.IP) (err error) {
+	if ip == nil {
+		return errors.New("ip is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.IP = *ip
 		return nil
 	})
 }

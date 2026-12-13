@@ -17,6 +17,8 @@ type Config struct {
 	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`
 	// DNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.
 	DNS DNS `yaml:"dns,omitempty" json:"dns,omitempty,omitzero"`
+	// IP is the IP families the traffic of the TUN and TPROXY entries uses, whichever rule carries them.
+	IP IP `yaml:"ip,omitempty" json:"ip,omitempty,omitzero"`
 	// TUN is the device the TUN entry opens and what it captures.
 	TUN TUN `yaml:"tun,omitempty" json:"tun,omitempty,omitzero"`
 	// TPROXY is the packet filter capture the TPROXY entry installs.
@@ -165,11 +167,17 @@ type DNS struct {
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
 	// Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
-	// DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone;
-	// the TUN and TPROXY entries also refuse their captured connections and datagrams to IPv4 addresses, but those to port 53, at once.
+}
+
+// IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.
+type IP struct {
+	// DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, in dns mode tcp, are answered
+	// without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured
+	// connections and datagrams to IPv4 addresses, but those to port 53, are refused at once.
 	DisableIPv4 bool `yaml:"disable_ipv4,omitempty" json:"disable_ipv4,omitempty"`
-	// DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone;
-	// the TUN and TPROXY entries also refuse their captured connections and datagrams to IPv6 addresses, but those to port 53, at once.
+	// DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, in dns mode tcp, are answered
+	// without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the
+	// captured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.
 	DisableIPv6 bool `yaml:"disable_ipv6,omitempty" json:"disable_ipv6,omitempty"`
 }
 

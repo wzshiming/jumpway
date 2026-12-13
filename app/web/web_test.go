@@ -1202,6 +1202,47 @@ func TestDNS(t *testing.T) {
 	}
 }
 
+func TestIP(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "ip:\n  disable_ipv6: true\n")); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/ip", "", http.StatusOK)
+	var ip config.IP
+	if err := json.Unmarshal(response.Body.Bytes(), &ip); err != nil {
+		t.Fatal(err)
+	}
+	if ip != (config.IP{DisableIPv6: true}) {
+		t.Fatalf("ip = %#v, want the seeded disable_ipv6", ip)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/ip", `{"disable_ipv4":true}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.IP != (config.IP{DisableIPv4: true}) {
+		t.Fatalf("saved ip = %#v, want the replaced settings", conf.IP)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/ip", `{"disable_ipv4":true,"disable_ipv6":true}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "ip.disable_ipv4 and ip.disable_ipv6 cannot both be set") || fake.reloads != 1 {
+		t.Fatalf("invalid ip = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/ip", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "ip:") {
+		t.Fatalf("config.yaml after clearing ip = %q, want no ip key", raw)
+	}
+}
+
 func TestUDP(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	if err := store.SaveRaw([]byte(testConfigYAML + "udp:\n  nat: symmetric\n")); err != nil {
@@ -1246,7 +1287,7 @@ func TestUDP(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
-	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
+	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("defaults = %s, want %s", got, want)
 	}
@@ -1325,6 +1366,7 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "/web-ui", wantError: "web_ui is nil"},
 		{target: "/no-proxy", wantError: "no-proxy is nil"},
 		{target: "/dns", wantError: "dns is nil"},
+		{target: "/ip", wantError: "ip is nil"},
 		{target: "/udp", wantError: "udp is nil"},
 		{target: "/tun", wantError: "tun is nil"},
 		{target: "/tproxy", wantError: "tproxy is nil"},

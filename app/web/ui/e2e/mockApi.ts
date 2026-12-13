@@ -3,6 +3,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	IP,
 	NoProxy,
 	RawConfig,
 	Rule,
@@ -17,6 +18,7 @@ import type {
 import {
 	defaultsFixture,
 	dnsFixture,
+	ipFixture,
 	noProxyFixture,
 	rawFixture,
 	rulesFixture,
@@ -43,6 +45,7 @@ export interface MockApi {
 	noProxy: NoProxy;
 	udp: UDP;
 	dns: DNS;
+	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
 	defaults: Defaults;
@@ -125,6 +128,7 @@ export async function installMockApi(
 		noProxy: structuredClone(noProxyFixture),
 		udp: structuredClone(udpFixture),
 		dns: structuredClone(dnsFixture),
+		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
 		tproxy: structuredClone(tproxyFixture),
 		defaults: structuredClone(defaultsFixture),
@@ -244,6 +248,8 @@ export async function installMockApi(
 					return json(api.udp);
 				case '/apis/configs/dns':
 					return json(api.dns);
+				case '/apis/configs/ip':
+					return json(api.ip);
 				case '/apis/configs/tun':
 					return json(api.tun);
 				case '/apis/configs/tproxy':
@@ -279,6 +285,13 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/dns') {
 			api.dns = body as DNS;
 			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/ip') {
+			const ip = body as IP;
+			error =
+				ip.disable_ipv4 && ip.disable_ipv6
+					? 'ip.disable_ipv4 and ip.disable_ipv6 cannot both be set: no address would be left'
+					: null;
+			if (!error) api.ip = ip;
 		} else if (method === 'PUT' && path === '/apis/configs/tun') {
 			api.tun = body as TUN;
 			error = null;

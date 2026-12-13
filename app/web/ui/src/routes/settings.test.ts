@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	defaultsFixture,
 	dnsFixture,
+	ipFixture,
 	noProxyFixture,
 	rawFixture,
 	snapshotFixture,
@@ -17,9 +18,19 @@ import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
 import { status } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, Defaults, DNS, NoProxy, RawConfig, TPROXY, TUN, UDP } from '../lib/types';
+import type {
+	Address,
+	Defaults,
+	DNS,
+	IP,
+	NoProxy,
+	RawConfig,
+	TPROXY,
+	TUN,
+	UDP
+} from '../lib/types';
 
-// Settings (web UI address, no-proxy, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy, IP, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -36,6 +47,7 @@ let webUI: Address;
 let noProxy: NoProxy;
 let udp: UDP;
 let dns: DNS;
+let ip: IP;
 let tun: TUN;
 let tproxy: TPROXY;
 let defaults: Defaults;
@@ -108,6 +120,10 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(dns);
 			dns = body as DNS;
 			return answer();
+		case '/apis/configs/ip':
+			if (method === 'GET') return json(ip);
+			ip = body as IP;
+			return answer();
 		case '/apis/configs/tun':
 			if (method === 'GET') return json(tun);
 			tun = body as TUN;
@@ -132,6 +148,7 @@ function stubApi() {
 	noProxy = structuredClone(noProxyFixture);
 	udp = structuredClone(udpFixture);
 	dns = structuredClone(dnsFixture);
+	ip = structuredClone(ipFixture);
 	tun = structuredClone(tunFixture);
 	tproxy = structuredClone(tproxyFixture);
 	defaults = structuredClone(defaultsFixture);
@@ -193,6 +210,7 @@ const button = (name: string, root: ParentNode = target) =>
 
 const addressForm = () => target.querySelector('form[aria-labelledby="web-ui-heading"]')!;
 const bypassForm = () => target.querySelector('form[aria-labelledby="no-proxy-heading"]')!;
+const ipForm = () => target.querySelector('form[aria-labelledby="ip-heading"]')!;
 const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]')!;
 const dnsForm = () => target.querySelector('form[aria-labelledby="dns-heading"]')!;
 const tunForm = () => target.querySelector('form[aria-labelledby="tun-heading"]')!;
@@ -487,6 +505,38 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 	expect(badge(dnsForm())).toBeNull();
 	expect(unloadArmed()).toBe(false);
 	expect(field('dns-server').value).toBe('nonsense');
+});
+
+test('IP: the stored family loads into its own form, which saves alone the flag disabling the other family', async () => {
+	ip = { disable_ipv6: true };
+	await render('#/settings');
+	const family = target.querySelector<HTMLSelectElement>('#ip-family')!;
+	expect(family.value).toBe('ipv4');
+	expect(resetButtons(ipForm())).toEqual(['Reset IP families to its default']);
+	expect(badge(ipForm())).toBeNull();
+	expect(ipForm().getAttribute('aria-describedby')).toBe('ip-scope');
+
+	family.value = 'ipv6';
+	family.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(badge(ipForm())).toBe('Unsaved changes');
+	expect(badge(dnsForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', ipForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/ip', body: { disable_ipv4: true } }
+	]);
+	expect(ip).toEqual({ disable_ipv4: true });
+	expect(badge(ipForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+
+	click(button('Reset IP families to its default', ipForm()));
+	await settle();
+	expect(family.value).toBe('');
+	click(button('Save & Apply', ipForm()));
+	await settle();
+	expect(ip).toEqual({});
 });
 
 test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
@@ -1034,14 +1084,14 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(6);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(7);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(6);
+	expect(target.querySelectorAll('main form')).toHaveLength(7);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {

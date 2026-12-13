@@ -136,7 +136,9 @@ func (a *App) serveTUN(ctx context.Context, open func(context.Context, tun.Confi
 		ListenConfig: listen,
 		TunnelUDP:    policy.directUDP(),
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
-		DNS:          tunproxy.DNS{AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second, NoIPv4: dns.DisableIPv4, NoIPv6: dns.DisableIPv6},
+		DNS:          tunproxy.DNS{AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second},
+		NoIPv4:       policy.ip.DisableIPv4,
+		NoIPv6:       policy.ip.DisableIPv6,
 		WrapConn:     a.metrics.Rule(rule.Name).WrapConn,
 		DNSReply:     a.metrics.RecordDNS,
 		Up: func(dev *tun.Device) {

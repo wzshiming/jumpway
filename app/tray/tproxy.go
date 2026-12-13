@@ -134,9 +134,11 @@ func (a *App) serveTPROXY(ctx context.Context, run func(context.Context, []strin
 			TunnelUDP:    policy.directUDP(),
 			UDPIdle:      time.Duration(udp.Idle) * time.Second,
 			DNS: tunproxy.DNS{
-				AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second, NoIPv4: dns.DisableIPv4, NoIPv6: dns.DisableIPv6,
+				AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second,
 				Direct: dnsDirect(cfg), DirectDialer: &a.tproxyEscape,
 			},
+			NoIPv4:   policy.ip.DisableIPv4,
+			NoIPv6:   policy.ip.DisableIPv6,
 			WrapConn: a.metrics.Rule(rule.Name).WrapConn,
 			DNSReply: a.metrics.RecordDNS,
 		},

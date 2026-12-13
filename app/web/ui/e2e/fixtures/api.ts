@@ -2,6 +2,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	IP,
 	NoProxy,
 	RawConfig,
 	Rule,
@@ -544,6 +545,9 @@ export const udpFixture: UDP = {};
 // No dns key: every DNS setting is the default, as the Go server encodes it.
 export const dnsFixture: DNS = {};
 
+// No ip key: both IP families are kept.
+export const ipFixture: IP = {};
+
 // No tun nor tproxy key: every TUN and TPROXY setting is the default.
 export const tunFixture: TUN = {};
 export const tproxyFixture: TPROXY = {};
@@ -552,12 +556,22 @@ export const tproxyFixture: TPROXY = {};
 export const defaultsFixture: Defaults = {
 	udp: { idle: 60 },
 	dns: { mode: 'tcp', idle: 10 },
+	ip: {},
 	tun: {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 1500,
 		routes: ['0.0.0.0/0', '::/0'],
-		exclude: ['127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/3', '::/8', 'fe80::/10', 'ff00::/8', '100.64.0.0/10', 'fd7a:115c:a1e0::/48'],
+		exclude: [
+			'127.0.0.0/8',
+			'169.254.0.0/16',
+			'224.0.0.0/3',
+			'::/8',
+			'fe80::/10',
+			'ff00::/8',
+			'100.64.0.0/10',
+			'fd7a:115c:a1e0::/48'
+		],
 		include: ['64:ff9b::/96', '64:ff9b:1::/48']
 	},
 	tproxy: {

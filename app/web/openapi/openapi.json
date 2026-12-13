@@ -155,6 +155,61 @@
     }
    }
   },
+  "/configs/ip": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetIP returns the IP families the TUN and TPROXY entries use",
+    "description": "GetIP returns the IP families the TUN and TPROXY entries use\n\n\n#route:\"GET /ip\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IP"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateIP replaces the IP families the TUN and TPROXY entries use",
+    "description": "UpdateIP replaces the IP families the TUN and TPROXY entries use\n\n\n#route:\"PUT /ip\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/ip_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/udp": {
    "get": {
     "tags": [
@@ -829,6 +884,14 @@
       ],
       "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
      },
+     "ip": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/IP"
+       }
+      ],
+      "description": "IP is the IP families the traffic of the TUN and TPROXY entries uses, whichever rule carries them.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -937,14 +1000,6 @@
    "DNS": {
     "type": "object",
     "properties": {
-     "disable_ipv4": {
-      "type": "boolean",
-      "description": "DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone;\nthe TUN and TPROXY entries also refuse their captured connections and datagrams to IPv4 addresses, but those to port 53, at once.\n"
-     },
-     "disable_ipv6": {
-      "type": "boolean",
-      "description": "DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone;\nthe TUN and TPROXY entries also refuse their captured connections and datagrams to IPv6 addresses, but those to port 53, at once.\n"
-     },
      "idle": {
       "type": "integer",
       "description": "Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.\n",
@@ -960,6 +1015,20 @@
      }
     },
     "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
+   },
+   "IP": {
+    "type": "object",
+    "properties": {
+     "disable_ipv4": {
+      "type": "boolean",
+      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, in dns mode tcp, are answered\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
+     },
+     "disable_ipv6": {
+      "type": "boolean",
+      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, in dns mode tcp, are answered\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
+     }
+    },
+    "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
    },
    "Forward": {
     "type": "object",
@@ -1628,6 +1697,9 @@
      "dns": {
       "$ref": "#/components/schemas/DNS"
      },
+     "ip": {
+      "$ref": "#/components/schemas/IP"
+     },
      "tproxy": {
       "$ref": "#/components/schemas/TPROXY"
      },
@@ -1642,6 +1714,7 @@
     "required": [
      "udp",
      "dns",
+     "ip",
      "tun",
      "tproxy"
     ]
@@ -1800,6 +1873,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DNS"
+      }
+     }
+    }
+   },
+   "ip_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/IP"
       }
      }
     }

@@ -26,9 +26,7 @@ describe('global DNS settings', () => {
 			{ mode: 'udp' },
 			{ server: '1.1.1.1:53', idle: 30 },
 			{ server: '[2606:4700::1111]:53' },
-			{ idle: 5 },
-			{ disable_ipv4: true },
-			{ server: '1.1.1.1:53', disable_ipv6: true }
+			{ idle: 5 }
 		] as DNS[]) {
 			expect(saved(dnsDraftFrom(dns)), JSON.stringify(dns)).toEqual(dns);
 		}
@@ -38,7 +36,7 @@ describe('global DNS settings', () => {
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		for (const stored of [null, undefined, {}]) {
 			const draft = dnsDraftFrom(stored);
-			expect(draft).toEqual({ mode: '', server: '', idle: '', family: '' });
+			expect(draft).toEqual({ mode: '', server: '', idle: '' });
 			expect(saved(draft)).toEqual({});
 		}
 	});
@@ -58,7 +56,7 @@ describe('global DNS settings', () => {
 	});
 
 	test('typed values are trimmed and the idle sent as a number', () => {
-		expect(saved({ mode: '', server: ' dns.example:853 ', idle: '007', family: '' })).toEqual({
+		expect(saved({ mode: '', server: ' dns.example:853 ', idle: '007' })).toEqual({
 			server: 'dns.example:853',
 			idle: 7
 		});
@@ -68,7 +66,7 @@ describe('global DNS settings', () => {
 		const draft = dnsDraftFrom({ mode: 'tcp', server: '1.1.1.1:53', idle: 30 });
 		draft.mode = 'udp';
 		expect(saved(draft)).toEqual({ mode: 'udp' });
-		expect(draft).toEqual({ mode: 'udp', server: '1.1.1.1:53', idle: '30', family: '' });
+		expect(draft).toEqual({ mode: 'udp', server: '1.1.1.1:53', idle: '30' });
 		draft.server = 'nonsense';
 		draft.idle = '-1';
 		expect(errorsOf(draft)).toEqual({});
@@ -135,33 +133,13 @@ describe('global DNS settings', () => {
 		undone.mode = '';
 		expect(dnsSnapshot(undone)).toBe(before);
 	});
-
-	test('the family keeps one IP family by disabling the other, and only in DNS over TCP', () => {
-		const draft = dnsDraftFrom({});
-		draft.family = 'ipv4';
-		expect(saved(draft)).toEqual({ disable_ipv6: true });
-		draft.family = 'ipv6';
-		expect(saved(draft)).toEqual({ disable_ipv4: true });
-		draft.mode = 'udp';
-		expect(saved(draft)).toEqual({ mode: 'udp' });
-		expect(draft.family).toBe('ipv6');
-		draft.mode = 'tcp';
-		expect(saved(draft)).toEqual({ disable_ipv4: true });
-	});
-
-	test('stored flags draft as the family they keep; both or neither keep both', () => {
-		expect(dnsDraftFrom({ disable_ipv6: true }).family).toBe('ipv4');
-		expect(dnsDraftFrom({ disable_ipv4: true }).family).toBe('ipv6');
-		expect(dnsDraftFrom({ disable_ipv4: false, disable_ipv6: false }).family).toBe('');
-		expect(dnsDraftFrom({ disable_ipv4: true, disable_ipv6: true }).family).toBe('');
-	});
 });
 
 describe('DNS defaults', () => {
 	test('the unset mode and idle show their defaults, unchanged and not saved', () => {
 		const defaults: DNS = { mode: 'tcp', idle: 10 };
 		const draft = dnsDraftFrom({}, defaults);
-		expect(draft).toEqual({ mode: 'tcp', server: '', idle: '10', family: '' });
+		expect(draft).toEqual({ mode: 'tcp', server: '', idle: '10' });
 		expect(Object.values(dnsChanged(draft, defaults)).some(Boolean)).toBe(false);
 		expect(readDNS(draft, defaults)).toEqual({ ok: true, dns: {} });
 		expect(dnsChanged({ ...draft, idle: '30' }, defaults).idle).toBe(true);

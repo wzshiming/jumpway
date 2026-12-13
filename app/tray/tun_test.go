@@ -247,16 +247,33 @@ func TestEnabledRulesRestartOnlyTheCaptureRuleOnADNSChange(test *testing.T) {
 	rules := []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}
 	changed := config.DNS{Server: "192.0.2.53:53"}
 	for _, mode := range []string{"tun", "tproxy"} {
-		_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, "alpha", mode, "", nil)
-		_, after := enabledRules(rules, nil, config.UDP{}, changed, "alpha", mode, "", nil)
+		_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", mode, "", nil)
+		_, after := enabledRules(rules, nil, config.UDP{}, changed, config.IP{}, "alpha", mode, "", nil)
 		if before["alpha"] == after["alpha"] || before["beta"] != after["beta"] {
 			test.Fatalf("%s: a dns change left alpha's fingerprint unchanged or changed beta's", mode)
 		}
 	}
-	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, "", "", "", nil)
-	_, after := enabledRules(rules, nil, config.UDP{}, changed, "", "", "", nil)
+	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", "", nil)
+	_, after := enabledRules(rules, nil, config.UDP{}, changed, config.IP{}, "", "", "", nil)
 	if before["alpha"] != after["alpha"] || before["beta"] != after["beta"] {
 		test.Fatal("a dns change restarted rules while neither TUN nor TPROXY runs")
+	}
+}
+
+func TestEnabledRulesRestartOnlyTheCaptureRuleOnAnIPChange(test *testing.T) {
+	rules := []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}
+	changed := config.IP{DisableIPv6: true}
+	for _, mode := range []string{"tun", "tproxy"} {
+		_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", mode, "", nil)
+		_, after := enabledRules(rules, nil, config.UDP{}, config.DNS{}, changed, "alpha", mode, "", nil)
+		if before["alpha"] == after["alpha"] || before["beta"] != after["beta"] {
+			test.Fatalf("%s: an ip change left alpha's fingerprint unchanged or changed beta's", mode)
+		}
+	}
+	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", "", nil)
+	_, after := enabledRules(rules, nil, config.UDP{}, config.DNS{}, changed, "", "", "", nil)
+	if before["alpha"] != after["alpha"] || before["beta"] != after["beta"] {
+		test.Fatal("an ip change restarted rules while neither TUN nor TPROXY runs")
 	}
 }
 
@@ -265,14 +282,14 @@ func TestEnabledRulesRestartProxyRulesAndTheCaptureRuleOnAUDPChange(test *testin
 	target.Forward = config.Forward{Port: 5432}
 	rules := []config.Rule{ttTUNRule("alpha", 0), target}
 	changed := config.UDP{Mode: config.UDPModeDirect}
-	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, "", "", "", nil)
-	_, after := enabledRules(rules, nil, changed, config.DNS{}, "", "", "", nil)
+	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", "", nil)
+	_, after := enabledRules(rules, nil, changed, config.DNS{}, config.IP{}, "", "", "", nil)
 	if before["alpha"] == after["alpha"] || before["database"] != after["database"] {
 		test.Fatal("a udp change left the proxy rule's fingerprint unchanged or changed the forward rule's")
 	}
 	for _, mode := range []string{"tun", "tproxy"} {
-		_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, "database", mode, "", nil)
-		_, after := enabledRules(rules, nil, changed, config.DNS{}, "database", mode, "", nil)
+		_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "database", mode, "", nil)
+		_, after := enabledRules(rules, nil, changed, config.DNS{}, config.IP{}, "database", mode, "", nil)
 		if before["database"] == after["database"] || before["alpha"] == after["alpha"] {
 			test.Fatalf("%s: a udp change left the forward rule carrying the capture or the proxy rule unchanged", mode)
 		}
@@ -285,7 +302,7 @@ func ttEnabledFingerprints(test *testing.T, rules []config.Rule, names, noProxy 
 	if selected == "" {
 		mode = ""
 	}
-	enabled, fingerprints := enabledRules(rules, noProxy, config.UDP{}, config.DNS{}, selected, mode, "", capture)
+	enabled, fingerprints := enabledRules(rules, noProxy, config.UDP{}, config.DNS{}, config.IP{}, selected, mode, "", capture)
 	got := make([]string, 0, len(enabled))
 	for _, rule := range enabled {
 		got = append(got, rule.Name)
@@ -628,20 +645,23 @@ func TestSelectTUNHandsRuleUDPListenConfig(test *testing.T) {
 	}
 }
 
-func TestSelectTUNHandsGlobalUDPAndDNSOptions(test *testing.T) {
+func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 	for _, scenario := range []struct {
-		name      string
-		globalUDP config.UDP
-		globalDNS config.DNS
-		udpIdle   time.Duration
-		dns       tunproxy.DNS
+		name           string
+		globalUDP      config.UDP
+		globalDNS      config.DNS
+		globalIP       config.IP
+		udpIdle        time.Duration
+		dns            tunproxy.DNS
+		noIPv4, noIPv6 bool
 	}{
 		{name: "absent"},
 		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Server: "1.1.1.1:53", Idle: 30 * time.Second}},
 		{name: "explicit tcp", globalDNS: config.DNS{Mode: config.DNSModeTCP}},
 		{name: "udp", globalDNS: config.DNS{Mode: config.DNSModeUDP}, dns: tunproxy.DNS{AsUDP: true}},
-		{name: "no IPv6", globalDNS: config.DNS{DisableIPv6: true}, dns: tunproxy.DNS{NoIPv6: true}},
-		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53", DisableIPv4: true}, dns: tunproxy.DNS{Server: "[2606:4700::1111]:53", NoIPv4: true}},
+		{name: "no IPv6", globalIP: config.IP{DisableIPv6: true}, noIPv6: true},
+		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Server: "[2606:4700::1111]:53"}, noIPv4: true},
+		{name: "no IPv6 with DNS as UDP", globalDNS: config.DNS{Mode: config.DNSModeUDP}, globalIP: config.IP{DisableIPv6: true}, dns: tunproxy.DNS{AsUDP: true}, noIPv6: true},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			served := make(chan tunproxy.Options, 1)
@@ -651,13 +671,13 @@ func TestSelectTUNHandsGlobalUDPAndDNSOptions(test *testing.T) {
 				served <- opts
 				return previous(ctx, opts)
 			}
-			app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS}, &ttTUNOpener{})
+			app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, IP: scenario.globalIP}, &ttTUNOpener{})
 			ttStart(test, app)
 			app.selectTUN("alpha")
 			select {
 			case opts := <-served:
-				if opts.UDPIdle != scenario.udpIdle || !reflect.DeepEqual(opts.DNS, scenario.dns) {
-					test.Fatalf("TUN served with UDP idle %v and DNS %+v, want %v and %+v", opts.UDPIdle, opts.DNS, scenario.udpIdle, scenario.dns)
+				if opts.UDPIdle != scenario.udpIdle || !reflect.DeepEqual(opts.DNS, scenario.dns) || opts.NoIPv4 != scenario.noIPv4 || opts.NoIPv6 != scenario.noIPv6 {
+					test.Fatalf("TUN served with UDP idle %v, DNS %+v and no IPv4 %v, IPv6 %v, want %v, %+v, %v and %v", opts.UDPIdle, opts.DNS, opts.NoIPv4, opts.NoIPv6, scenario.udpIdle, scenario.dns, scenario.noIPv4, scenario.noIPv6)
 				}
 			case <-time.After(ttWait):
 				test.Fatal("no TUN served")
@@ -1530,6 +1550,9 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		}
 		if got.DNS != (config.DNS{Mode: config.DNSModeTCP, Idle: 10}) {
 			test.Errorf("%s: dns defaults = %+v", goos, got.DNS)
+		}
+		if got.IP != (config.IP{}) {
+			test.Errorf("%s: ip defaults = %+v, want both families", goos, got.IP)
 		}
 		if got.TPROXY.Backend != tproxy.DefaultBackend || !slices.Equal(got.TPROXY.Rules, config.DefaultTPROXYRules) || got.TPROXY.Sets != nil {
 			test.Errorf("%s: tproxy defaults = %+v, want the platform's backend and the default rules", goos, got.TPROXY)

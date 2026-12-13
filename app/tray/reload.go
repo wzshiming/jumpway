@@ -39,6 +39,8 @@ type exit struct {
 	udp config.UDP
 	// dns is how the TUN or TPROXY entry serves the DNS queries it captures.
 	dns config.DNS
+	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
+	ip config.IP
 	// tunSettings and tproxySettings configure the TUN and the TPROXY capture.
 	tunSettings    config.TUN
 	tproxySettings config.TPROXY
@@ -68,7 +70,7 @@ func (a *App) reload() error {
 
 	a.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(a.store.Dir())
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, tunSettings: conf.TUN, tproxySettings: conf.TPROXY}
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN, tproxySettings: conf.TPROXY}
 	tunRule := a.syncTUNSelection(conf.Rules)
 	tproxyRule := a.syncTPROXYSelection(conf.Rules)
 	var capture []netip.Prefix
@@ -86,7 +88,7 @@ func (a *App) reload() error {
 		captureRule, captureMode = tproxyRule, "tproxy"
 		captureSettings, _ = json.Marshal(conf.TPROXY)
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, captureRule, captureMode, string(captureSettings), capture)
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, string(captureSettings), capture)
 	a.stopStaleRules(fingerprints)
 	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
@@ -139,14 +141,17 @@ func (a *App) failReload(err error) error {
 // list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
 // captureMode "tun" or "tproxy") selected every rule also folds in the list, the mode and capture,
 // and the selected rule a marker of its mode.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, captureRule, captureMode, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
 	tun := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
 	noProxyJSON, _ := json.Marshal(noProxy)
 	captureJSON, _ := json.Marshal(capture)
 	udpJSON, _ := json.Marshal(udp)
-	dnsJSON, _ := json.Marshal(dns)
+	dnsJSON, _ := json.Marshal(struct {
+		DNS config.DNS
+		IP  config.IP
+	}{dns, ip})
 	for _, rule := range rules {
 		if rule.Disabled {
 			continue
@@ -164,7 +169,7 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 			fingerprint += captureMode + string(captureJSON)
 		}
 		if rule.Name == captureRule {
-			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries.
+			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries, by the IP families.
 			fingerprint += captureMode + captureSettings + string(dnsJSON)
 		}
 		fingerprints[rule.Name] = fingerprint

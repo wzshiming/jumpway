@@ -11,6 +11,7 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const addressForm = (page: Page) => page.getByRole('form', { name: /Web UI|网页配置/ });
 const bypassForm = (page: Page) => page.getByRole('form', { name: /No proxy|不走代理/ });
 const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exact: true });
+const ipForm = (page: Page) => page.getByRole('form', { name: 'IP', exact: true });
 const dnsForm = (page: Page) => page.getByRole('form', { name: 'DNS', exact: true });
 const tunForm = (page: Page) => page.getByRole('form', { name: 'TUN', exact: true });
 const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exact: true });
@@ -43,7 +44,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 6, false]
+			['settings', 7, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');
@@ -600,43 +601,48 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	expect(writes(api)).toEqual(['PUT /apis/configs/dns', 'PUT /apis/configs/dns']);
 });
 
-test('DNS: the IP addresses select keeps one family by disabling the other, loads stored flags and is off in UDP mode', async ({
+test('IP: the IP families select keeps one family by disabling the other, loads stored flags and speaks Chinese', async ({
 	page,
-	api
+	api,
+	failures
 }) => {
-	api.dns = { disable_ipv6: true };
+	failures.allow = expectedFailure;
+	api.ip = { disable_ipv6: true };
 	await page.goto('/#/settings');
-	const form = dnsForm(page);
-	const family = form.getByLabel('IP addresses', { exact: true });
+	const form = ipForm(page);
+	const family = form.getByLabel('IP families', { exact: true });
 	await expect(family.locator('option')).toHaveText([
 		'IPv4 and IPv6',
 		'IPv4 only (disable IPv6)',
 		'IPv6 only (disable IPv4)'
 	]);
 	await expect(family.locator('option:checked')).toHaveText('IPv4 only (disable IPv6)');
-	await expect(form.getByRole('button', { name: 'About IP addresses' })).toBeVisible();
+	await expect(form.getByRole('button', { name: 'About IP families' })).toBeVisible();
 	await expect(unsaved(form)).toHaveCount(0);
 
 	await family.selectOption('ipv6');
 	await expect(unsaved(form)).toBeVisible();
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
-	expect(api.dns).toEqual({ disable_ipv4: true });
+	expect(api.ip).toEqual({ disable_ipv4: true });
+	expect(writes(api)).toEqual(['PUT /apis/configs/ip']);
 
-	await form.getByLabel('DNS mode', { exact: true }).selectOption('udp');
-	await expect(family).toBeDisabled();
-	await form.getByRole('button', { name: 'Save & Apply' }).click();
-	await expect(unsaved(form)).toHaveCount(0);
+	// DNS mode UDP leaves the IP families alone: they apply to every captured connection.
+	const dns = dnsForm(page);
+	await dns.getByLabel('DNS mode', { exact: true }).selectOption('udp');
+	await expect(family).toBeEnabled();
+	await dns.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(dns)).toHaveCount(0);
 	expect(api.dns).toEqual({ mode: 'udp' });
+	expect(api.ip).toEqual({ disable_ipv4: true });
 
-	await form.getByLabel('DNS mode', { exact: true }).selectOption('tcp');
 	await family.selectOption('');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
-	expect(api.dns).toEqual({});
+	expect(api.ip).toEqual({});
 
 	await page.goto('/?lang=zh#/settings');
-	const zh = dnsForm(page).getByLabel('IP 地址', { exact: true });
+	const zh = ipForm(page).getByLabel('IP 协议', { exact: true });
 	await expect(zh.locator('option')).toHaveText([
 		'IPv4 和 IPv6',
 		'仅 IPv4（禁用 IPv6）',

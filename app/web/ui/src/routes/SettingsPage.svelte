@@ -37,6 +37,7 @@
 		type DNSDraft,
 		type DNSErrors
 	} from '../lib/dnsSettings';
+	import { ipChanged, ipDraftFrom, ipSnapshot, readIP, type IPDraft } from '../lib/ipSettings';
 	import {
 		readTPROXY,
 		readTUN,
@@ -56,14 +57,15 @@
 		type Address,
 		type Defaults,
 		type DNS,
+		type IP,
 		type NoProxy,
 		type TPROXY,
 		type TUN,
 		type UDP
 	} from '../lib/types';
 
-	// Six resources, six forms: saving one never touches another's draft or dirty state. The UDP,
-	// DNS, TUN and TPROXY forms show the defaults in unset fields and save only what differs.
+	// Seven resources, seven forms: saving one never touches another's draft or dirty state. The IP,
+	// UDP, DNS, TUN and TPROXY forms show the defaults in unset fields and save only what differs.
 
 	interface AddressDraft {
 		host: string;
@@ -80,7 +82,12 @@
 	let addressBaseline = $state('');
 	let bypass = $state<BypassDraft>({ list: '', from_env: '', from_file: '' });
 	let bypassBaseline = $state('');
-	let defaults = $state.raw<Defaults>({ udp: {}, dns: {}, tun: {}, tproxy: {} });
+	let defaults = $state.raw<Defaults>({ udp: {}, dns: {}, ip: {}, tun: {}, tproxy: {} });
+	let ip = $state<IPDraft>(ipDraftFrom(null));
+	let ipBaseline = $state('');
+	let savingIP = $state(false);
+	let ipFailure = $state<WriteFailure | null>(null);
+	let ipForm = $state<HTMLFormElement | null>(null);
 	let udp = $state<UDPDraft>(udpDraftFrom(null));
 	let udpBaseline = $state('');
 	let udpErrors = $state<UDPErrors>({});
@@ -128,19 +135,24 @@
 
 	const addressDirty = $derived(ready && addressSnapshot(address) !== addressBaseline);
 	const bypassDirty = $derived(ready && bypassSnapshot(bypass) !== bypassBaseline);
+	const ipDirty = $derived(ready && ipSnapshot(ip) !== ipBaseline);
 	const udpDirty = $derived(ready && udpSnapshot(udp, defaults.udp) !== udpBaseline);
 	const dnsDirty = $derived(ready && dnsSnapshot(dns, defaults.dns) !== dnsBaseline);
 	const tunDirty = $derived(ready && tunSnapshot(tun, defaults.tun) !== tunBaseline);
 	const tproxyDirty = $derived(ready && tproxySnapshot(tproxy, defaults.tproxy) !== tproxyBaseline);
 	const dirty = $derived(
-		addressDirty || bypassDirty || udpDirty || dnsDirty || tunDirty || tproxyDirty
+		addressDirty || bypassDirty || ipDirty || udpDirty || dnsDirty || tunDirty || tproxyDirty
 	);
+	const ipMods = $derived(ipChanged(ip, defaults.ip));
 	const udpMods = $derived(udpChanged(udp, defaults.udp));
 	const dnsMods = $derived(dnsChanged(dns, defaults.dns));
 	const tunMods = $derived(tunChanged(tun, defaults.tun));
 	const tproxyMods = $derived(tproxyChanged(tproxy, defaults.tproxy));
 
 	// Reset puts a field's default back and clears the errors of the form.
+	function resetIP(key: keyof IPDraft) {
+		ip = { ...ip, [key]: ipDraftFrom(null, defaults.ip)[key] };
+	}
 	function resetUDP(key: keyof UDPDraft) {
 		udp = { ...udp, [key]: udpDraftFrom(null, defaults.udp)[key] };
 		udpErrors = {};
@@ -164,6 +176,7 @@
 	function adopt(
 		web: Address,
 		noProxy: NoProxy,
+		storedIP: IP,
 		storedUDP: UDP,
 		storedDNS: DNS,
 		storedTUN: TUN,
@@ -179,6 +192,8 @@
 			from_file: list(noProxy.from_file).join('\n')
 		};
 		bypassBaseline = bypassSnapshot(bypass);
+		ip = ipDraftFrom(storedIP, defaults.ip);
+		ipBaseline = ipSnapshot(ip);
 		udp = udpDraftFrom(storedUDP, defaults.udp);
 		udpBaseline = udpSnapshot(udp, defaults.udp);
 		dns = dnsDraftFrom(storedDNS, defaults.dns);
@@ -199,6 +214,7 @@
 		Promise.all([
 			configsApi.getWebUI(own.signal),
 			configsApi.getNoProxy(own.signal),
+			configsApi.getIP(own.signal),
 			configsApi.getUDP(own.signal),
 			configsApi.getDNS(own.signal),
 			configsApi.getTUN(own.signal),
@@ -206,9 +222,18 @@
 			configsApi.getDefaults(own.signal)
 		])
 			.then(
-				([web, noProxy, storedUDP, stored, storedTUN, storedTPROXY, storedDefaults]) => {
+				([web, noProxy, storedIP, storedUDP, stored, storedTUN, storedTPROXY, storedDefaults]) => {
 					if (controller === own)
-						adopt(web, noProxy, storedUDP, stored, storedTUN, storedTPROXY, storedDefaults);
+						adopt(
+							web,
+							noProxy,
+							storedIP,
+							storedUDP,
+							stored,
+							storedTUN,
+							storedTPROXY,
+							storedDefaults
+						);
 				},
 				(reason: unknown) => {
 					if (controller === own && !isAborted(reason)) loadError = reason;
@@ -296,6 +321,28 @@
 		}
 		savingBypass = false;
 		bypassBaseline = bypassSnapshot(bypass);
+		if (applied) toasts.success(t('saved'));
+		void status.refresh();
+	}
+
+	async function saveIP() {
+		if (!ready || busy.value || loading) return;
+		ipFailure = null;
+		let applied = true;
+		savingIP = true;
+		try {
+			await busy.run(() => configsApi.updateIP(readIP(ip, defaults.ip)));
+		} catch (reason) {
+			savingIP = false;
+			if (!(reason instanceof ApiError && reason.saved)) {
+				ipFailure = writeFailure(reason);
+				return;
+			}
+			applied = false;
+			toasts.warning(errorMessage(reason));
+		}
+		savingIP = false;
+		ipBaseline = ipSnapshot(ip);
 		if (applied) toasts.success(t('saved'));
 		void status.refresh();
 	}
@@ -422,6 +469,7 @@
 		const forms: [HTMLFormElement | null, boolean][] = [
 			[addressForm, addressDirty],
 			[bypassForm, bypassDirty],
+			[ipForm, ipDirty],
 			[udpForm, udpDirty],
 			[dnsForm, dnsDirty],
 			[tunForm, tunDirty],
@@ -544,6 +592,50 @@
 					</Field>
 				</div>
 				<FormActions dirty={bypassDirty} disabled={busy.value} saving={savingBypass} />
+			</fieldset>
+		</form>
+
+		<form
+			bind:this={ipForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="ip-heading"
+			aria-describedby="ip-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveIP();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="ip-heading" class="band-title">{t('ip')}</legend>
+				<p id="ip-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('ipScope')}</p>
+				{#if ipFailure}
+					<Banner kind="error" title={ipFailure.title} message={ipFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					<Field
+						id="ip-family"
+						changed={ipMods.family}
+						onreset={() => resetIP('family')}
+						label={t('ipFamily')}
+						help={t('ipFamilyHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-family"
+								class="input"
+								bind:value={ip.family}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('ipFamily.both')}</option>
+								<option value="ipv4">{t('ipFamily.ipv4')}</option>
+								<option value="ipv6">{t('ipFamily.ipv6')}</option>
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={ipDirty} disabled={busy.value} saving={savingIP} />
 			</fieldset>
 		</form>
 
@@ -716,27 +808,6 @@
 								aria-invalid={invalid || undefined}
 								aria-describedby={describedBy}
 							/>
-						{/snippet}
-					</Field>
-					<Field
-						id="dns-family"
-						changed={!dnsUDP && dnsMods.family}
-						onreset={() => resetDNS('family')}
-						label={t('dnsFamily')}
-						help={t('dnsFamilyHelp')}
-					>
-						{#snippet children({ describedBy })}
-							<select
-								id="dns-family"
-								class="input"
-								bind:value={dns.family}
-								disabled={dnsUDP}
-								aria-describedby={describedBy}
-							>
-								<option value="">{t('dnsFamily.both')}</option>
-								<option value="ipv4">{t('dnsFamily.ipv4')}</option>
-								<option value="ipv6">{t('dnsFamily.ipv6')}</option>
-							</select>
 						{/snippet}
 					</Field>
 				</div>
@@ -1007,6 +1078,12 @@
 			</div>
 			<div class="band">
 				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
 				<div class="grid gap-4 sm:grid-cols-3">
 					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}
@@ -1016,7 +1093,6 @@
 			<div class="band">
 				<Skeleton class="mb-3 h-5 w-20" />
 				<div class="grid gap-4 sm:grid-cols-2">
-					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}

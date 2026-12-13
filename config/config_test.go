@@ -552,8 +552,10 @@ func TestValidate(t *testing.T) {
 		{name: "dns_ipv6_server", conf: &Config{DNS: DNS{Server: "[2606:4700::1111]:65535"}}},
 		{name: "dns_udp_mode", conf: &Config{DNS: DNS{Mode: "udp"}}},
 		{name: "dns_named_server", conf: &Config{DNS: DNS{Server: "dns.example:1"}}},
-		{name: "dns_disable_ipv4", conf: &Config{DNS: DNS{DisableIPv4: true}}},
-		{name: "dns_disable_ipv6_in_tcp_mode", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53", DisableIPv6: true}}},
+		{name: "ip_disable_ipv4", conf: &Config{IP: IP{DisableIPv4: true}}},
+		{name: "ip_disable_ipv6_with_dns_in_tcp_mode", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53"}, IP: IP{DisableIPv6: true}}},
+		// The DNS answers keep both families in udp mode; the captured flows of the other family are refused all the same.
+		{name: "ip_disable_ipv6_with_dns_in_udp_mode", conf: &Config{DNS: DNS{Mode: "udp"}, IP: IP{DisableIPv6: true}}},
 		{name: "tun_settings", conf: &Config{TUN: TUN{
 			Name:         "utun9",
 			Addresses:    []string{"10.99.0.1/24", "fd00::1/64"},
@@ -688,19 +690,9 @@ func TestValidate(t *testing.T) {
 			wantError: "dns.idle is only used by mode tcp",
 		},
 		{
-			name:      "dns_disable_ipv4_in_udp_mode",
-			conf:      &Config{DNS: DNS{Mode: "udp", DisableIPv4: true}},
-			wantError: "dns.disable_ipv4 is only used by mode tcp",
-		},
-		{
-			name:      "dns_disable_ipv6_in_udp_mode",
-			conf:      &Config{DNS: DNS{Mode: "udp", DisableIPv6: true}},
-			wantError: "dns.disable_ipv6 is only used by mode tcp",
-		},
-		{
-			name:      "dns_disable_both_families",
-			conf:      &Config{DNS: DNS{DisableIPv4: true, DisableIPv6: true}},
-			wantError: "dns.disable_ipv4 and dns.disable_ipv6 cannot both be set: no name would have an address",
+			name:      "ip_disable_both_families",
+			conf:      &Config{IP: IP{DisableIPv4: true, DisableIPv6: true}},
+			wantError: "ip.disable_ipv4 and ip.disable_ipv6 cannot both be set: no address would be left",
 		},
 	}
 	for _, test := range tests {
@@ -1533,19 +1525,21 @@ func TestJSONTags(t *testing.T) {
 	}
 }
 
-func TestDNSDisableFamiliesSerialiseBySnakeCaseKeys(t *testing.T) {
-	dns := DNS{DisableIPv6: true}
-	yamlOut, err := yaml.Marshal(dns)
-	if err != nil || string(yamlOut) != "disable_ipv6: true\n" {
-		t.Fatalf("dns yaml = %q, %v; want only disable_ipv6", yamlOut, err)
+func TestIPSerialisesAtTopLevelBySnakeCaseKeys(t *testing.T) {
+	yamlOut, err := yaml.Marshal(Config{IP: IP{DisableIPv6: true}})
+	if err != nil || !strings.Contains(string(yamlOut), "\nip:\n    disable_ipv6: true\n") || strings.Contains(string(yamlOut), "disable_ipv4") {
+		t.Fatalf("config yaml = %q, %v; want ip with only disable_ipv6", yamlOut, err)
 	}
-	jsonOut, err := json.Marshal(DNS{DisableIPv4: true})
+	jsonOut, err := json.Marshal(IP{DisableIPv4: true})
 	if err != nil || string(jsonOut) != `{"disable_ipv4":true}` {
-		t.Fatalf("dns json = %s, %v; want only disable_ipv4", jsonOut, err)
+		t.Fatalf("ip json = %s, %v; want only disable_ipv4", jsonOut, err)
 	}
-	var loaded DNS
-	if err := yaml.Unmarshal([]byte("disable_ipv4: true\ndisable_ipv6: false\n"), &loaded); err != nil || loaded != (DNS{DisableIPv4: true}) {
-		t.Fatalf("loaded dns = %+v, %v; want disable_ipv4", loaded, err)
+	if out, _ := yaml.Marshal(Config{}); strings.Contains(string(out), "ip:") {
+		t.Fatalf("config yaml without ip settings = %q, want no ip", out)
+	}
+	var loaded Config
+	if err := yaml.Unmarshal([]byte("ip:\n  disable_ipv4: true\n  disable_ipv6: false\n"), &loaded); err != nil || loaded.IP != (IP{DisableIPv4: true}) {
+		t.Fatalf("loaded ip = %+v, %v; want disable_ipv4", loaded.IP, err)
 	}
 }
 

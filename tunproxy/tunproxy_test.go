@@ -795,14 +795,14 @@ func ttDNSQuery() []byte {
 func TestHandlerDNSKeepsBackTheDisabledFamily(test *testing.T) {
 	for _, scenario := range []struct {
 		name     string
-		dns      DNS
+		opts     Options
 		ask      dnsmessage.Type
 		upstream bool
 	}{
-		{name: "A without IPv4", dns: DNS{NoIPv4: true}, ask: dnsmessage.TypeA},
-		{name: "AAAA without IPv6", dns: DNS{NoIPv6: true}, ask: dnsmessage.TypeAAAA},
-		{name: "A without IPv6", dns: DNS{NoIPv6: true}, ask: dnsmessage.TypeA, upstream: true},
-		{name: "AAAA without IPv4", dns: DNS{NoIPv4: true}, ask: dnsmessage.TypeAAAA, upstream: true},
+		{name: "A without IPv4", opts: Options{NoIPv4: true}, ask: dnsmessage.TypeA},
+		{name: "AAAA without IPv6", opts: Options{NoIPv6: true}, ask: dnsmessage.TypeAAAA},
+		{name: "A without IPv6", opts: Options{NoIPv6: true}, ask: dnsmessage.TypeA, upstream: true},
+		{name: "AAAA without IPv4", opts: Options{NoIPv4: true}, ask: dnsmessage.TypeAAAA, upstream: true},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			question := dnsmessage.Question{Name: dnsmessage.MustNewName("example.com."), Type: scenario.ask, Class: dnsmessage.ClassINET}
@@ -825,7 +825,9 @@ func TestHandlerDNSKeepsBackTheDisabledFamily(test *testing.T) {
 				test.Fatal(err)
 			}
 			server := &ttDNSServer{reply: reply}
-			handler := Handler(Options{Dialer: server, DNS: scenario.dns})
+			opts := scenario.opts
+			opts.Dialer = server
+			handler := Handler(opts)
 			flow := &ttQueryFlow{ttFlow: ttFlow{network: "udp", target: netip.MustParseAddrPort("192.0.2.1:53"), client: netip.MustParseAddrPort("198.18.0.2:50000")}, query: query, replies: make(chan []byte, 1)}
 			ctx, cancel := context.WithCancel(context.Background())
 			done := make(chan struct{})
@@ -960,7 +962,7 @@ func TestHandlerAnswersDNSOverTCPWithTheDisabledFamilyKeptBack(test *testing.T) 
 		test.Fatal(err)
 	}
 	server := &ttDNSServer{}
-	handler := Handler(Options{Dialer: server, DNS: DNS{NoIPv6: true}})
+	handler := Handler(Options{Dialer: server, NoIPv6: true})
 	client, conn := net.Pipe()
 	defer client.Close()
 	flow := &ttConnFlow{ttFlow: ttFlow{network: "tcp", target: netip.MustParseAddrPort("100.100.100.100:53"), client: netip.MustParseAddrPort("198.18.0.2:50000")}, conn: conn}
@@ -1009,18 +1011,20 @@ func (flow *ttRejectedFlow) Reject()                   { flow.rejected.Store(tru
 func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
 	for _, scenario := range []struct {
 		name    string
-		dns     DNS
+		opts    Options
 		network string
 		target  string
 		refused bool
 	}{
-		{"IPv6 TCP without IPv6", DNS{NoIPv6: true}, "tcp", "[2001::1]:443", true},
-		{"IPv6 UDP without IPv6", DNS{NoIPv6: true}, "udp", "[2001::1]:443", true},
-		{"IPv4 TCP without IPv6", DNS{NoIPv6: true}, "tcp", "192.0.2.1:443", false},
-		{"IPv4-mapped TCP without IPv4", DNS{NoIPv4: true}, "tcp", "[::ffff:192.0.2.1]:443", true},
-		{"IPv6 TCP without IPv4", DNS{NoIPv4: true}, "tcp", "[2001::1]:443", false},
-		{"IPv6 TCP with both", DNS{}, "tcp", "[2001::1]:443", false},
-		{"IPv6 TCP without IPv6 as UDP", DNS{NoIPv6: true, AsUDP: true}, "tcp", "[2001::1]:443", false},
+		{"IPv6 TCP without IPv6", Options{NoIPv6: true}, "tcp", "[2001::1]:443", true},
+		{"IPv6 UDP without IPv6", Options{NoIPv6: true}, "udp", "[2001::1]:443", true},
+		{"IPv4 TCP without IPv6", Options{NoIPv6: true}, "tcp", "192.0.2.1:443", false},
+		{"IPv4-mapped TCP without IPv4", Options{NoIPv4: true}, "tcp", "[::ffff:192.0.2.1]:443", true},
+		{"IPv6 TCP without IPv4", Options{NoIPv4: true}, "tcp", "[2001::1]:443", false},
+		{"IPv6 TCP with both", Options{}, "tcp", "[2001::1]:443", false},
+		// The family is refused whatever the DNS mode, but the flows to port 53, which DNS in udp mode serves as any other port.
+		{"IPv6 TCP without IPv6, DNS as UDP", Options{NoIPv6: true, DNS: DNS{AsUDP: true}}, "tcp", "[2001::1]:443", true},
+		{"IPv6 TCP to port 53 without IPv6, DNS as UDP", Options{NoIPv6: true, DNS: DNS{AsUDP: true}}, "tcp", "[2001::1]:53", false},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			var dials atomic.Int32
@@ -1029,7 +1033,9 @@ func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
 				return nil, errors.ErrUnsupported
 			})
 			flow := &ttRejectedFlow{ttFlow: ttFlow{network: scenario.network, target: netip.MustParseAddrPort(scenario.target), client: netip.MustParseAddrPort("198.18.0.2:50000")}}
-			Handler(Options{Dialer: dialer, DNS: scenario.dns}).ServeFlow(context.Background(), flow)
+			opts := scenario.opts
+			opts.Dialer = dialer
+			Handler(opts).ServeFlow(context.Background(), flow)
 			if !flow.rejected.Load() {
 				test.Fatal("the flow was neither served nor rejected")
 			}

@@ -31,6 +31,9 @@ func Validate(conf *Config) error {
 	if err := validateDNS("dns", conf.DNS); err != nil {
 		return err
 	}
+	if err := validateIP("ip", conf.IP); err != nil {
+		return err
+	}
 	if err := validateTUN("tun", conf.TUN); err != nil {
 		return err
 	}
@@ -203,6 +206,14 @@ func validateUDP(prefix string, udp UDP) error {
 	return nil
 }
 
+// validateIP checks the global ip settings.
+func validateIP(prefix string, ip IP) error {
+	if ip.DisableIPv4 && ip.DisableIPv6 {
+		return fmt.Errorf("%s.disable_ipv4 and %s.disable_ipv6 cannot both be set: no address would be left", prefix, prefix)
+	}
+	return nil
+}
+
 // validateDNS checks the global dns settings.
 func validateDNS(prefix string, dns DNS) error {
 	switch dns.Mode {
@@ -213,16 +224,9 @@ func validateDNS(prefix string, dns DNS) error {
 			return fmt.Errorf("%s.server is only used by mode tcp", prefix)
 		case dns.Idle != 0:
 			return fmt.Errorf("%s.idle is only used by mode tcp", prefix)
-		case dns.DisableIPv4:
-			return fmt.Errorf("%s.disable_ipv4 is only used by mode tcp", prefix)
-		case dns.DisableIPv6:
-			return fmt.Errorf("%s.disable_ipv6 is only used by mode tcp", prefix)
 		}
 	default:
 		return fmt.Errorf("%s.mode %q is unknown", prefix, dns.Mode)
-	}
-	if dns.DisableIPv4 && dns.DisableIPv6 {
-		return fmt.Errorf("%s.disable_ipv4 and %s.disable_ipv6 cannot both be set: no name would have an address", prefix, prefix)
 	}
 	if dns.Server == "" {
 		return nil

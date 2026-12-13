@@ -51,9 +51,12 @@ export interface DNS {
 	server?: string;
 	// Whole seconds; absent or 0 means 10.
 	idle?: number;
-	// Answers without A records, so that clients connect over IPv6 alone; never with disable_ipv6.
+}
+
+// The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are
+// refused at once and, with DNS over TCP, the answers lose its records. Never both set.
+export interface IP {
 	disable_ipv4?: boolean;
-	// Answers without AAAA records, so that clients connect over IPv4 alone; never with disable_ipv4.
 	disable_ipv6?: boolean;
 }
 
@@ -88,6 +91,7 @@ export interface TPROXY {
 export interface Defaults {
 	udp: UDP;
 	dns: DNS;
+	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
 }
