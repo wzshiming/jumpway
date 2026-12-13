@@ -158,6 +158,11 @@ func (a *App) serveTPROXY(ctx context.Context, run func(context.Context, []strin
 // blocks, the machine itself and no_proxy by default: the queries captured to them are relayed over TCP from this
 // machine, since the far side of the way cannot reach them, and through the way to every other server.
 func dnsDirect(cfg tproxy.Config) func(netip.AddrPort) bool {
+	// The rules that capture port 53 alone are those of the DNS queries themselves, such as tcp:53: they tell
+	// nothing of how the server is reached.
+	cfg.Rules = slices.DeleteFunc(slices.Clone(cfg.Rules), func(rule tproxy.Rule) bool {
+		return rule.Action == tproxy.ActionCapture && len(rule.Ports) == 1 && rule.Ports[0].First == 53 && rule.Ports[0].Last == 53
+	})
 	return func(server netip.AddrPort) bool {
 		addr := server.Addr().Unmap()
 		traffic := tproxy.Traffic{Network: tproxy.TCP, Dst: netip.AddrPortFrom(addr, server.Port()), Local: localAddr(addr)}

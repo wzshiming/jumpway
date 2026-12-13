@@ -944,3 +944,55 @@ func TestDirectFallbackAsksTheAddressedDirectServerAfterTheGlobalOne(test *testi
 		})
 	}
 }
+
+// ttConnFlow is a flow whose Accept returns conn.
+type ttConnFlow struct {
+	ttFlow
+	conn net.Conn
+}
+
+func (flow *ttConnFlow) Accept() (net.Conn, error) { return flow.conn, nil }
+
+func TestHandlerAnswersDNSOverTCPWithTheDisabledFamilyKeptBack(test *testing.T) {
+	question := dnsmessage.Question{Name: dnsmessage.MustNewName("example.com."), Type: dnsmessage.TypeAAAA, Class: dnsmessage.ClassINET}
+	query, err := (&dnsmessage.Message{Header: dnsmessage.Header{ID: 0x5252, RecursionDesired: true}, Questions: []dnsmessage.Question{question}}).Pack()
+	if err != nil {
+		test.Fatal(err)
+	}
+	server := &ttDNSServer{}
+	handler := Handler(Options{Dialer: server, DNS: DNS{NoIPv6: true}})
+	client, conn := net.Pipe()
+	defer client.Close()
+	flow := &ttConnFlow{ttFlow: ttFlow{network: "tcp", target: netip.MustParseAddrPort("100.100.100.100:53"), client: netip.MustParseAddrPort("198.18.0.2:50000")}, conn: conn}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeFlow(ctx, flow)
+	}()
+	defer func() {
+		cancel()
+		client.Close()
+		<-done
+	}()
+	client.SetDeadline(time.Now().Add(ttWait))
+	framed := binary.BigEndian.AppendUint16(nil, uint16(len(query)))
+	if _, err := client.Write(append(framed, query...)); err != nil {
+		test.Fatal(err)
+	}
+	var size [2]byte
+	if _, err := io.ReadFull(client, size[:]); err != nil {
+		test.Fatalf("no reply over TCP: %v", err)
+	}
+	reply := make([]byte, binary.BigEndian.Uint16(size[:]))
+	if _, err := io.ReadFull(client, reply); err != nil {
+		test.Fatal(err)
+	}
+	var parsed dnsmessage.Message
+	if err := parsed.Unpack(reply); err != nil {
+		test.Fatalf("reply %x does not parse: %v", reply, err)
+	}
+	if parsed.ID != 0x5252 || parsed.RCode != dnsmessage.RCodeSuccess || len(parsed.Answers) != 0 || server.dials.Load() != 0 {
+		test.Fatalf("reply %+v with %d answers after %d dials, want an empty NOERROR without asking the upstream", parsed.Header, len(parsed.Answers), server.dials.Load())
+	}
+}

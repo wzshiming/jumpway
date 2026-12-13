@@ -47,7 +47,7 @@ type Options struct {
 	Up func(*tun.Device)
 	// UDPIdle ends a UDP session after this long without datagrams; 0 means 60s.
 	UDPIdle time.Duration
-	// DNS configures the flows to UDP port 53.
+	// DNS configures the flows to port 53, over UDP and TCP.
 	DNS DNS
 	// WrapConn, unless nil, wraps the conn of every flow a handler accepts.
 	WrapConn func(net.Conn) net.Conn
@@ -55,9 +55,9 @@ type Options struct {
 	DNSReply func(reply []byte)
 }
 
-// DNS configures the flows to UDP port 53; the zero value relays them as DNS over TCP through the Dialer.
+// DNS configures the flows to port 53, over UDP and TCP; the zero value relays them as DNS over TCP through the Dialer.
 type DNS struct {
-	// AsUDP serves port 53 like any other UDP port instead of relaying it as DNS over TCP.
+	// AsUDP serves port 53 like any other port, over UDP and TCP, instead of relaying it as DNS over TCP.
 	AsUDP bool
 	// Server, unless empty, is the host:port every DNS-over-TCP connection dials instead of the addressed server;
 	// a query sent to a server of Direct goes on to that server when Server answers NXDOMAIN or fails, see directFallback.
@@ -115,7 +115,10 @@ func Handler(opts Options) netflow.Handler {
 			// Innermost, so that the filters see the reply it settles on.
 			handler.Middleware = append(handler.Middleware, directFallback(opts.DNS.Direct))
 		}
+		// Over TCP as well: a client that gets no answer over UDP, or a truncated one, asks again over TCP, which
+		// would otherwise reach the server unfiltered.
 		m.Handle("udp", ":53", handler)
+		m.Handle("tcp", ":53", handler)
 	}
 	handler := &udp.Handler{DialContext: dial, IdleTimeout: opts.UDPIdle}
 	if opts.ListenConfig != nil {

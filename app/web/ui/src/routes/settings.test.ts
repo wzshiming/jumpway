@@ -593,7 +593,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(backend.value).toBe('pf');
 	// Unset rules show the defaults.
 	expect(field('tproxy-rules').value).toBe(
-		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
+		'udp:53\ntcp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
 	);
 	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
 	expect(badge(tproxyForm())).toBeNull();

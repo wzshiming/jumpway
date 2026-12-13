@@ -215,11 +215,12 @@ type TPROXY struct {
 // NoProxySet is the set of the TPROXY rules that holds the IP and CIDR entries of no_proxy.
 const NoProxySet = "no_proxy"
 
-// DefaultTPROXYRules capture the DNS queries to every server, then let the reserved blocks, the machine itself, no_proxy
+// DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself, no_proxy
 // and the UDP the machine needs on its local network or Tailscale its WireGuard tunnels through, and capture every other
 // TCP connection and UDP datagram.
 var DefaultTPROXYRules = []string{
 	"udp:53",
+	"tcp:53",
 	"pass@reserved,local," + NoProxySet,
 	"pass:udp:67-68,137-138,1900,5353,41641",
 	"tcp",

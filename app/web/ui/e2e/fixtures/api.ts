@@ -564,6 +564,7 @@ export const defaultsFixture: Defaults = {
 		backend: 'iptables',
 		rules: [
 			'udp:53',
+			'tcp:53',
 			'pass@reserved,local,no_proxy',
 			'pass:udp:67-68,137-138,1900,5353,41641',
 			'tcp',
