@@ -134,6 +134,7 @@ func (a *App) serveTUN(ctx context.Context, open func(context.Context, tun.Confi
 		Open:         open,
 		Dialer:       tunDialer{inner: dialer},
 		ListenConfig: listen,
+		TunnelUDP:    policy.directUDP(),
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
 		DNS:          tunproxy.DNS{AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second, NoIPv4: dns.DisableIPv4, NoIPv6: dns.DisableIPv6},
 		WrapConn:     a.metrics.Rule(rule.Name).WrapConn,

@@ -197,6 +197,22 @@ func TestE2ETrayTPROXYUDPThroughRule(t *testing.T) {
 		t.Logf("proxy saw %s", proxy.summary())
 	})
 
+	t.Run("Q2b WireGuard datagrams leave out of the way", func(t *testing.T) {
+		conn := ttE2EListenUDP(t, "udp4")
+		before := proxy.count(ttE2EUDPTarget4)
+		keepalive := make([]byte, 32)
+		keepalive[0] = 4
+		for range 3 {
+			if _, err := conn.WriteTo(keepalive, ttE2EUDPTarget4); err != nil {
+				t.Fatal(err)
+			}
+		}
+		time.Sleep(2 * time.Second)
+		if after := proxy.count(ttE2EUDPTarget4); after != before {
+			t.Fatalf("proxy datagrams to %s went %d -> %d for a WireGuard session, want it unchanged; proxy saw %s", ttE2EUDPTarget4, before, after, proxy.summary())
+		}
+	})
+
 	ttE2EDeselectTPROXY(t, app)
 	t.Run("Q3 no UDP capture after deselection", func(t *testing.T) {
 		before := proxy.count(ttE2EUDPTarget4)

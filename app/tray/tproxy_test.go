@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
@@ -272,6 +273,27 @@ func TestDirectUDPUsesTheTPROXYListenConfig(test *testing.T) {
 	got, ok := listen.(udpListenConfig)
 	if !ok || got.PacketListener != netflow.PacketListener(packet) {
 		test.Fatalf("direct UDP listen config = %#v, want the TPROXY bypass listen config", listen)
+	}
+}
+
+func TestSelectTPROXYSendsTunnelUDPThroughItsOwnSockets(test *testing.T) {
+	served := make(chan tunproxy.TProxyOptions, 1)
+	previous := serveTPROXYCapture
+	test.Cleanup(func() { serveTPROXYCapture = previous })
+	serveTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) error {
+		served <- opts
+		return previous(ctx, opts)
+	}
+	app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: config.UDP{Mode: config.UDPModeBlock}}, &ttTPROXY{})
+	ttStart(test, app)
+	app.selectTPROXY("alpha")
+	select {
+	case opts := <-served:
+		if opts.Flows.TunnelUDP != netflow.PacketListener(&app.tproxyEscape) {
+			test.Fatalf("TPROXY served with TunnelUDP %#v, want the sockets the capture leaves alone", opts.Flows.TunnelUDP)
+		}
+	case <-time.After(ttWait):
+		test.Fatal("no TPROXY served")
 	}
 }
 

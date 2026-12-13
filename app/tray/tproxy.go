@@ -131,6 +131,7 @@ func (a *App) serveTPROXY(ctx context.Context, run func(context.Context, []strin
 		Flows: tunproxy.Options{
 			Dialer:       tunDialer{inner: dialer},
 			ListenConfig: listen,
+			TunnelUDP:    policy.directUDP(),
 			UDPIdle:      time.Duration(udp.Idle) * time.Second,
 			DNS: tunproxy.DNS{
 				AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second, NoIPv4: dns.DisableIPv4, NoIPv6: dns.DisableIPv6,

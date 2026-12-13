@@ -39,6 +39,10 @@ type Options struct {
 	Dialer netflow.Dialer
 	// ListenConfig, unless nil, opens each UDP session's socket.
 	ListenConfig netflow.PacketListener
+	// TunnelUDP, unless nil, opens the socket of a UDP session once it sends a datagram of a VPN tunnel, WireGuard or
+	// the disco of Tailscale, in place of that of ListenConfig: the transport of a VPN leaves the machine as it is.
+	// It is used only with ListenConfig.
+	TunnelUDP netflow.PacketListener
 	// Up, unless nil, is called once with the open device before it is served.
 	Up func(*tun.Device)
 	// UDPIdle ends a UDP session after this long without datagrams; 0 means 60s.
@@ -115,7 +119,11 @@ func Handler(opts Options) netflow.Handler {
 	}
 	handler := &udp.Handler{DialContext: dial, IdleTimeout: opts.UDPIdle}
 	if opts.ListenConfig != nil {
-		handler.ListenPacket = opts.ListenConfig.ListenPacket
+		listen := opts.ListenConfig
+		if opts.TunnelUDP != nil {
+			listen = splitTunnels(listen, opts.TunnelUDP)
+		}
+		handler.ListenPacket = listen.ListenPacket
 	}
 	m.Handle("udp", "", handler)
 	if opts.WrapConn == nil && opts.DNSReply == nil {

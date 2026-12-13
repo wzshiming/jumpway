@@ -666,6 +666,55 @@ func TestSelectTUNHandsGlobalUDPAndDNSOptions(test *testing.T) {
 	}
 }
 
+func TestSelectTUNSendsTunnelUDPOutOfTheTUNWhateverItsUDPMode(test *testing.T) {
+	for _, udpMode := range []string{"", config.UDPModeDirect, config.UDPModeBlock} {
+		test.Run(cmp.Or(udpMode, "absent"), func(test *testing.T) {
+			var mu sync.Mutex
+			direct := 0
+			previousDirect := newDirectUDP
+			test.Cleanup(func() { newDirectUDP = previousDirect })
+			newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
+				inner := previousDirect(capture)
+				return ttListenPacket(func(ctx context.Context, network, address string) (net.PacketConn, error) {
+					mu.Lock()
+					direct++
+					mu.Unlock()
+					return inner.ListenPacket(ctx, network, address)
+				})
+			}
+			served := make(chan tunproxy.Options, 1)
+			previous := serveTUNDevice
+			test.Cleanup(func() { serveTUNDevice = previous })
+			serveTUNDevice = func(ctx context.Context, opts tunproxy.Options) error {
+				served <- opts
+				return previous(ctx, opts)
+			}
+			app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: config.UDP{Mode: udpMode}}, &ttTUNOpener{})
+			ttStart(test, app)
+			app.selectTUN("alpha")
+			var opts tunproxy.Options
+			select {
+			case opts = <-served:
+			case <-time.After(ttWait):
+				test.Fatal("no TUN served")
+			}
+			if opts.TunnelUDP == nil {
+				test.Fatal("the TUN served without TunnelUDP")
+			}
+			conn, err := opts.TunnelUDP.ListenPacket(context.Background(), "udp4", ":0")
+			if err != nil {
+				test.Fatal(err)
+			}
+			conn.Close()
+			mu.Lock()
+			defer mu.Unlock()
+			if direct != 1 {
+				test.Fatalf("TunnelUDP opened %d sockets out of the TUN, want 1", direct)
+			}
+		})
+	}
+}
+
 func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing.T) {
 	for _, udpMode := range []string{config.UDPModeDirect, config.UDPModeBlock} {
 		for _, dnsMode := range []string{"", config.DNSModeTCP} {
