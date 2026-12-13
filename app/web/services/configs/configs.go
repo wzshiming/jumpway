@@ -23,6 +23,10 @@ type Status struct {
 type RuleStatus struct {
 	Name    string `json:"name"`
 	Address string `json:"address"`
+	// Tun is the TUN's interface name while the rule's TUN half is up.
+	Tun string `json:"tun,omitempty"`
+	// TProxy is the packet filter backend capturing for the rule while its TPROXY half is up.
+	TProxy string `json:"tproxy,omitempty"`
 	// Target is the fixed destination for port-forward rules; empty for proxy rules.
 	Target  string `json:"target,omitempty"`
 	Remote  bool   `json:"remote"`
@@ -31,10 +35,20 @@ type RuleStatus struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// Defaults are the values the absent fields of the global options stand for on this machine.
+// A field whose absence means something no value says, as udp.mode or udp.nat, is left out.
+type Defaults struct {
+	UDP    config.UDP    `json:"udp"`
+	DNS    config.DNS    `json:"dns"`
+	TUN    config.TUN    `json:"tun"`
+	TPROXY config.TPROXY `json:"tproxy"`
+}
+
 // Runtime is the running proxy the service reloads and inspects.
 type Runtime interface {
 	Reload() error
 	Status() Status
+	Defaults() Defaults
 }
 
 // ConfigsService
@@ -230,6 +244,101 @@ func (s *ConfigsService) UpdateNoProxy(noProxy *config.NoProxy) (err error) {
 	}
 	return s.modify(func(conf *config.Config) error {
 		conf.NoProxy = *noProxy
+		return nil
+	})
+}
+
+// GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP
+// #route:"GET /udp"#
+func (s *ConfigsService) GetUDP() (udp *config.UDP, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.UDP, nil
+}
+
+// UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP
+// #route:"PUT /udp"#
+func (s *ConfigsService) UpdateUDP(udp *config.UDP) (err error) {
+	if udp == nil {
+		return errors.New("udp is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.UDP = *udp
+		return nil
+	})
+}
+
+// GetDefaults returns the values the absent fields of the global options stand for on this machine
+// #route:"GET /defaults"#
+func (s *ConfigsService) GetDefaults() (defaults *Defaults, err error) {
+	d := s.runtime.Defaults()
+	return &d, nil
+}
+
+// GetTUN returns the settings of the virtual network interface the TUN entry opens
+// #route:"GET /tun"#
+func (s *ConfigsService) GetTUN() (tun *config.TUN, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.TUN, nil
+}
+
+// UpdateTUN replaces the settings of the virtual network interface the TUN entry opens
+// #route:"PUT /tun"#
+func (s *ConfigsService) UpdateTUN(tun *config.TUN) (err error) {
+	if tun == nil {
+		return errors.New("tun is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.TUN = *tun
+		return nil
+	})
+}
+
+// GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs
+// #route:"GET /tproxy"#
+func (s *ConfigsService) GetTPROXY() (tproxy *config.TPROXY, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.TPROXY, nil
+}
+
+// UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs
+// #route:"PUT /tproxy"#
+func (s *ConfigsService) UpdateTPROXY(tproxy *config.TPROXY) (err error) {
+	if tproxy == nil {
+		return errors.New("tproxy is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.TPROXY = *tproxy
+		return nil
+	})
+}
+
+// GetDNS returns how the TUN and TPROXY entries serve DNS
+// #route:"GET /dns"#
+func (s *ConfigsService) GetDNS() (dns *config.DNS, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.DNS, nil
+}
+
+// UpdateDNS replaces how the TUN and TPROXY entries serve DNS
+// #route:"PUT /dns"#
+func (s *ConfigsService) UpdateDNS(dns *config.DNS) (err error) {
+	if dns == nil {
+		return errors.New("dns is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.DNS = *dns
 		return nil
 	})
 }

@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import type { Rule } from '../src/lib/types.ts';
 import { protocolRulesFixture, rulesFixture } from './fixtures/api.ts';
 import { expect, test } from './fixtures/test.ts';
 import { count, type MockApi } from './mockApi.ts';
@@ -1669,6 +1670,45 @@ test('a hop URL without a scheme, or an added hop left blank, is marked inline a
 			]
 		}
 	});
+});
+
+test('the rule editor edits no UDP or DNS options, which are global settings; keys a stored rule still has are dropped on save', async ({
+	page,
+	api
+}) => {
+	const stored = {
+		name: 'udp-rule',
+		listen: { host: '127.0.0.1', port: 18300, protocols: LEGACY },
+		forward: {
+			way: [{ lb: ['socks5://proxy.example:1080'] }],
+			udp: { mode: 'direct', nat: 'symmetric', idle: 120 },
+			dns: { mode: 'udp' }
+		}
+	} as Rule;
+	api.rules.push(structuredClone(stored));
+	await page.goto('/#/rules/udp-rule');
+	await expect(heading(page)).toHaveText('udp-rule');
+	for (const name of ['UDP', 'DNS']) {
+		await expect(page.getByRole('group', { name, exact: true })).toHaveCount(0);
+	}
+	for (const label of ['UDP mode', 'UDP NAT', 'UDP idle timeout (s)', 'DNS mode']) {
+		await expect(page.getByLabel(label, { exact: true })).toHaveCount(0);
+	}
+	await expect(unsaved(page)).toHaveCount(0);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect
+		.poll(() => api.writes)
+		.toEqual([
+			{
+				method: 'PUT',
+				path: '/apis/configs/rules/udp-rule',
+				body: {
+					name: 'udp-rule',
+					listen: stored.listen,
+					forward: { way: [{ lb: ['socks5://proxy.example:1080'] }] }
+				}
+			}
+		]);
 });
 
 test.describe('screenshots', () => {

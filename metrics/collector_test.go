@@ -73,18 +73,18 @@ jumpway_rule_peak_bandwidth_bytes_per_second{direction="down",rule="b"} 0
 jumpway_rule_peak_bandwidth_bytes_per_second{direction="up",rule="b"} 0
 # HELP jumpway_target_dials_total Total number of dial attempts.
 # TYPE jumpway_target_dials_total counter
-jumpway_target_dials_total{rule="a",target="example.com:443",via=""} 1
-jumpway_target_dials_total{rule="a",target="example.com:443",via="ssh://h:22"} 2
+jumpway_target_dials_total{network="tcp",rule="a",target="example.com:443",via=""} 1
+jumpway_target_dials_total{network="tcp",rule="a",target="example.com:443",via="ssh://h:22"} 2
 # HELP jumpway_target_last_transfer_timestamp_seconds Unix timestamp of the last byte transferred in each direction.
 # TYPE jumpway_target_last_transfer_timestamp_seconds gauge
-jumpway_target_last_transfer_timestamp_seconds{direction="down",rule="a",target="example.com:443",via="ssh://h:22"} 100.75
-jumpway_target_last_transfer_timestamp_seconds{direction="up",rule="a",target="example.com:443",via="ssh://h:22"} 100.25
+jumpway_target_last_transfer_timestamp_seconds{direction="down",network="tcp",rule="a",target="example.com:443",via="ssh://h:22"} 100.75
+jumpway_target_last_transfer_timestamp_seconds{direction="up",network="tcp",rule="a",target="example.com:443",via="ssh://h:22"} 100.25
 # HELP jumpway_target_peak_bandwidth_bytes_per_second Highest bytes per second observed in a completed sampling window since the last reset.
 # TYPE jumpway_target_peak_bandwidth_bytes_per_second gauge
-jumpway_target_peak_bandwidth_bytes_per_second{direction="down",rule="a",target="example.com:443",via=""} 0
-jumpway_target_peak_bandwidth_bytes_per_second{direction="up",rule="a",target="example.com:443",via=""} 0
-jumpway_target_peak_bandwidth_bytes_per_second{direction="down",rule="a",target="example.com:443",via="ssh://h:22"} 5
-jumpway_target_peak_bandwidth_bytes_per_second{direction="up",rule="a",target="example.com:443",via="ssh://h:22"} 3
+jumpway_target_peak_bandwidth_bytes_per_second{direction="down",network="tcp",rule="a",target="example.com:443",via=""} 0
+jumpway_target_peak_bandwidth_bytes_per_second{direction="up",network="tcp",rule="a",target="example.com:443",via=""} 0
+jumpway_target_peak_bandwidth_bytes_per_second{direction="down",network="tcp",rule="a",target="example.com:443",via="ssh://h:22"} 5
+jumpway_target_peak_bandwidth_bytes_per_second{direction="up",network="tcp",rule="a",target="example.com:443",via="ssh://h:22"} 3
 `
 	if err := testutil.CollectAndCompare(collector, strings.NewReader(expected),
 		"jumpway_rule_peak_bandwidth_bytes_per_second", "jumpway_rule_last_transfer_timestamp_seconds",
@@ -98,7 +98,7 @@ jumpway_target_peak_bandwidth_bytes_per_second{direction="up",rule="a",target="e
 
 func TestCollectorTransferStats(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
 	counts := []*counter{
 		rule.count,
@@ -269,8 +269,8 @@ func TestCollectorGather(t *testing.T) {
 			{labels: map[string]string{"rule": "a", "way": "forward", "hop": "0", "url": "ssh://u:xxxxx@h:22"}, up: 3, down: 5, total: 1, active: 1, dials: 2, failures: 1, duration: 0.012345678, activity: 100},
 		},
 		"target": {
-			{labels: map[string]string{"rule": "a", "target": "example.com:443", "via": "ssh://h:22"}, up: 3, down: 5, total: 1, active: 1, dials: 2, failures: 1, duration: 0.012345678, activity: 100},
-			{labels: map[string]string{"rule": "a", "target": "example.com:443", "via": ""}, dials: 1, failures: 1, activity: 100},
+			{labels: map[string]string{"rule": "a", "network": "tcp", "target": "example.com:443", "via": "ssh://h:22"}, up: 3, down: 5, total: 1, active: 1, dials: 2, failures: 1, duration: 0.012345678, activity: 100},
+			{labels: map[string]string{"rule": "a", "network": "tcp", "target": "example.com:443", "via": ""}, dials: 1, failures: 1, activity: 100},
 		},
 	}
 	checked := 0
@@ -391,7 +391,7 @@ func TestCollectorRemovesSeries(t *testing.T) {
 			t.Errorf("stale metric family after reset: %s", name)
 		}
 	}
-	registry.Sync([]config.Rule{{Name: "a"}, {Name: "b"}})
+	registry.Sync([]config.Rule{{Name: "a"}, {Name: "b"}}, "", nil)
 	families, err = reg.Gather()
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +401,7 @@ func TestCollectorRemovesSeries(t *testing.T) {
 			t.Errorf("removed hop retained: %s", family.GetName())
 		}
 	}
-	registry.Sync([]config.Rule{{Name: "b"}})
+	registry.Sync([]config.Rule{{Name: "b"}}, "", nil)
 	families, err = reg.Gather()
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestCollectorRemovesSeries(t *testing.T) {
 
 func TestCollectorHopParents(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "a"}})
+	registry.Sync([]config.Rule{{Name: "a"}}, "", nil)
 	for _, role := range []Role{Listen, Forward} {
 		for index := range 2 {
 			registry.Rule("a").HopWrapper(role)(index, "ssh://hop"+strconv.Itoa(index)+":22", &net.Dialer{})
@@ -444,7 +444,7 @@ func TestCollectorDuplicateURLs(t *testing.T) {
 			"ssh://u:secret@h:22", "ssh://u:secret@h:22", "ssh://u:other@h:22",
 		}}}}},
 		{Name: "b"},
-	})
+	}, "", nil)
 	const expected = `# HELP jumpway_hop_bytes_total Total number of bytes transferred in each direction.
 # TYPE jumpway_hop_bytes_total counter
 jumpway_hop_bytes_total{direction="down",hop="0",rule="a",url="ssh://u:xxxxx@h:22",way="forward"} 5
@@ -460,7 +460,7 @@ jumpway_hop_info{hop="0",parent="local",rule="a",url="ssh://u:xxxxx@h:22",way="f
 
 func TestCollectorConcurrentReset(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "a"}})
+	registry.Sync([]config.Rule{{Name: "a"}}, "", nil)
 	rule := registry.Rule("a")
 	inner, peer := net.Pipe()
 	closeOnCleanup(t, inner)
@@ -568,7 +568,7 @@ func collectorRegistry(t *testing.T) *Registry {
 	registry.Sync([]config.Rule{
 		{Name: "a", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{raw}}}}},
 		{Name: "b"},
-	})
+	}, "", nil)
 	rule := registry.Rule("a")
 	inner, target := net.Pipe()
 	closeOnCleanup(t, inner)

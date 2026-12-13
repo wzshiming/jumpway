@@ -5,25 +5,34 @@ package netproc
 import (
 	"bytes"
 	"context"
-	"maps"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-// Owners returns the visible established TCP socket owners.
-func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
+// Owners returns the visible established TCP and bound UDP socket owners.
+func Owners(ctx context.Context) (map[Socket]Process, error) {
 	data, err := os.ReadFile("/proc/net/tcp")
 	if err != nil {
 		return nil, err
 	}
-	addresses := parseProcNet(bytes.NewReader(data))
-	if data, err := os.ReadFile("/proc/net/tcp6"); err == nil {
-		maps.Copy(addresses, parseProcNet(bytes.NewReader(data)))
+	sockets := make(map[uint64]Socket)
+	add := func(network string, data []byte, state string) {
+		for inode, address := range parseProcNet(bytes.NewReader(data), state) {
+			sockets[inode] = Socket{network, address}
+		}
 	}
-	owners := make(map[netip.AddrPort]Process)
+	add("tcp", data, "01")
+	if data, err := os.ReadFile("/proc/net/tcp6"); err == nil {
+		add("tcp", data, "01")
+	}
+	for _, name := range []string{"/proc/net/udp", "/proc/net/udp6"} {
+		if data, err := os.ReadFile(name); err == nil {
+			add("udp", data, "")
+		}
+	}
+	owners := make(map[Socket]Process)
 	entries, _ := os.ReadDir("/proc")
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -49,8 +58,8 @@ func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
 			if err != nil {
 				continue
 			}
-			if address, ok := addresses[inode]; ok {
-				owners[address] = process
+			if socket, ok := sockets[inode]; ok {
+				owners[socket] = process
 			}
 		}
 	}

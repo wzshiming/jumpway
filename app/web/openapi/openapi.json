@@ -100,6 +100,116 @@
     }
    }
   },
+  "/configs/dns": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetDNS returns how the TUN and TPROXY entries serve DNS",
+    "description": "GetDNS returns how the TUN and TPROXY entries serve DNS\n\n\n#route:\"GET /dns\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DNS"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS",
+    "description": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS\n\n\n#route:\"PUT /dns\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/dns_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/udp": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP",
+    "description": "GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP\n\n\n#route:\"GET /udp\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UDP"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP",
+    "description": "UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP\n\n\n#route:\"PUT /udp\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/udp_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/no-proxy": {
    "get": {
     "tags": [
@@ -523,6 +633,148 @@
      }
     }
    }
+  },
+  "/configs/tun": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetTUN returns the settings of the virtual network interface the TUN entry opens",
+    "description": "GetTUN returns the settings of the virtual network interface the TUN entry opens\n\n\n#route:\"GET /tun\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TUN"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateTUN replaces the settings of the virtual network interface the TUN entry opens",
+    "description": "UpdateTUN replaces the settings of the virtual network interface the TUN entry opens\n\n\n#route:\"PUT /tun\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/tun_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/tproxy": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs",
+    "description": "GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs\n\n\n#route:\"GET /tproxy\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TPROXY"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs",
+    "description": "UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs\n\n\n#route:\"PUT /tproxy\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/tproxy_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/defaults": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetDefaults returns the values the absent fields of the global options stand for on this machine",
+    "description": "GetDefaults returns the values the absent fields of the global options stand for on this machine\n\n\n#route:\"GET /defaults\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Defaults"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -569,6 +821,14 @@
     ],
     "type": "object",
     "properties": {
+     "dns": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/DNS"
+       }
+      ],
+      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -581,6 +841,30 @@
       "items": {
        "$ref": "#/components/schemas/Rule.1"
       }
+     },
+     "tproxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/TPROXY"
+       }
+      ],
+      "description": "TPROXY is the packet filter capture the TPROXY entry installs.\n"
+     },
+     "tun": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/TUN"
+       }
+      ],
+      "description": "TUN is the device the TUN entry opens and what it captures.\n"
+     },
+     "udp": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/UDP"
+       }
+      ],
+      "description": "UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its\nmode is set, how every rule's SOCKS5 listener carries the UDP of its associations.\n"
      },
      "web_ui": {
       "allOf": [
@@ -606,9 +890,17 @@
      "client": {
       "type": "string"
      },
+     "host": {
+      "type": "string",
+      "description": "Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.\n"
+     },
      "id": {
       "type": "integer",
       "format": "uint64"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network is the transport the connection was dialed over, through the way or directly: tcp or udp.\n"
      },
      "path": {
       "type": "array",
@@ -622,7 +914,7 @@
         "$ref": "#/components/schemas/Process"
        }
       ],
-      "description": "Process identifies the local process that owns a TCP socket.\n"
+      "description": "Process identifies the local process that owns a socket.\n"
      },
      "started": {
       "type": "string"
@@ -641,6 +933,33 @@
       "type": "string"
      }
     }
+   },
+   "DNS": {
+    "type": "object",
+    "properties": {
+     "disable_ipv4": {
+      "type": "boolean",
+      "description": "DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone.\n"
+     },
+     "disable_ipv6": {
+      "type": "boolean",
+      "description": "DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone.\n"
+     },
+     "idle": {
+      "type": "integer",
+      "description": "Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.\n",
+      "format": "uint32"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).\n"
+     },
+     "server": {
+      "type": "string",
+      "description": "Server, in tcp mode, is the host:port every query is sent to instead of the addressed server.\n"
+     }
+    },
+    "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
    },
    "Forward": {
     "type": "object",
@@ -844,7 +1163,7 @@
       "format": "int64"
      }
     },
-    "description": "Process identifies the local process that owns a TCP socket.\n"
+    "description": "Process identifies the local process that owns a socket.\n"
    },
    "Protocol": {
     "required": [
@@ -1028,6 +1347,14 @@
      "target": {
       "type": "string",
       "description": "Target is the fixed destination for port-forward rules; empty for proxy rules.\n"
+     },
+     "tproxy": {
+      "type": "string",
+      "description": "TProxy is the packet filter backend capturing for the rule while its TPROXY half is up.\n"
+     },
+     "tun": {
+      "type": "string",
+      "description": "Tun is the TUN's interface name while the rule's TUN half is up.\n"
      }
     },
     "description": "RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.\n"
@@ -1163,6 +1490,14 @@
      "address": {
       "type": "string"
      },
+     "host": {
+      "type": "string",
+      "description": "Host is the name a DNS reply through the TUN last answered with Address's IP.\n"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network is the transport of the traffic to Address: tcp or udp.\n"
+     },
      "stats": {
       "allOf": [
        {
@@ -1174,6 +1509,25 @@
       "type": "string"
      }
     }
+   },
+   "UDP": {
+    "type": "object",
+    "properties": {
+     "idle": {
+      "type": "integer",
+      "description": "Idle is the seconds without datagrams after which a session or destination connection ends; 0 means 60.\n",
+      "format": "uint32"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode is where UDP goes: proxy (through Way, the default), direct (from this machine) or block.\n"
+     },
+     "nat": {
+      "type": "string",
+      "description": "NAT is full-cone (one socket per client session) or symmetric (one connection per destination); empty picks automatically.\n"
+     }
+    },
+    "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
    },
    "URLStats": {
     "required": [
@@ -1193,6 +1547,104 @@
       "type": "string"
      }
     }
+   },
+   "TUN": {
+    "type": "object",
+    "properties": {
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
+     },
+     "exclude": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Exclude lists the IPs and CIDRs of Routes left to the existing routes; empty means DefaultTUNExclude, the blocks no route reaches.\n"
+     },
+     "include": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Include lists the IPs and CIDRs routed into the TUN all the same though Exclude or no_proxy holds them; empty means DefaultTUNInclude, the NAT64 prefixes.\n"
+     },
+     "mtu": {
+      "type": "integer",
+      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 1500.\n",
+      "format": "uint32"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name names the interface: jumpway0 and up on Linux, the JumpWay adapter on Windows, by default; macOS ignores it and picks a utunN.\n"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Routes lists the IPs and CIDRs routed into the TUN; empty means DefaultTUNRoutes, every destination.\n"
+     },
+     "strict_routes": {
+      "type": "boolean",
+      "description": "StrictRoutes, on Linux, takes the destinations of Routes even where a route of the main table narrower than a default, such as a LAN's or a VPN's, would keep them.\n"
+     }
+    },
+    "description": "TUN is the device of the TUN entry; every empty field keeps its default.\nThe TUN captures Routes less Exclude and the IP and CIDR entries of no_proxy, plus Include, of the families of Addresses.\n"
+   },
+   "TPROXY": {
+    "type": "object",
+    "properties": {
+     "backend": {
+      "type": "string",
+      "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:\n[pass:|capture:][tcp|udp][:PORTS][@DESTS], DESTS being IPs, CIDRs, sets, reserved, local and no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.\n"
+     },
+     "sets": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
+     }
+    },
+    "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\n"
+   },
+   "Defaults": {
+    "type": "object",
+    "properties": {
+     "dns": {
+      "$ref": "#/components/schemas/DNS"
+     },
+     "tproxy": {
+      "$ref": "#/components/schemas/TPROXY"
+     },
+     "tun": {
+      "$ref": "#/components/schemas/TUN"
+     },
+     "udp": {
+      "$ref": "#/components/schemas/UDP"
+     }
+    },
+    "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out.\n",
+    "required": [
+     "udp",
+     "dns",
+     "tun",
+     "tproxy"
+    ]
    }
   },
   "responses": {
@@ -1343,6 +1795,15 @@
      }
     }
    },
+   "dns_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/DNS"
+      }
+     }
+    }
+   },
    "noProxy_body": {
     "content": {
      "application/json": {
@@ -1366,6 +1827,33 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "udp_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/UDP"
+      }
+     }
+    }
+   },
+   "tun_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/TUN"
+      }
+     }
+    }
+   },
+   "tproxy_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/TPROXY"
       }
      }
     }

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/bridge/protocols/local"
+	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/shadowsocks"
 	"github.com/wzshiming/socks4"
 	"github.com/wzshiming/socks5"
@@ -45,7 +45,7 @@ func TestRunProxyClientAddr(test *testing.T) {
 			clients := make(chan string, 1)
 			dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
 				clients <- ClientAddr(ctx)
-				return local.LOCAL.DialContext(ctx, network, address)
+				return chain.Local.DialContext(ctx, network, address)
 			})
 			done := make(chan error, 1)
 			go func() { done <- RunProxy(ctx, listener, dialer, legacySchemes(nil)) }()
@@ -177,7 +177,7 @@ func TestRunProxyAuth(t *testing.T) {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
-		go func() { done <- RunProxy(ctx, listener, local.LOCAL, legacySchemes(user)) }()
+		go func() { done <- RunProxy(ctx, listener, chain.Local, legacySchemes(user)) }()
 		t.Cleanup(func() {
 			cancel()
 			listener.Close()
@@ -341,7 +341,7 @@ func TestRunProxyVirtualListener(t *testing.T) {
 	clients := make(chan string, 1)
 	dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
 		clients <- ClientAddr(ctx)
-		return local.LOCAL.DialContext(ctx, network, address)
+		return chain.Local.DialContext(ctx, network, address)
 	})
 	done := make(chan error, 1)
 	alice := url.UserPassword("alice", "s3cr3t")
@@ -395,7 +395,7 @@ func TestRunProxyNoProtocols(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if err := RunProxy(context.Background(), listener, local.LOCAL, nil); err == nil {
+	if err := RunProxy(context.Background(), listener, chain.Local, nil); err == nil {
 		t.Fatal("RunProxy() accepted an empty protocol list")
 	}
 }
@@ -410,7 +410,7 @@ func startProxy(t *testing.T, schemes []Scheme) (address string, target *httptes
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- RunProxy(ctx, listener, local.LOCAL, schemes) }()
+	go func() { done <- RunProxy(ctx, listener, chain.Local, schemes) }()
 	t.Cleanup(func() {
 		cancel()
 		listener.Close()

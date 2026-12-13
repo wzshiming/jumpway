@@ -4,29 +4,28 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strings"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/bridge/protocols/local"
 )
 
-func NewListenConfig(ctx context.Context, way []config.Node, wrap HopWrapper) (bridge.ListenConfig, error) {
+func NewListenConfig(ctx context.Context, base bridge.Dialer, way []config.Node, wrap HopWrapper) (bridge.ListenConfig, error) {
 	if len(way) == 0 {
-		return local.LOCAL, nil
+		return chain.Local, nil
 	}
 	for _, address := range way[0].LB {
 		hop, err := url.Parse(address)
 		if err != nil {
 			return nil, fmt.Errorf("the first hop cannot listen: %w", err)
 		}
-		switch strings.ToLower(hop.Scheme) {
+		switch proxyScheme(hop) {
 		case "socks4", "socks4a", "socks5", "socks5h":
 			// SOCKS BIND accepts one connection per request and only fails at Accept time.
 			return nil, fmt.Errorf("the first hop %q cannot listen: SOCKS BIND is not a listener", hop.Redacted())
 		}
 	}
-	dialer, err := NewChainDialer(ctx, local.LOCAL, way, wrap)
+	dialer, err := NewChainDialer(ctx, base, way, wrap)
 	if err != nil {
 		return nil, err
 	}

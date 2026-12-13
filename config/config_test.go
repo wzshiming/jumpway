@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -266,6 +267,16 @@ func TestValidate(t *testing.T) {
 			name:      "virtual_forward_with_protocols",
 			conf:      &Config{Rules: []Rule{{Name: "a", Listen: Listen{Port: 1080, Protocols: []Protocol{{Type: "socks5"}}}, Forward: Forward{Virtual: "x"}}}},
 			wantError: "rules[0].listen.protocols is only used by proxy rules",
+		},
+		{
+			name:      "tun_protocol_is_unknown",
+			conf:      &Config{Rules: []Rule{{Name: "a", Listen: Listen{Protocols: []Protocol{{Type: "tun"}}}}}},
+			wantError: `rules[0].listen.protocols[0].type "tun" is unknown`,
+		},
+		{
+			name:      "tun_protocol_beside_http_is_unknown",
+			conf:      &Config{Rules: []Rule{{Name: "a", Listen: Listen{Protocols: []Protocol{{Type: "http"}, {Type: "tun"}}}}}},
+			wantError: `rules[0].listen.protocols[1].type "tun" is unknown`,
 		},
 		{
 			name:      "no_lb",
@@ -534,6 +545,163 @@ func TestValidate(t *testing.T) {
 				{Name: "c", Disabled: true, Listen: Listen{Virtual: "x"}},
 			}},
 		},
+		{name: "udp_proxy_full_cone", conf: &Config{UDP: UDP{Mode: "proxy", NAT: "full-cone", Idle: 120}}},
+		{name: "udp_direct_symmetric", conf: &Config{UDP: UDP{Mode: "direct", NAT: "symmetric"}}},
+		{name: "udp_block_with_a_target_rule", conf: &Config{UDP: UDP{Mode: "block"}, Rules: []Rule{{Name: "c", Forward: Forward{Port: 5432}}}}},
+		{name: "dns_options", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53", Idle: 30}}},
+		{name: "dns_ipv6_server", conf: &Config{DNS: DNS{Server: "[2606:4700::1111]:65535"}}},
+		{name: "dns_udp_mode", conf: &Config{DNS: DNS{Mode: "udp"}}},
+		{name: "dns_named_server", conf: &Config{DNS: DNS{Server: "dns.example:1"}}},
+		{name: "dns_disable_ipv4", conf: &Config{DNS: DNS{DisableIPv4: true}}},
+		{name: "dns_disable_ipv6_in_tcp_mode", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53", DisableIPv6: true}}},
+		{name: "tun_settings", conf: &Config{TUN: TUN{
+			Name:         "utun9",
+			Addresses:    []string{"10.99.0.1/24", "fd00::1/64"},
+			MTU:          1400,
+			Routes:       []string{"0.0.0.0/0", "2000::/3"},
+			Exclude:      []string{"203.0.113.0/24", "192.0.2.1", "2001:db8::/32"},
+			Include:      []string{"169.254.169.254"},
+			StrictRoutes: true,
+		}}},
+		{name: "tun_mtu_bounds", conf: &Config{TUN: TUN{MTU: 65535}}},
+		{name: "tproxy_settings", conf: &Config{TPROXY: TPROXY{
+			Backend: "pf",
+			Rules:   append([]string{"capture:udp:53", "tcp@192.168.1.1,office#office", "pass:udp:3478"}, DefaultTPROXYRules...),
+			Sets:    map[string][]string{"office": {"10.0.0.0/8", "fd00::/8", "192.0.2.1"}},
+		}}},
+		{name: "tproxy_iptables", conf: &Config{TPROXY: TPROXY{Backend: "iptables"}}},
+		{name: "tproxy_nftables", conf: &Config{TPROXY: TPROXY{Backend: "nftables"}}},
+		{name: "tproxy_default_rules", conf: &Config{TPROXY: TPROXY{Rules: DefaultTPROXYRules}}},
+		{name: "tproxy_windivert", conf: &Config{TPROXY: TPROXY{Backend: "windivert"}}},
+		{name: "tun_name_with_slash", conf: &Config{TUN: TUN{Name: "a/b"}}, wantError: `tun.name "a/b" must not contain slashes nor start or end with whitespace`},
+		{name: "tun_name_with_space", conf: &Config{TUN: TUN{Name: " a"}}, wantError: `tun.name " a" must not contain slashes nor start or end with whitespace`},
+		{name: "tun_address_without_prefix", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1"}}}, wantError: `tun.addresses[0] "10.0.0.1" must be an address with its prefix length, as 198.18.0.1/30`},
+		{name: "tun_two_ipv4_addresses", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1/24", "fd00::1/64", "10.0.1.1/24"}}}, wantError: `tun.addresses[2] "10.0.1.1/24" is the second address of its family, one per family is allowed`},
+		{name: "tun_mtu_too_small", conf: &Config{TUN: TUN{MTU: 576}}, wantError: `tun.mtu 576 is out of range (1280-65535)`},
+		{name: "tun_bad_route", conf: &Config{TUN: TUN{Routes: []string{"example.com"}}}, wantError: `tun.routes[0] "example.com" must be an IP or a CIDR`},
+		{name: "tun_bad_exclude", conf: &Config{TUN: TUN{Exclude: []string{"lan"}}}, wantError: `tun.exclude[0] "lan" must be an IP or a CIDR`},
+		{name: "tun_bad_include", conf: &Config{TUN: TUN{Include: []string{"1.2.3.4/40"}}}, wantError: `tun.include[0] "1.2.3.4/40" must be an IP or a CIDR`},
+		{name: "tproxy_unknown_backend", conf: &Config{TPROXY: TPROXY{Backend: "nft"}}, wantError: `tproxy.backend "nft" is unknown`},
+		{name: "tproxy_bad_rule", conf: &Config{TPROXY: TPROXY{Rules: []string{"tcp", "drop:udp"}}}, wantError: `tproxy.rules[1]: rule "drop:udp": unknown "drop", the fields are pass or capture, then tcp or udp, then the ports, each optional and in lower case`},
+		{name: "tproxy_unknown_set", conf: &Config{TPROXY: TPROXY{Rules: []string{"pass@office", "tcp"}}}, wantError: `tproxy.rules[0] "pass@office" names the set "office", which sets has not`},
+		{name: "tproxy_bad_set_name", conf: &Config{TPROXY: TPROXY{Sets: map[string][]string{"1st": {"10.0.0.0/8"}}}}, wantError: `tproxy.sets: the name "1st" must be letters, digits, "-" and "_", starting with a letter`},
+		{name: "tproxy_no_proxy_set", conf: &Config{TPROXY: TPROXY{Sets: map[string][]string{"no_proxy": {"10.0.0.0/8"}}}}, wantError: `tproxy.sets: "no_proxy" is a word of the rules and cannot be defined`},
+		{name: "tproxy_empty_set", conf: &Config{TPROXY: TPROXY{Sets: map[string][]string{"office": nil}}}, wantError: `tproxy.sets.office has no IP or CIDR`},
+		{name: "tproxy_bad_set_network", conf: &Config{TPROXY: TPROXY{Sets: map[string][]string{"office": {"lan"}}}}, wantError: `tproxy.sets.office[0] "lan" must be an IP or a CIDR`},
+		{
+			name:      "unknown_udp_mode",
+			conf:      &Config{UDP: UDP{Mode: "x"}},
+			wantError: `udp.mode "x" is unknown`,
+		},
+		{
+			name:      "unknown_udp_nat",
+			conf:      &Config{UDP: UDP{NAT: "cone"}},
+			wantError: `udp.nat "cone" is unknown`,
+		},
+		{
+			name:      "unknown_dns_mode",
+			conf:      &Config{DNS: DNS{Mode: "doh"}},
+			wantError: `dns.mode "doh" is unknown`,
+		},
+		{
+			name:      "dns_server_without_port",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1"}},
+			wantError: `dns.server "1.1.1.1" must be host:port`,
+		},
+		{
+			name:      "dns_server_without_host",
+			conf:      &Config{DNS: DNS{Server: ":53"}},
+			wantError: `dns.server ":53" must be host:port`,
+		},
+		{
+			name:      "dns_server_port_zero",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1:0"}},
+			wantError: `dns.server "1.1.1.1:0" port must be a number from 1 to 65535`,
+		},
+		{
+			name:      "dns_server_port_too_large",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1:65536"}},
+			wantError: `dns.server "1.1.1.1:65536" port must be a number from 1 to 65535`,
+		},
+		{
+			name:      "dns_server_named_port",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1:domain"}},
+			wantError: `dns.server "1.1.1.1:domain" port must be a number from 1 to 65535`,
+		},
+		{
+			name:      "dns_server_empty_port",
+			conf:      &Config{DNS: DNS{Server: "host:"}},
+			wantError: `dns.server "host:" port must be a number from 1 to 65535`,
+		},
+		{
+			name:      "dns_server_port_with_letters",
+			conf:      &Config{DNS: DNS{Server: "host:53x"}},
+			wantError: `dns.server "host:53x" port must be a number from 1 to 65535`,
+		},
+		{
+			name:      "dns_server_unbracketed_ipv6",
+			conf:      &Config{DNS: DNS{Server: "::1:53"}},
+			wantError: `dns.server "::1:53" must be host:port`,
+		},
+		{
+			name:      "dns_server_leading_space",
+			conf:      &Config{DNS: DNS{Server: " 1.1.1.1:53"}},
+			wantError: `dns.server " 1.1.1.1:53" must not start or end with whitespace`,
+		},
+		{
+			name:      "dns_server_trailing_newline",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1:53\n"}},
+			wantError: `dns.server "1.1.1.1:53\n" must not start or end with whitespace`,
+		},
+		{
+			name: "dns_server_bracketed_ipv6",
+			conf: &Config{DNS: DNS{Server: "[::1]:53"}},
+		},
+		{
+			name:      "udp_mode_upper_case",
+			conf:      &Config{UDP: UDP{Mode: "PROXY"}},
+			wantError: `udp.mode "PROXY" is unknown`,
+		},
+		{
+			name:      "udp_mode_leading_space",
+			conf:      &Config{UDP: UDP{Mode: " proxy"}},
+			wantError: `udp.mode " proxy" is unknown`,
+		},
+		{
+			name:      "udp_mode_auto",
+			conf:      &Config{UDP: UDP{Mode: "auto"}},
+			wantError: `udp.mode "auto" is unknown`,
+		},
+		{
+			name:      "udp_nat_underscore",
+			conf:      &Config{UDP: UDP{NAT: "full_cone"}},
+			wantError: `udp.nat "full_cone" is unknown`,
+		},
+		{
+			name:      "dns_server_in_udp_mode",
+			conf:      &Config{DNS: DNS{Mode: "udp", Server: "1.1.1.1:53"}},
+			wantError: "dns.server is only used by mode tcp",
+		},
+		{
+			name:      "dns_idle_in_udp_mode",
+			conf:      &Config{DNS: DNS{Mode: "udp", Idle: 5}},
+			wantError: "dns.idle is only used by mode tcp",
+		},
+		{
+			name:      "dns_disable_ipv4_in_udp_mode",
+			conf:      &Config{DNS: DNS{Mode: "udp", DisableIPv4: true}},
+			wantError: "dns.disable_ipv4 is only used by mode tcp",
+		},
+		{
+			name:      "dns_disable_ipv6_in_udp_mode",
+			conf:      &Config{DNS: DNS{Mode: "udp", DisableIPv6: true}},
+			wantError: "dns.disable_ipv6 is only used by mode tcp",
+		},
+		{
+			name:      "dns_disable_both_families",
+			conf:      &Config{DNS: DNS{DisableIPv4: true, DisableIPv6: true}},
+			wantError: "dns.disable_ipv4 and dns.disable_ipv6 cannot both be set: no name would have an address",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -649,6 +817,55 @@ func TestVirtualSchema(t *testing.T) {
 	}
 }
 
+func TestConfigUDPOptionsSchema(t *testing.T) {
+	conf := Config{UDP: UDP{Mode: UDPModeDirect, NAT: NATSymmetric, Idle: 120}}
+	var fromYAML Config
+	if err := yaml.Unmarshal([]byte("udp: {mode: direct, nat: symmetric, idle: 120}\n"), &fromYAML); err != nil {
+		t.Fatal(err)
+	}
+	if fromYAML.UDP != conf.UDP {
+		t.Fatalf("yaml udp = %#v, want %#v", fromYAML.UDP, conf.UDP)
+	}
+	yamlOut, err := yaml.Marshal(conf)
+	if err != nil || !strings.Contains(string(yamlOut), "\nudp:\n    mode: direct\n    nat: symmetric\n    idle: 120\n") {
+		t.Fatalf("config yaml = %q, %v; want a top-level udp", yamlOut, err)
+	}
+	if yamlOut, err := yaml.Marshal(UDP{NAT: NATFullCone}); err != nil || string(yamlOut) != "nat: full-cone\n" {
+		t.Fatalf("partial yaml = %q, %v", yamlOut, err)
+	}
+	if jsonOut, err := json.Marshal(UDP{Idle: 5}); err != nil || string(jsonOut) != `{"idle":5}` {
+		t.Fatalf("partial json = %s, %v", jsonOut, err)
+	}
+	if yamlOut, err := yaml.Marshal(Config{}); err != nil || strings.Contains(string(yamlOut), "udp") {
+		t.Fatalf("zero config yaml = %q, %v; want no udp", yamlOut, err)
+	}
+	// A rule's forward.udp from an older config is ignored rather than refused.
+	var old Rule
+	if err := yaml.Unmarshal([]byte("name: a\nforward: {port: 5432, udp: {mode: block}}\n"), &old); err != nil || !reflect.DeepEqual(old.Forward, Forward{Port: 5432}) {
+		t.Fatalf("old rule = %#v, %v; want the forward without udp", old.Forward, err)
+	}
+}
+
+func TestConfigDNSSerialisesAtTopLevel(t *testing.T) {
+	if yamlOut, err := yaml.Marshal(Config{}); err != nil || strings.Contains(string(yamlOut), "dns") {
+		t.Fatalf("zero config yaml = %q, %v; want no dns", yamlOut, err)
+	}
+	yamlOut, err := yaml.Marshal(Config{DNS: DNS{Idle: 5}})
+	if err != nil || !strings.Contains(string(yamlOut), "\ndns:\n    idle: 5\n") {
+		t.Fatalf("config yaml = %q, %v; want a top-level dns with idle 5", yamlOut, err)
+	}
+	var loaded Config
+	if err := yaml.Unmarshal(yamlOut, &loaded); err != nil || loaded.DNS != (DNS{Idle: 5}) {
+		t.Fatalf("loaded dns = %+v, %v; want idle 5", loaded.DNS, err)
+	}
+}
+
+func TestForwardZeroSerialisesWithoutUDPOptions(t *testing.T) {
+	if yamlOut, err := yaml.Marshal(Forward{}); err != nil || string(yamlOut) != "{}\n" {
+		t.Fatalf("zero forward yaml = %q, %v; want no udp or dns", yamlOut, err)
+	}
+}
+
 func TestListenCipherSchema(t *testing.T) {
 	listen := Listen{Port: 1080, Password: "secret", Cipher: "aes-256-gcm"}
 	yamlOut, err := yaml.Marshal(listen)
@@ -754,13 +971,14 @@ func TestListenSchemes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			before := slices.Clone(test.listen.Protocols)
 			got := test.listen.Schemes()
-			if !reflect.DeepEqual(got, test.want) {
+			// An empty result may be nil or not.
+			if (len(got) != 0 || len(test.want) != 0) && !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("Schemes() = %#v, want %#v", got, test.want)
 			}
 			if !reflect.DeepEqual(test.listen.Protocols, before) {
 				t.Fatalf("Schemes() mutated Protocols: %#v", test.listen.Protocols)
 			}
-			if len(test.listen.Protocols) != 0 {
+			if len(test.listen.Protocols) != 0 && len(got) != 0 {
 				got[0].Type = "mutated"
 				if test.listen.Protocols[0].Type == "mutated" {
 					t.Fatal("Schemes() shares its backing array with Protocols")
@@ -986,7 +1204,8 @@ func TestStoreSaveRawAtomic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != 0o644 {
+		// Windows has no POSIX permission bits; Go reports 0666 for any writable file.
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
 			t.Fatalf("config mode = %04o, want 0644", info.Mode().Perm())
 		}
 	})
@@ -1183,7 +1402,32 @@ func TestJSONTags(t *testing.T) {
 			name:    "config",
 			value:   Config{},
 			keys:    []string{"web_ui", "rules", "no_proxy"},
-			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy"},
+			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy", "dns", "DNS"},
+		},
+		{
+			name:  "config_with_dns",
+			value: Config{DNS: DNS{Server: "1.1.1.1:53"}},
+			keys:  []string{"web_ui", "rules", "no_proxy", "dns"},
+		},
+		{
+			name:  "config_with_udp",
+			value: Config{UDP: UDP{Idle: 1}},
+			keys:  []string{"web_ui", "rules", "no_proxy", "udp"},
+		},
+		{
+			name:  "config_with_tun_and_tproxy",
+			value: Config{TUN: TUN{MTU: 1400}, TPROXY: TPROXY{Backend: "pf"}},
+			keys:  []string{"web_ui", "rules", "no_proxy", "tun", "tproxy"},
+		},
+		{
+			name:  "tun",
+			value: TUN{Name: "a", Addresses: []string{"x"}, MTU: 1, Routes: []string{"x"}, Exclude: []string{"x"}, Include: []string{"x"}, StrictRoutes: true},
+			keys:  []string{"name", "addresses", "mtu", "routes", "exclude", "include", "strict_routes"},
+		},
+		{
+			name:  "tproxy",
+			value: TPROXY{Backend: "pf", Rules: []string{"x"}, Sets: map[string][]string{"a": {"x"}}},
+			keys:  []string{"backend", "rules", "sets"},
 		},
 		{
 			name:    "enabled_rule",
@@ -1200,7 +1444,27 @@ func TestJSONTags(t *testing.T) {
 		{
 			name:    "direct_proxy_forward",
 			value:   Forward{},
-			omitted: []string{"host", "port", "way"},
+			omitted: []string{"host", "port", "way", "udp", "dns"},
+		},
+		{
+			name:    "empty_udp",
+			value:   UDP{},
+			omitted: []string{"mode", "nat", "idle"},
+		},
+		{
+			name:  "udp",
+			value: UDP{Mode: UDPModeDirect, NAT: NATSymmetric, Idle: 120},
+			keys:  []string{"mode", "nat", "idle"},
+		},
+		{
+			name:    "empty_dns",
+			value:   DNS{},
+			omitted: []string{"mode", "server", "idle"},
+		},
+		{
+			name:  "dns",
+			value: DNS{Mode: DNSModeTCP, Server: "1.1.1.1:53", Idle: 30},
+			keys:  []string{"mode", "server", "idle"},
 		},
 		{
 			name:    "chained_proxy_forward",
@@ -1266,5 +1530,62 @@ func TestJSONTags(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDNSDisableFamiliesSerialiseBySnakeCaseKeys(t *testing.T) {
+	dns := DNS{DisableIPv6: true}
+	yamlOut, err := yaml.Marshal(dns)
+	if err != nil || string(yamlOut) != "disable_ipv6: true\n" {
+		t.Fatalf("dns yaml = %q, %v; want only disable_ipv6", yamlOut, err)
+	}
+	jsonOut, err := json.Marshal(DNS{DisableIPv4: true})
+	if err != nil || string(jsonOut) != `{"disable_ipv4":true}` {
+		t.Fatalf("dns json = %s, %v; want only disable_ipv4", jsonOut, err)
+	}
+	var loaded DNS
+	if err := yaml.Unmarshal([]byte("disable_ipv4: true\ndisable_ipv6: false\n"), &loaded); err != nil || loaded != (DNS{DisableIPv4: true}) {
+		t.Fatalf("loaded dns = %+v, %v; want disable_ipv4", loaded, err)
+	}
+}
+
+func TestTUNAndTPROXYSerialiseAtTopLevel(t *testing.T) {
+	data := []byte("tun:\n  name: utun9\n  mtu: 1400\n  addresses:\n    - 10.99.0.1/24\ntproxy:\n  backend: pf\n  rules:\n    - tcp@office\n  sets:\n    office: [10.0.0.0/8]\n")
+	var conf Config
+	if err := yaml.Unmarshal(data, &conf); err != nil {
+		t.Fatal(err)
+	}
+	want := Config{
+		TUN:    TUN{Name: "utun9", MTU: 1400, Addresses: []string{"10.99.0.1/24"}},
+		TPROXY: TPROXY{Backend: "pf", Rules: []string{"tcp@office"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}},
+	}
+	if !reflect.DeepEqual(conf.TUN, want.TUN) || !reflect.DeepEqual(conf.TPROXY, want.TPROXY) {
+		t.Fatalf("parsed tun %+v tproxy %+v, want %+v %+v", conf.TUN, conf.TPROXY, want.TUN, want.TPROXY)
+	}
+	out, err := yaml.Marshal(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "tun") || strings.Contains(string(out), "tproxy") {
+		t.Fatalf("an empty config serialises tun or tproxy:\n%s", out)
+	}
+}
+
+func TestParseNetwork(t *testing.T) {
+	for entry, want := range map[string]string{
+		"192.168.1.1":    "192.168.1.1/32",
+		"10.1.2.3/8":     "10.0.0.0/8",
+		"2001:db8::1":    "2001:db8::1/128",
+		"2001:db8::1/32": "2001:db8::/32",
+	} {
+		got, err := ParseNetwork(entry)
+		if err != nil || got.String() != want {
+			t.Errorf("ParseNetwork(%q) = %v, %v, want %s", entry, got, err, want)
+		}
+	}
+	for _, entry := range []string{"", "lan", "1.2.3.4/33", "fe80::1%eth0"} {
+		if _, err := ParseNetwork(entry); err == nil {
+			t.Errorf("ParseNetwork(%q) succeeded, want an error", entry)
+		}
 	}
 }

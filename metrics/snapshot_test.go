@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway"
@@ -33,7 +36,7 @@ func TestSnapshotJSON(t *testing.T) {
 	registry.Sync([]config.Rule{
 		{Name: "empty"},
 		{Name: "full", Listen: config.Listen{Way: []bridgeconfig.Node{{LB: []string{raw}}}}, Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{raw}}}}},
-	})
+	}, "", nil)
 	rule := registry.Rule("full")
 	wrapped := rule.WrapDialer(rule.HopWrapper(Forward)(0, raw, bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 		return nil, errors.New("offline")
@@ -71,7 +74,7 @@ func TestSnapshotJSON(t *testing.T) {
 	url := hop["urls"].([]interface{})[0].(map[string]interface{})
 	assertKeys(t, url, "url", "stats")
 	target := full["targets"].([]interface{})[0].(map[string]interface{})
-	assertKeys(t, target, "address", "via", "stats")
+	assertKeys(t, target, "network", "address", "via", "stats")
 	statKeys := []string{"up", "down", "rate_up", "rate_down", "peak_rate_up", "peak_rate_down", "active", "total", "dials", "dial_failures", "latency_ms", "avg_latency_ms"}
 	assertKeys(t, plain["stats"].(map[string]interface{}), statKeys...)
 	for _, object := range []map[string]interface{}{full, hop, url, target} {
@@ -93,7 +96,7 @@ func TestSnapshotJSON(t *testing.T) {
 
 func TestSnapshotTransferJSON(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
 	inner, peer := net.Pipe()
 	closeOnCleanup(t, peer)
@@ -133,7 +136,7 @@ func TestSnapshotTransferJSON(t *testing.T) {
 	url := hop["urls"].([]interface{})[0].(map[string]interface{})
 	target := full["targets"].([]interface{})[0].(map[string]interface{})
 	connection := full["connections"].([]interface{})[0].(map[string]interface{})
-	assertKeys(t, connection, "id", "target", "via", "path", "started", "stats")
+	assertKeys(t, connection, "id", "network", "target", "via", "path", "started", "stats")
 	for _, entity := range []struct {
 		name   string
 		object map[string]interface{}
@@ -184,14 +187,14 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 	}
 	client := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
 	want := &netproc.Process{PID: 4242, Name: "curl"}
-	owners := map[netip.AddrPort]netproc.Process{netip.MustParseAddrPort("127.0.0.1:12345"): *want}
+	owners := map[netproc.Socket]netproc.Process{{Network: "tcp", Addr: netip.MustParseAddrPort("127.0.0.1:12345")}: *want}
 	t.Run("resolution", func(t *testing.T) {
 		registry := NewRegistry()
 		registry.lookup = nil
 		registry.Sync([]config.Rule{
 			{Name: "local"},
 			{Name: "remote", Listen: config.Listen{Way: []bridgeconfig.Node{{LB: []string{"ssh://user:secret@entry:22"}}}}},
-		})
+		}, "", nil)
 		local := registry.Rule("local")
 		dial(local, client)
 		dial(local, &net.TCPAddr{IP: net.ParseIP("::1"), Port: 12346})
@@ -206,7 +209,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			}
 		}
 		var calls atomic.Int32
-		registry.lookup = func(ctx context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(ctx context.Context) (map[netproc.Socket]netproc.Process, error) {
 			calls.Add(1)
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("lookup context has no deadline")
@@ -247,7 +250,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			if err := json.Unmarshal(data, &object); err != nil {
 				t.Fatal(err)
 			}
-			keys := []string{"id", "client", "target", "via", "path", "started", "stats"}
+			keys := []string{"id", "network", "client", "target", "via", "path", "started", "stats"}
 			if index == 0 {
 				keys = append(keys, "process")
 			}
@@ -259,12 +262,12 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		registry.Sync([]config.Rule{
 			{Name: "local"},
 			{Name: "remote", Listen: config.Listen{Way: []bridgeconfig.Node{{LB: []string{"ssh://user:secret@entry:22"}}}}},
-		})
+		}, "", nil)
 		dial(registry.Rule("local"), &net.TCPAddr{IP: net.ParseIP("10.0.0.1"), Port: 1})
 		dial(registry.Rule("remote"), client)
 		dial(registry.Rule("local"), nil)
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netproc.Socket]netproc.Process, error) {
 			calls.Add(1)
 			return owners, nil
 		}
@@ -274,10 +277,10 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		registry := NewRegistry()
-		registry.Sync([]config.Rule{{Name: "local"}})
+		registry.Sync([]config.Rule{{Name: "local"}}, "", nil)
 		dial(registry.Rule("local"), client)
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netproc.Socket]netproc.Process, error) {
 			calls.Add(1)
 			return nil, errors.New("boom")
 		}
@@ -290,7 +293,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 	})
 	t.Run("concurrency", func(t *testing.T) {
 		registry := NewRegistry()
-		registry.Sync([]config.Rule{{Name: "local"}})
+		registry.Sync([]config.Rule{{Name: "local"}}, "", nil)
 		dial(registry.Rule("local"), client)
 		started := make(chan struct{}, 1)
 		release := make(chan struct{})
@@ -302,7 +305,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			}
 		}()
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netproc.Socket]netproc.Process, error) {
 			calls.Add(1)
 			started <- struct{}{}
 			<-release
@@ -360,7 +363,7 @@ func assertKeys(t *testing.T, object map[string]interface{}, expected ...string)
 
 func TestSnapshotHopAggregation(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
 	first := rule.HopWrapper(Forward)(0, "ssh://first:22", &net.Dialer{}).(*dialer).count
 	second := rule.HopWrapper(Forward)(0, "ssh://second:22", &net.Dialer{}).(*dialer).count
@@ -393,7 +396,7 @@ func TestSnapshotHopAggregation(t *testing.T) {
 
 func TestSnapshotDuplicateRedactedURLs(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"ssh://u:a@h:22", "ssh://u:b@h:22"}}}}}})
+	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"ssh://u:a@h:22", "ssh://u:b@h:22"}}}}}}, "", nil)
 	rule := registry.Rule("rule")
 	count := rule.HopWrapper(Forward)(0, "ssh://u:a@h:22", &net.Dialer{}).(*dialer).count
 	count.dial(time.Millisecond, time.Now(), nil)
@@ -409,7 +412,7 @@ func TestSnapshotDuplicateRedactedURLs(t *testing.T) {
 
 func TestSnapshotTargetOrder(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
 	for _, target := range []struct {
 		address string
@@ -442,7 +445,7 @@ func TestSnapshotTargetOrder(t *testing.T) {
 
 func TestSnapshotConnections(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "first"}, {Name: "idle"}, {Name: "second"}})
+	registry.Sync([]config.Rule{{Name: "first"}, {Name: "idle"}, {Name: "second"}}, "", nil)
 	for index := range 8 {
 		dialRulePipe(t, registry.Rule("first"), "example.com:443")
 		dialRulePipe(t, registry.Rule("second"), "other:443")
@@ -488,7 +491,7 @@ func TestSnapshotConnections(t *testing.T) {
 		if err := json.Unmarshal(data, &object); err != nil {
 			t.Fatal(err)
 		}
-		keys := []string{"id", "target", "via", "path", "started", "stats"}
+		keys := []string{"id", "network", "target", "via", "path", "started", "stats"}
 		if client != "" {
 			keys = append(keys, "client")
 		}
@@ -496,5 +499,43 @@ func TestSnapshotConnections(t *testing.T) {
 		if path, ok := object["path"].([]interface{}); !ok || len(path) != 0 {
 			t.Fatalf("direct path = %#v, want []", object["path"])
 		}
+	}
+}
+
+func TestSnapshotSeparatesTheTransportsOfATarget(t *testing.T) {
+	registry := NewRegistry()
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
+	rule := registry.Rule("rule")
+	for _, network := range []string{"tcp", "udp4", "tcp6"} {
+		inner, peer := net.Pipe()
+		closeOnCleanup(t, inner)
+		closeOnCleanup(t, peer)
+		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
+			return inner, nil
+		})).DialContext(context.Background(), network, "192.0.2.1:443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		closeOnCleanup(t, connected)
+	}
+	snapshot := registry.Snapshot().Rules[0]
+	var targets []string
+	for _, target := range snapshot.Targets {
+		targets = append(targets, fmt.Sprintf("%s %s active %d", target.Network, target.Address, target.Stats.Active))
+	}
+	if want := []string{"tcp 192.0.2.1:443 active 2", "udp 192.0.2.1:443 active 1"}; !slices.Equal(targets, want) {
+		t.Fatalf("targets = %q, want %q", targets, want)
+	}
+	var networks []string
+	for _, connection := range snapshot.Connections {
+		networks = append(networks, connection.Network)
+	}
+	if want := []string{"tcp", "udp", "tcp"}; !slices.Equal(networks, want) {
+		t.Fatalf("connection networks = %q, want %q", networks, want)
+	} // The two transports are two series of the target metrics, which a gather refuses to repeat.
+	gathering := prometheus.NewPedanticRegistry()
+	gathering.MustRegister(NewCollector(registry))
+	if _, err := gathering.Gather(); err != nil {
+		t.Fatalf("gather: %v", err)
 	}
 }

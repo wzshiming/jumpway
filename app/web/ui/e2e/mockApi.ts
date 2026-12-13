@@ -1,21 +1,31 @@
 import type { Page } from '@playwright/test';
 import type {
 	Address,
+	Defaults,
+	DNS,
 	NoProxy,
 	RawConfig,
 	Rule,
 	RuleStatus,
 	Snapshot,
 	Stats,
-	Status
+	Status,
+	TPROXY,
+	TUN,
+	UDP
 } from '../src/lib/types.ts';
 import {
+	defaultsFixture,
+	dnsFixture,
 	noProxyFixture,
 	rawFixture,
 	rulesFixture,
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	tproxyFixture,
+	tunFixture,
+	udpFixture,
 	webUIFixture
 } from './fixtures/api.ts';
 
@@ -31,6 +41,11 @@ export interface MockApi {
 	snapshot: Snapshot;
 	webUI: Address;
 	noProxy: NoProxy;
+	udp: UDP;
+	dns: DNS;
+	tun: TUN;
+	tproxy: TPROXY;
+	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
 	stopOnMove: boolean;
@@ -108,6 +123,11 @@ export async function installMockApi(
 		snapshot: structuredClone(snapshotFixture),
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
+		udp: structuredClone(udpFixture),
+		dns: structuredClone(dnsFixture),
+		tun: structuredClone(tunFixture),
+		tproxy: structuredClone(tproxyFixture),
+		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
 		bindFails: false,
@@ -220,6 +240,16 @@ export async function installMockApi(
 					return json(api.webUI);
 				case '/apis/configs/no-proxy':
 					return json(api.noProxy);
+				case '/apis/configs/udp':
+					return json(api.udp);
+				case '/apis/configs/dns':
+					return json(api.dns);
+				case '/apis/configs/tun':
+					return json(api.tun);
+				case '/apis/configs/tproxy':
+					return json(api.tproxy);
+				case '/apis/configs/defaults':
+					return json(api.defaults);
 				case '/apis/configs/raw':
 					return json(api.raw);
 				case '/apis/stats':
@@ -242,6 +272,18 @@ export async function installMockApi(
 			error = updateWebUI(body as Address);
 		else if (method === 'PUT' && path === '/apis/configs/no-proxy') {
 			api.noProxy = body as NoProxy;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/udp') {
+			api.udp = body as UDP;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/dns') {
+			api.dns = body as DNS;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/tun') {
+			api.tun = body as TUN;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/tproxy') {
+			api.tproxy = body as TPROXY;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/raw')
 			error = updateRaw(body as RawConfig);

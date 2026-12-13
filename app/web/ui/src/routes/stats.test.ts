@@ -1387,6 +1387,36 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	]);
 });
 
+test('the protocol select narrows the connections to TCP or UDP; each item names its transport', async () => {
+	await render('#/connections');
+	const select = target.querySelector<HTMLSelectElement>('main select#connections-network')!;
+	expect(select.getAttribute('aria-label')).toBe('Protocol');
+	expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
+		'All protocols',
+		'TCP',
+		'UDP'
+	]);
+	expect(compact(target.querySelector('[data-network-counts]'))).toBe('TCP 3 · UDP 1');
+	const badge = (id: string) =>
+		target.querySelector(`[data-connection="${id}"] [data-network]`)?.textContent?.trim();
+	expect(['101', '102', '103', '201'].map(badge)).toEqual(['TCP', 'UDP', 'TCP', 'TCP']);
+
+	select.value = 'udp';
+	select.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(connectionIds()).toEqual(['102']);
+	expect(compact(target.querySelector('[data-connection-count]'))).toBe('1 of 4 connections');
+	expect(compact(target.querySelector('[data-network-counts]'))).toBe('TCP 0 · UDP 1');
+	// The protocol is not part of the route.
+	expect(location.hash).toBe('#/connections');
+
+	select.value = 'tcp';
+	select.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(connectionIds()).toHaveLength(3);
+	expect(connectionIds()).not.toContain('102');
+});
+
 test('the rule select and the fuzzy search filter; ?rule= preselects and the query follows the select', async () => {
 	await render('#/connections?rule=mirror');
 	expect(location.hash).toBe('#/connections?rule=mirror');
@@ -1400,6 +1430,7 @@ test('the rule select and the fuzzy search filter; ?rule= preselects and the que
 	]);
 	expect(connectionIds()).toEqual(['201']);
 	expect(compact(target.querySelector('[data-connection-count]'))).toBe('1 of 4 connections');
+	expect(compact(target.querySelector('[data-network-counts]'))).toBe('TCP 1 · UDP 0');
 
 	select.value = '';
 	select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1811,6 +1842,13 @@ test('an expanded rule lists its targets most recently active first with their h
 		'example.com:443',
 		'10.1.2.3:8080'
 	]);
+	// Each target names its transport: the cdn is reached over QUIC.
+	expect(items.map((item) => item.querySelector('[data-network]')?.textContent?.trim())).toEqual([
+		'UDP',
+		'TCP',
+		'TCP'
+	]);
+	expect(compact(stage.querySelector('[data-network-counts]'))).toBe('TCP 2 · UDP 1');
 	expect(items.map((item) => compact(item.querySelector('[data-via]')))).toEqual([
 		'via ssh://bastion-2.example:22',
 		'via ssh://bastion.example:22',

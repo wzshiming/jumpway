@@ -13,7 +13,7 @@ import {
 	type ReadContext,
 	type RuleDraft
 } from './ruleEditor';
-import type { Address, Listen, Protocol, Rule } from './types';
+import type { Address, Forward, Listen, Protocol, Rule } from './types';
 
 const [office, mirror, dbTunnel, lab] = rulesFixture;
 
@@ -919,5 +919,38 @@ describe('readRule with the stored rules', () => {
 		draft.target.kind = 'virtual';
 		draft.target.virtual = 'exit';
 		expect(errorsOf(draft)).toEqual({});
+	});
+});
+
+describe('UDP and DNS are global settings', () => {
+	const proxyRule = (forward: Forward): Rule => ({
+		name: 'p',
+		listen: { host: '127.0.0.1', port: 18500, protocols: LEGACY },
+		forward
+	});
+	const saved = (draft: RuleDraft): Rule => {
+		const result = readRule(draft);
+		if (!result.ok) throw new Error('unexpected errors ' + JSON.stringify(result.errors));
+		return result.rule;
+	};
+
+	test('a rule drafts only its exit chain and saves without udp or dns keys', () => {
+		const draft = draftFrom(office);
+		expect(Object.keys(draft.forward)).toEqual(['way']);
+		const forward = saved(draftFrom(office)).forward;
+		expect(forward).not.toHaveProperty('udp');
+		expect(forward).not.toHaveProperty('dns');
+		const fresh = emptyDraft();
+		fresh.name = 'n';
+		expect(saved(fresh).forward).toEqual({});
+	});
+
+	test('udp and dns keys left in a stored rule are dropped on save', () => {
+		const rule = proxyRule({ way: [{ lb: ['socks5://proxy:1080'] }] });
+		const stored = {
+			...rule,
+			forward: { ...rule.forward, udp: { mode: 'direct' }, dns: { mode: 'udp' } }
+		} as Rule;
+		expect(saved(draftFrom(stored))).toEqual(rule);
 	});
 });

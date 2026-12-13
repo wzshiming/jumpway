@@ -9,6 +9,7 @@ import (
 	socks4adapter "github.com/wzshiming/anyproxy/proxies/socks4"
 	socks5adapter "github.com/wzshiming/anyproxy/proxies/socks5"
 	sshproxyadapter "github.com/wzshiming/anyproxy/proxies/sshproxy"
+	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/cmux/pattern"
 	"github.com/wzshiming/httpproxy"
 	"github.com/wzshiming/shadowsocks"
@@ -39,12 +40,6 @@ func newHTTPServeConn(ctx context.Context, scheme, address string, conf *anyprox
 	if err != nil {
 		return nil, nil, err
 	}
-	server.Server.BaseContext = func(net.Listener) context.Context {
-		return ctx
-	}
-	server.Server.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
-		return WithClientAddr(ctx, conn.RemoteAddr())
-	}
 	if conf.Users != nil {
 		auth := map[string]string{}
 		for _, user := range conf.Users {
@@ -61,7 +56,11 @@ func newHTTPServeConn(ctx context.Context, scheme, address string, conf *anyprox
 		server.ProxyDial = conf.Dialer.DialContext
 	}
 	server.BytesPool = conf.BytesPool
-	return anyproxy.NewHttpServeConn(&server.Server), httpPatterns, nil
+	return serveConnFunc(func(conn net.Conn) {
+		server := server.Server
+		server.Context = WithClientAddr(ctx, conn.RemoteAddr())
+		server.ServeConn(conn)
+	}), httpPatterns, nil
 }
 
 func newSOCKS5ServeConn(ctx context.Context, scheme, address string, conf *anyproxy.Config) (anyproxy.ServeConn, []string, error) {
@@ -70,6 +69,7 @@ func newSOCKS5ServeConn(ctx context.Context, scheme, address string, conf *anypr
 		return nil, nil, err
 	}
 	template := host.(*socks5.SimpleServer)
+	listenPacket, _ := conf.Dialer.(bridge.ListenPacketConfig)
 	return serveConnFunc(func(conn net.Conn) {
 		// SOCKS servers embed a mutex, so the template is never copied whole.
 		server := socks5.Server{
@@ -85,6 +85,26 @@ func newSOCKS5ServeConn(ctx context.Context, scheme, address string, conf *anypr
 			ListenBindAcceptTimeout:   template.ListenBindAcceptTimeout,
 			Logger:                    template.Logger,
 			BytesPool:                 template.BytesPool,
+		}
+		if listenPacket != nil {
+			var target net.PacketConn
+			defer func() {
+				if target != nil {
+					target.Close()
+				}
+			}()
+			// The target socket opens before the relay so a refusal is answered with a failure reply.
+			server.ProxyListenPacket = func(ctx context.Context, network, address string) (net.PacketConn, error) {
+				var err error
+				target, err = listenPacket.ListenPacket(ctx, "udp", ":0")
+				if err != nil {
+					return nil, err
+				}
+				return (&net.ListenConfig{}).ListenPacket(ctx, network, address)
+			}
+			server.ProxyOutgoingListenPacket = func(context.Context, string, string) (net.PacketConn, error) {
+				return target, nil
+			}
 		}
 		server.ServeConn(conn)
 	}), patterns, nil
@@ -116,10 +136,30 @@ func newSSHServeConn(ctx context.Context, scheme, address string, conf *anyproxy
 	if err != nil {
 		return nil, nil, err
 	}
-	template := host.(*sshproxy.SimpleServer)
+	template := &host.(*sshproxy.SimpleServer).Server
 	return serveConnFunc(func(conn net.Conn) {
-		server := template.Server
-		server.Context = WithClientAddr(ctx, conn.RemoteAddr())
+		// A Server of its own per connection, for the client's address in its Context; the template's state,
+		// a lock and the connections it serves, is not copied.
+		server := sshproxy.Server{
+			Context:           WithClientAddr(ctx, conn.RemoteAddr()),
+			ServerConfig:      template.ServerConfig,
+			Logger:            template.Logger,
+			ProxyDial:         template.ProxyDial,
+			ProxyListen:       template.ProxyListen,
+			UserPermissions:   template.UserPermissions,
+			BytesPool:         template.BytesPool,
+			Environ:           template.Environ,
+			Dir:               template.Dir,
+			HandshakeTimeout:  template.HandshakeTimeout,
+			AcceptEnv:         template.AcceptEnv,
+			GatewayPorts:      template.GatewayPorts,
+			MaxConnections:    template.MaxConnections,
+			MaxChannels:       template.MaxChannels,
+			MaxForwards:       template.MaxForwards,
+			IdleTimeout:       template.IdleTimeout,
+			KeepAliveInterval: template.KeepAliveInterval,
+			KeepAliveCountMax: template.KeepAliveCountMax,
+		}
 		server.ServeConn(conn)
 	}), patterns, nil
 }

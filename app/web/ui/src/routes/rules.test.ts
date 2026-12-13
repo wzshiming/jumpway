@@ -1080,6 +1080,15 @@ test('the editor stacks General, Chain, Listen and Exit; General holds name, swi
 	expect(group('Listen')!.querySelector('#listen-port')).toBeNull();
 });
 
+test('the Protocols group is headed with the field-label legend; UDP and DNS are no rule groups, but global settings', async () => {
+	await render('#/rules/office');
+	expect(group('Protocols')!.querySelector(':scope > legend')!.className).toBe('field-label');
+	for (const name of ['UDP', 'DNS']) expect(group(name), name).toBeUndefined();
+	for (const id of ['#udp-mode', '#udp-nat', '#udp-idle', '#dns-mode']) {
+		expect(target.querySelector(id), id).toBeNull();
+	}
+});
+
 test('a legacy rule checks HTTP, SOCKS5, SOCKS4 and SSH; checking Shadowsocks adds its row with a default cipher; the body lists exactly the checked ones and reopens so', async () => {
 	await render('#/rules/lab');
 	expect(checkedTypes()).toEqual(['http', 'socks5', 'socks4', 'ssh']);

@@ -1,10 +1,15 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+	defaultsFixture,
+	dnsFixture,
 	noProxyFixture,
 	rawFixture,
 	snapshotFixture,
 	statusFixture,
+	tproxyFixture,
+	tunFixture,
+	udpFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
@@ -12,9 +17,9 @@ import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
 import { status } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, NoProxy, RawConfig } from '../lib/types';
+import type { Address, Defaults, DNS, NoProxy, RawConfig, TPROXY, TUN, UDP } from '../lib/types';
 
-// Settings (web UI address + no-proxy) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -29,6 +34,11 @@ let app: ReturnType<typeof mount> | null = null;
 let calls: Call[];
 let webUI: Address;
 let noProxy: NoProxy;
+let udp: UDP;
+let dns: DNS;
+let tun: TUN;
+let tproxy: TPROXY;
+let defaults: Defaults;
 let raw: RawConfig;
 let statusAddress: string;
 let statusRunning: boolean;
@@ -90,6 +100,24 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(noProxy);
 			noProxy = body as NoProxy;
 			return answer();
+		case '/apis/configs/udp':
+			if (method === 'GET') return json(udp);
+			udp = body as UDP;
+			return answer();
+		case '/apis/configs/dns':
+			if (method === 'GET') return json(dns);
+			dns = body as DNS;
+			return answer();
+		case '/apis/configs/tun':
+			if (method === 'GET') return json(tun);
+			tun = body as TUN;
+			return answer();
+		case '/apis/configs/defaults':
+			return json(defaults);
+		case '/apis/configs/tproxy':
+			if (method === 'GET') return json(tproxy);
+			tproxy = body as TPROXY;
+			return answer();
 		case '/apis/configs/raw':
 			if (method === 'GET') return json(raw);
 			raw = { yaml: rawAfterSave ?? (body as RawConfig).yaml };
@@ -102,6 +130,11 @@ function stubApi() {
 	calls = [];
 	webUI = structuredClone(webUIFixture);
 	noProxy = structuredClone(noProxyFixture);
+	udp = structuredClone(udpFixture);
+	dns = structuredClone(dnsFixture);
+	tun = structuredClone(tunFixture);
+	tproxy = structuredClone(tproxyFixture);
+	defaults = structuredClone(defaultsFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
 	statusRunning = true;
@@ -160,6 +193,12 @@ const button = (name: string, root: ParentNode = target) =>
 
 const addressForm = () => target.querySelector('form[aria-labelledby="web-ui-heading"]')!;
 const bypassForm = () => target.querySelector('form[aria-labelledby="no-proxy-heading"]')!;
+const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]')!;
+const dnsForm = () => target.querySelector('form[aria-labelledby="dns-heading"]')!;
+const tunForm = () => target.querySelector('form[aria-labelledby="tun-heading"]')!;
+const tproxyForm = () => target.querySelector('form[aria-labelledby="tproxy-heading"]')!;
+const resetButtons = (root: ParentNode) =>
+	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 const badge = (root: ParentNode) =>
 	root.querySelector('[role="status"]')?.textContent?.trim() ?? null;
 const alerts = () =>
@@ -373,6 +412,223 @@ test('port 70000 is rejected before any request; an unfocused Ctrl+S saves the o
 		'PUT /apis/configs/no-proxy'
 	]);
 	expect((writes()[0].body as NoProxy).from_env).toEqual(['NO_PROXY']);
+});
+
+test('UDP: stored settings load into their own form, which validates the idle, saves alone and is the only dirty form an unfocused Ctrl+S saves', async () => {
+	udp = { nat: 'symmetric', idle: 120 };
+	await render('#/settings');
+	const mode = target.querySelector<HTMLSelectElement>('#udp-mode')!;
+	const nat = target.querySelector<HTMLSelectElement>('#udp-nat')!;
+	expect(mode.value).toBe('');
+	expect(nat.value).toBe('symmetric');
+	expect(field('udp-idle').value).toBe('120');
+	expect(badge(udpForm())).toBeNull();
+	expect(udpForm().getAttribute('aria-describedby')).toBe('udp-scope');
+
+	type('udp-idle', 'x');
+	expect(badge(udpForm())).toBe('Unsaved changes');
+	expect(badge(dnsForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', udpForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('udp-idle').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('udp-idle'));
+
+	type('udp-idle', '');
+	mode.value = 'direct';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/udp', body: { mode: 'direct', nat: 'symmetric' } }
+	]);
+	expect(udp).toEqual({ mode: 'direct', nat: 'symmetric' });
+	expect(badge(udpForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+});
+
+test('DNS: stored settings load into their own form, which validates, saves alone and is the only dirty form an unfocused Ctrl+S saves', async () => {
+	dns = { server: '1.1.1.1:53', idle: 30 };
+	await render('#/settings');
+	const mode = target.querySelector<HTMLSelectElement>('#dns-mode')!;
+	// The unset mode shows its default; the stored fields differ from theirs and can be reset.
+	expect(mode.value).toBe('tcp');
+	expect(field('dns-server').value).toBe('1.1.1.1:53');
+	expect(field('dns-idle').value).toBe('30');
+	expect(resetButtons(dnsForm())).toEqual([
+		'Reset DNS server to its default',
+		'Reset DNS idle timeout (s) to its default'
+	]);
+	expect(badge(dnsForm())).toBeNull();
+	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-scope');
+
+	type('dns-server', 'nonsense');
+	expect(badge(dnsForm())).toBe('Unsaved changes');
+	expect(badge(bypassForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', dnsForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('dns-server').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('dns-server'));
+
+	// Mode UDP leaves the server and idle out, unchecked.
+	mode.value = 'udp';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(field('dns-server').disabled).toBe(true);
+	expect(target.querySelector('#dns-server-error')).toBeNull();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: { mode: 'udp' } }]);
+	expect(dns).toEqual({ mode: 'udp' });
+	expect(badge(dnsForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+	expect(field('dns-server').value).toBe('nonsense');
+});
+
+test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
+	await render('#/settings');
+	expect(field('tun-name').value).toBe('jumpway');
+	expect(field('tun-addresses').value).toBe('198.18.0.1/30\nfd00:6a77:7761::1/64');
+	expect(field('tun-mtu').value).toBe('1500');
+	expect(field('udp-idle').value).toBe('60');
+	expect(field('dns-idle').value).toBe('10');
+	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
+	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
+
+	type('tun-mtu', '1400');
+	expect(resetButtons(tunForm())).toEqual(['Reset MTU to its default']);
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	click(button('Reset MTU to its default', tunForm()));
+	await settle();
+	expect(field('tun-mtu').value).toBe('1500');
+	expect(document.activeElement).toBe(field('tun-mtu'));
+	expect(resetButtons(tunForm())).toEqual([]);
+	expect(badge(tunForm())).toBeNull();
+
+	// The default typed back is no change either, and saving leaves it unset.
+	type('tun-name', 'jw');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	type('tun-name', 'jumpway');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/tun', body: { name: 'jw' } },
+		{ method: 'PUT', url: '/apis/configs/tun', body: {} }
+	]);
+	expect(tun).toEqual({});
+});
+
+test("TUN: stored settings load into their own form, which validates the MTU, saves alone and shows the server's errors", async () => {
+	tun = { name: 'utun9', addresses: ['10.99.0.1/24'], mtu: 1400, include: ['169.254.169.254'] };
+	await render('#/settings');
+	expect(field('tun-name').value).toBe('utun9');
+	expect(field('tun-addresses').value).toBe('10.99.0.1/24');
+	expect(field('tun-mtu').value).toBe('1400');
+	// Unset lists show their defaults.
+	expect(field('tun-routes').value).toBe('0.0.0.0/0\n::/0');
+	expect(field('tun-exclude').value).toBe(
+		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8'
+	);
+	expect(field('tun-include').value).toBe('169.254.169.254');
+	expect(target.querySelector<HTMLSelectElement>('#tun-strict-routes')!.value).toBe('');
+	expect(badge(tunForm())).toBeNull();
+	expect(tunForm().getAttribute('aria-describedby')).toBe('tun-scope');
+
+	type('tun-mtu', '576');
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	expect(badge(tproxyForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tun-mtu').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('tun-mtu'));
+
+	type('tun-mtu', '');
+	type('tun-exclude', ' 203.0.113.0/24 \n\n192.0.2.1\n');
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([
+		{
+			method: 'PUT',
+			url: '/apis/configs/tun',
+			body: {
+				name: 'utun9',
+				addresses: ['10.99.0.1/24'],
+				exclude: ['203.0.113.0/24', '192.0.2.1'],
+				include: ['169.254.169.254']
+			}
+		}
+	]);
+	expect(badge(tunForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+
+	// The exclusions differ from the defaults; resetting them brings the defaults back.
+	expect(resetButtons(tunForm())).toContain('Reset Exclude to its default');
+	click(button('Reset Exclude to its default', tunForm()));
+	await settle();
+	expect(field('tun-exclude').value).toBe(
+		'127.0.0.0/8\n169.254.0.0/16\n224.0.0.0/3\n::/8\nfe80::/10\nff00::/8'
+	);
+
+	fail.set('PUT /apis/configs/tun', 'tun.routes[0]: "lan" must be an IP or a CIDR');
+	type('tun-routes', 'lan');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(
+		alerts().some((alert) => alert.includes('tun.routes[0]: "lan" must be an IP or a CIDR'))
+	).toBe(true);
+	expect(badge(tunForm())).toBe('Unsaved changes');
+});
+
+test('TPROXY: stored settings load into their own form, which validates the sets and saves alone', async () => {
+	tproxy = { backend: 'pf', sets: { office: ['10.8.0.0/16'] } };
+	await render('#/settings');
+	const backend = target.querySelector<HTMLSelectElement>('#tproxy-backend')!;
+	expect(backend.value).toBe('pf');
+	// Unset rules show the defaults.
+	expect(field('tproxy-rules').value).toBe(
+		'udp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353\ntcp\nudp'
+	);
+	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
+	expect(badge(tproxyForm())).toBeNull();
+	expect(tproxyForm().getAttribute('aria-describedby')).toBe('tproxy-scope');
+
+	type('tproxy-sets', 'office');
+	expect(badge(tproxyForm())).toBe('Unsaved changes');
+	expect(badge(tunForm())).toBeNull();
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tproxy-sets').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('tproxy-sets'));
+
+	type('tproxy-sets', 'office = 10.8.0.0/16, 192.0.2.10');
+	type('tproxy-rules', 'udp:53\npass@reserved,local,no_proxy,office\ntcp\nudp');
+	// The backend differs from this machine's, so it can be reset to it, and is then not sent.
+	expect(resetButtons(tproxyForm())).toEqual([
+		'Reset Backend to its default',
+		'Reset Rules to its default',
+		'Reset Sets to its default'
+	]);
+	click(button('Reset Backend to its default', tproxyForm()));
+	await settle();
+	expect(backend.value).toBe('iptables');
+	expect(document.activeElement).toBe(backend);
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	const saved = {
+		rules: ['udp:53', 'pass@reserved,local,no_proxy,office', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16', '192.0.2.10'] }
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);
+	expect(tproxy).toEqual(saved);
+	expect(badge(tproxyForm())).toBeNull();
 });
 
 test('a changed port shows a persistent moved link keeping ?lang= and the hash; status failures do not replace it', async () => {
@@ -762,7 +1018,7 @@ const loadingAnnounced = (root: ParentNode) =>
 const skeletons = () => target.querySelectorAll('main [data-skeleton]');
 const busyWrapper = () => target.querySelector<HTMLElement>('main [aria-busy="true"]');
 
-test('the settings show field skeletons behind a busy wrapper until both reads answer', async () => {
+test('the settings show field skeletons behind a busy wrapper until every read answers', async () => {
 	let release!: () => void;
 	delay.set(
 		'GET /apis/configs/no-proxy',
@@ -778,14 +1034,14 @@ test('the settings show field skeletons behind a busy wrapper until both reads a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(2);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(6);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(2);
+	expect(target.querySelectorAll('main form')).toHaveLength(6);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {

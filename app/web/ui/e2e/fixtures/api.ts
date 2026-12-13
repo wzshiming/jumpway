@@ -1,11 +1,17 @@
 import type {
 	Address,
+	Defaults,
+	DNS,
 	NoProxy,
 	RawConfig,
 	Rule,
+	RuleStatus,
 	Snapshot,
 	Stats,
-	Status
+	Status,
+	TPROXY,
+	TUN,
+	UDP
 } from '../../src/lib/types.ts';
 
 // Shared by the Vitest shell tests and the Playwright mock API. Credentials are placeholders.
@@ -103,6 +109,24 @@ export const protocolRulesFixture: Rule[] = [
 		forward: {}
 	}
 ];
+
+// office's status entry while the TUN runs through it: the runtime names the interface.
+export const tunStatusFixture: RuleStatus = {
+	name: 'office',
+	address: '127.0.0.1:18097',
+	remote: false,
+	running: true,
+	tun: 'utun5'
+};
+
+// office's status entry while the TPROXY entry runs through it: the runtime names the packet filter backend.
+export const tproxyStatusFixture: RuleStatus = {
+	name: 'office',
+	address: '127.0.0.1:18097',
+	remote: false,
+	running: true,
+	tproxy: 'iptables'
+};
 
 const zero: Stats = {
 	up: 0,
@@ -260,6 +284,7 @@ export const snapshotFixture: Snapshot = {
 			// Listed in first-seen order; the UI orders them by last_active, the never-active one last.
 			targets: [
 				{
+					network: 'tcp',
 					address: 'example.com:443',
 					via: BASTION_URL,
 					stats: statsOf({
@@ -275,6 +300,7 @@ export const snapshotFixture: Snapshot = {
 					})
 				},
 				{
+					network: 'udp',
 					address: 'cdn.example.net:443',
 					via: BASTION_2_URL,
 					stats: statsOf({
@@ -289,6 +315,7 @@ export const snapshotFixture: Snapshot = {
 					})
 				},
 				{
+					network: 'tcp',
 					address: '10.1.2.3:8080',
 					via: '',
 					stats: statsOf({
@@ -305,6 +332,7 @@ export const snapshotFixture: Snapshot = {
 			connections: [
 				{
 					id: 101,
+					network: 'tcp',
 					client: '127.0.0.1:18094',
 					process: { pid: 4242, name: 'curl' },
 					target: 'example.com:443',
@@ -329,8 +357,10 @@ export const snapshotFixture: Snapshot = {
 				},
 				{
 					id: 102,
+					network: 'udp',
 					client: '127.0.0.1:18095',
 					process: { pid: 777, name: 'Google Chrome Helper' },
+					// QUIC: one UDP session through the SOCKS5 way.
 					target: 'cdn.example.net:443',
 					via: BASTION_2_URL,
 					// A cached transport: nothing was dialed for this connection.
@@ -354,6 +384,7 @@ export const snapshotFixture: Snapshot = {
 				},
 				{
 					id: 103,
+					network: 'tcp',
 					client: '[::1]:52000',
 					target: '10.1.2.3:8080',
 					via: '',
@@ -426,6 +457,7 @@ export const snapshotFixture: Snapshot = {
 			],
 			targets: [
 				{
+					network: 'tcp',
 					address: '10.0.0.5:5432',
 					via: BASTION_URL,
 					stats: statsOf({ up: 1_048_576, down: 2_097_152, active: 1, total: 4 })
@@ -434,6 +466,7 @@ export const snapshotFixture: Snapshot = {
 			connections: [
 				{
 					id: 201,
+					network: 'tcp',
 					client: '127.0.0.1:60000',
 					process: { pid: 9, name: 'psql' },
 					target: '10.0.0.5:5432',
@@ -503,6 +536,40 @@ export const noProxyFixture: NoProxy = {
 	list: ['localhost', '127.0.0.1', '10.0.0.0/8'],
 	from_env: ['NO_PROXY', 'no_proxy'],
 	from_file: null
+};
+
+// No udp key: every UDP setting is the default, as the Go server encodes it.
+export const udpFixture: UDP = {};
+
+// No dns key: every DNS setting is the default, as the Go server encodes it.
+export const dnsFixture: DNS = {};
+
+// No tun nor tproxy key: every TUN and TPROXY setting is the default.
+export const tunFixture: TUN = {};
+export const tproxyFixture: TPROXY = {};
+
+// The defaults of JumpWay on Linux, as GET /defaults reports them.
+export const defaultsFixture: Defaults = {
+	udp: { idle: 60 },
+	dns: { mode: 'tcp', idle: 10 },
+	tun: {
+		name: 'jumpway',
+		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
+		mtu: 1500,
+		routes: ['0.0.0.0/0', '::/0'],
+		exclude: ['127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/3', '::/8', 'fe80::/10', 'ff00::/8'],
+		include: ['64:ff9b::/96', '64:ff9b:1::/48']
+	},
+	tproxy: {
+		backend: 'iptables',
+		rules: [
+			'udp:53',
+			'pass@reserved,local,no_proxy',
+			'pass:udp:67-68,137-138,1900,5353',
+			'tcp',
+			'udp'
+		]
+	}
 };
 
 // Comments, blank lines and odd spacing must survive the round trip untouched.

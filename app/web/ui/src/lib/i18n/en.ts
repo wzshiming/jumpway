@@ -49,6 +49,85 @@ export const en = {
 	cipher: 'Cipher',
 	cipherRequired: 'Shadowsocks needs a cipher.',
 	passwordRequired: 'Shadowsocks needs a password.',
+	tun: 'TUN',
+	tproxy: 'TPROXY',
+	udp: 'UDP',
+	dns: 'DNS',
+	optionDefault: 'Default',
+	reset: 'Reset',
+	resetField: 'Reset {field} to its default',
+	udpMode: 'UDP mode',
+	'udpMode.proxy': 'Through the exit chain',
+	'udpMode.direct': 'Direct',
+	'udpMode.block': 'Block',
+	udpModeHelp:
+		'Through the exit chain: sent via the exit chain of the rule carrying it. Direct: sent from this machine, bypassing the TUN. Block: dropped, and UDP ASSOCIATE is refused. Default: TUN and TPROXY UDP goes through the exit chain, SOCKS5 UDP ASSOCIATE goes direct. DNS queries (port 53) follow the DNS mode instead.',
+	udpNat: 'UDP NAT',
+	'udpNat.auto': 'Automatic',
+	'udpNat.fullCone': 'Full cone',
+	'udpNat.symmetric': 'Symmetric',
+	udpNatHelp:
+		'Full cone: one socket for all destinations, accepting replies from any source. Symmetric: one connection per destination. Automatic: full cone, unless the rule sends some destinations directly.',
+	udpIdle: 'UDP idle timeout (s)',
+	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
+	dnsMode: 'DNS mode',
+	'dnsMode.tcp': 'DNS over TCP',
+	'dnsMode.udp': 'UDP',
+	dnsModeHelp:
+		"DNS over TCP: DNS queries captured by the TUN or TPROXY entry (UDP port 53) are relayed over TCP through the exit chain of the rule carrying it. UDP: handled like that rule's other UDP.",
+	dnsServer: 'DNS server',
+	dnsServerPlaceholder: 'Server the query was sent to',
+	dnsServerHelp:
+		'Send every query to this host:port instead of its original server. DNS over TCP only.',
+	dnsIdle: 'DNS idle timeout (s)',
+	dnsIdleHelp: 'Seconds without queries before a DNS session closes. DNS over TCP only.',
+	dnsFamily: 'IP addresses',
+	'dnsFamily.both': 'IPv4 and IPv6',
+	'dnsFamily.ipv4': 'IPv4 only (disable IPv6)',
+	'dnsFamily.ipv6': 'IPv6 only (disable IPv4)',
+	dnsFamilyHelp:
+		'Which addresses DNS answers keep, so that apps connect over that family alone, as when the proxy or network has no IPv6. DNS over TCP only.',
+	udpScope:
+		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
+	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
+	tunScope:
+		"For the virtual network interface the TUN entry opens. Fields left at this machine's defaults are not saved.",
+	tunName: 'Interface name',
+	tunNameHelp:
+		'Name of the virtual interface: jumpway0 and up on Linux, JumpWay on Windows by default. Linux appends a number unless the name holds %d. macOS ignores it and picks a utunN.',
+	tunAddresses: 'Interface addresses',
+	tunAddressesHelp:
+		"The interface's own addresses with their prefix length, one per line and at most one per IP family. Default: 198.18.0.1/30 and fd00:6a77:7761::1/64.",
+	tunMTU: 'MTU',
+	tunMTUHelp: 'MTU of the interface, from 1280 to 65535. Default: 1500.',
+	tunStrictRoutes: 'Route priority',
+	'tunStrictRoutes.off': 'Keep LAN and VPN routes',
+	'tunStrictRoutes.on': 'Take every route (strict)',
+	tunStrictRoutesHelp:
+		"Linux only. By default a route narrower than a default one, such as the LAN's or a VPN's, keeps its destinations out of the TUN. Strict takes every destination of Routes all the same.",
+	tunRoutes: 'Routes',
+	tunRoutesHelp:
+		'IPs and CIDRs routed into the TUN, one per line. Default: 0.0.0.0/0 and ::/0, every destination of the families of the interface addresses.',
+	tunExclude: 'Exclude',
+	tunExcludeHelp:
+		'IPs and CIDRs of Routes left to the existing routes, one per line, besides the IP and CIDR entries of No proxy. Default: loopback, link-local and multicast, which no route reaches.',
+	tunInclude: 'Include',
+	tunIncludeHelp:
+		'IPs and CIDRs routed into the TUN all the same though Exclude or No proxy holds them, one per line. Default: the NAT64 prefixes 64:ff9b::/96 and 64:ff9b:1::/48.',
+	tproxyScope:
+		"For the packet filter capture the TPROXY entry installs. Fields left at this machine's defaults are not saved.",
+	tproxyBackend: 'Backend',
+	'tproxyBackend.pf': 'pf (macOS)',
+	'tproxyBackend.iptables': 'iptables (Linux)',
+	'tproxyBackend.nftables': 'nftables (Linux)',
+	'tproxyBackend.windivert': 'WinDivert (Windows)',
+	tproxyBackendHelp: 'Packet filter that redirects the traffic. Default: the one of this system.',
+	tproxyRules: 'Rules',
+	tproxyRulesHelp:
+		'One rule per line, as [pass:|capture:][tcp|udp][:ports][@destinations]; the first that matches decides and unmatched traffic passes. Destinations are IPs, CIDRs, set names, reserved, local and no_proxy, the IP and CIDR entries of No proxy. Default: capture DNS to every server, pass reserved, local, no_proxy and the UDP of DHCP, NetBIOS, SSDP and mDNS, capture all other TCP and UDP.',
+	tproxySets: 'Sets',
+	tproxySetsHelp:
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',
 	listenThroughHint:
 		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh://, cmd: and nc hops can bind.',
 	deleteRule: 'Delete',
@@ -89,6 +168,9 @@ export const en = {
 	directStage: 'Direct',
 	reused: 'reused',
 	allRules: 'All rules',
+	network: 'Protocol',
+	allNetworks: 'All protocols',
+	networkCounts: 'TCP {tcp} · UDP {udp}',
 	connectionCount: '{count} connections',
 	filteredConnections: '{count} of {total} connections',
 	targets: 'Targets',
@@ -245,7 +327,7 @@ export const en = {
 	'help.page.hosts':
 		'Every proxy host named by a listen or exit hop, added up over all its URLs and rules. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
 	'help.page.connections':
-		'Connections open right now, one per client connection, with the rule it uses and the route it took; at most 200 are listed.',
+		'Connections open right now, one per client connection or UDP session, marked TCP or UDP, with the rule it uses and the route it took; at most 200 are listed.',
 	'help.kpi.rules':
 		'Rules whose listener is running right now, out of all configured rules; the rest are retrying (listen keeps failing, still trying), stopped, disabled, or of unknown state while the status has not loaded.',
 	'help.kpi.active':
@@ -266,6 +348,10 @@ export const en = {
 		'Target: where connections end, reached from the last hop of the exit chain. A port-forward rule pipes every connection to one host:port; a proxy rule takes the host:port each client asks for; a virtual channel hands connections to the rule listening on it.',
 	'help.route.exitChain':
 		'Exit chain: the proxies connections leave through, in the order they pass through them. The first is dialed from this machine; the last is the exit node that reaches the target. Direct means no proxy.',
+	'help.tun':
+		"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.",
+	'help.tproxy':
+		"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.",
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':
@@ -307,6 +393,10 @@ export const en = {
 	passwordNeedsUsername: 'Set a username for this password.',
 	hopUrlEmpty: 'Enter a proxy URL.',
 	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
+	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
+	dnsServerInvalid: 'Enter host:port with a host and a port between 1 and 65535.',
+	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
+	tproxySetsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',
 	ruleNotFound: 'Rule "{name}" was not found.',
 	breadcrumb: 'Breadcrumb',
 	chain: 'Chain',

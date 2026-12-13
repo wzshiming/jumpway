@@ -15,6 +15,7 @@
 		connectionSortLabel,
 		currentConnections,
 		filterConnections,
+		networkCounts,
 		sortConnections,
 		type ConnectionSort
 	} from '../lib/connections';
@@ -24,7 +25,7 @@
 	import { statsRoute } from '../lib/routes';
 	import { disconnectConnection, stats } from '../lib/stats.svelte';
 	import { toasts } from '../lib/toast.svelte';
-	import { list } from '../lib/types';
+	import { list, type Network } from '../lib/types';
 	import ConnectionItem from './connections/ConnectionItem.svelte';
 
 	onMount(() => stats.subscribe());
@@ -32,6 +33,7 @@
 	const route = $derived(router.route);
 	let rule = $state('');
 	let query = $state('');
+	let network = $state<Network | ''>('');
 	let sort = $state<ConnectionSort>(DEFAULT_CONNECTION_SORT);
 	let limit = $state(CONNECTION_PAGE_SIZE);
 	let listElement = $state<HTMLElement | null>(null);
@@ -57,16 +59,18 @@
 	$effect.pre(() => {
 		void rule;
 		void query;
+		void network;
 		untrack(() => {
 			limit = CONNECTION_PAGE_SIZE;
 		});
 	});
 
 	const all = $derived(currentConnections(stats.data?.rules));
-	const filtered = $derived(filterConnections(all, rule, query));
+	const filtered = $derived(filterConnections(all, rule, query, network));
+	const counts = $derived(networkCounts(filtered));
 	const sorted = $derived(sortConnections(filtered, sort));
 	const shown = $derived(sorted.slice(0, limit));
-	const filtering = $derived(rule !== '' || query.trim() !== '');
+	const filtering = $derived(rule !== '' || network !== '' || query.trim() !== '');
 
 	retainFocus('[data-connection]', () => shown);
 	// A rule named by the query stays selectable even when the snapshot does not know it.
@@ -130,6 +134,16 @@
 					<option value={name}>{name}</option>
 				{/each}
 			</select>
+			<select
+				id="connections-network"
+				class="input w-auto"
+				aria-label={t('network')}
+				bind:value={network}
+			>
+				<option value="">{t('allNetworks')}</option>
+				<option value="tcp">TCP</option>
+				<option value="udp">UDP</option>
+			</select>
 		{/snippet}
 		{#snippet trailing()}
 			<p class="text-sm text-fg-muted tabular-nums" data-connection-count>
@@ -137,6 +151,11 @@
 					? t('filteredConnections', { count: filtered.length, total: all.length })
 					: t('connectionCount', { count: all.length })}
 			</p>
+			{#if filtered.length > 0}
+				<p class="text-sm whitespace-nowrap text-fg-muted tabular-nums" data-network-counts>
+					{t('networkCounts', counts)}
+				</p>
+			{/if}
 		{/snippet}
 	</ListControls>
 	{#if !stats.data}

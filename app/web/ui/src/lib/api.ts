@@ -1,6 +1,18 @@
 import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
-import type { Address, NoProxy, RawConfig, Rule, Snapshot, Status } from './types';
+import type {
+	Address,
+	Defaults,
+	DNS,
+	NoProxy,
+	RawConfig,
+	Rule,
+	Snapshot,
+	Status,
+	TPROXY,
+	TUN,
+	UDP
+} from './types';
 
 // Mirrors configs.SavedPrefix: the config was written, only the reload failed.
 export const SAVED_PREFIX = 'saved, but ';
@@ -110,6 +122,19 @@ export const configsApi = {
 	getNoProxy: (signal?: AbortSignal) => request<NoProxy>(CONFIGS + '/no-proxy', { signal }),
 	updateNoProxy: (noProxy: NoProxy, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/no-proxy', { method: 'PUT', body: noProxy, signal }),
+	getUDP: (signal?: AbortSignal) => request<UDP>(CONFIGS + '/udp', { signal }),
+	updateUDP: (udp: UDP, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/udp', { method: 'PUT', body: udp, signal }),
+	getDNS: (signal?: AbortSignal) => request<DNS>(CONFIGS + '/dns', { signal }),
+	updateDNS: (dns: DNS, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/dns', { method: 'PUT', body: dns, signal }),
+	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
+	getTUN: (signal?: AbortSignal) => request<TUN>(CONFIGS + '/tun', { signal }),
+	updateTUN: (tun: TUN, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/tun', { method: 'PUT', body: tun, signal }),
+	getTPROXY: (signal?: AbortSignal) => request<TPROXY>(CONFIGS + '/tproxy', { signal }),
+	updateTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/tproxy', { method: 'PUT', body: tproxy, signal }),
 	getRaw: (signal?: AbortSignal) => request<RawConfig>(CONFIGS + '/raw', { signal }),
 	updateRaw: (raw: RawConfig, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/raw', { method: 'PUT', body: raw, signal }),

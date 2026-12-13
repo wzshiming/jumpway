@@ -31,7 +31,7 @@ type counterDescs struct {
 var (
 	ruleDescs   = newCounterDescs("rule", []string{"rule"})
 	hopDescs    = newCounterDescs("hop", []string{"rule", "way", "hop", "url"})
-	targetDescs = newCounterDescs("target", []string{"rule", "target", "via"})
+	targetDescs = newCounterDescs("target", []string{"rule", "network", "target", "via"})
 	hopInfo     = prometheus.NewDesc("jumpway_hop_info", "Proxy URL and parent hop for each configured hop.",
 		[]string{"rule", "way", "hop", "url", "parent"}, nil)
 	targetsEvicted = prometheus.NewDesc("jumpway_rule_targets_evicted_total", "Total number of targets evicted from the rule.",
@@ -113,7 +113,7 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 			}
 		}
 		for key, count := range rule.targets {
-			targetDescs.collect(ch, count, name, key.address, key.via)
+			targetDescs.collect(ch, count, name, key.network, key.address, key.via)
 		}
 	}
 }

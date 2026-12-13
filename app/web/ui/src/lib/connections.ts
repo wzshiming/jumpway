@@ -5,6 +5,7 @@ import { TRAFFIC_SORT_KEYS, trafficSortLabel } from './traffic';
 import {
 	list,
 	type Connection,
+	type Network,
 	type Nullable,
 	type PathHop,
 	type RuleStats,
@@ -33,21 +34,40 @@ export function clientLabel(connection: Pick<Connection, 'client' | 'process'>):
 	return connection.process?.name || displayClient(connection.client);
 }
 
+// The connections of rule (any when empty) over network (any when empty) that the query matches;
+// the query also matches the transport, so "udp" finds the UDP sessions.
 export function filterConnections(
 	connections: readonly RuleConnection[],
 	rule: string,
-	query: string
+	query: string,
+	network: Network | '' = ''
 ): RuleConnection[] {
 	const language = i18n.language;
 	return connections.filter(
 		(connection) =>
 			(!rule || connection.rule === rule) &&
+			(!network || connection.network === network) &&
 			fuzzyMatch(
 				query,
-				[connection.target, connection.client, connection.rule, connection.process?.name],
+				[
+					connection.target,
+					connection.network,
+					connection.host,
+					connection.client,
+					connection.rule,
+					connection.process?.name
+				],
 				language
 			)
 	);
+}
+
+// How many of the items run over TCP and over UDP.
+export function networkCounts(items: readonly { network?: Network }[]): Record<Network, number> {
+	const counts = { tcp: 0, udp: 0 };
+	for (const item of items)
+		if (item.network === 'tcp' || item.network === 'udp') counts[item.network]++;
+	return counts;
 }
 
 const STRING_KEYS = new Set<ConnectionSortKey>(['rule', 'client', 'target']);

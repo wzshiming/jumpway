@@ -3,6 +3,7 @@
 	import IconUnplug from '~icons/lucide/unplug';
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
+	import NetworkBadge from '../../lib/components/stats/NetworkBadge.svelte';
 	import TrafficMetrics from '../../lib/components/stats/TrafficMetrics.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
 	import { formatConnectionPath, type RuleConnection } from '../../lib/connections';
@@ -37,12 +38,18 @@
 >
 	{#snippet identity()}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+			<NetworkBadge network={connection.network} />
 			<span
 				class="min-w-0 font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
 				data-target
 			>
 				{name}
 			</span>
+			{#if connection.host}
+				<span class="min-w-0 text-[13px] [overflow-wrap:anywhere] text-fg-muted" data-host>
+					{connection.host}
+				</span>
+			{/if}
 			<a
 				href={statsRoute('stats', connection.rule)}
 				class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg hover:text-accent"

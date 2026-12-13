@@ -50,6 +50,82 @@ export const zh = {
 	cipher: '加密方式',
 	cipherRequired: 'Shadowsocks 需要加密方式。',
 	passwordRequired: 'Shadowsocks 需要密码。',
+	tun: 'TUN',
+	tproxy: 'TPROXY',
+	udp: 'UDP',
+	reset: '重置',
+	resetField: '将{field}恢复为默认值',
+	dns: 'DNS',
+	optionDefault: '默认',
+	udpMode: 'UDP 模式',
+	'udpMode.proxy': '经由出口链路',
+	'udpMode.direct': '直连',
+	'udpMode.block': '阻止',
+	udpModeHelp:
+		'经由出口链路：通过承载它的规则的出口链路发出。直连：由本机直接发出，绕过 TUN。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：TUN 和 TPROXY 的 UDP 经由出口链路，SOCKS5 UDP ASSOCIATE 直连。DNS 查询（53 端口）改按 DNS 模式处理。',
+	udpNat: 'UDP NAT 类型',
+	'udpNat.auto': '自动',
+	'udpNat.fullCone': '全锥形',
+	'udpNat.symmetric': '对称型',
+	udpNatHelp:
+		'全锥形：所有目标共用一个套接字，接收任意来源的回复。对称型：每个目标一条连接。自动：全锥形，规则把部分目标直连时除外。',
+	udpIdle: 'UDP 空闲超时（秒）',
+	udpIdleHelp: '多少秒无数据报后关闭 UDP 会话。',
+	dnsMode: 'DNS 模式',
+	'dnsMode.tcp': 'DNS over TCP',
+	'dnsMode.udp': 'UDP',
+	dnsModeHelp:
+		'DNS over TCP：TUN 或 TPROXY 捕获的 DNS 查询（UDP 53 端口）经由承载它的规则的出口链路以 TCP 转发。UDP：与该规则的其他 UDP 一样处理。',
+	dnsServer: 'DNS 服务器',
+	dnsServerPlaceholder: '查询原本发往的服务器',
+	dnsServerHelp: '所有查询都发往此主机:端口，而不是原本的服务器。仅用于 DNS over TCP。',
+	dnsIdle: 'DNS 空闲超时（秒）',
+	dnsIdleHelp: '多少秒无查询后关闭 DNS 会话。仅用于 DNS over TCP。',
+	dnsFamily: 'IP 地址',
+	'dnsFamily.both': 'IPv4 和 IPv6',
+	'dnsFamily.ipv4': '仅 IPv4（禁用 IPv6）',
+	'dnsFamily.ipv6': '仅 IPv6（禁用 IPv4）',
+	dnsFamilyHelp:
+		'DNS 应答只保留哪类地址，让应用只用该协议连接，例如代理或网络没有 IPv6 时。仅用于 DNS over TCP。',
+	udpScope:
+		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
+	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
+	tunScope: '用于 TUN 打开的虚拟网卡。保持本机默认值的项不会写入配置。',
+	tunName: '网卡名称',
+	tunNameHelp:
+		'虚拟网卡的名称：默认 Linux 上为 jumpway0 起，Windows 上为 JumpWay。Linux 会在名称后追加编号，除非名称中含 %d。macOS 忽略此项，自动选用 utunN。',
+	tunAddresses: '网卡地址',
+	tunAddressesHelp:
+		'网卡自身的地址及前缀长度，每行一个，每个 IP 协议族最多一个。默认：198.18.0.1/30 和 fd00:6a77:7761::1/64。',
+	tunMTU: 'MTU',
+	tunMTUHelp: '网卡的 MTU，1280 到 65535。默认：1500。',
+	tunStrictRoutes: '路由优先级',
+	'tunStrictRoutes.off': '保留局域网和 VPN 路由',
+	'tunStrictRoutes.on': '接管全部路由（严格）',
+	tunStrictRoutesHelp:
+		'仅 Linux。默认情况下，比默认路由更具体的路由（如局域网或 VPN 的路由）所覆盖的目标不进入 TUN；严格模式下“路由”中的目标一律进入 TUN。',
+	tunRoutes: '路由',
+	tunRoutesHelp:
+		'路由进 TUN 的 IP 和 CIDR，每行一个。默认：0.0.0.0/0 和 ::/0，即网卡地址所属协议族的全部目标。',
+	tunExclude: '排除',
+	tunExcludeHelp:
+		'“路由”中交给现有路由的 IP 和 CIDR，每行一个；“不走代理”中的 IP 和 CIDR 也会排除。默认：回环、链路本地和组播等任何路由都到不了的网段。',
+	tunInclude: '包含',
+	tunIncludeHelp:
+		'即使被“排除”或“不走代理”覆盖也照样路由进 TUN 的 IP 和 CIDR，每行一个。默认：NAT64 前缀 64:ff9b::/96 和 64:ff9b:1::/48。',
+	tproxyScope: '用于 TPROXY 安装的包过滤捕获规则。保持本机默认值的项不会写入配置。',
+	tproxyBackend: '后端',
+	'tproxyBackend.pf': 'pf（macOS）',
+	'tproxyBackend.iptables': 'iptables（Linux）',
+	'tproxyBackend.nftables': 'nftables（Linux）',
+	'tproxyBackend.windivert': 'WinDivert（Windows）',
+	tproxyBackendHelp: '负责重定向流量的包过滤器。默认：本系统所用的那个。',
+	tproxyRules: '规则',
+	tproxyRulesHelp:
+		'每行一条，格式为 [pass:|capture:][tcp|udp][:端口][@目标]；按顺序第一条匹配的规则生效，都不匹配的流量放行。目标可以是 IP、CIDR、集合名、reserved、local 和 no_proxy（“不走代理”中的 IP 和 CIDR）。默认：捕获发往任何服务器的 DNS，放行保留网段、本机、no_proxy 以及 DHCP、NetBIOS、SSDP、mDNS 的 UDP，捕获其余全部 TCP 和 UDP。',
+	tproxySets: '集合',
+	tproxySetsHelp:
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
 	listenThroughHint:
 		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://、cmd: 和 nc 节点支持监听。',
 	deleteRule: '删除',
@@ -90,6 +166,9 @@ export const zh = {
 	directStage: '直连',
 	reused: '复用连接',
 	allRules: '全部规则',
+	network: '协议',
+	allNetworks: '全部协议',
+	networkCounts: 'TCP {tcp} · UDP {udp}',
 	connectionCount: '{count} 条连接',
 	filteredConnections: '{count} / {total} 条连接',
 	targets: '目标',
@@ -241,7 +320,7 @@ export const zh = {
 	'help.page.hosts':
 		'监听或出口链路中出现的每台跳板主机，汇总其所有 URL 和规则。峰值合计为上界；平均延迟按成功建连次数加权。',
 	'help.page.connections':
-		'当前打开的连接，每条对应一个客户端连接，显示所用规则和实际路径；最多列出 200 条。',
+		'当前打开的连接，每条对应一个客户端连接或 UDP 会话，标明 TCP 或 UDP，显示所用规则和实际路径；最多列出 200 条。',
 	'help.kpi.rules':
 		'监听正在运行的规则数；其余规则为重试中（监听失败、仍在尝试）、已停止、已禁用，状态尚未加载时显示为状态未知。',
 	'help.kpi.active':
@@ -261,6 +340,9 @@ export const zh = {
 		'目标：连接的终点，从出口链路的最后一个节点连接。端口转发规则把每条连接都转发到同一个 host:port；代理规则连接客户端请求的 host:port；虚拟通道则把连接交给监听该通道的规则。',
 	'help.route.exitChain':
 		'出口链路：连接离开时经过的代理，按经过顺序排列。第一个由本机直接连接，最后一个是连接目标的出口节点。直连表示不经过代理。',
+	'help.tun': 'TUN：虚拟网卡，把本机 TCP 和 UDP 流量经由规则的出口链路发出。',
+	'help.tproxy':
+		'TPROXY：由系统包过滤（pf、iptables 或 WinDivert，此处显示所用的一种）把本机 TCP、UDP 和 DNS 流量经由规则的出口链路发出。',
 	'help.endpoints': '端点：这台主机上不同的代理 URL（scheme://host:port），涵盖所有规则和节点。',
 	'help.path':
 		'路径：此连接实际经过的路线，从本机依次经过各代理 URL 到达目标；“复用连接”表示该节点通过已有的传输通道到达。',
@@ -301,6 +383,10 @@ export const zh = {
 	passwordNeedsUsername: '请为该密码设置用户名。',
 	hopUrlEmpty: '请输入代理地址。',
 	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
+	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
+	dnsServerInvalid: '请输入主机:端口，主机不能为空，端口须为 1 到 65535。',
+	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
+	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
 	ruleNotFound: '未找到规则“{name}”。',
 	breadcrumb: '面包屑导航',
 	chain: '链路',

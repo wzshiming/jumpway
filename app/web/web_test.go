@@ -55,6 +55,15 @@ func (fake *fakeRuntime) Status() configs.Status {
 	return fake.status
 }
 
+func (fake *fakeRuntime) Defaults() configs.Defaults {
+	return configs.Defaults{
+		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
+		DNS:    config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
+		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
+		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
+	}
+}
+
 type fakeSource struct {
 	snapshot      metrics.Snapshot
 	resets        int
@@ -180,7 +189,7 @@ func TestStatsGet(t *testing.T) {
 			}},
 			Targets: []metrics.Target{{Address: "example.com:443", Via: "ssh://u:xxxxx@h:22"}},
 			Connections: []metrics.Connection{{
-				ID: 42, Client: "127.0.0.1:12345", Target: "example.com:443", Via: "ssh://u:xxxxx@h:22",
+				ID: 42, Network: "tcp", Client: "127.0.0.1:12345", Target: "example.com:443", Via: "ssh://u:xxxxx@h:22",
 				Process: &netproc.Process{PID: 4242, Name: "curl"},
 				Path:    []metrics.PathHop{{Index: 0, URL: "ssh://u:xxxxx@h:22", Dialed: true}},
 				Started: "2026-09-15T12:00:01.123Z",
@@ -258,7 +267,7 @@ func TestStatsGet(t *testing.T) {
 		t.Fatalf("connections = %#v, want one connection", rule["connections"])
 	}
 	want := map[string]any{
-		"id": float64(42), "client": "127.0.0.1:12345", "target": "example.com:443", "via": "ssh://u:xxxxx@h:22",
+		"id": float64(42), "network": "tcp", "client": "127.0.0.1:12345", "target": "example.com:443", "via": "ssh://u:xxxxx@h:22",
 		"process": map[string]any{"pid": float64(4242), "name": "curl"},
 		"path":    []any{map[string]any{"index": float64(0), "url": "ssh://u:xxxxx@h:22", "dialed": true}},
 		"started": "2026-09-15T12:00:01.123Z",
@@ -1152,6 +1161,161 @@ func TestNoProxy(t *testing.T) {
 	}
 }
 
+func TestDNS(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "dns:\n  server: 1.1.1.1:53\n")); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/dns", "", http.StatusOK)
+	var dns config.DNS
+	if err := json.Unmarshal(response.Body.Bytes(), &dns); err != nil {
+		t.Fatal(err)
+	}
+	if dns != (config.DNS{Server: "1.1.1.1:53"}) {
+		t.Fatalf("dns = %#v, want the seeded server", dns)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", `{"mode":"tcp","idle":30}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.DNS != (config.DNS{Mode: config.DNSModeTCP, Idle: 30}) {
+		t.Fatalf("saved dns = %#v, want the replaced settings", conf.DNS)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", `{"mode":"udp","server":"1.1.1.1:53"}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "dns.server is only used by mode tcp") || fake.reloads != 1 {
+		t.Fatalf("invalid dns = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "dns") {
+		t.Fatalf("config.yaml after clearing dns = %q, want no dns key", raw)
+	}
+}
+
+func TestUDP(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "udp:\n  nat: symmetric\n")); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/udp", "", http.StatusOK)
+	var udp config.UDP
+	if err := json.Unmarshal(response.Body.Bytes(), &udp); err != nil {
+		t.Fatal(err)
+	}
+	if udp != (config.UDP{NAT: config.NATSymmetric}) {
+		t.Fatalf("udp = %#v, want the seeded nat", udp)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/udp", `{"mode":"direct","idle":30}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.UDP != (config.UDP{Mode: config.UDPModeDirect, Idle: 30}) {
+		t.Fatalf("saved udp = %#v, want the replaced settings", conf.UDP)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/udp", `{"mode":"auto"}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `udp.mode "auto" is unknown`) || fake.reloads != 1 {
+		t.Fatalf("invalid udp = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/udp", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "udp") {
+		t.Fatalf("config.yaml after clearing udp = %q, want no udp key", raw)
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
+	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Fatalf("defaults = %s, want %s", got, want)
+	}
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+}
+
+func TestTUNAndTPROXY(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "tun:\n  mtu: 1400\ntproxy:\n  backend: pf\n")); err != nil {
+		t.Fatal(err)
+	}
+	var tunSettings config.TUN
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/tun", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tunSettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tunSettings, config.TUN{MTU: 1400}) {
+		t.Fatalf("tun = %#v, want the seeded mtu", tunSettings)
+	}
+	var tproxySettings config.TPROXY
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/tproxy", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tproxySettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tproxySettings, config.TPROXY{Backend: config.TPROXYBackendPF}) {
+		t.Fatalf("tproxy = %#v, want the seeded backend", tproxySettings)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"include":["169.254.169.254"]}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp@192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if fake.reloads != 2 {
+		t.Fatalf("reloads = %d, want 2", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Include: []string{"169.254.169.254"}}); !reflect.DeepEqual(conf.TUN, want) {
+		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
+	}
+	if want := (config.TPROXY{Rules: []string{"tcp@192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TPROXY, want) {
+		t.Fatalf("saved tproxy = %#v, want %#v", conf.TPROXY, want)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"mtu":100}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.mtu 100 is out of range (1280-65535)`) {
+		t.Fatalf("invalid tun = %q, want the validation error", response.Body.String())
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp@lan"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tproxy.rules[0] "tcp@lan" names the set "lan", which sets has not`) || fake.reloads != 2 {
+		t.Fatalf("invalid tproxy = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "tun") || strings.Contains(string(raw), "tproxy") {
+		t.Fatalf("config.yaml after clearing = %q, want no tun nor tproxy key", raw)
+	}
+}
+
 func TestConfigResourceNullBody(t *testing.T) {
 	for _, test := range []struct {
 		target    string
@@ -1160,6 +1324,10 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "", wantError: "config is nil"},
 		{target: "/web-ui", wantError: "web_ui is nil"},
 		{target: "/no-proxy", wantError: "no-proxy is nil"},
+		{target: "/dns", wantError: "dns is nil"},
+		{target: "/udp", wantError: "udp is nil"},
+		{target: "/tun", wantError: "tun is nil"},
+		{target: "/tproxy", wantError: "tproxy is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
