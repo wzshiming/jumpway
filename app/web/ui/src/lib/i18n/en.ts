@@ -86,7 +86,7 @@ export const en = {
 	'dnsFamily.ipv4': 'IPv4 only (disable IPv6)',
 	'dnsFamily.ipv6': 'IPv6 only (disable IPv4)',
 	dnsFamilyHelp:
-		'Which addresses DNS answers keep, so that apps connect over that family alone, as when the proxy or network has no IPv6. DNS over TCP only.',
+		'Which addresses DNS answers keep, so that apps connect over that family alone, as when the proxy or network has no IPv6; captured connections to the other family are refused at once, so apps fall back instead of waiting. DNS over TCP only.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
 	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',

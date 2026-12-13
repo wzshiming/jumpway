@@ -4,7 +4,9 @@ package tray
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -221,4 +223,30 @@ func TestE2ETrayTPROXYUDPThroughRule(t *testing.T) {
 			t.Fatalf("proxy datagrams to %s went %d -> %d after deselecting TPROXY, want it unchanged; proxy saw %s", ttE2EUDPTarget4, before, after, proxy.summary())
 		}
 	})
+}
+
+func TestE2ETrayTPROXYRefusesTheDisabledFamilyAtOnce(t *testing.T) {
+	ttE2ETPROXYGate(t)
+	hop := ttStartE2EHop(t, bypass.NewDialer(), ttE2ETarget4)
+	// With IPv4 kept out of the DNS answers, a captured IPv4 connection is refused rather than dialed through the way;
+	// the runner has no IPv6 to test the usual case, IPv6 kept out, with.
+	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}, DNS: config.DNS{DisableIPv4: true}}
+	conf.Rules[0].Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + hop.addr}}}
+	app := ttE2ETPROXYApp(t, conf)
+	ttE2ESelectTPROXY(t, app)
+
+	conn, err := net.DialTimeout("tcp", ttE2ETarget4, 5*time.Second)
+	if err == nil {
+		defer conn.Close()
+		// The packet filter answers the handshake; the refusal is the reset that follows at once.
+		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		_, err = conn.Read(make([]byte, 1))
+	}
+	if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("a captured IPv4 connection got %v, want it refused at once", err)
+	}
+	t.Logf("captured IPv4 connection: %v", err)
+	if n := hop.count(ttE2ETarget4); n != 0 {
+		t.Fatalf("hop CONNECTs to %s = %d, want none", ttE2ETarget4, n)
+	}
 }

@@ -939,11 +939,11 @@
     "properties": {
      "disable_ipv4": {
       "type": "boolean",
-      "description": "DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone.\n"
+      "description": "DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone;\nthe TUN and TPROXY entries also refuse their captured connections and datagrams to IPv4 addresses, but those to port 53, at once.\n"
      },
      "disable_ipv6": {
       "type": "boolean",
-      "description": "DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone.\n"
+      "description": "DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone;\nthe TUN and TPROXY entries also refuse their captured connections and datagrams to IPv6 addresses, but those to port 53, at once.\n"
      },
      "idle": {
       "type": "integer",

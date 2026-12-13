@@ -64,9 +64,11 @@ type DNS struct {
 	Server string
 	// Idle ends a DNS session after this long without queries or replies; 0 means 10s.
 	Idle time.Duration
-	// NoIPv4 answers the queries without IPv4 addresses, so that clients connect over IPv6 alone.
+	// NoIPv4 answers the queries without IPv4 addresses, so that clients connect over IPv6 alone, and refuses the flows
+	// to IPv4 addresses but those to port 53 at once, see refuseFamilies.
 	NoIPv4 bool
-	// NoIPv6 answers the queries without IPv6 addresses, so that clients connect over IPv4 alone.
+	// NoIPv6 answers the queries without IPv6 addresses, so that clients connect over IPv4 alone, and refuses the flows
+	// to IPv6 addresses but those to port 53 at once, see refuseFamilies.
 	NoIPv6 bool
 	// Direct, unless nil, tells the servers a DNS-over-TCP connection dials through DirectDialer instead of Dialer:
 	// those of the local network or of the machine itself, which the far side of a way cannot reach.
@@ -129,8 +131,12 @@ func Handler(opts Options) netflow.Handler {
 		handler.ListenPacket = listen.ListenPacket
 	}
 	m.Handle("udp", "", handler)
+	var served netflow.Handler = m
+	if !opts.DNS.AsUDP && (opts.DNS.NoIPv4 || opts.DNS.NoIPv6) {
+		served = refuseFamilies(m, opts.DNS.NoIPv4, opts.DNS.NoIPv6)
+	}
 	if opts.WrapConn == nil && opts.DNSReply == nil {
-		return m
+		return served
 	}
 	return netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) {
 		wrap := opts.WrapConn
@@ -146,10 +152,27 @@ func Handler(opts Options) netflow.Handler {
 			}
 		}
 		if wrap == nil {
-			m.ServeFlow(ctx, f)
+			served.ServeFlow(ctx, f)
 			return
 		}
-		m.ServeFlow(ctx, wrappingFlow{Flow: f, wrap: wrap})
+		served.ServeFlow(ctx, wrappingFlow{Flow: f, wrap: wrap})
+	})
+}
+
+// refuseFamilies serves the flows through next but those to an address of a family the DNS answers leave out, which it
+// refuses at once, a TCP flow with a reset, without dialing them through the way: such an address comes from
+// elsewhere, a literal or an answer cached before, and a way that has no route to it fails all the same, only later.
+// Under a packet filter the client finds its connection open before the way is dialed, so a later failure keeps it on
+// that address rather than on to one of the other family. The flows to port 53 are the DNS server's, answered as ever.
+func refuseFamilies(next netflow.Handler, noIPv4, noIPv6 bool) netflow.Handler {
+	return netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) {
+		target := f.Target()
+		addr := target.Addr().Unmap()
+		if target.Port() != 53 && (addr.Is4() && noIPv4 || addr.Is6() && noIPv6) {
+			f.Reject()
+			return
+		}
+		next.ServeFlow(ctx, f)
 	})
 }
 

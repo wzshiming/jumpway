@@ -165,9 +165,11 @@ type DNS struct {
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
 	// Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
-	// DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone.
+	// DisableIPv4, in tcp mode, answers queries without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), so that clients connect over IPv6 alone;
+	// the TUN and TPROXY entries also refuse their captured connections and datagrams to IPv4 addresses, but those to port 53, at once.
 	DisableIPv4 bool `yaml:"disable_ipv4,omitempty" json:"disable_ipv4,omitempty"`
-	// DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone.
+	// DisableIPv6, in tcp mode, answers queries without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), so that clients connect over IPv4 alone;
+	// the TUN and TPROXY entries also refuse their captured connections and datagrams to IPv6 addresses, but those to port 53, at once.
 	DisableIPv6 bool `yaml:"disable_ipv6,omitempty" json:"disable_ipv6,omitempty"`
 }
 

@@ -996,3 +996,46 @@ func TestHandlerAnswersDNSOverTCPWithTheDisabledFamilyKeptBack(test *testing.T) 
 		test.Fatalf("reply %+v with %d answers after %d dials, want an empty NOERROR without asking the upstream", parsed.Header, len(parsed.Answers), server.dials.Load())
 	}
 }
+
+// ttRejectedFlow records whether it was rejected; its Accept fails.
+type ttRejectedFlow struct {
+	ttFlow
+	rejected atomic.Bool
+}
+
+func (flow *ttRejectedFlow) Accept() (net.Conn, error) { return nil, errors.ErrUnsupported }
+func (flow *ttRejectedFlow) Reject()                   { flow.rejected.Store(true) }
+
+func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
+	for _, scenario := range []struct {
+		name    string
+		dns     DNS
+		network string
+		target  string
+		refused bool
+	}{
+		{"IPv6 TCP without IPv6", DNS{NoIPv6: true}, "tcp", "[2001::1]:443", true},
+		{"IPv6 UDP without IPv6", DNS{NoIPv6: true}, "udp", "[2001::1]:443", true},
+		{"IPv4 TCP without IPv6", DNS{NoIPv6: true}, "tcp", "192.0.2.1:443", false},
+		{"IPv4-mapped TCP without IPv4", DNS{NoIPv4: true}, "tcp", "[::ffff:192.0.2.1]:443", true},
+		{"IPv6 TCP without IPv4", DNS{NoIPv4: true}, "tcp", "[2001::1]:443", false},
+		{"IPv6 TCP with both", DNS{}, "tcp", "[2001::1]:443", false},
+		{"IPv6 TCP without IPv6 as UDP", DNS{NoIPv6: true, AsUDP: true}, "tcp", "[2001::1]:443", false},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var dials atomic.Int32
+			dialer := netflow.DialFunc(func(context.Context, string, string) (net.Conn, error) {
+				dials.Add(1)
+				return nil, errors.ErrUnsupported
+			})
+			flow := &ttRejectedFlow{ttFlow: ttFlow{network: scenario.network, target: netip.MustParseAddrPort(scenario.target), client: netip.MustParseAddrPort("198.18.0.2:50000")}}
+			Handler(Options{Dialer: dialer, DNS: scenario.dns}).ServeFlow(context.Background(), flow)
+			if !flow.rejected.Load() {
+				test.Fatal("the flow was neither served nor rejected")
+			}
+			if refused := dials.Load() == 0; refused != scenario.refused && scenario.network == "tcp" {
+				test.Fatalf("dialed %d times, want refused = %v", dials.Load(), scenario.refused)
+			}
+		})
+	}
+}

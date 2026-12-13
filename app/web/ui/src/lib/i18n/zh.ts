@@ -86,7 +86,7 @@ export const zh = {
 	'dnsFamily.ipv4': '仅 IPv4（禁用 IPv6）',
 	'dnsFamily.ipv6': '仅 IPv6（禁用 IPv4）',
 	dnsFamilyHelp:
-		'DNS 应答只保留哪类地址，让应用只用该协议连接，例如代理或网络没有 IPv6 时。仅用于 DNS over TCP。',
+		'DNS 应答只保留哪类地址，让应用只用该协议连接，例如代理或网络没有 IPv6 时；捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待。仅用于 DNS over TCP。',
 	udpScope:
 		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
 	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
