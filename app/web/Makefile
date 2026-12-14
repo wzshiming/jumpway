@@ -1,4 +1,6 @@
-PACKAGES := github.com/wzshiming/jumpway/app/web/services/...
+# gen expands "/..." only under GOPATH and silently generates nothing elsewhere,
+# so the services are listed by import path with go list.
+PACKAGES = $(shell go list github.com/wzshiming/jumpway/app/web/services/...)
 # gotype v0.8.0 is pinned for generics in Go >=1.18 sources.
 GEN := $(abspath $(CURDIR)/../../tmp/gen)
 
@@ -15,10 +17,12 @@ client: $(GEN)
 .PHONY: route
 route: $(GEN)
 	mkdir -p route && $(GEN) route -o ./route/route_gen.go $(PACKAGES)
+	@grep -q '^func Route[A-Z]' ./route/route_gen.go || { echo 'gen: route/route_gen.go has no service routes' >&2; exit 1; }
 
 .PHONY: openapi
 openapi: $(GEN)
 	mkdir -p openapi && $(GEN) openapi -o ./openapi/openapi.json $(PACKAGES)
+	@grep -q '"/[a-z]' ./openapi/openapi.json || { echo 'gen: openapi/openapi.json has no paths' >&2; exit 1; }
 
 PNPM := pnpm --dir $(CURDIR)/ui
 

@@ -107,13 +107,22 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	expect(brand?.getAttribute('src')).toMatch(/icon/);
 	expect(target.textContent).toContain('JumpWay');
 	const links = Array.from(target.querySelectorAll('nav a')).map((a) => a.getAttribute('href'));
-	expect(links).toEqual(['#/', '#/stats', '#/hosts', '#/connections', '#/settings', '#/yaml']);
+	expect(links).toEqual([
+		'#/',
+		'#/stats',
+		'#/hosts',
+		'#/connections',
+		'#/processes',
+		'#/settings',
+		'#/yaml'
+	]);
 	// The labels say what each page is for, not what it is made of.
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
 		'Overview',
 		'Rule Traffic',
 		'Proxy Hosts',
 		'Live Connections',
+		'Process Network',
 		'Global Settings',
 		'Configuration File'
 	]);
@@ -312,6 +321,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'\u89c4\u5219\u6d41\u91cf',
 		'\u8df3\u677f\u4e3b\u673a',
 		'\u6d3b\u52a8\u8fde\u63a5',
+		'\u8fdb\u7a0b\u7f51\u7edc',
 		'\u5168\u5c40\u8bbe\u7f6e',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
@@ -340,6 +350,7 @@ const NAV_LABELS = [
 	'Rule Traffic',
 	'Proxy Hosts',
 	'Live Connections',
+	'Process Network',
 	'Global Settings',
 	'Configuration File'
 ];
@@ -366,7 +377,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	expect(localStorage.getItem('jumpway.sidebarCollapsed')).toBe('true');
 	// Icon links: the name moves into aria-label, nothing visible is left to clip.
 	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(NAV_LABELS);
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '']);
 	expect(navLinks().every((a) => a.querySelector('svg') !== null)).toBe(true);
 	expect(target.querySelector('aside nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// The brand keeps its bitmap and its name, not a cropped word.
@@ -412,6 +423,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'\u89c4\u5219\u6d41\u91cf',
 		'\u8df3\u677f\u4e3b\u673a',
 		'\u6d3b\u52a8\u8fde\u63a5',
+		'\u8fdb\u7a0b\u7f51\u7edc',
 		'\u5168\u5c40\u8bbe\u7f6e',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
@@ -426,12 +438,12 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	render();
 	await settle();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('false');
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '']);
 	click(target.querySelector('aside [data-state]')!);
 	flushSync();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('true');
 	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(NAV_LABELS);
-	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(Array(6).fill(null));
+	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(Array(7).fill(null));
 	expect(target.querySelector('aside [data-state]')?.tagName).toBe('P');
 	expect(target.querySelector('aside button[aria-label="Preferences"]')).toBeNull();
 	expect(localStorage.getItem('jumpway.sidebarCollapsed')).toBe('false');
@@ -473,7 +485,7 @@ test('a denied storage neither blocks collapsing nor breaks the start-up read; t
 	click(sidebarToggle());
 	flushSync();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('false');
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '']);
 	teardown();
 	vi.restoreAllMocks();
 

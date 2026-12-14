@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
@@ -66,6 +67,10 @@ func (fake *fakeSource) Snapshot() metrics.Snapshot {
 	return fake.snapshot
 }
 
+func (fake *fakeSource) LiveClients() []metrics.LiveClient {
+	return nil
+}
+
 func (fake *fakeSource) Reset() {
 	fake.resets++
 }
@@ -87,7 +92,7 @@ func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *f
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, "# stub metrics\n")
 	})
-	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), metricsHandler), fake, store, source
+	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), metricsHandler), fake, store, source
 }
 
 func requestAPI(t *testing.T, handler http.Handler, method, target, body string, wantStatus int) *httptest.ResponseRecorder {
@@ -272,6 +277,18 @@ func TestStatsGet(t *testing.T) {
 	}
 	if !reflect.DeepEqual(connections[0], want) {
 		t.Fatalf("connection = %#v, want %#v", connections[0], want)
+	}
+}
+
+func TestProcessesGet(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/processes", "", http.StatusOK)
+	var report processes.Report
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatalf("body = %q: %v", response.Body.String(), err)
+	}
+	if report.Processes == nil {
+		t.Fatalf("processes is null in %q", response.Body.String())
 	}
 }
 
@@ -585,7 +602,7 @@ func TestMetricsCompression(t *testing.T) {
 		acceptEncoding = r.Header.Get("Accept-Encoding")
 		exposition.ServeHTTP(w, r)
 	})
-	handler := NewHandler(configs.NewConfigsService(config.NewStore(t.TempDir()), &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), metricsHandler)
+	handler := NewHandler(configs.NewConfigsService(config.NewStore(t.TempDir()), &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), metricsHandler)
 	response := requestEncoded(t, handler, http.MethodGet, "/metrics", "", "gzip", http.StatusOK)
 	// CompressHandler drops Accept-Encoding before delegating, so promhttp only sees it when nothing wraps /metrics.
 	if acceptEncoding != "gzip" {

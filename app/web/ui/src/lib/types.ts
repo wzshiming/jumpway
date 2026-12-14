@@ -152,3 +152,39 @@ export interface Snapshot {
 }
 
 export const list = <T>(value: Nullable<T[]>): T[] => (Array.isArray(value) ? value : []);
+
+// GET /apis/processes: local processes with TCP or UDP sockets.
+export type SocketRoute = 'proxied' | 'jumpway' | 'direct' | 'local' | 'listen' | 'self';
+
+export interface SocketConnection {
+	id: number;
+	rule: string;
+	target: string;
+}
+
+export interface ProcessSocket {
+	proto: 'tcp' | 'udp';
+	family: 4 | 6;
+	state?: string;
+	local: string;
+	remote?: string;
+	route: SocketRoute;
+	connection?: SocketConnection;
+}
+
+export type ProcessCounts = Record<SocketRoute, number>;
+
+export interface ProcessEntry {
+	pid: number;
+	name: string;
+	exe?: string;
+	user?: string;
+	self?: boolean;
+	counts: ProcessCounts;
+	sockets: Nullable<ProcessSocket[]>;
+}
+
+export interface ProcessReport {
+	processes: Nullable<ProcessEntry[]>;
+	unattributed: number;
+}

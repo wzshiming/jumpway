@@ -11,6 +11,7 @@ import (
 
 	mux "github.com/gorilla/mux"
 	githubComWzshimingJumpwayAppWebServicesConfigs "github.com/wzshiming/jumpway/app/web/services/configs"
+	githubComWzshimingJumpwayAppWebServicesProcesses "github.com/wzshiming/jumpway/app/web/services/processes"
 	githubComWzshimingJumpwayAppWebServicesStats "github.com/wzshiming/jumpway/app/web/services/stats"
 	githubComWzshimingJumpwayConfig "github.com/wzshiming/jumpway/config"
 	githubComWzshimingJumpwayMetrics "github.com/wzshiming/jumpway/metrics"
@@ -33,6 +34,10 @@ func Router() http.Handler {
 	// ConfigsService Define the method scope
 	var _configsService githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService
 	RouteConfigsService(router, &_configsService)
+
+	// ProcessesService Define the method scope
+	var _processesService githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService
+	RouteProcessesService(router, &_processesService)
 
 	// StatsService Define the method scope
 	var _statsService githubComWzshimingJumpwayAppWebServicesStats.StatsService
@@ -150,6 +155,30 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 		_operationGetConfigsRulesName(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("/rules/{name}").Handler(__operationGetConfigsRulesName)
+
+	if router.NotFoundHandler == nil {
+		router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
+	}
+	return router
+}
+
+// RouteProcessesService is routing for ProcessesService
+func RouteProcessesService(router *mux.Router, _processesService *githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService, fs ...mux.MiddlewareFunc) *mux.Router {
+	if router == nil {
+		router = mux.NewRouter()
+	}
+
+	_routeProcesses := router.PathPrefix("/processes").Subrouter()
+	if len(fs) != 0 {
+		_routeProcesses.Use(fs...)
+	}
+
+	// Registered routing GET /processes
+	var __operationGetProcesses http.Handler
+	__operationGetProcesses = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetProcesses(_processesService, w, r)
+	})
+	_routeProcesses.Methods("GET").Path("").Handler(__operationGetProcesses)
 
 	if router.NotFoundHandler == nil {
 		router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
@@ -886,17 +915,64 @@ func _operationPostConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfig
 	return
 }
 
-// _operationDeleteStats Is the route of Reset
-func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.err
+// _operationGetProcesses Is the route of Get
+func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.report
+	var _report *githubComWzshimingJumpwayAppWebServicesProcesses.Report
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.err
 	var _err_1 error
 
-	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.
-	_err_1 = s.Reset()
+	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.
+	_report, _err_1 = s.Get()
+
+	// Response code 200 OK for report.
+	if _report != nil {
+		var __report []byte
+		__report, _err_1 = json.Marshal(_report)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__report)
+		return
+	}
 
 	// Response code 400 Bad Request for err.
 	if _err_1 != nil {
 		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __report []byte
+	__report, _err_1 = json.Marshal(_report)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__report)
+
+	return
+}
+
+// _operationDeleteStats Is the route of Reset
+func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.err
+	var _err_2 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.
+	_err_2 = s.Reset()
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
 		return
 	}
 
@@ -912,17 +988,17 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.snapshot
 	var _snapshot *githubComWzshimingJumpwayMetrics.Snapshot
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.err
-	var _err_1 error
+	var _err_2 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.
-	_snapshot, _err_1 = s.Get()
+	_snapshot, _err_2 = s.Get()
 
 	// Response code 200 OK for snapshot.
 	if _snapshot != nil {
 		var __snapshot []byte
-		__snapshot, _err_1 = json.Marshal(_snapshot)
-		if _err_1 != nil {
-			http.Error(w, _err_1.Error(), 500)
+		__snapshot, _err_2 = json.Marshal(_snapshot)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
 
 			return
 		}
@@ -934,15 +1010,15 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 400)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
 		return
 	}
 
 	var __snapshot []byte
-	__snapshot, _err_1 = json.Marshal(_snapshot)
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 500)
+	__snapshot, _err_2 = json.Marshal(_snapshot)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
 
 		return
 	}
@@ -959,20 +1035,20 @@ func _operationDeleteStatsConnectionsID(s *githubComWzshimingJumpwayAppWebServic
 	// requests github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.id
 	var _id string
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.err
-	var _err_1 error
+	var _err_2 error
 
 	// Parsing id.
-	_id, _err_1 = _requestPathID(w, r)
-	if _err_1 != nil {
+	_id, _err_2 = _requestPathID(w, r)
+	if _err_2 != nil {
 		return
 	}
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.
-	_err_1 = s.Disconnect(_id)
+	_err_2 = s.Disconnect(_id)
 
 	// Response code 400 Bad Request for err.
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 400)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
 		return
 	}
 

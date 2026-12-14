@@ -13,6 +13,7 @@ import (
 	"github.com/gogpu/systray"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
@@ -137,7 +138,7 @@ func (a *App) Run() {
 		}
 	}()
 
-	a.web = web.NewHandler(configs.NewConfigsService(a.store, a), stats.NewStatsService(a.metrics), metrics.NewHandler(a.metrics))
+	a.web = web.NewHandler(configs.NewConfigsService(a.store, a), stats.NewStatsService(a.metrics), processes.NewProcessesService(a.metrics), metrics.NewHandler(a.metrics))
 	a.tray = systray.New()
 	a.onReady()
 	err = a.tray.Run()

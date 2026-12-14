@@ -1,5 +1,13 @@
 export type PageKind =
-	'overview' | 'new' | 'rule' | 'stats' | 'hosts' | 'connections' | 'settings' | 'yaml';
+	| 'overview'
+	| 'new'
+	| 'rule'
+	| 'stats'
+	| 'hosts'
+	| 'connections'
+	| 'processes'
+	| 'settings'
+	| 'yaml';
 
 export interface Route {
 	kind: PageKind;
@@ -17,6 +25,7 @@ const PAGES: Record<string, PageKind> = {
 	'#/stats': 'stats',
 	'#/hosts': 'hosts',
 	'#/connections': 'connections',
+	'#/processes': 'processes',
 	'#/settings': 'settings',
 	'#/yaml': 'yaml'
 };

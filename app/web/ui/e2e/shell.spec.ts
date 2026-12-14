@@ -56,10 +56,11 @@ const EN_LABELS = [
 	'Rule Traffic',
 	'Proxy Hosts',
 	'Live Connections',
+	'Process Network',
 	'Global Settings',
 	'Configuration File'
 ];
-const ZH_LABELS = ['概览', '规则流量', '跳板主机', '活动连接', '全局设置', '配置文件'];
+const ZH_LABELS = ['概览', '规则流量', '跳板主机', '活动连接', '进程网络', '全局设置', '配置文件'];
 
 test('the overview shows KPIs and one card per rule from the API', async ({ page, api }) => {
 	await page.goto('/');
@@ -522,7 +523,7 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
 	expect((await main.boundingBox())!.width).toBe(initialMainWidth + 160);
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.sidebarCollapsed'))).toBe('true');
-	await expect(nav(page).getByRole('link')).toHaveCount(6);
+	await expect(nav(page).getByRole('link')).toHaveCount(7);
 	const connections = nav(page).getByRole('link', { name: 'Live Connections', exact: true });
 	await connections.focus();
 	await expect(page.locator('#tooltip')).toHaveText('Live Connections');

@@ -1,4 +1,4 @@
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base, type Request } from '@playwright/test';
 import { installMockApi, type MockApi } from '../mockApi.ts';
 
 // The built app served by vite preview, with /apis answered by the in-memory mock.
@@ -7,6 +7,19 @@ import { installMockApi, type MockApi } from '../mockApi.ts';
 export interface Failures {
 	entries: string[];
 	allow: (entry: string) => boolean;
+}
+
+// A poller abandons its read in flight when the last page using it is left, and Chrome reports
+// that aborted fetch as a failed request. Polls run every second, so any navigation can land on
+// one: it is not a failure of the page under test. Other aborted requests are still reported.
+const POLLED = new Set(['/apis/stats', '/apis/processes']);
+
+function abandonedPoll(request: Request): boolean {
+	return (
+		request.method() === 'GET' &&
+		request.failure()?.errorText === 'net::ERR_ABORTED' &&
+		POLLED.has(new URL(request.url()).pathname)
+	);
 }
 
 export const test = base.extend<{ api: MockApi; failures: Failures }>({
@@ -23,9 +36,10 @@ export const test = base.extend<{ api: MockApi; failures: Failures }>({
 				if (message.type() === 'error') failures.entries.push('console: ' + message.text());
 			});
 			page.on('pageerror', (error) => failures.entries.push('pageerror: ' + error.message));
-			page.on('requestfailed', (request) =>
-				failures.entries.push('requestfailed: ' + request.url())
-			);
+			page.on('requestfailed', (request) => {
+				if (abandonedPoll(request)) return;
+				failures.entries.push('requestfailed: ' + request.url());
+			});
 			page.on('response', (response) => {
 				if (response.status() >= 400)
 					failures.entries.push(`http ${response.status()}: ${response.url()}`);

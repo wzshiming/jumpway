@@ -30,6 +30,7 @@ import (
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
@@ -1444,7 +1445,7 @@ func newTestApp(test *testing.T, conf *config.Config) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &App{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
-	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), metrics.NewHandler(app.metrics))
+	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), metrics.NewHandler(app.metrics))
 	go func() {
 		for action := range app.actions {
 			action()
