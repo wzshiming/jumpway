@@ -1319,7 +1319,7 @@ func TestTUNAndTPROXY(t *testing.T) {
 	}
 
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"include":["169.254.169.254"]}`, http.StatusOK)
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp@192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
 	if fake.reloads != 2 {
 		t.Fatalf("reloads = %d, want 2", fake.reloads)
 	}
@@ -1330,7 +1330,7 @@ func TestTUNAndTPROXY(t *testing.T) {
 	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Include: []string{"169.254.169.254"}}); !reflect.DeepEqual(conf.TUN, want) {
 		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
 	}
-	if want := (config.TPROXY{Rules: []string{"tcp@192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TPROXY, want) {
+	if want := (config.TPROXY{Rules: []string{"tcp->192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TPROXY, want) {
 		t.Fatalf("saved tproxy = %#v, want %#v", conf.TPROXY, want)
 	}
 	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
@@ -1341,8 +1341,8 @@ func TestTUNAndTPROXY(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `tun.mtu 100 is out of range (1280-65535)`) {
 		t.Fatalf("invalid tun = %q, want the validation error", response.Body.String())
 	}
-	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp@lan"]}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), `tproxy.rules[0] "tcp@lan" names the set "lan", which sets has not`) || fake.reloads != 2 {
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->@lan"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tproxy.rules[0] "tcp->@lan" names the set "lan", which sets has not`) || fake.reloads != 2 {
 		t.Fatalf("invalid tproxy = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
 	}
 

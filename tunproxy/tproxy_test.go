@@ -168,7 +168,7 @@ func TestTProxyArgsRoundTrip(test *testing.T) {
 		tproxy.DefaultConfig(),
 		{
 			Backend: "nftables", Listen: "127.0.0.1:7000",
-			Rules: ttRules(test, "udp:53", "pass@reserved,local,no_proxy", "pass:udp:67-68,137-138,1900,5353", "tcp:443,8000-8999@192.0.2.0/24,2001:db8::1#web", "tcp", "udp"),
+			Rules: ttRules(test, "udp->53", "pass->@reserved,@local,@no_proxy", "pass:udp->67..68,137..138,1900,5353", "web=tcp->192.0.2.0/24:443,192.0.2.0/24:8000..8999,[2001:db8::1]:443,[2001:db8::1]:8000..8999", "reject:quic", "pass:tls->example.com,*.example.com<-@lan", "tcp", "udp"),
 			Sets:  tproxy.Sets{"no_proxy": {netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2001:db8::/32")}, "lan": {netip.MustParsePrefix("192.168.0.0/16")}},
 		},
 	} {
@@ -365,7 +365,7 @@ func TestServeTProxyReturnsOpenError(test *testing.T) {
 	capture := ttNewCapture()
 	capture.err = func(tproxy.Config) error { return openErr }
 	ups := 0
-	cfg := tproxy.Config{Rules: ttRules(test, "udp:53", "tcp", "udp")}
+	cfg := tproxy.Config{Rules: ttRules(test, "udp->53", "tcp", "udp")}
 	escape := &Escape{}
 	err := ServeTProxy(context.Background(), TProxyOptions{Config: cfg, Run: capture.run, Escape: escape, Up: func(string) { ups++ }})
 	if !errors.Is(err, openErr) {
@@ -390,10 +390,10 @@ func TestServeTProxyFallsBackToTCPAndSinglePortUDPWithoutUDPRelay(test *testing.
 		}
 		return nil
 	}
-	cfg := tproxy.Config{Rules: ttRules(test, "udp:53", "pass@reserved", "capture:udp:3478,3479", "tcp:443@192.0.2.0/24", "capture@198.51.100.0/24", "udp")}
+	cfg := tproxy.Config{Rules: ttRules(test, "udp->53", "pass->@reserved", "capture:udp->3478,3479", "tcp->192.0.2.0/24:443", "capture->198.51.100.0/24", "udp")}
 	_, _, logged := ttServeTProxy(test, capture, nil, cfg)
 	requests, _, _ := capture.recorded()
-	want := ttRules(test, "udp:53", "pass@reserved", "tcp:443@192.0.2.0/24", "tcp@198.51.100.0/24")
+	want := ttRules(test, "udp->53", "pass->@reserved", "tcp->192.0.2.0/24:443", "tcp->198.51.100.0/24")
 	if len(requests) != 2 || !reflect.DeepEqual(requests[0], cfg) || !reflect.DeepEqual(requests[1].Rules, want) {
 		test.Fatalf("opened %+v, want with every rule, then with %v", requests, want)
 	}
@@ -406,7 +406,7 @@ func TestServeTProxyDoesNotRetryWhatNeedsNoUDPRelay(test *testing.T) {
 	capture := ttNewCapture()
 	unsupported := fmt.Errorf("tt: no nft: %w", errors.ErrUnsupported)
 	capture.err = func(tproxy.Config) error { return unsupported }
-	cfg := tproxy.Config{Rules: ttRules(test, "udp:53", "tcp")}
+	cfg := tproxy.Config{Rules: ttRules(test, "udp->53", "tcp")}
 	err := ServeTProxy(context.Background(), TProxyOptions{Config: cfg, Run: capture.run, Escape: &Escape{}})
 	requests, _, _ := capture.recorded()
 	if !errors.Is(err, errors.ErrUnsupported) || len(requests) != 1 {

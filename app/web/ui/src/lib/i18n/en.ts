@@ -126,7 +126,7 @@ export const en = {
 	tproxyBackendHelp: 'Packet filter that redirects the traffic. Default: the one of this system.',
 	tproxyRules: 'Rules',
 	tproxyRulesHelp:
-		'One rule per line, as [pass:|capture:][tcp|udp][:ports][@destinations]; the first that matches decides and unmatched traffic passes. Destinations are IPs, CIDRs, set names, reserved, local and no_proxy, the IP and CIDR entries of No proxy. Default: capture DNS to every server, pass reserved, local, no_proxy and the UDP of DHCP, NetBIOS, SSDP and mDNS, capture all other TCP and UDP.',
+		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those below. Default: capture DNS to every server, pass reserved, local, no_proxy and the UDP of DHCP, NetBIOS, SSDP and mDNS, capture all other TCP and UDP.',
 	tproxySets: 'Sets',
 	tproxySetsHelp:
 		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',

@@ -18,7 +18,7 @@ require (
 	github.com/wzshiming/hostmatcher v0.0.3
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1-0.20261205165007-b049d29c3ed2
-	github.com/wzshiming/netflow v0.0.0-20261212234712-d5e096c266ae
+	github.com/wzshiming/netflow v0.0.0-20261214040537-64dc9c051c8e
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
 	github.com/wzshiming/permuteproxy v0.0.6
@@ -30,8 +30,8 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
-	github.com/wzshiming/tproxy v0.0.0-20261213011237-f8cd2bda4e99
-	github.com/wzshiming/tun v0.0.0-20261213010510-0e43d3824092
+	github.com/wzshiming/tproxy v0.0.0-20261214045441-be5ba575ead0
+	github.com/wzshiming/tun v0.0.0-20261214035405-5ff177a32147
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
@@ -58,6 +58,7 @@ require (
 	github.com/prometheus/common v0.70.1 // indirect
 	github.com/prometheus/procfs v0.21.1 // indirect
 	github.com/wzshiming/elevate v0.0.0-20261212132807-6f1572b7a545 // indirect
+	github.com/wzshiming/sni v0.0.10 // indirect
 	github.com/wzshiming/trie v0.4.0 // indirect
 	github.com/wzshiming/windivert v0.0.0-20261209073724-555dcabf92a6 // indirect
 	github.com/wzshiming/wintun v0.0.0-20261106175824-f7950ee936b8 // indirect

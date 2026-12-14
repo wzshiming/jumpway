@@ -6,13 +6,13 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
+	tproxyrule "github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/shadowsocks"
 	_ "github.com/wzshiming/shadowsocks/init"
 	tproxylib "github.com/wzshiming/tproxy"
@@ -307,11 +307,11 @@ func validateTPROXY(prefix string, tproxy TPROXY) error {
 		return fmt.Errorf("%s.backend %q is unknown", prefix, tproxy.Backend)
 	}
 	for _, name := range slices.Sorted(maps.Keys(tproxy.Sets)) {
-		if !setName.MatchString(name) {
-			return fmt.Errorf("%s.sets: the name %q must be letters, digits, \"-\" and \"_\", starting with a letter", prefix, name)
-		}
-		if name == "reserved" || name == "local" || name == NoProxySet {
+		if name == NoProxySet {
 			return fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
+		}
+		if err := tproxyrule.CheckName(name); err != nil {
+			return fmt.Errorf("%s.sets: %w", prefix, err)
 		}
 		if len(tproxy.Sets[name]) == 0 {
 			return fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
@@ -325,16 +325,14 @@ func validateTPROXY(prefix string, tproxy TPROXY) error {
 		if err != nil {
 			return fmt.Errorf("%s.rules[%d]: %w", prefix, index, err)
 		}
-		for _, name := range rule.Sets {
-			if _, ok := tproxy.Sets[name]; !ok && name != "reserved" && name != NoProxySet {
+		for _, name := range slices.Concat(rule.Sets, rule.SourceSets) {
+			if _, ok := tproxy.Sets[name]; !ok && name != tproxylib.Reserved && name != NoProxySet {
 				return fmt.Errorf("%s.rules[%d] %q names the set %q, which sets has not", prefix, index, text, name)
 			}
 		}
 	}
 	return nil
 }
-
-var setName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
 // validateNetworks checks that every entry is an IP or a CIDR.
 func validateNetworks(prefix string, list []string) error {

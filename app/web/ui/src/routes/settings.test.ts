@@ -643,7 +643,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(backend.value).toBe('pf');
 	// Unset rules show the defaults.
 	expect(field('tproxy-rules').value).toBe(
-		'udp:53\ntcp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
 	);
 	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
 	expect(badge(tproxyForm())).toBeNull();
@@ -659,7 +659,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(document.activeElement).toBe(field('tproxy-sets'));
 
 	type('tproxy-sets', 'office = 10.8.0.0/16, 192.0.2.10');
-	type('tproxy-rules', 'udp:53\npass@reserved,local,no_proxy,office\ntcp\nudp');
+	type('tproxy-rules', 'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp');
 	// The backend differs from this machine's, so it can be reset to it, and is then not sent.
 	expect(resetButtons(tproxyForm())).toEqual([
 		'Reset Backend to its default',
@@ -673,7 +673,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	click(button('Save & Apply', tproxyForm()));
 	await settle();
 	const saved = {
-		rules: ['udp:53', 'pass@reserved,local,no_proxy,office', 'tcp', 'udp'],
+		rules: ['udp->53', 'pass->@reserved,@local,@no_proxy,@office', 'tcp', 'udp'],
 		sets: { office: ['10.8.0.0/16', '192.0.2.10'] }
 	};
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);

@@ -215,7 +215,8 @@ type TPROXY struct {
 	// Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.
 	Backend string `yaml:"backend,omitempty" json:"backend,omitempty"`
 	// Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:
-	// [pass:|capture:][tcp|udp][:PORTS][@DESTS], DESTS being IPs, CIDRs, sets, reserved, local and no_proxy, the set of the IP and CIDR entries of no_proxy.
+	// [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES], DESTS being IPs, CIDRs, domains and ports, and
+	// sets after "@": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.
 	// The first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
 	// Sets name sets of IPs and CIDRs the Rules match by name.
@@ -229,10 +230,10 @@ const NoProxySet = "no_proxy"
 // and the UDP the machine needs on its local network or Tailscale its WireGuard tunnels through, and capture every other
 // TCP connection and UDP datagram.
 var DefaultTPROXYRules = []string{
-	"udp:53",
-	"tcp:53",
-	"pass@reserved,local," + NoProxySet,
-	"pass:udp:67-68,137-138,1900,5353,41641",
+	"udp->53",
+	"tcp->53",
+	"pass->@reserved,@local,@" + NoProxySet,
+	"pass:udp->67..68,137..138,1900,5353,41641",
 	"tcp",
 	"udp",
 }

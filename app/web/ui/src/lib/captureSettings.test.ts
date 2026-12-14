@@ -86,10 +86,10 @@ describe('global TPROXY settings', () => {
 			{ backend: 'iptables' },
 			{
 				backend: 'nftables',
-				rules: ['udp:53', 'pass@reserved,local,office', 'tcp'],
+				rules: ['udp->53', 'pass->@reserved,@local,@office', 'tcp'],
 				sets: { lab: ['198.51.100.0/24'], office: ['10.8.0.0/16', '192.0.2.10'] }
 			},
-			{ backend: 'windivert', rules: ['tcp:443'] }
+			{ backend: 'windivert', rules: ['tcp->443'] }
 		] as TPROXY[]) {
 			expect(savedTPROXY(tproxy), JSON.stringify(tproxy)).toEqual(tproxy);
 		}
@@ -191,15 +191,18 @@ describe('defaults', () => {
 	});
 
 	test('the TPROXY rules show the defaults and are saved only when they differ', () => {
-		const defaults: TPROXY = { backend: 'iptables', rules: ['udp:53', 'tcp', 'udp'] };
+		const defaults: TPROXY = { backend: 'iptables', rules: ['udp->53', 'tcp', 'udp'] };
 		const draft = tproxyDraftFrom({}, defaults);
-		expect(draft).toEqual({ backend: 'iptables', rules: 'udp:53\ntcp\nudp', sets: '' });
+		expect(draft).toEqual({ backend: 'iptables', rules: 'udp->53\ntcp\nudp', sets: '' });
 		expect(readTPROXY({ ...draft, rules: '' }, defaults)).toEqual({ ok: true, tproxy: {} });
-		const rules = 'udp:53\npass@office\ntcp\nudp';
+		const rules = 'udp->53\npass->@office\ntcp\nudp';
 		expect(tproxyChanged({ ...draft, rules }, defaults).rules).toBe(true);
 		expect(readTPROXY({ ...draft, rules, sets: 'office = 10.8.0.0/16' }, defaults)).toEqual({
 			ok: true,
-			tproxy: { rules: ['udp:53', 'pass@office', 'tcp', 'udp'], sets: { office: ['10.8.0.0/16'] } }
+			tproxy: {
+				rules: ['udp->53', 'pass->@office', 'tcp', 'udp'],
+				sets: { office: ['10.8.0.0/16'] }
+			}
 		});
 	});
 

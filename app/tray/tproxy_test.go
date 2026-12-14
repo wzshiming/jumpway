@@ -304,7 +304,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 		Rules:   []config.Rule{ttTUNRule("alpha", 0)},
 		TPROXY: config.TPROXY{
 			Backend: config.TPROXYBackendNFTables,
-			Rules:   []string{"tcp@192.168.1.1,office", "pass@reserved,local,no_proxy", "pass:udp:3478", "tcp", "udp"},
+			Rules:   []string{"tcp->192.168.1.1,@office", "pass->@reserved,@local,@no_proxy", "pass:udp->3478", "tcp", "udp"},
 			Sets:    map[string][]string{"office": {"172.16.0.1", "fd00::/8"}},
 		},
 	}
@@ -340,7 +340,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
 	want = tproxy.Config{
 		Backend: config.TPROXYBackendNFTables,
-		Rules:   ttTPROXYRules(test, "udp:53", "tcp:53", "pass@reserved,local", "pass:udp:67-68,137-138,1900,5353,41641", "tcp", "udp"),
+		Rules:   ttTPROXYRules(test, "udp->53", "tcp->53", "pass->@reserved,@local", "pass:udp->67..68,137..138,1900,5353,41641", "tcp", "udp"),
 		Sets:    tproxy.Sets{"office": want.Sets["office"]},
 	}
 	if got := fake.request(1); !reflect.DeepEqual(got, want) {
@@ -349,8 +349,8 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 }
 
 func TestTPROXYConfigDropsARuleOfNoProxyAloneWithoutNoProxyNetworks(test *testing.T) {
-	got := tproxyConfig(nil, config.TPROXY{Rules: []string{"pass@no_proxy", "pass@no_proxy,local", "tcp"}})
-	if want := ttTPROXYRules(test, "pass@local", "tcp"); !reflect.DeepEqual(got.Rules, want) || got.Sets != nil {
+	got := tproxyConfig(nil, config.TPROXY{Rules: []string{"pass->@no_proxy", "pass->@no_proxy,@local", "pass->@no_proxy:443", "pass:tls->@no_proxy,example.com", "pass<-@no_proxy", "tcp->443<-@no_proxy,10.0.0.0/8", "tcp"}})
+	if want := ttTPROXYRules(test, "pass->@local", "pass:tls->example.com", "tcp->443<-10.0.0.0/8", "tcp"); !reflect.DeepEqual(got.Rules, want) || got.Sets != nil {
 		test.Fatalf("rules %v sets %v, want %v and no sets", got.Rules, got.Sets, want)
 	}
 }

@@ -750,7 +750,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	const sets = form.getByLabel('Sets', { exact: true });
 	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('pf');
 	await expect(rules).toHaveValue(
-		'udp:53\ntcp:53\npass@reserved,local,no_proxy\npass:udp:67-68,137-138,1900,5353,41641\ntcp\nudp'
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
 	);
 	await expect(sets).toHaveValue('office = 10.8.0.0/16');
 
@@ -763,12 +763,12 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	await sets.fill('office = 10.8.0.0/16');
 	await form.getByRole('button', { name: 'Reset Backend to its default' }).click();
 	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('iptables');
-	await rules.fill('udp:53\npass@reserved,local,no_proxy,office\ntcp\nudp');
+	await rules.fill('udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(writes(api)).toEqual(['PUT /apis/configs/tproxy']);
 	expect(api.tproxy).toEqual({
-		rules: ['udp:53', 'pass@reserved,local,no_proxy,office', 'tcp', 'udp'],
+		rules: ['udp->53', 'pass->@reserved,@local,@no_proxy,@office', 'tcp', 'udp'],
 		sets: { office: ['10.8.0.0/16'] }
 	});
 
@@ -778,7 +778,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 		'iptables（Linux）'
 	);
 	await expect(zh.getByLabel('规则', { exact: true })).toHaveValue(
-		'udp:53\npass@reserved,local,no_proxy,office\ntcp\nudp'
+		'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp'
 	);
 	await expect(tunForm(page).getByLabel('网卡名称', { exact: true })).toHaveValue('jumpway');
 });

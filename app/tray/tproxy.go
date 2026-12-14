@@ -32,8 +32,7 @@ func tproxyBase(escape *tunproxy.Escape) (permuteproxy.Network, netflow.PacketLi
 }
 
 // tproxyConfig captures through the settings' backend what the settings' rules, or JumpWay's default rules, capture;
-// the set no_proxy holds the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, and a rule that names
-// no other destination is left out: it would match every one.
+// the set no_proxy holds the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
 func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 	cfg := tproxy.Config{Backend: settings.Backend}
 	set := func(name string, prefixes []netip.Prefix) {
@@ -54,18 +53,40 @@ func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 		if err != nil {
 			continue
 		}
-		if len(noProxySet) == 0 && slices.Contains(rule.Sets, config.NoProxySet) {
-			rule.Sets = slices.DeleteFunc(slices.Clone(rule.Sets), func(name string) bool { return name == config.NoProxySet })
-			if len(rule.Sets) == 0 {
-				if len(rule.Destinations) == 0 && !rule.Local {
-					continue
-				}
-				rule.Sets = nil
+		if len(noProxySet) == 0 {
+			var ok bool
+			if rule, ok = withoutNoProxy(rule); !ok {
+				continue
 			}
 		}
 		cfg.Rules = append(cfg.Rules, rule)
 	}
 	return cfg
+}
+
+// withoutNoProxy returns rule without the set no_proxy among its destinations and its sources, for want of no_proxy
+// networks; ok is false when the rule named no other destination, or no other source, which it would then match all.
+func withoutNoProxy(rule tproxy.Rule) (_ tproxy.Rule, ok bool) {
+	isNoProxy := func(name string) bool { return name == config.NoProxySet }
+	if slices.Contains(rule.Sets, config.NoProxySet) {
+		rule.Sets = slices.DeleteFunc(slices.Clone(rule.Sets), isNoProxy)
+		if len(rule.Sets) == 0 {
+			if len(rule.Destinations) == 0 && len(rule.Domains) == 0 && !rule.Local {
+				return rule, false
+			}
+			rule.Sets = nil
+		}
+	}
+	if slices.Contains(rule.SourceSets, config.NoProxySet) {
+		rule.SourceSets = slices.DeleteFunc(slices.Clone(rule.SourceSets), isNoProxy)
+		if len(rule.SourceSets) == 0 {
+			if len(rule.Sources) == 0 {
+				return rule, false
+			}
+			rule.SourceSets = nil
+		}
+	}
+	return rule, true
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
@@ -160,7 +181,7 @@ func (a *App) serveTPROXY(ctx context.Context, run func(context.Context, []strin
 // blocks, the machine itself and no_proxy by default: the queries captured to them are relayed over TCP from this
 // machine, since the far side of the way cannot reach them, and through the way to every other server.
 func dnsDirect(cfg tproxy.Config) func(netip.AddrPort) bool {
-	// The rules that capture port 53 alone are those of the DNS queries themselves, such as tcp:53: they tell
+	// The rules that capture port 53 alone are those of the DNS queries themselves, such as tcp->53: they tell
 	// nothing of how the server is reached.
 	cfg.Rules = slices.DeleteFunc(slices.Clone(cfg.Rules), func(rule tproxy.Rule) bool {
 		return rule.Action == tproxy.ActionCapture && len(rule.Ports) == 1 && rule.Ports[0].First == 53 && rule.Ports[0].Last == 53

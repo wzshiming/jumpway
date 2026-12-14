@@ -124,7 +124,7 @@ export const zh = {
 	tproxyBackendHelp: '负责重定向流量的包过滤器。默认：本系统所用的那个。',
 	tproxyRules: '规则',
 	tproxyRulesHelp:
-		'每行一条，格式为 [pass:|capture:][tcp|udp][:端口][@目标]；按顺序第一条匹配的规则生效，都不匹配的流量放行。目标可以是 IP、CIDR、集合名、reserved、local 和 no_proxy（“不走代理”中的 IP 和 CIDR）。默认：捕获发往任何服务器的 DNS，放行保留网段、本机、no_proxy 以及 DHCP、NetBIOS、SSDP、mDNS 的 UDP，捕获其余全部 TCP 和 UDP。',
+		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和下方定义的集合。默认：捕获发往任何服务器的 DNS，放行保留网段、本机、no_proxy 以及 DHCP、NetBIOS、SSDP、mDNS 的 UDP，捕获其余全部 TCP 和 UDP。',
 	tproxySets: '集合',
 	tproxySetsHelp:
 		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',

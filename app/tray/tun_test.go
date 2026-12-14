@@ -779,7 +779,7 @@ func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					tunproxy.Handler(opts).ServeFlow(ctx, ttNewDNSFlow("192.0.2.1:53"))
+					tunproxy.Handler(opts).ServeFlow(ctx, ttTyped(ttNewDNSFlow("192.0.2.1:53")))
 				}()
 				defer func() {
 					cancel()
@@ -845,7 +845,7 @@ func TestSelectTUNCountsATCPFlowOnTheRule(test *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		tunproxy.Handler(opts).ServeFlow(ctx, &ttTCPFlow{target: netip.MustParseAddrPort(target.Addr().String()), conn: accepted})
+		tunproxy.Handler(opts).ServeFlow(ctx, ttTyped(&ttTCPFlow{target: netip.MustParseAddrPort(target.Addr().String()), conn: accepted}))
 	}()
 	if _, err := io.WriteString(client, "ping"); err != nil {
 		test.Fatalf("write to the TUN's TCP flow: %v", err)
@@ -876,7 +876,7 @@ func TestSelectTUNCountsAUDPSessionOnceOnTheRule(test *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		tunproxy.Handler(opts).ServeFlow(ctx, flow)
+		tunproxy.Handler(opts).ServeFlow(ctx, ttTyped(flow))
 	}()
 	for range len(flow.targets) {
 		select {

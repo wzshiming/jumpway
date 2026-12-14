@@ -1676,7 +1676,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:\n[pass:|capture:][tcp|udp][:PORTS][@DESTS], DESTS being IPs, CIDRs, sets, reserved, local and no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.\n"
+      "description": "Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:\n[NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES], DESTS being IPs, CIDRs, domains and ports, and\nsets after \"@\": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.\n"
      },
      "sets": {
       "type": "object",

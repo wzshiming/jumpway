@@ -80,7 +80,7 @@ export interface TUN {
 // The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.
 export interface TPROXY {
 	backend?: 'pf' | 'iptables' | 'nftables' | 'windivert';
-	// Rules in the order they apply, as [pass:|capture:][tcp|udp][:PORTS][@DESTS]; absent means the defaults.
+	// Rules in the order they apply, as [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES]; absent means the defaults.
 	rules?: Nullable<string[]>;
 	// Named sets of IPs and CIDRs the rules match by name.
 	sets?: Nullable<Record<string, Nullable<string[]>>>;

@@ -62,7 +62,7 @@ func TestHandlerRoutesFlows(test *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				Handler(Options{Dialer: ttRecordingDialer(dials)}).ServeFlow(ctx, flow)
+				Handler(Options{Dialer: ttRecordingDialer(dials)}).ServeFlow(ctx, ttTyped(flow))
 			}()
 			defer func() {
 				cancel()
@@ -90,7 +90,7 @@ func TestHandlerListensUDPThroughListenConfig(test *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		Handler(Options{Dialer: ttRecordingDialer(dials), ListenConfig: ttRecordingListenConfig(listens)}).ServeFlow(ctx, flow)
+		Handler(Options{Dialer: ttRecordingDialer(dials), ListenConfig: ttRecordingListenConfig(listens)}).ServeFlow(ctx, ttTyped(flow))
 	}()
 	defer func() {
 		cancel()
@@ -132,7 +132,7 @@ func TestHandlerDNSOptions(test *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				Handler(opts).ServeFlow(ctx, flow)
+				Handler(opts).ServeFlow(ctx, ttTyped(flow))
 			}()
 			defer func() {
 				cancel()
@@ -169,7 +169,7 @@ func TestHandlerIdleOptionsEndSessions(test *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				Handler(opts).ServeFlow(ctx, flow)
+				Handler(opts).ServeFlow(ctx, ttTyped(flow))
 			}()
 			select {
 			case <-done:
@@ -197,7 +197,7 @@ func TestHandlerWrapsEachAcceptedConnOnce(test *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				Handler(Options{Dialer: ttPipeDialer{}, WrapConn: wraps.wrap}).ServeFlow(ctx, flow)
+				Handler(Options{Dialer: ttPipeDialer{}, WrapConn: wraps.wrap}).ServeFlow(ctx, ttTyped(flow))
 			}()
 			var accepted net.Conn
 			select {
@@ -215,7 +215,7 @@ func TestHandlerWrapsEachAcceptedConnOnce(test *testing.T) {
 			if len(wrapped) != 1 {
 				test.Fatalf("WrapConn called %d times, want once", len(wrapped))
 			}
-			if wrapped[0].Conn != accepted || !wrapped[0].closed.Load() {
+			if ttUntyped(wrapped[0].Conn) != accepted || !wrapped[0].closed.Load() {
 				test.Fatalf("wrapped %v, closed by the handler: %v; want the accepted %v, closed", wrapped[0].Conn, wrapped[0].closed.Load(), accepted)
 			}
 		})
@@ -230,7 +230,7 @@ func TestHandlerDoesNotWrapRejectedFlows(test *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		Handler(Options{Dialer: ttRecordingDialer(make(chan ttDial, 1)), WrapConn: wraps.wrap}).ServeFlow(ctx, flow)
+		Handler(Options{Dialer: ttRecordingDialer(make(chan ttDial, 1)), WrapConn: wraps.wrap}).ServeFlow(ctx, ttTyped(flow))
 	}()
 	select {
 	case <-done:
@@ -278,7 +278,7 @@ func TestHandlerAnswersRepeatedDNSQueryFromCache(test *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			handler.ServeFlow(ctx, flow)
+			handler.ServeFlow(ctx, ttTyped(flow))
 		}()
 		test.Cleanup(func() {
 			cancel()
@@ -833,7 +833,7 @@ func TestHandlerDNSKeepsBackTheDisabledFamily(test *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				handler.ServeFlow(ctx, flow)
+				handler.ServeFlow(ctx, ttTyped(flow))
 			}()
 			defer func() {
 				cancel()
@@ -970,7 +970,7 @@ func TestHandlerAnswersDNSOverTCPWithTheDisabledFamilyKeptBack(test *testing.T) 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.ServeFlow(ctx, flow)
+		handler.ServeFlow(ctx, ttTyped(flow))
 	}()
 	defer func() {
 		cancel()
@@ -1035,7 +1035,7 @@ func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
 			flow := &ttRejectedFlow{ttFlow: ttFlow{network: scenario.network, target: netip.MustParseAddrPort(scenario.target), client: netip.MustParseAddrPort("198.18.0.2:50000")}}
 			opts := scenario.opts
 			opts.Dialer = dialer
-			Handler(opts).ServeFlow(context.Background(), flow)
+			Handler(opts).ServeFlow(context.Background(), ttTyped(flow))
 			if !flow.rejected.Load() {
 				test.Fatal("the flow was neither served nor rejected")
 			}

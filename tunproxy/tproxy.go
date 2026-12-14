@@ -208,7 +208,12 @@ func (s *flowServer) serveConn(ctx context.Context, conn net.Conn) {
 		return
 	}
 	f := &relayedFlow{conn: conn, network: fields[0], target: target, client: client}
-	s.handler.ServeFlow(ctx, f)
+	switch f.network {
+	case "tcp":
+		s.handler.ServeFlow(ctx, relayedTCPFlow{f})
+	case "udp":
+		s.handler.ServeFlow(ctx, relayedUDPFlow{f})
+	}
 	f.Reject()
 }
 
@@ -237,18 +242,62 @@ func (f *relayedFlow) answer() bool {
 	return true
 }
 
-func (f *relayedFlow) Accept() (net.Conn, error) {
+// accept tells the capture side the flow is taken.
+func (f *relayedFlow) accept() error {
 	if !f.answer() {
-		return nil, errors.New("tunproxy: flow answered already")
+		return errors.New("tunproxy: flow answered already")
 	}
 	if _, err := f.conn.Write([]byte{statusOK}); err != nil {
 		f.conn.Close()
+		return err
+	}
+	return nil
+}
+
+// relayedTCPFlow is a relayed flow of TCP; the capture side answers its client as the conn does.
+type relayedTCPFlow struct{ *relayedFlow }
+
+func (f relayedTCPFlow) AcceptTCP() (netflow.TCPConn, error) {
+	if err := f.accept(); err != nil {
 		return nil, err
 	}
-	if f.network == "udp" {
-		return newFrameConn(f.conn, net.UDPAddrFromAddrPort(f.target), net.UDPAddrFromAddrPort(f.client)), nil
+	return relayedTCPConn{f.conn}, nil
+}
+
+// Drop and RejectICMP reject the flow: the capture side resets the client of a flow it was refused.
+func (f relayedTCPFlow) Drop()                        { f.Reject() }
+func (f relayedTCPFlow) RejectICMP(netflow.ICMPError) { f.Reject() }
+
+// relayedTCPConn is the stream of a relayed TCP flow, whose half-close the capture side passes on to the client.
+type relayedTCPConn struct{ net.Conn }
+
+func (c relayedTCPConn) CloseWrite() error {
+	if closer, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return closer.CloseWrite()
 	}
-	return f.conn, nil
+	return errors.ErrUnsupported
+}
+
+// Reset closes the conn: the relay has no reset to pass on.
+func (c relayedTCPConn) Reset() error { return c.Close() }
+
+// relayedUDPFlow is a relayed flow of UDP, whose datagrams go in frames over the stream.
+type relayedUDPFlow struct{ *relayedFlow }
+
+func (f relayedUDPFlow) AcceptUDP() (netflow.UDPConn, error) {
+	if err := f.accept(); err != nil {
+		return nil, err
+	}
+	return relayedUDPConn{newFrameConn(f.conn, net.UDPAddrFromAddrPort(f.target), net.UDPAddrFromAddrPort(f.client))}, nil
+}
+
+func (f relayedUDPFlow) RejectICMP(netflow.ICMPError) { f.Reject() }
+
+// relayedUDPConn is the session of a relayed UDP flow, which carries no ICMP errors back.
+type relayedUDPConn struct{ *frameConn }
+
+func (relayedUDPConn) WriteICMPTo(netflow.ICMPError, netip.AddrPort) error {
+	return errors.ErrUnsupported
 }
 
 func (f *relayedFlow) Reject() {
@@ -344,7 +393,7 @@ func splitPrefixes(s string) ([]netip.Prefix, error) {
 }
 
 // withoutUDPRelay returns the rules less what needs the backend to tell where a datagram was sent: the capture of UDP to more than one port.
-// A rule that captures both networks keeps TCP; a UDP rule of a single port, such as udp:53 of the DNS queries, stays.
+// A rule that captures both networks keeps TCP; a UDP rule of a single port, such as udp->53 of the DNS queries, stays.
 // It reports whether it changed anything.
 func withoutUDPRelay(rules []tproxy.Rule) ([]tproxy.Rule, bool) {
 	kept := make([]tproxy.Rule, 0, len(rules))
@@ -470,7 +519,7 @@ func (r *flowRelay) ServeFlow(ctx context.Context, f netflow.Flow) {
 		f.Reject()
 		return
 	}
-	local, err := f.Accept()
+	local, err := netflow.Accept(f)
 	if err != nil {
 		conn.Close()
 		return

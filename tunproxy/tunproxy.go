@@ -155,7 +155,7 @@ func Handler(opts Options) netflow.Handler {
 			served.ServeFlow(ctx, f)
 			return
 		}
-		served.ServeFlow(ctx, wrappingFlow{Flow: f, wrap: wrap})
+		served.ServeFlow(ctx, wrapFlow(f, wrap))
 	})
 }
 
@@ -196,19 +196,101 @@ func (c dnsReplyConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	return c.packet.WriteTo(p, addr)
 }
 
-// wrappingFlow is a Flow whose accepted conn passes through wrap.
-type wrappingFlow struct {
-	netflow.Flow
+// wrapFlow returns f, the conn it accepts passed through wrap: a flow of TCP, UDP or ICMP stays one, its conn keeping
+// what the conn of its network does beyond net.Conn.
+func wrapFlow(f netflow.Flow, wrap func(net.Conn) net.Conn) netflow.Flow {
+	switch f := f.(type) {
+	case netflow.TCPFlow:
+		return wrappingTCPFlow{f, wrap}
+	case netflow.UDPFlow:
+		return wrappingUDPFlow{f, wrap}
+	case netflow.ICMPFlow:
+		return wrappingICMPFlow{f, wrap}
+	}
+	return f
+}
+
+type wrappingTCPFlow struct {
+	netflow.TCPFlow
 	wrap func(net.Conn) net.Conn
 }
 
-func (f wrappingFlow) Accept() (net.Conn, error) {
-	conn, err := f.Flow.Accept()
+func (f wrappingTCPFlow) AcceptTCP() (netflow.TCPConn, error) {
+	conn, err := f.TCPFlow.AcceptTCP()
 	if err != nil {
 		return nil, err
 	}
-	return f.wrap(conn), nil
+	return wrappedTCPConn{Conn: f.wrap(conn), inner: conn}, nil
 }
+
+// wrappedTCPConn is the wrapped conn of a TCP flow; its half-close and reset are those of the conn it wraps.
+type wrappedTCPConn struct {
+	net.Conn
+	inner netflow.TCPConn
+}
+
+func (c wrappedTCPConn) CloseWrite() error { return c.inner.CloseWrite() }
+
+// Reset resets the client, then closes the wrapper, which then finds the conn closed already.
+func (c wrappedTCPConn) Reset() error {
+	err := c.inner.Reset()
+	c.Conn.Close()
+	return err
+}
+
+type wrappingUDPFlow struct {
+	netflow.UDPFlow
+	wrap func(net.Conn) net.Conn
+}
+
+func (f wrappingUDPFlow) AcceptUDP() (netflow.UDPConn, error) {
+	conn, err := f.UDPFlow.AcceptUDP()
+	if err != nil {
+		return nil, err
+	}
+	wrapped := f.wrap(conn)
+	packet, ok := wrapped.(net.PacketConn)
+	if !ok {
+		packet = conn
+	}
+	return wrappedUDPConn{Conn: wrapped, packet: packet, inner: conn}, nil
+}
+
+// wrappedUDPConn is the wrapped conn of a UDP flow: its datagrams pass through the wrapper, unless it is no
+// net.PacketConn, and its ICMP errors go through the conn it wraps.
+type wrappedUDPConn struct {
+	net.Conn
+	packet net.PacketConn
+	inner  netflow.UDPConn
+}
+
+func (c wrappedUDPConn) ReadFrom(p []byte) (int, net.Addr, error) { return c.packet.ReadFrom(p) }
+func (c wrappedUDPConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	return c.packet.WriteTo(p, addr)
+}
+func (c wrappedUDPConn) WriteICMPTo(e netflow.ICMPError, target netip.AddrPort) error {
+	return c.inner.WriteICMPTo(e, target)
+}
+
+type wrappingICMPFlow struct {
+	netflow.ICMPFlow
+	wrap func(net.Conn) net.Conn
+}
+
+func (f wrappingICMPFlow) AcceptICMP() (netflow.ICMPConn, error) {
+	conn, err := f.ICMPFlow.AcceptICMP()
+	if err != nil {
+		return nil, err
+	}
+	return wrappedICMPConn{Conn: f.wrap(conn), inner: conn}, nil
+}
+
+type wrappedICMPConn struct {
+	net.Conn
+	inner netflow.ICMPConn
+}
+
+func (c wrappedICMPConn) WriteICMP(e netflow.ICMPError) error { return c.inner.WriteICMP(e) }
 
 // directFallback asks the server a query was sent to, when direct names it, once the upstreams answered NXDOMAIN, gave
 // no reply or failed: a server of the LAN, a VPN or the machine itself knows names the global server does not, such as
