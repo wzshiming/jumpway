@@ -8,8 +8,14 @@ import (
 	"strings"
 )
 
-func parseLsof(reader io.Reader) map[netip.AddrPort]Process {
-	owners := make(map[netip.AddrPort]Process)
+// lsofSocket is a connected socket from `lsof -F pcn` output.
+type lsofSocket struct {
+	socket
+	process Process
+}
+
+func parseLsof(reader io.Reader) []lsofSocket {
+	var sockets []lsofSocket
 	var process Process
 	scanner := bufio.NewScanner(reader)
 	for scanner.Scan() {
@@ -24,15 +30,23 @@ func parseLsof(reader io.Reader) map[netip.AddrPort]Process {
 		case 'c':
 			process.Name = line[1:]
 		case 'n':
-			local, _, connected := strings.Cut(line[1:], "->")
+			localText, remoteText, connected := strings.Cut(line[1:], "->")
 			if !connected || process.PID <= 0 {
 				continue
 			}
-			address, err := netip.ParseAddrPort(local)
-			if err == nil {
-				owners[netip.AddrPortFrom(address.Addr().Unmap(), address.Port())] = process
+			local, err := netip.ParseAddrPort(localText)
+			if err != nil {
+				continue
 			}
+			remote, err := netip.ParseAddrPort(remoteText)
+			if err != nil {
+				continue
+			}
+			sockets = append(sockets, lsofSocket{
+				socket:  socket{local: normalize(local), remote: normalize(remote)},
+				process: process,
+			})
 		}
 	}
-	return owners
+	return sockets
 }
