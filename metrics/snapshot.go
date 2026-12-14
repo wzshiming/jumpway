@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/wzshiming/jumpway/netproc"
+	"github.com/wzshiming/jumpway/sockowner"
 )
 
 type Snapshot struct {
@@ -61,14 +61,14 @@ type Target struct {
 }
 
 type Connection struct {
-	ID      uint64           `json:"id"`
-	Client  string           `json:"client,omitempty"`
-	Process *netproc.Process `json:"process,omitempty"`
-	Target  string           `json:"target"`
-	Via     string           `json:"via"`
-	Path    []PathHop        `json:"path"`
-	Started string           `json:"started"`
-	Stats   Stats            `json:"stats"`
+	ID      uint64             `json:"id"`
+	Client  string             `json:"client,omitempty"`
+	Process *sockowner.Process `json:"process,omitempty"`
+	Target  string             `json:"target"`
+	Via     string             `json:"via"`
+	Path    []PathHop          `json:"path"`
+	Started string             `json:"started"`
+	Stats   Stats              `json:"stats"`
 }
 
 // PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
