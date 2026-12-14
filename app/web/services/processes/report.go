@@ -43,7 +43,8 @@ type Counts struct {
 type Route string
 
 const (
-	// RouteProxied is a connection to a jumpway listener matched to a rule's connection.
+	// RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY
+	// entry captured on its way to its target, matched by its local address.
 	RouteProxied Route = "proxied"
 	// RouteJumpway is a connection to a jumpway listener with no matching rule connection,
 	// such as one to the web UI or one still being set up.
@@ -52,7 +53,7 @@ const (
 	RouteDirect Route = "direct"
 	// RouteLocal is a connection to another loopback service.
 	RouteLocal Route = "local"
-	// RouteListen is a listening TCP socket or an unconnected UDP socket.
+	// RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.
 	RouteListen Route = "listen"
 	// RouteSelf is a connection jumpway itself made or accepted.
 	RouteSelf Route = "self"
@@ -203,10 +204,7 @@ func (b *build) report(stats []gnet.ConnectionStat) Report {
 			}
 		}
 	}
-	clients := make(map[netip.AddrPort]metrics.LiveClient, len(b.clients))
-	for _, client := range b.clients {
-		clients[client.Client] = client
-	}
+	clients := newClientIndex(b.clients)
 
 	byPID := make(map[int32]*Process)
 	for _, s := range sockets {
@@ -269,16 +267,88 @@ func (b *build) report(stats []gnet.ConnectionStat) Report {
 
 var routeOrder = map[Route]int{RouteProxied: 0, RouteJumpway: 1, RouteDirect: 2, RouteLocal: 3, RouteListen: 4, RouteSelf: 5}
 
-func (b *build) route(s socket, clients map[netip.AddrPort]metrics.LiveClient) (Route, *Connection) {
+// clientKey is the address a rule's client used on this machine, and its transport.
+type clientKey struct {
+	network string
+	addr    netip.AddrPort
+}
+
+// clientIndex finds the rule connections a local socket belongs to.
+type clientIndex struct {
+	byAddr map[clientKey]metrics.LiveClient
+	// udpPorts lists the UDP clients of each port, by ID, for a socket bound to an unspecified address.
+	udpPorts map[uint16][]metrics.LiveClient
+}
+
+func newClientIndex(clients []metrics.LiveClient) clientIndex {
+	index := clientIndex{byAddr: map[clientKey]metrics.LiveClient{}, udpPorts: map[uint16][]metrics.LiveClient{}}
+	for _, client := range clients {
+		network := client.Network
+		if network != "udp" {
+			network = "tcp"
+		}
+		key := clientKey{network, client.Client}
+		if earlier, ok := index.byAddr[key]; !ok || client.ID < earlier.ID {
+			index.byAddr[key] = client
+		}
+		if network == "udp" {
+			index.udpPorts[client.Client.Port()] = append(index.udpPorts[client.Client.Port()], client)
+		}
+	}
+	for _, clients := range index.udpPorts {
+		sort.Slice(clients, func(i, j int) bool { return clients[i].ID < clients[j].ID })
+	}
+	return index
+}
+
+// lookup returns the client whose address is s's local address. An unconnected UDP socket sends a
+// session per destination, so it gets the oldest; bound to an unspecified address, it matches a
+// client of its port and family on any address.
+func (c clientIndex) lookup(s socket) (metrics.LiveClient, bool) {
+	if client, ok := c.byAddr[clientKey{s.proto, s.local}]; ok {
+		return client, true
+	}
+	if s.proto != "udp" || s.remote.IsValid() || !s.local.Addr().IsUnspecified() {
+		return metrics.LiveClient{}, false
+	}
+	for _, client := range c.udpPorts[s.local.Port()] {
+		// A socket bound to [::] is dual-stack: it also sends from IPv4 addresses.
+		if s.family == 6 || client.Client.Addr().Is4() {
+			return client, true
+		}
+	}
+	return metrics.LiveClient{}, false
+}
+
+// captured reports whether client is the flow s carried to its target, as the TUN and TPROXY
+// entries see it: a connected socket's peer is the target, when the target is an address.
+func captured(s socket, client metrics.LiveClient) bool {
+	if !s.remote.IsValid() {
+		return true
+	}
+	target, err := netip.ParseAddrPort(client.Target)
+	if err != nil {
+		return true
+	}
+	return netip.AddrPortFrom(target.Addr().Unmap(), target.Port()) == s.remote
+}
+
+func proxied(client metrics.LiveClient) (Route, *Connection) {
+	return RouteProxied, &Connection{ID: client.ID, Rule: client.Rule, Target: client.Target}
+}
+
+func (b *build) route(s socket, clients clientIndex) (Route, *Connection) {
+	if s.pid != b.self && !(s.proto == "tcp" && s.listening()) {
+		if client, ok := clients.lookup(s); ok && (s.proto == "tcp" && b.listeners.reaches(s.remote) || captured(s, client)) {
+			return proxied(client)
+		}
+	}
 	switch {
 	case s.listening():
 		return RouteListen, nil
 	case s.pid == b.self:
 		return RouteSelf, nil
 	case s.proto == "tcp" && b.listeners.reaches(s.remote):
-		if client, ok := clients[s.local]; ok {
-			return RouteProxied, &Connection{ID: client.ID, Rule: client.Rule, Target: client.Target}
-		}
 		return RouteJumpway, nil
 	case s.remote.Addr().IsLoopback() || b.listeners.local[s.remote.Addr()]:
 		return RouteLocal, nil

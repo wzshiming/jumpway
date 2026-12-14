@@ -93,7 +93,7 @@ func (r *Registry) resolveProcesses() {
 	var pending []*live
 	if lookup != nil {
 		for _, entry := range r.live {
-			if entry.pending.IsValid() {
+			if entry.pending.Addr.IsValid() {
 				pending = append(pending, entry)
 			}
 		}
@@ -111,10 +111,10 @@ func (r *Registry) resolveProcesses() {
 	cancel()
 	r.mu.Lock()
 	for _, entry := range pending {
-		if process, ok := owners[sockowner.Socket{Network: "tcp", Addr: entry.pending}]; ok {
+		if process, ok := sockowner.Owner(owners, entry.pending); ok {
 			entry.process = process
 		}
-		entry.pending = netip.AddrPort{}
+		entry.pending = sockowner.Socket{}
 	}
 	r.mu.Unlock()
 }
@@ -276,10 +276,12 @@ func (c *counterSnapshot) finish() {
 
 // LiveClient is a current connection, keyed by the client's address.
 type LiveClient struct {
-	ID     uint64
-	Rule   string
-	Client netip.AddrPort
-	Target string
+	ID   uint64
+	Rule string
+	// Network is the transport the client reached this machine over: tcp or udp.
+	Network string
+	Client  netip.AddrPort
+	Target  string
 }
 
 // LiveClients lists the current connections whose client address is known,
@@ -294,10 +296,11 @@ func (r *Registry) LiveClients() []LiveClient {
 			continue
 		}
 		clients = append(clients, LiveClient{
-			ID:     entry.id,
-			Rule:   entry.rule.name,
-			Client: netip.AddrPortFrom(client.Addr().Unmap(), client.Port()),
-			Target: entry.target,
+			ID:      entry.id,
+			Rule:    entry.rule.name,
+			Network: entry.clientNetwork,
+			Client:  netip.AddrPortFrom(client.Addr().Unmap(), client.Port()),
+			Target:  entry.target,
 		})
 	}
 	sort.Slice(clients, func(i, j int) bool { return clients[i].ID < clients[j].ID })

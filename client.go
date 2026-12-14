@@ -7,15 +7,13 @@ import (
 
 type clientAddrKey struct{}
 
+// WithClientAddr returns ctx carrying addr, the address of the client a dial is made for.
 func WithClientAddr(ctx context.Context, addr net.Addr) context.Context {
-	var client string
-	if addr != nil {
-		client = addr.String()
-	}
-	return context.WithValue(ctx, clientAddrKey{}, client)
+	return context.WithValue(ctx, clientAddrKey{}, addr)
 }
 
-func ClientAddr(ctx context.Context) string {
-	client, _ := ctx.Value(clientAddrKey{}).(string)
-	return client
+// ClientAddr is the client address WithClientAddr put in ctx, or nil.
+func ClientAddr(ctx context.Context) net.Addr {
+	addr, _ := ctx.Value(clientAddrKey{}).(net.Addr)
+	return addr
 }
