@@ -14,16 +14,28 @@ import (
 	"strings"
 )
 
+// readProcNet reads the established TCP sockets.
 func readProcNet() ([]procSocket, error) {
 	data, err := os.ReadFile("/proc/net/tcp")
 	if err != nil {
 		return nil, err
 	}
-	sockets := parseProcNet(bytes.NewReader(data))
+	sockets := parseProcNet(bytes.NewReader(data), "01")
 	if data, err := os.ReadFile("/proc/net/tcp6"); err == nil {
-		sockets = append(sockets, parseProcNet(bytes.NewReader(data))...)
+		sockets = append(sockets, parseProcNet(bytes.NewReader(data), "01")...)
 	}
 	return sockets, nil
+}
+
+// readProcNetUDP reads the UDP sockets, connected or not.
+func readProcNetUDP() []procSocket {
+	var sockets []procSocket
+	for _, name := range []string{"/proc/net/udp", "/proc/net/udp6"} {
+		if data, err := os.ReadFile(name); err == nil {
+			sockets = append(sockets, parseProcNet(bytes.NewReader(data), "")...)
+		}
+	}
+	return sockets
 }
 
 // scanProcesses calls visit for every socket descriptor of every process it
@@ -65,17 +77,19 @@ func processAt(pid int, root string) Process {
 	return Process{PID: pid, Name: strings.TrimSpace(string(name))}
 }
 
-// Owners returns the visible established TCP socket owners, keyed by local address.
-func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
-	sockets, err := readProcNet()
+// Owners returns the visible established TCP and bound UDP socket owners, keyed by local socket.
+func Owners(ctx context.Context) (map[Socket]Process, error) {
+	tcp, err := readProcNet()
 	if err != nil {
 		return nil, err
 	}
-	addresses := make(map[string]netip.AddrPort, len(sockets))
-	for _, socket := range sockets {
-		addresses["socket:["+strconv.FormatUint(socket.inode, 10)+"]"] = socket.local
+	addresses := make(map[string]Socket)
+	for network, sockets := range map[string][]procSocket{"tcp": tcp, "udp": readProcNetUDP()} {
+		for _, socket := range sockets {
+			addresses["socket:["+strconv.FormatUint(socket.inode, 10)+"]"] = Socket{network, socket.local}
+		}
 	}
-	owners := make(map[netip.AddrPort]Process)
+	owners := make(map[Socket]Process)
 	processes := make(map[int]Process)
 	_, err = scanProcesses(ctx, func(pid int, root string, target string) bool {
 		if address, ok := addresses[target]; ok {

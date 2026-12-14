@@ -33,7 +33,7 @@ type Registry struct {
 	rules     map[string]*Rule
 	order     []string
 	live      map[uint64]*live
-	lookup    func(context.Context) (map[netip.AddrPort]sockowner.Process, error)
+	lookup    func(context.Context) (map[sockowner.Socket]sockowner.Process, error)
 	resolving sync.Mutex
 }
 

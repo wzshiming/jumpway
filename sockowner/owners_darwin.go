@@ -11,10 +11,12 @@ import (
 	"strconv"
 )
 
-// runLsof lists established TCP sockets the caller may inspect, normally those
-// of the same user without root. An extra selector narrows the listing.
-func runLsof(ctx context.Context, selector string) ([]lsofSocket, error) {
-	output, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", selector, "-sTCP:ESTABLISHED", "-F", "pcn").Output()
+// runLsof lists the established TCP sockets, and the UDP sockets when selectors ask for them, that
+// the caller may inspect, normally those of the same user without root. Selectors narrow the listing.
+func runLsof(ctx context.Context, selectors ...string) ([]lsofSocket, error) {
+	args := append([]string{"-nP"}, selectors...)
+	args = append(args, "-sTCP:ESTABLISHED", "-F", "pctPn")
+	output, err := exec.CommandContext(ctx, "/usr/sbin/lsof", args...).Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -29,16 +31,16 @@ func runLsof(ctx context.Context, selector string) ([]lsofSocket, error) {
 	return nil, nil
 }
 
-// Owners returns established TCP owners the caller may inspect, keyed by local
-// address; normally only the same user's without root.
-func Owners(ctx context.Context) (map[netip.AddrPort]Process, error) {
-	sockets, err := runLsof(ctx, "-iTCP")
+// Owners returns the established TCP and the bound UDP socket owners the caller may inspect,
+// keyed by local socket; normally only the same user's without root.
+func Owners(ctx context.Context) (map[Socket]Process, error) {
+	sockets, err := runLsof(ctx, "-iTCP", "-iUDP")
 	if err != nil {
 		return nil, err
 	}
-	owners := make(map[netip.AddrPort]Process, len(sockets))
+	owners := make(map[Socket]Process, len(sockets))
 	for _, socket := range sockets {
-		owners[socket.local] = socket.process
+		owners[Socket{socket.network, socket.local}] = socket.process
 	}
 	return owners, nil
 }
@@ -49,7 +51,7 @@ func lookup(ctx context.Context, local, remote netip.AddrPort) (Process, error) 
 		return Process{}, err
 	}
 	for _, socket := range sockets {
-		if socket.matches(local, remote) {
+		if socket.network == "tcp" && socket.matches(local, remote) {
 			return socket.process, nil
 		}
 	}
