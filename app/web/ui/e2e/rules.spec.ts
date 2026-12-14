@@ -636,7 +636,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await expect(row).toHaveValue('socks5://[::1]:1080');
 });
 
-test('the URL builder: a proxy over TLS, QUIC or a unix socket, compressed or not', async ({
+test('the URL builder: any layers stacked under the protocol, over any network', async ({
 	page
 }) => {
 	await page.goto('/#/rules/office');
@@ -645,50 +645,65 @@ test('the URL builder: a proxy over TLS, QUIC or a unix socket, compressed or no
 	await wand.click();
 	const dialog = builder(page);
 	const preview = dialog.locator('output');
-	const transport = dialog.getByLabel('Transport');
+	const stack = dialog.locator('[data-builder-stack]');
+	const network = dialog.getByLabel('Network');
 	const port = dialog.getByLabel('Port', { exact: true });
+	const addLayer = stack.getByRole('button', { name: 'Add layer' });
 
-	await expect(transport).toHaveValue('tcp');
-	await expect(dialog.getByLabel('Compression')).toHaveValue('');
-	await expect(dialog.getByLabel('Skip certificate verification')).toHaveCount(0);
-	await transport.selectOption('quic');
-	await dialog.getByLabel('Compression').selectOption('zstd');
+	await expect(stack.getByLabel('Protocol')).toHaveValue('socks5');
+	await expect(network).toHaveValue('');
+	await addLayer.click();
+	await expect(stack.getByLabel('Layer 1')).toBeFocused();
+	await expect(stack.getByLabel('Layer 1')).toHaveValue('tls');
+	await addLayer.click();
+	await stack.getByLabel('Layer 2').selectOption('zstd');
+	await addLayer.click();
+	await stack.getByLabel('Layer 3').selectOption('quic');
+	await expect(preview).toHaveText('socks5+tls+zstd+quic://demo:placeholder@hop-a.example:1080');
+	await network.selectOption('tcp');
+	await expect(dialog.locator('#url-builder-stack-error')).toHaveText(
+		'"quic" needs a datagram carrier beneath it.'
+	);
+	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
+	await network.selectOption('udp');
+	await expect(dialog.locator('#url-builder-stack-error')).toHaveCount(0);
 	await dialog.getByLabel('TLS server name').fill('proxy.example');
-	await dialog.getByLabel('Skip certificate verification').check();
 	await expect(preview).toHaveText(
-		'socks5+zstd+quic://demo:placeholder@hop-a.example:1080?tls_server_name=proxy.example&tls_skip_verify=true'
+		'socks5+tls+zstd+quic+udp://demo:placeholder@hop-a.example:1080?tls_server_name=proxy.example'
+	);
+	await dialog.getByRole('button', { name: 'Use URL' }).click();
+	await expect(row).toHaveValue(
+		'socks5+tls+zstd+quic+udp://demo:placeholder@hop-a.example:1080?tls_server_name=proxy.example'
 	);
 
-	await dialog.getByLabel('Protocol').selectOption('http');
-	await expect(port).toHaveValue('80');
-	await dialog.getByLabel('Host').fill('proxy.example');
-	await transport.selectOption('tls');
-	await expect(port).toHaveValue('443');
-	await expect(preview).toHaveText('https://proxy.example:443');
-	await dialog.getByRole('button', { name: 'Use URL' }).click();
-	await expect(row).toHaveValue('https://proxy.example:443');
-
+	// Read back, then reshape: HTTP straight over TLS is https on 443.
 	await wand.click();
-	await expect(dialog.getByLabel('Protocol')).toHaveValue('http');
-	await expect(transport).toHaveValue('tls');
-	await dialog.getByLabel('Protocol').selectOption('ssh');
-	await transport.selectOption('unix');
+	await expect(stack.getByLabel('Layer 3')).toHaveValue('quic');
+	await expect(network).toHaveValue('udp');
+	await stack.getByLabel('Protocol').selectOption('http');
+	await expect(port).toHaveValue('443');
+	await stack.getByRole('button', { name: 'Remove' }).nth(2).click();
+	await stack.getByRole('button', { name: 'Remove' }).nth(1).click();
+	await network.selectOption('');
+	await dialog.getByLabel('TLS server name').fill('');
+	await dialog.getByLabel('Host').fill('proxy.example');
+	await expect(preview).toHaveText('https://proxy.example:443');
+
+	// A unix network takes a socket path.
+	await stack.getByLabel('Protocol').selectOption('ssh');
+	await stack.getByRole('button', { name: 'Remove' }).click();
+	await network.selectOption('unix');
 	await expect(dialog.getByLabel('Host')).toHaveCount(0);
 	await expect(port).toHaveCount(0);
-	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
-	await expect(dialog.locator('#url-builder-hint')).toHaveText(
-		'An absolute socket path is required.'
-	);
 	await dialog.getByLabel('Socket path').fill('/run/proxy.sock');
 	await expect(preview).toHaveText('ssh+unix:///run/proxy.sock');
 	await dialog.getByRole('button', { name: 'Use URL' }).click();
 	await expect(row).toHaveValue('ssh+unix:///run/proxy.sock');
 
 	await wand.click();
-	await dialog.getByLabel('Protocol').selectOption('exec');
-	await expect(dialog.getByLabel('Transport')).toHaveCount(0);
+	await stack.getByLabel('Protocol').selectOption('exec');
+	await expect(network).toHaveCount(0);
 	await dialog.getByLabel('Command').fill('docker exec -i ctr');
-	await expect(preview).toHaveText('exec:docker exec -i ctr');
 	await dialog.getByRole('button', { name: 'Use URL' }).click();
 	await expect(row).toHaveValue('exec:docker exec -i ctr');
 });

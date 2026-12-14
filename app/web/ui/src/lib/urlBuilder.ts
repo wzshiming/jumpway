@@ -1,3 +1,4 @@
+import rawLayers from './data/proxy_layers.json';
 import rawLayouts from './data/proxy_layouts.json';
 import type { MessageKey } from './i18n/en';
 
@@ -11,11 +12,11 @@ export type BuilderField =
 	| 'encrypto'
 	| 'command'
 	| 'path'
-	| LayerField;
+	| StackField;
 
-// The layers a proxy is carried over, written after it in the scheme: socks5+zstd+tls://.
-export type LayerField =
-	'transport' | 'compression' | 'tlsServerName' | 'tlsCAFile' | 'tlsSkipVerify';
+// What a proxy is carried over: its layers, outermost first and joined with '+', its network ('' lets permuteproxy
+// pick TCP or UDP) and the options of its TLS or QUIC layers.
+export type StackField = 'layers' | 'network' | 'tlsServerName' | 'tlsCAFile' | 'tlsSkipVerify';
 
 export interface LayoutInput {
 	name?: BuilderField;
@@ -30,39 +31,80 @@ export interface LayoutInput {
 export interface ProxyLayout {
 	name: string;
 	inputs: LayoutInput[];
-	// A proxy that may run over TLS, QUIC or a unix socket, compressed or not.
-	layers?: boolean;
+	// The permuteproxy scheme of a proxy that may be carried over layers; absent for command clients.
+	scheme?: string;
 }
 
 export type BuilderValues = Partial<Record<BuilderField, string | undefined>>;
 
 export const layouts = rawLayouts as ProxyLayout[];
 
-export const TRANSPORTS = ['tcp', 'tls', 'quic', 'unix'] as const;
-export const COMPRESSIONS = ['', 'snappy', 'lz4', 'zstd'] as const;
-export type Transport = (typeof TRANSPORTS)[number];
+// The planes of permuteproxy: a stream of bytes, or datagrams.
+export type Plane = 'stream' | 'packet';
+
+interface Planes {
+	requires?: Plane[];
+	provides?: Plane[];
+	preserves?: Plane[];
+}
+
+export interface Adapter extends Planes {
+	name: string;
+	// Takes the TLS options: tls_server_name, tls_ca_file and tls_skip_verify.
+	tls?: boolean;
+}
+
+export interface NetworkSpec {
+	name: string;
+	plane: Plane;
+	address: 'host' | 'path';
+}
+
+// The planes each layer needs beneath it and offers above, as permuteproxy declares them; a Go test checks
+// this catalog against permuteproxy through proxy_chains.golden.json.
+export const catalog = rawLayers as {
+	proxies: Record<string, Planes>;
+	adapters: Adapter[];
+	networks: NetworkSpec[];
+};
 
 const ALIASES: Record<string, string> = { ss: 'shadowsocks', cmd: 'command', nc: 'netcat' };
-// The scheme each layered layout is written with.
-const SCHEMES: Record<string, string> = { shadowsocks: 'ss' };
 
 export function layoutFor(protocol: string): ProxyLayout | undefined {
 	const name = protocol.toLowerCase();
 	return layouts.find((layout) => layout.name === (ALIASES[name] ?? name));
 }
 
+const layoutForScheme = (scheme: string) =>
+	layouts.find((layout) => layout.scheme === scheme.toLowerCase());
+
 export const fieldsOf = (layout: ProxyLayout): (LayoutInput & { name: BuilderField })[] =>
 	layout.inputs.filter(
 		(input): input is LayoutInput & { name: BuilderField } => input.kind !== 'span'
 	);
 
-// The fields of the address: host and port, or the socket path of a proxy over a unix socket.
+export const stackOf = (values: BuilderValues): string[] =>
+	values.layers ? values.layers.split('+') : [];
+
+const networkOf = (values: BuilderValues) =>
+	catalog.networks.find((network) => network.name === values.network);
+
+const adapterOf = (name: string) => catalog.adapters.find((adapter) => adapter.name === name);
+
+// The address takes a socket path in place of host and port over a unix network.
+export const pathAddress = (values: BuilderValues): boolean =>
+	networkOf(values)?.address === 'path';
+
+export const takesTLS = (layout: ProxyLayout, values: BuilderValues): boolean =>
+	Boolean(layout.scheme) && stackOf(values).some((name) => adapterOf(name)?.tls);
+
+// The fields of the address and credentials: host and port, or the socket path over a unix network.
 export function addressFieldsOf(
 	layout: ProxyLayout,
 	values: BuilderValues
 ): (LayoutInput & { name: BuilderField })[] {
 	const fields = fieldsOf(layout);
-	if (!layout.layers || values.transport !== 'unix') return fields;
+	if (!layout.scheme || !pathAddress(values)) return fields;
 	const at = fields.findIndex((field) => field.name === 'host');
 	const path: LayoutInput & { name: BuilderField } = {
 		name: 'path',
@@ -76,24 +118,59 @@ export function addressFieldsOf(
 	];
 }
 
-const tls = (values: BuilderValues) => values.transport === 'tls' || values.transport === 'quic';
+export interface StackError {
+	layer: string;
+	plane: Plane;
+}
 
-// The layer fields shown for values: TLS options only over TLS or QUIC.
-export function layerFieldsOf(layout: ProxyLayout, values: BuilderValues): LayerField[] {
-	if (!layout.layers) return [];
-	const fields: LayerField[] = ['transport', 'compression'];
-	if (tls(values)) fields.push('tlsServerName', 'tlsCAFile', 'tlsSkipVerify');
-	return fields;
+const mask = (planes: Plane[] = []) =>
+	planes.reduce((bits, plane) => bits | (plane === 'stream' ? 1 : 2), 0);
+
+// Checks the stack as permuteproxy does, from the network up: each layer needs the planes it requires from the one
+// beneath it, and offers what it provides and what it preserves of those. The innermost misfit is reported.
+export function checkStack(proxy: string, layers: string[], network: string): StackError | null {
+	const specs: [string, Planes][] = [[proxy, catalog.proxies[proxy] ?? {}]];
+	for (const name of layers) specs.push([name, adapterOf(name) ?? {}]);
+	const inner = specs[specs.length - 1][1];
+	const carrier = catalog.networks.find((entry) => entry.name === network);
+	let avail = carrier ? mask([carrier.plane]) : mask(inner.requires) | mask(inner.preserves);
+	for (let index = specs.length - 1; index >= 0; index--) {
+		const [layer, spec] = specs[index];
+		const requires = mask(spec.requires);
+		if ((avail & requires) !== requires) {
+			return { layer, plane: requires & ~avail & 1 ? 'stream' : 'packet' };
+		}
+		avail = mask(spec.provides) | (avail & mask(spec.preserves));
+		if (!avail) return { layer, plane: 'stream' };
+	}
+	return null;
+}
+
+// The scheme of a layered proxy; HTTP straight over TLS is https, as permuteproxy writes it.
+export function schemeOf(layout: ProxyLayout, values: BuilderValues): string {
+	const tokens = [layout.scheme ?? layout.name, ...stackOf(values)];
+	if (values.network) tokens.push(values.network);
+	if (tokens[0] === 'http' && tokens[1] === 'tls') tokens.splice(0, 2, 'https');
+	return tokens.join('+');
 }
 
 const layoutPort = (layout: ProxyLayout) =>
 	layout.inputs.find((field) => field.name === 'port')?.value ?? '';
 
-// HTTP over TLS alone is https://, whose port is 443.
+// HTTP straight over TLS takes the port of https, 443.
 export function defaultPort(layout: ProxyLayout, values: BuilderValues): string {
-	if (layout.name === 'http' && values.transport === 'tls' && !values.compression) return '443';
+	if (layout.scheme === 'http' && stackOf(values)[0] === 'tls') return '443';
 	return layoutPort(layout);
 }
+
+const STACK_DEFAULTS: Record<StackField | 'path', string> = {
+	layers: '',
+	network: '',
+	path: '',
+	tlsServerName: '',
+	tlsCAFile: '',
+	tlsSkipVerify: ''
+};
 
 export function initialValues(layout: ProxyLayout, values: BuilderValues = {}): BuilderValues {
 	const initial: BuilderValues = Object.fromEntries(
@@ -106,27 +183,60 @@ export function initialValues(layout: ProxyLayout, values: BuilderValues = {}): 
 			)
 		])
 	);
-	if (layout.layers) {
-		initial.transport = values.transport || 'tcp';
-		initial.compression = values.compression ?? '';
-		initial.path = values.path ?? '';
-		initial.tlsServerName = values.tlsServerName ?? '';
-		initial.tlsCAFile = values.tlsCAFile ?? '';
-		initial.tlsSkipVerify = values.tlsSkipVerify ?? '';
+	if (layout.scheme) {
+		for (const [field, fallback] of Object.entries(STACK_DEFAULTS)) {
+			initial[field as BuilderField] = values[field as BuilderField] ?? fallback;
+		}
 	}
 	return initial;
 }
 
-// Moves the port along with the transport while it still holds the default, as 80 becomes 443 for https.
-export function changeLayer(
+// Changes what the proxy is carried over; the port follows the default while it still holds it.
+export function changeStack(
 	layout: ProxyLayout,
 	values: BuilderValues,
-	field: LayerField,
-	value: string
+	patch: Partial<Record<StackField, string>>
 ): BuilderValues {
-	const next = { ...values, [field]: value };
+	const next = { ...values, ...patch };
 	if (values.port === defaultPort(layout, values)) next.port = defaultPort(layout, next);
 	return next;
+}
+
+const joinLayers = (layers: string[]) => ({ layers: layers.join('+') });
+
+export const addLayer = (layout: ProxyLayout, values: BuilderValues, name: string) =>
+	changeStack(layout, values, joinLayers([...stackOf(values), name]));
+
+export const setLayer = (layout: ProxyLayout, values: BuilderValues, index: number, name: string) =>
+	changeStack(layout, values, joinLayers(stackOf(values).with(index, name)));
+
+export const removeLayer = (layout: ProxyLayout, values: BuilderValues, index: number) =>
+	changeStack(layout, values, joinLayers(stackOf(values).toSpliced(index, 1)));
+
+export function moveLayer(
+	layout: ProxyLayout,
+	values: BuilderValues,
+	index: number,
+	offset: -1 | 1
+) {
+	const layers = stackOf(values);
+	const target = index + offset;
+	if (target < 0 || target >= layers.length) return values;
+	[layers[index], layers[target]] = [layers[target], layers[index]];
+	return changeStack(layout, values, joinLayers(layers));
+}
+
+// Another protocol keeps what the proxy is carried over, and starts from that layout's own defaults otherwise.
+export function switchLayout(
+	from: ProxyLayout,
+	values: BuilderValues,
+	to: ProxyLayout
+): BuilderValues {
+	if (!from.scheme || !to.scheme) return initialValues(to);
+	const stack = Object.fromEntries(
+		Object.keys(STACK_DEFAULTS).map((field) => [field, values[field as BuilderField]])
+	);
+	return initialValues(to, stack);
 }
 
 export interface BuiltURL {
@@ -136,6 +246,8 @@ export interface BuiltURL {
 		MessageKey,
 		'builderHint' | 'builderShadowsocksHint' | 'builderCommandHint' | 'builderPathHint'
 	> | null;
+	// Why the layers do not fit, when they do not.
+	stack: StackError | null;
 }
 
 const commandFieldOf = (layout: ProxyLayout) =>
@@ -144,21 +256,17 @@ const commandFieldOf = (layout: ProxyLayout) =>
 const spanScheme = (layout: ProxyLayout) =>
 	layout.inputs.find((field) => field.kind === 'span')?.value ?? '';
 
-// The scheme of a layered proxy: the proxy, its compression, then TLS or QUIC, then unix.
-function layeredScheme(layout: ProxyLayout, values: BuilderValues): string {
-	const tokens = [SCHEMES[layout.name] ?? layout.name];
-	if (values.compression) tokens.push(values.compression);
-	if (values.transport && values.transport !== 'tcp') tokens.push(values.transport);
-	const scheme = tokens.join('+');
-	return scheme === 'http+tls' ? 'https' : scheme;
-}
-
 export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 	const commandField = commandFieldOf(layout);
 	if (commandField) {
 		const command = (values.command || '').trim();
 		const valid = Boolean(command || commandField.option);
-		return { url: spanScheme(layout) + command, valid, hint: valid ? null : 'builderCommandHint' };
+		return {
+			url: spanScheme(layout) + command,
+			valid,
+			hint: valid ? null : 'builderCommandHint',
+			stack: null
+		};
 	}
 	const enc = encodeURIComponent;
 	const shadowsocks = layout.name === 'shadowsocks';
@@ -170,24 +278,30 @@ export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 		: username || password
 			? enc(username) + (password ? ':' + enc(password) : '') + '@'
 			: '';
-	const scheme = layout.layers ? layeredScheme(layout, values) + '://' : spanScheme(layout);
+	const scheme = layout.scheme ? schemeOf(layout, values) + '://' : spanScheme(layout);
+	const stack = layout.scheme
+		? checkStack(layout.scheme, stackOf(values), values.network ?? '')
+		: null;
 	const query: string[] = [];
 	if (layout.name === 'ssh' && values.identity) query.push('identity_file=' + enc(values.identity));
-	if (layout.layers && tls(values)) {
-		if (values.tlsServerName) query.push('tls_server_name=' + enc(values.tlsServerName.trim()));
+	if (takesTLS(layout, values)) {
+		if (values.tlsServerName?.trim())
+			query.push('tls_server_name=' + enc(values.tlsServerName.trim()));
 		if (values.tlsCAFile) query.push('tls_ca_file=' + enc(values.tlsCAFile));
 		if (values.tlsSkipVerify) query.push('tls_skip_verify=true');
 	}
 	const search = query.length ? '?' + query.join('&') : '';
 	const credentialsOK = !(shadowsocks && (!encrypto || !password));
 	const credentialsHint = shadowsocks ? 'builderShadowsocksHint' : null;
-	if (layout.layers && values.transport === 'unix') {
+	if (layout.scheme && pathAddress(values)) {
 		const path = (values.path || '').trim();
-		const valid = path.startsWith('/') && credentialsOK;
+		const addressOK = path.startsWith('/');
+		const valid = addressOK && credentialsOK && !stack;
 		return {
 			url: scheme + userinfo + path + search,
 			valid,
-			hint: valid ? null : !path.startsWith('/') ? 'builderPathHint' : credentialsHint
+			hint: addressOK ? (credentialsOK ? null : credentialsHint) : 'builderPathHint',
+			stack
 		};
 	}
 	let host = (values.host || '').trim();
@@ -195,8 +309,13 @@ export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 	const port = values.port || defaultPort(layout, values);
 	const url = scheme + userinfo + host + ':' + port + search;
 	const validPort = /^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
-	const valid = Boolean(host) && validPort && credentialsOK;
-	return { url, valid, hint: valid ? null : (credentialsHint ?? 'builderHint') };
+	const addressOK = Boolean(host) && validPort && credentialsOK;
+	return {
+		url,
+		valid: addressOK && !stack,
+		hint: addressOK ? null : (credentialsHint ?? 'builderHint'),
+		stack
+	};
 }
 
 const decode = (value: string) => {
@@ -207,30 +326,19 @@ const decode = (value: string) => {
 	}
 };
 
-// Splits a layered scheme into its proxy and layers; null when a token is not one the builder offers.
+// Splits a scheme into its proxy, layers and network; null when a token is not one the builder knows.
 function parseScheme(scheme: string): { layout: ProxyLayout; values: BuilderValues } | null {
 	const tokens = scheme.toLowerCase().split('+');
 	if (tokens[0] === 'https') tokens.splice(0, 1, 'http', 'tls');
-	const layout = layoutFor(tokens[0]);
-	if (!layout || (tokens.length > 1 && !layout.layers)) return null;
-	const values: BuilderValues = {};
-	for (const token of tokens.slice(1)) {
-		if (
-			(COMPRESSIONS as readonly string[]).includes(token) &&
-			!values.compression &&
-			!values.transport
-		) {
-			values.compression = token;
-		} else if (
-			(TRANSPORTS as readonly string[]).includes(token) &&
-			token !== 'tcp' &&
-			!values.transport
-		) {
-			values.transport = token;
-		} else {
-			return null;
-		}
+	const layout = layoutForScheme(tokens[0]);
+	if (!layout) return null;
+	const values: BuilderValues = { layers: '', network: '' };
+	const rest = tokens.slice(1);
+	if (rest.length && catalog.networks.some((network) => network.name === rest[rest.length - 1])) {
+		values.network = rest.pop();
 	}
+	if (!rest.every((name) => adapterOf(name))) return null;
+	values.layers = rest.join('+');
 	return { layout, values };
 }
 
@@ -252,7 +360,7 @@ export function parseURL(value: string): { layout: ProxyLayout; values: BuilderV
 	const parsed = parseScheme(scheme[1]);
 	if (!parsed) return null;
 	const { layout, values } = parsed;
-	if (values.transport === 'unix') {
+	if (pathAddress(values)) {
 		// ssh+unix://user@/run/proxy.sock: the address is the path, which URL would not read without a host.
 		const rest = value.slice(scheme[0].length);
 		const query = rest.indexOf('?');
@@ -281,8 +389,5 @@ export function parseURL(value: string): { layout: ProxyLayout; values: BuilderV
 	values.port = url.port || undefined;
 	values.encrypto = values.username;
 	parseQuery(url.searchParams, values);
-	if (!layout.layers) {
-		for (const key of ['tlsServerName', 'tlsCAFile', 'tlsSkipVerify'] as const) delete values[key];
-	}
 	return { layout, values };
 }

@@ -1,0 +1,24 @@
+{
+	"proxies": {
+		"http": { "requires": ["stream"], "provides": ["stream"] },
+		"socks4": { "requires": ["stream"], "provides": ["stream"] },
+		"socks4a": { "requires": ["stream"], "provides": ["stream"] },
+		"socks5": { "requires": ["stream"], "provides": ["stream", "packet"] },
+		"socks5h": { "requires": ["stream"], "provides": ["stream", "packet"] },
+		"ssh": { "requires": ["stream"], "provides": ["stream", "packet"] },
+		"ss": { "preserves": ["stream", "packet"] }
+	},
+	"adapters": [
+		{ "name": "tls", "requires": ["stream"], "provides": ["stream"], "tls": true },
+		{ "name": "quic", "requires": ["packet"], "provides": ["stream"], "tls": true },
+		{ "name": "snappy", "requires": ["stream"], "provides": ["stream"] },
+		{ "name": "lz4", "requires": ["stream"], "provides": ["stream"] },
+		{ "name": "zstd", "requires": ["stream"], "provides": ["stream"] }
+	],
+	"networks": [
+		{ "name": "tcp", "plane": "stream", "address": "host" },
+		{ "name": "udp", "plane": "packet", "address": "host" },
+		{ "name": "unix", "plane": "stream", "address": "path" },
+		{ "name": "unixgram", "plane": "packet", "address": "path" }
+	]
+}

@@ -758,7 +758,7 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	expect(chain()).toContain('Hop 1 \u00b7 exit node ss://ss.example:8379');
 });
 
-test('the URL builder carries a proxy over TLS, QUIC or a unix socket, compressed or not', async () => {
+test('the URL builder stacks any layers under the protocol, over any network', async () => {
 	await render('#/rules/office');
 	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
 	click(button('Build\u2026', row.parentElement!)!);
@@ -775,40 +775,81 @@ test('the URL builder carries a proxy over TLS, QUIC or a unix socket, compresse
 	const value = (id: string) =>
 		dialog.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)?.value;
 	const preview = () => dialog.querySelector('output')!.textContent!.trim();
-	const fieldIds = () =>
+	const layers = () =>
 		Array.from(
-			dialog.querySelectorAll<HTMLElement>('[data-builder-fields] :is(input, select)')
-		).map((element) => element.id);
+			dialog.querySelectorAll<HTMLSelectElement>(
+				'[data-builder-stack] select[id^="url-builder-layer-"]'
+			)
+		).map((element) => element.value);
+	const addLayer = async () => {
+		click(button('Add layer', dialog)!);
+		await settle();
+	};
+	const stackError = () => dialog.querySelector('#url-builder-stack-error')?.textContent?.trim();
 
-	expect(value('url-builder-transport')).toBe('tcp');
-	expect(value('url-builder-compression')).toBe('');
-	expect(dialog.querySelector('#url-builder-tlsSkipVerify')).toBeNull();
-	select('url-builder-transport', 'tls');
-	select('url-builder-compression', 'snappy');
+	// Protocol, layers and network sit together, outermost first.
+	const stack = dialog.querySelector('[data-builder-stack]')!;
+	expect(Array.from(stack.querySelectorAll('select')).map((element) => element.id)).toEqual([
+		'url-builder-protocol',
+		'url-builder-network'
+	]);
+	expect(value('url-builder-network')).toBe('');
+	await addLayer();
+	expect(layers()).toEqual(['tls']);
+	expect(document.activeElement?.id).toBe('url-builder-layer-0');
+	await addLayer();
+	select('url-builder-layer-1', 'zstd');
+	await addLayer();
+	select('url-builder-layer-2', 'snappy');
+	expect(layers()).toEqual(['tls', 'zstd', 'snappy']);
+	expect(preview()).toBe('socks5+tls+zstd+snappy://demo:placeholder@hop-a.example:1080');
+
+	// Move snappy up, drop zstd.
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Up"]'))[2]);
+	await settle();
+	expect(layers()).toEqual(['tls', 'snappy', 'zstd']);
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[2]);
+	await settle();
+	expect(layers()).toEqual(['tls', 'snappy']);
 	choose(dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!);
 	expect(preview()).toBe(
-		'socks5+snappy+tls://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
+		'socks5+tls+snappy://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
 	);
 
-	// HTTP over TLS is https://, and the port moves from 80 to 443 while it is the default.
+	// QUIC needs datagrams: over TCP the stack does not fit.
+	select('url-builder-layer-1', 'quic');
+	select('url-builder-network', 'tcp');
+	expect(stackError()).toBe('"quic" needs a datagram carrier beneath it.');
+	expect(button('Use URL', dialog)?.disabled).toBe(true);
+	select('url-builder-network', 'udp');
+	expect(stackError()).toBeUndefined();
+	expect(preview()).toBe(
+		'socks5+tls+quic+udp://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
+	);
+
+	// Another protocol keeps the stack; HTTP straight over TLS is https on 443.
 	select('url-builder-protocol', 'http');
-	expect(value('url-builder-port')).toBe('80');
-	type('url-builder-host', 'proxy.example');
-	select('url-builder-transport', 'tls');
+	expect(layers()).toEqual(['tls', 'quic']);
 	expect(value('url-builder-port')).toBe('443');
+	type('url-builder-host', 'proxy.example');
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[1]);
+	await settle();
+	select('url-builder-network', '');
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!);
+	dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!.checked = false;
+	dialog
+		.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!
+		.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
 	expect(preview()).toBe('https://proxy.example:443');
 
-	// A unix socket takes a path in place of host and port, and no TLS options.
+	// A unix network takes a socket path in place of host and port.
 	select('url-builder-protocol', 'ssh');
-	select('url-builder-transport', 'unix');
-	expect(fieldIds()).toEqual([
-		'url-builder-username',
-		'url-builder-password',
-		'url-builder-path',
-		'url-builder-identity'
-	]);
-	expect(dialog.querySelector('#url-builder-tlsServerName')).toBeNull();
-	expect(button('Use URL', dialog)?.disabled).toBe(true);
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[0]);
+	await settle();
+	select('url-builder-network', 'unix');
+	expect(value('url-builder-host')).toBeUndefined();
+	expect(value('url-builder-port')).toBeUndefined();
 	expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe(
 		'An absolute socket path is required.'
 	);
@@ -818,12 +859,14 @@ test('the URL builder carries a proxy over TLS, QUIC or a unix socket, compresse
 	await settle();
 	expect(row.value).toBe('ssh+unix:///run/proxy.sock');
 
-	// The layers are read back from the row.
+	// The stack is read back from the row.
+	row.value = 'socks5+zstd+tls://h:1080';
+	row.dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
 	click(button('Build\u2026', row.parentElement!)!);
 	await settle();
-	expect(value('url-builder-protocol')).toBe('ssh');
-	expect(value('url-builder-transport')).toBe('unix');
-	expect(value('url-builder-path')).toBe('/run/proxy.sock');
+	expect(value('url-builder-protocol')).toBe('socks5');
+	expect(layers()).toEqual(['zstd', 'tls']);
 	click(button('Cancel', dialog));
 	await settle();
 });
