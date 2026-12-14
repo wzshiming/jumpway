@@ -55,13 +55,17 @@ type URLStats struct {
 }
 
 type Target struct {
+	// Network is the transport of the traffic to Address: tcp or udp.
+	Network string `json:"network"`
 	Address string `json:"address"`
 	Via     string `json:"via"`
 	Stats   Stats  `json:"stats"`
 }
 
 type Connection struct {
-	ID      uint64             `json:"id"`
+	ID uint64 `json:"id"`
+	// Network is the transport the connection was dialed over: tcp or udp.
+	Network string             `json:"network"`
 	Client  string             `json:"client,omitempty"`
 	Process *sockowner.Process `json:"process,omitempty"`
 	Target  string             `json:"target"`
@@ -128,6 +132,7 @@ func (r *Registry) Snapshot() Snapshot {
 	for _, entry := range r.live {
 		connection := Connection{
 			ID:      entry.id,
+			Network: entry.network,
 			Client:  entry.client,
 			Target:  entry.target,
 			Via:     entry.via,
@@ -186,7 +191,7 @@ func snapshotWay(way []hop) []Hop {
 func snapshotTargets(targets map[targetKey]*counter) []Target {
 	result := make([]Target, 0, len(targets))
 	for key, count := range targets {
-		result = append(result, Target{Address: key.address, Via: key.via, Stats: count.snapshot().stats})
+		result = append(result, Target{Network: key.network, Address: key.address, Via: key.via, Stats: count.snapshot().stats})
 	}
 	sort.Slice(result, func(left, right int) bool {
 		first, second := result[left], result[right]
@@ -200,6 +205,9 @@ func snapshotTargets(targets map[targetKey]*counter) []Target {
 		}
 		if first.Address != second.Address {
 			return first.Address < second.Address
+		}
+		if first.Network != second.Network {
+			return first.Network < second.Network
 		}
 		return first.Via < second.Via
 	})

@@ -107,7 +107,12 @@ export interface Hop {
 	urls: Nullable<URLStats[]>;
 }
 
+// The transport of a target or connection.
+export type Network = 'tcp' | 'udp';
+
 export interface Target {
+	// Absent from a JumpWay that predates it.
+	network?: Network;
 	address: string;
 	via: string;
 	stats: Stats;
@@ -127,6 +132,8 @@ export interface Process {
 
 export interface Connection {
 	id: number;
+	// Absent from a JumpWay that predates it.
+	network?: Network;
 	client?: string;
 	process?: Process;
 	target: string;
