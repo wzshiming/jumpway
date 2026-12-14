@@ -18,6 +18,12 @@ func Validate(conf *Config) error {
 	if conf.WebUI.Port > 65535 {
 		return fmt.Errorf("web_ui.port %d is out of range (0-65535)", conf.WebUI.Port)
 	}
+	if _, err := conf.IPLocation.Settings(""); err != nil {
+		return err
+	}
+	if err := conf.validateDownloadRule(); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := make(map[string]string, len(conf.Rules))
 	for ruleIndex, rule := range conf.Rules {

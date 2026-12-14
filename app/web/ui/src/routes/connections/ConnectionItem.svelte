@@ -4,6 +4,7 @@
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
 	import TrafficMetrics from '../../lib/components/stats/TrafficMetrics.svelte';
+	import GeoTag from '../../lib/components/ui/GeoTag.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
 	import { formatConnectionPath, type RuleConnection } from '../../lib/connections';
 	import { DASH, formatDuration } from '../../lib/format';
@@ -43,6 +44,7 @@
 			>
 				{name}
 			</span>
+			<GeoTag address={connection.target} />
 			<a
 				href={statsRoute('stats', connection.rule)}
 				class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg hover:text-accent"
@@ -65,6 +67,7 @@
 			<span class="max-w-full min-w-0 font-mono text-[13px] [overflow-wrap:anywhere]">
 				{connection.client || DASH}
 			</span>
+			<GeoTag address={connection.client} />
 			{#if connection.process}
 				<span class="text-xs [overflow-wrap:anywhere] text-fg-muted">
 					{connection.process.name} ({connection.process.pid})

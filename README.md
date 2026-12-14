@@ -30,6 +30,15 @@ A cross-platform proxy GUI client
 - [x] Traffic statistics per rule, hop, proxy URL and target
     - [x] Live bandwidth, totals, connections, latency and parent hop in the Web UI
     - [x] Prometheus exposition at `/metrics`
+- [x] IP location of peers, targets and proxy hosts (country and AS) [IP Location](https://github.com/wzshiming/iplocation)
+    - [x] Choose the country and AS databases and their update interval in Settings
+    - [x] Databases cached in `~/.jumpway/cache/iplocation`
+    - [x] Loopback, LAN, link-local, CGNAT, multicast and broadcast addresses tagged as such
+    - [x] Domain names show the IP they resolve to, and IPs show their domain names (names seen resolving to them, then reverse DNS), resolved on this machine (on by default; `resolve_domains: false` turns it off, as the DNS queries bypass the proxies)
+    - [x] With that off, the proxy servers in the rules are still resolved (`resolve_proxy_hosts: false` turns this off too)
+    - [x] The settings page shows whether the databases are downloading, ready, or failed and why
+    - [x] Download the databases through a proxy rule's forward way (`ip_location.download_rule`), or directly honoring `HTTP(S)_PROXY`
+    - [ ] Geographic routing: pick a way by the target's country
 - [x] Support multiple proxy protocols on a port [Any Proxy](https://github.com/wzshiming/anyproxy)
 - [x] Proxy protocol
     - [x] [SSH Proxy](https://github.com/wzshiming/sshproxy)

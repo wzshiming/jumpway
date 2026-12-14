@@ -188,3 +188,68 @@ export interface ProcessReport {
 	processes: Nullable<ProcessEntry[]>;
 	unattributed: number;
 }
+
+// POST /apis/geo: where public IP addresses are.
+export type GeoStatus = 'found' | 'pending' | 'local' | 'failed' | 'disabled';
+
+export type GeoScope =
+	| 'public'
+	| 'loopback'
+	| 'private'
+	| 'link-local'
+	| 'shared'
+	| 'multicast'
+	| 'unspecified'
+	| 'broadcast';
+
+export interface GeoLocation {
+	status: GeoStatus;
+	country?: string;
+	asn?: number;
+	org?: string;
+	scope?: GeoScope;
+	// The address described; for a domain name, the one it resolved to on the jumpway machine.
+	ip?: string;
+	// Every address a domain name resolved to; absent for IP addresses.
+	resolved?: string[];
+	// The domain names of an IP address: those seen resolving to it on the jumpway machine, latest
+	// first, then its reverse DNS names.
+	names?: string[];
+	// Reverse DNS has not answered yet; ask again shortly.
+	names_pending?: boolean;
+	// Why the databases could not be read, for status "failed".
+	error?: string;
+}
+
+// GET /apis/geo/status: how far the databases are.
+export interface GeoDatabaseStatus {
+	state: 'disabled' | 'idle' | 'loading' | 'ready' | 'failed';
+	error?: string;
+}
+
+export interface GeoResult {
+	locations: Nullable<Record<string, GeoLocation>>;
+}
+
+// GET /apis/geo/sources: the databases IP location can use.
+export interface GeoSources {
+	country: Nullable<string[]>;
+	asn: Nullable<string[]>;
+	default_country: string;
+	default_asn: string;
+	min_update_interval: string;
+	cache_dir?: string;
+}
+
+// GET/PUT /apis/configs/ip-location; empty fields take the defaults.
+export interface IPLocation {
+	disabled?: boolean;
+	country_source?: string;
+	asn_source?: string;
+	update_interval?: string;
+	// Unset means true, as for resolve_proxy_hosts.
+	resolve_domains?: boolean;
+	resolve_proxy_hosts?: boolean;
+	// The proxy rule whose forward way downloads the databases; unset downloads them directly.
+	download_rule?: string;
+}

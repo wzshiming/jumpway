@@ -1,6 +1,18 @@
 import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
-import type { Address, NoProxy, ProcessReport, RawConfig, Rule, Snapshot, Status } from './types';
+import type {
+	Address,
+	GeoResult,
+	GeoDatabaseStatus,
+	GeoSources,
+	IPLocation,
+	NoProxy,
+	ProcessReport,
+	RawConfig,
+	Rule,
+	Snapshot,
+	Status
+} from './types';
 
 // Mirrors configs.SavedPrefix: the config was written, only the reload failed.
 export const SAVED_PREFIX = 'saved, but ';
@@ -9,6 +21,7 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 const CONFIGS = '/apis/configs';
 const STATS = '/apis/stats';
 const PROCESSES = '/apis/processes';
+const GEO = '/apis/geo';
 
 export type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
 
@@ -111,6 +124,10 @@ export const configsApi = {
 	getNoProxy: (signal?: AbortSignal) => request<NoProxy>(CONFIGS + '/no-proxy', { signal }),
 	updateNoProxy: (noProxy: NoProxy, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/no-proxy', { method: 'PUT', body: noProxy, signal }),
+	getIPLocation: (signal?: AbortSignal) =>
+		request<IPLocation>(CONFIGS + '/ip-location', { signal }),
+	updateIPLocation: (ipLocation: IPLocation, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/ip-location', { method: 'PUT', body: ipLocation, signal }),
 	getRaw: (signal?: AbortSignal) => request<RawConfig>(CONFIGS + '/raw', { signal }),
 	updateRaw: (raw: RawConfig, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/raw', { method: 'PUT', body: raw, signal }),
@@ -134,4 +151,11 @@ export const statsApi = {
 
 export const processesApi = {
 	get: (signal?: AbortSignal) => request<ProcessReport>(PROCESSES, { signal })
+};
+
+export const geoApi = {
+	lookup: (addresses: string[], signal?: AbortSignal) =>
+		request<GeoResult>(GEO, { method: 'POST', body: { addresses }, signal }),
+	sources: (signal?: AbortSignal) => request<GeoSources>(GEO + '/sources', { signal }),
+	status: (signal?: AbortSignal) => request<GeoDatabaseStatus>(GEO + '/status', { signal })
 };

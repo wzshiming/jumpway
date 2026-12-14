@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 import type {
 	Address,
+	GeoDatabaseStatus,
+	GeoLocation,
+	IPLocation,
 	NoProxy,
 	ProcessReport,
 	RawConfig,
@@ -11,6 +14,8 @@ import type {
 	Status
 } from '../src/lib/types.ts';
 import {
+	geoSourcesFixture,
+	ipLocationFixture,
 	noProxyFixture,
 	processesFixture,
 	rawFixture,
@@ -32,8 +37,13 @@ export interface MockApi {
 	rules: Rule[];
 	snapshot: Snapshot;
 	processes: ProcessReport;
+	// Answers of POST /apis/geo by IP address; others are "local". Lookups are not recorded as writes.
+	geo: Record<string, GeoLocation>;
+	// GET /apis/geo/status.
+	geoDatabase: GeoDatabaseStatus;
 	webUI: Address;
 	noProxy: NoProxy;
+	ipLocation: IPLocation;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
 	stopOnMove: boolean;
@@ -110,8 +120,11 @@ export async function installMockApi(
 		rules: structuredClone(rulesFixture),
 		snapshot: structuredClone(snapshotFixture),
 		processes: structuredClone(processesFixture),
+		geo: {},
+		geoDatabase: { state: 'ready' },
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
+		ipLocation: structuredClone(ipLocationFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
 		bindFails: false,
@@ -201,6 +214,13 @@ export async function installMockApi(
 			if (held) await held;
 			return route.fulfill({ status: 200, contentType: 'application/json', body: payload });
 		};
+		if (method === 'POST' && path === '/apis/geo') {
+			const { addresses } = request.postDataJSON() as { addresses: string[] };
+			const locations = Object.fromEntries(
+				addresses.map((address) => [address, api.geo[address] ?? { status: 'local' }])
+			);
+			return json({ locations });
+		}
 		const injected = api.fail.get(`${method} ${path}`);
 		if (method !== 'GET') {
 			api.writes.push({
@@ -226,6 +246,12 @@ export async function installMockApi(
 					return json(api.noProxy);
 				case '/apis/configs/raw':
 					return json(api.raw);
+				case '/apis/configs/ip-location':
+					return json(api.ipLocation);
+				case '/apis/geo/sources':
+					return json(geoSourcesFixture);
+				case '/apis/geo/status':
+					return json(api.geoDatabase);
 				case '/apis/stats':
 					return json(api.snapshot);
 				case '/apis/processes':
@@ -248,6 +274,9 @@ export async function installMockApi(
 			error = updateWebUI(body as Address);
 		else if (method === 'PUT' && path === '/apis/configs/no-proxy') {
 			api.noProxy = body as NoProxy;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
+			api.ipLocation = body as IPLocation;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/raw')
 			error = updateRaw(body as RawConfig);

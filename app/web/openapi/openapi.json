@@ -100,6 +100,61 @@
     }
    }
   },
+  "/configs/ip-location": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetIPLocation returns the IP location databases and update interval",
+    "description": "GetIPLocation returns the IP location databases and update interval\n\n\n#route:\"GET /ip-location\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IPLocation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateIPLocation replaces the IP location databases and update interval",
+    "description": "UpdateIPLocation replaces the IP location databases and update interval\n\n\n#route:\"PUT /ip-location\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/ipLocation_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/no-proxy": {
    "get": {
     "tags": [
@@ -445,6 +500,105 @@
     }
    }
   },
+  "/geo": {
+   "post": {
+    "tags": [
+     "GeoService"
+    ],
+    "summary": "Lookup returns the country and autonomous system of IP addresses; the first",
+    "description": "Lookup returns the country and autonomous system of IP addresses; the first\nrequest may answer \"pending\" while the databases download\n\n\n#route:\"POST /\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/query_body"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Result"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/geo/sources": {
+   "get": {
+    "tags": [
+     "GeoService"
+    ],
+    "summary": "ListSources lists the country and autonomous system databases to choose from",
+    "description": "ListSources lists the country and autonomous system databases to choose from\n\n\n#route:\"GET /sources\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Sources"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/geo/status": {
+   "get": {
+    "tags": [
+     "GeoService"
+    ],
+    "summary": "Status tells how far the databases are",
+    "description": "Status tells how far the databases are\n\n\n#route:\"GET /status\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatabaseStatus"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/processes": {
    "get": {
     "tags": [
@@ -597,10 +751,19 @@
     "required": [
      "web_ui",
      "rules",
-     "no_proxy"
+     "no_proxy",
+     "ip_location"
     ],
     "type": "object",
     "properties": {
+     "ip_location": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/IPLocation.1"
+       }
+      ],
+      "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -733,6 +896,27 @@
     },
     "description": "Counts tallies a process's sockets by route.\n"
    },
+   "DatabaseStatus": {
+    "required": [
+     "state"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why the last lookup failed, for StateFailed.\n"
+     },
+     "state": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/State"
+       }
+      ],
+      "description": "State is how far the databases of the configuration in use are.\n - \"ready\": StateReady means the last lookup read the databases.\n - \"loading\": StateLoading means the databases are being downloaded or read for the first time.\n - \"idle\": StateIdle means no address has been looked up yet, so nothing is downloaded.\n - \"failed\": StateFailed means the last lookup could not read a database; Error says why.\n - \"disabled\": StateDisabled means IP location is turned off.\n"
+     }
+    },
+    "description": "DatabaseStatus is the state of the databases in use.\n"
+   },
    "Forward": {
     "type": "object",
     "properties": {
@@ -787,6 +971,91 @@
      }
     }
    },
+   "IPLocation": {
+    "type": "object",
+    "properties": {
+     "asn_source": {
+      "type": "string",
+      "description": "ASNSource names the autonomous system database; empty means geoip.DefaultASNSource.\n"
+     },
+     "country_source": {
+      "type": "string",
+      "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way downloads the databases; empty downloads\nthem directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+     },
+     "resolve_domains": {
+      "type": "boolean",
+      "description": "ResolveDomains resolves domain names to IP addresses, and IP addresses back to domain names,\non this machine. The DNS queries bypass the proxies, and the answer may differ from what a\nproxy's exit resolves. Unset means true.\n"
+     },
+     "resolve_proxy_hosts": {
+      "type": "boolean",
+      "description": "ResolveProxyHosts resolves the domain names of the proxy servers in the rules' ways on this\nmachine, and no other names. Unset means true.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such as\n\"24h\"; empty follows each database's upstream schedule.\n"
+     }
+    },
+    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
+   },
+   "IPLocation.1": {
+    "type": "object",
+    "properties": {
+     "asn_source": {
+      "type": "string",
+      "description": "ASNSource names the autonomous system database; empty means geoip.DefaultASNSource.\n"
+     },
+     "country_source": {
+      "type": "string",
+      "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way downloads the databases; empty downloads\nthem directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+     },
+     "resolve_domains": {
+      "type": "boolean",
+      "description": "ResolveDomains resolves domain names to IP addresses, and IP addresses back to domain names,\non this machine. The DNS queries bypass the proxies, and the answer may differ from what a\nproxy's exit resolves. Unset means true.\n"
+     },
+     "resolve_proxy_hosts": {
+      "type": "boolean",
+      "description": "ResolveProxyHosts resolves the domain names of the proxy servers in the rules' ways on this\nmachine, and no other names. Unset means true.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such as\n\"24h\"; empty follows each database's upstream schedule.\n"
+     }
+    },
+    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
+   },
+   "Info": {
+    "type": "object",
+    "properties": {
+     "asn": {
+      "type": "integer",
+      "description": "ASN is the number of the autonomous system, 0 when unknown.\n",
+      "format": "uint32"
+     },
+     "country": {
+      "type": "string",
+      "description": "Country is the ISO 3166-1 alpha-2 code, empty when unknown.\n"
+     },
+     "org": {
+      "type": "string",
+      "description": "Org is the autonomous system's organization.\n"
+     }
+    },
+    "description": "Info is what is known of a public address.\n"
+   },
    "Listen": {
     "required": [
      "host",
@@ -827,6 +1096,67 @@
      }
     },
     "description": "Listen is the entry: Host:Port is bound by the first hop of Way, or by this machine when Way is empty; Virtual names an in-process channel instead.\n"
+   },
+   "Location": {
+    "required": [
+     "status"
+    ],
+    "type": "object",
+    "allOf": [
+     {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Info"
+       }
+      ],
+      "description": "Info is what is known of a public address.\n"
+     }
+    ],
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why the databases could not be read, for status \"failed\".\n"
+     },
+     "ip": {
+      "type": "string",
+      "description": "IP is the address described. For a host name it is the address it resolved to on this\nmachine, the first public one if any.\n"
+     },
+     "names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Names are the domain names of an IP address: those seen resolving to it on this machine,\nlatest first, then its reverse DNS names. Empty while they are being looked up.\n"
+     },
+     "names_pending": {
+      "type": "boolean",
+      "description": "NamesPending means reverse DNS has not answered yet: ask again shortly for more names.\n"
+     },
+     "resolved": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Resolved lists every address a host name resolved to on this machine.\n"
+     },
+     "scope": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Scope"
+       }
+      ],
+      "description": "Scope says where an address can be reached from.\n - \"unspecified\": ScopeUnspecified is 0.0.0.0 or ::, any address.\n - \"shared\": ScopeShared is carrier-grade NAT space, 100.64/10 (RFC 6598).\n - \"public\": ScopePublic is routed on the internet, and so has a location.\n - \"private\": ScopePrivate is a local network: 10/8, 172.16/12, 192.168/16 and fc00::/7.\n - \"multicast\": ScopeMulticast is a multicast group.\n - \"loopback\": ScopeLoopback is this machine: 127.0.0.0/8 and ::1.\n - \"link-local\": ScopeLinkLocal is the local link only: 169.254/16 and fe80::/10.\n - \"broadcast\": ScopeBroadcast is 255.0.0.0/8, including the limited broadcast 255.255.255.255.\nScope classifies IP: \"public\", \"loopback\", \"private\", \"link-local\", \"shared\", \"multicast\",\n\"unspecified\" or \"broadcast\".\n"
+     },
+     "status": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Status.1"
+       }
+      ],
+      "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
+     }
+    },
+    "description": "Location is what is known of one address.\n"
    },
    "NoProxy": {
     "required": [
@@ -1001,6 +1331,22 @@
     },
     "description": "Protocol is one proxy scheme served on the entry; empty credentials inherit the shared Listen ones.\n"
    },
+   "Query": {
+    "required": [
+     "addresses"
+    ],
+    "type": "object",
+    "properties": {
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Addresses are IP addresses or host names, optionally with a port\n(\"1.2.3.4:443\", \"[2001:db8::1]:443\", \"example.com:443\").\n"
+     }
+    },
+    "description": "Query lists the addresses to look up.\n"
+   },
    "RawConfig": {
     "required": [
      "yaml"
@@ -1033,6 +1379,21 @@
      }
     },
     "description": "Report lists the local processes that hold network sockets.\n"
+   },
+   "Result": {
+    "required": [
+     "locations"
+    ],
+    "type": "object",
+    "properties": {
+     "locations": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Location"
+      }
+     }
+    },
+    "description": "Result maps each queried address, as given, to its location. Host names are left out\nwhile resolving them is turned off, as are addresses that are neither.\n"
    },
    "Route": {
     "enum": [
@@ -1199,6 +1560,20 @@
     },
     "description": "RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.\n"
    },
+   "Scope": {
+    "enum": [
+     "unspecified",
+     "shared",
+     "public",
+     "private",
+     "multicast",
+     "loopback",
+     "link-local",
+     "broadcast"
+    ],
+    "type": "string",
+    "description": "Scope says where an address can be reached from.\n - \"unspecified\": ScopeUnspecified is 0.0.0.0 or ::, any address.\n - \"shared\": ScopeShared is carrier-grade NAT space, 100.64/10 (RFC 6598).\n - \"public\": ScopePublic is routed on the internet, and so has a location.\n - \"private\": ScopePrivate is a local network: 10/8, 172.16/12, 192.168/16 and fc00::/7.\n - \"multicast\": ScopeMulticast is a multicast group.\n - \"loopback\": ScopeLoopback is this machine: 127.0.0.0/8 and ::1.\n - \"link-local\": ScopeLinkLocal is the local link only: 169.254/16 and fe80::/10.\n - \"broadcast\": ScopeBroadcast is 255.0.0.0/8, including the limited broadcast 255.255.255.255.\n"
+   },
    "Snapshot": {
     "required": [
      "since",
@@ -1260,6 +1635,56 @@
      }
     },
     "description": "Socket is one TCP or UDP socket.\n"
+   },
+   "Sources": {
+    "required": [
+     "country",
+     "asn",
+     "default_country",
+     "default_asn",
+     "min_update_interval"
+    ],
+    "type": "object",
+    "properties": {
+     "asn": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "cache_dir": {
+      "type": "string",
+      "description": "CacheDir is where the databases are downloaded.\n"
+     },
+     "country": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "default_asn": {
+      "type": "string"
+     },
+     "default_country": {
+      "type": "string"
+     },
+     "min_update_interval": {
+      "type": "string",
+      "description": "MinUpdateInterval is the shortest update interval accepted, as a Go duration.\n"
+     }
+    },
+    "description": "Sources lists the databases IP location can use.\n"
+   },
+   "State": {
+    "enum": [
+     "ready",
+     "loading",
+     "idle",
+     "failed",
+     "disabled"
+    ],
+    "type": "string",
+    "description": "State is how far the databases of the configuration in use are.\n - \"ready\": StateReady means the last lookup read the databases.\n - \"loading\": StateLoading means the databases are being downloaded or read for the first time.\n - \"idle\": StateIdle means no address has been looked up yet, so nothing is downloaded.\n - \"failed\": StateFailed means the last lookup could not read a database; Error says why.\n - \"disabled\": StateDisabled means IP location is turned off.\n"
    },
    "Stats": {
     "required": [
@@ -1363,6 +1788,17 @@
     },
     "description": "Status is what the web UI shows about the running app: the web UI listener and every enabled rule.\n"
    },
+   "Status.1": {
+    "enum": [
+     "pending",
+     "local",
+     "found",
+     "failed",
+     "disabled"
+    ],
+    "type": "string",
+    "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\n"
+   },
    "Target": {
     "required": [
      "address",
@@ -1460,6 +1896,27 @@
      }
     }
    },
+   "err_body.3": {
+    "description": "Response code is 400",
+    "content": {
+     "text/plain": {
+      "schema": {
+       "type": "string",
+       "format": "error"
+      }
+     }
+    }
+   },
+   "ipLocation_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/IPLocation"
+      }
+     }
+    }
+   },
    "noProxy_body": {
     "description": "Response code is 200",
     "content": {
@@ -1486,6 +1943,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Report"
+      }
+     }
+    }
+   },
+   "result_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Result"
       }
      }
     }
@@ -1523,12 +1990,32 @@
      }
     }
    },
+   "sources_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Sources"
+      }
+     }
+    }
+   },
    "status_body": {
     "description": "Response code is 200",
     "content": {
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Status"
+      }
+     }
+    }
+   },
+   "status_body.1": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/DatabaseStatus"
       }
      }
     }
@@ -1575,11 +2062,29 @@
      }
     }
    },
+   "ipLocation_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/IPLocation"
+      }
+     }
+    }
+   },
    "noProxy_body": {
     "content": {
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/NoProxy"
+      }
+     }
+    }
+   },
+   "query_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Query"
       }
      }
     }
@@ -1608,6 +2113,10 @@
   {
    "name": "ConfigsService",
    "description": "ConfigsService\n\n\n#path:\"/configs/\"#"
+  },
+  {
+   "name": "GeoService",
+   "description": "GeoService tells where IP addresses are\n\n\n#path:\"/geo/\"#"
   },
   {
    "name": "ProcessesService",

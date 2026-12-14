@@ -234,6 +234,28 @@ func (s *ConfigsService) UpdateNoProxy(noProxy *config.NoProxy) (err error) {
 	})
 }
 
+// GetIPLocation returns the IP location databases and update interval
+// #route:"GET /ip-location"#
+func (s *ConfigsService) GetIPLocation() (ipLocation *config.IPLocation, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.IPLocation, nil
+}
+
+// UpdateIPLocation replaces the IP location databases and update interval
+// #route:"PUT /ip-location"#
+func (s *ConfigsService) UpdateIPLocation(ipLocation *config.IPLocation) (err error) {
+	if ipLocation == nil {
+		return errors.New("ip-location is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.IPLocation = *ipLocation
+		return nil
+	})
+}
+
 // RawConfig carries config.yaml verbatim.
 type RawConfig struct {
 	YAML string `json:"yaml"`

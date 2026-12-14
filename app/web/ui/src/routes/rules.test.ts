@@ -91,7 +91,8 @@ function stubApi() {
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
-const writes = () => calls.filter((call) => call.method !== 'GET');
+// POST /apis/geo only reads locations.
+const writes = () => calls.filter((call) => call.method !== 'GET' && call.url !== '/apis/geo');
 const requested = (entry: string) =>
 	calls.filter((call) => `${call.method} ${call.url}` === entry).length;
 
