@@ -9,6 +9,7 @@
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import GeoTag from '../lib/components/ui/GeoTag.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
@@ -94,12 +95,15 @@
 					data-host={host.host}
 				>
 					{#snippet identity()}
-						<p
-							class="font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
-							data-host-name
-						>
-							{host.host}
-						</p>
+						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+							<p
+								class="font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+								data-host-name
+							>
+								{host.host}
+							</p>
+							<GeoTag address={host.host} />
+						</div>
 					{/snippet}
 					{#snippet detail()}
 						<div class="flex flex-wrap items-center gap-1.5 text-xs" data-usage>

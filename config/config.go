@@ -9,9 +9,10 @@ import (
 )
 
 type Config struct {
-	WebUI   Address `yaml:"web_ui" json:"web_ui"`
-	Rules   []Rule  `yaml:"rules" json:"rules"`
-	NoProxy NoProxy `yaml:"no_proxy" json:"no_proxy"`
+	WebUI      Address    `yaml:"web_ui" json:"web_ui"`
+	Rules      []Rule     `yaml:"rules" json:"rules"`
+	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
+	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
 }
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.

@@ -1,5 +1,7 @@
 import type {
 	Address,
+	GeoSources,
+	IPLocation,
 	NoProxy,
 	ProcessCounts,
 	ProcessReport,
@@ -505,6 +507,24 @@ export const noProxyFixture: NoProxy = {
 	list: ['localhost', '127.0.0.1', '10.0.0.0/8'],
 	from_env: ['NO_PROXY', 'no_proxy'],
 	from_file: null
+};
+
+// Every field empty: the defaults.
+export const ipLocationFixture: IPLocation = {};
+
+export const geoSourcesFixture: GeoSources = {
+	country: [
+		'iptoasn-ip2asn-country',
+		'sapics-dbip-city',
+		'sapics-geolite2-country',
+		'sapics-server-country',
+		'tdulcet-geolite2-zh-cn-city'
+	],
+	asn: ['iptoasn-ip2asn-asn', 'sapics-geolite2-asn', 'sapics-origin-asn'],
+	default_country: 'sapics-geolite2-country',
+	default_asn: 'sapics-origin-asn',
+	min_update_interval: '1h0m0s',
+	cache_dir: '/home/alice/.jumpway/cache/iplocation'
 };
 
 // Comments, blank lines and odd spacing must survive the round trip untouched.

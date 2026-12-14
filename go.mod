@@ -12,12 +12,14 @@ require (
 	github.com/kardianos/service v1.3.0
 	github.com/pkg/browser v0.0.0-20210911075715-681adbf594b8
 	github.com/prometheus/client_golang v1.24.1
+	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/wzshiming/anyproxy v0.9.0
 	github.com/wzshiming/bridge v0.14.0
 	github.com/wzshiming/cmux v0.5.0
 	github.com/wzshiming/hostmatcher v0.0.3
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.6.1
+	github.com/wzshiming/iplocation v0.3.0
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
 	github.com/wzshiming/shadowsocks v0.5.0
@@ -41,6 +43,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/edsrzf/mmap-go v1.2.0 // indirect
 	github.com/felixge/httpsnoop v1.0.3 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
@@ -53,10 +56,11 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.70.1 // indirect
 	github.com/prometheus/procfs v0.21.1 // indirect
-	github.com/shirou/gopsutil/v4 v4.26.11 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
+	github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 // indirect
 	github.com/wzshiming/commandproxy v0.2.1 // indirect
+	github.com/wzshiming/httpseek v0.8.0 // indirect
 	github.com/wzshiming/trie v0.4.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/sync v0.23.0 // indirect

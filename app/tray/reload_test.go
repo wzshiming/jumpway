@@ -11,9 +11,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -30,9 +32,11 @@ import (
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/shadowsocks"
@@ -66,6 +70,36 @@ func TestReloadWebUIWithoutRules(test *testing.T) {
 	}
 	if reported.Address != status.Address || !reported.Running || reported.Rules == nil || len(reported.Rules) != 0 {
 		test.Fatalf("unexpected HTTP status: %+v", reported)
+	}
+}
+
+func TestReloadConfiguresIPLocation(test *testing.T) {
+	app := newTestApp(test, &config.Config{IPLocation: config.IPLocation{ASNSource: "iptoasn-ip2asn-asn", UpdateInterval: "6h"}})
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	want := geoip.Settings{
+		CountrySource:  geoip.DefaultCountrySource,
+		ASNSource:      "iptoasn-ip2asn-asn",
+		UpdateInterval: 6 * time.Hour,
+		CachePath:      filepath.Join(app.store.Dir(), "cache", "iplocation"),
+		// Unset means on.
+		ResolveNames:      true,
+		ResolveProxyHosts: true,
+		Transport:         app.geoDownload,
+	}
+	if got := app.geo.Settings(); got != want {
+		test.Fatalf("geo settings = %+v, want %+v", got, want)
+	}
+
+	if err := app.store.Save(&config.Config{IPLocation: config.IPLocation{Disabled: true}}); err != nil {
+		test.Fatal(err)
+	}
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	if _, status := app.geo.Lookup(netip.MustParseAddr("8.8.8.8")); status != geoip.StatusDisabled {
+		test.Fatalf("status after disabling = %s", status)
 	}
 }
 
@@ -1443,9 +1477,9 @@ func newTestApp(test *testing.T, conf *config.Config) *App {
 		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &App{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), metricsCancel: cancel}
+	app := &App{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
-	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), metrics.NewHandler(app.metrics))
+	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), metrics.NewHandler(app.metrics))
 	go func() {
 		for action := range app.actions {
 			action()

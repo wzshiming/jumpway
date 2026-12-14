@@ -39,7 +39,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 2, false]
+			['settings', 3, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');
@@ -275,6 +275,76 @@ test('#/settings: each form keeps its own draft; no-proxy lines are cleaned; a b
 	expect(api.writes[1].body).toEqual({ host: '127.0.0.1', port: 4173 });
 	await expect(notice(page)).toHaveCount(0);
 	expect(api.requests.filter((entry) => entry === 'GET /apis/configs/web-ui')).toHaveLength(1);
+});
+
+test('#/settings: IP location picks databases and an update interval, and the choice is saved', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/settings');
+	const form = page.getByRole('form', { name: 'IP location' });
+	await expect(form.getByLabel('Country database')).toHaveValue('sapics-geolite2-country');
+	await expect(form.getByLabel('AS database')).toHaveValue('sapics-origin-asn');
+	await expect(form.getByLabel('Update interval')).toHaveValue('');
+	await expect(form.getByText('Stored in /home/alice/.jumpway/cache/iplocation')).toBeVisible();
+
+	await expect(form.getByRole('status')).toHaveText('Databases ready');
+	api.geoDatabase = { state: 'failed', error: 'Get "https://github.com/…": connection reset' };
+	await expect(form.getByRole('status')).toHaveText(
+		'The databases could not be read: Get "https://github.com/…": connection reset'
+	);
+
+	// Both directions of name resolution are on by default; that includes the proxy servers.
+	const resolve = form.getByRole('switch', {
+		name: 'Resolve domain names to IPs, and IPs to domain names, on this machine'
+	});
+	const proxies = form.getByRole('switch', { name: 'Resolve the domain names of proxy servers' });
+	await expect(resolve).toBeChecked();
+	await expect(resolve).toHaveAccessibleDescription(/not through the proxies/);
+	await expect(proxies).toBeChecked();
+	await expect(proxies).toBeDisabled();
+	await expect(proxies).toHaveAccessibleDescription('Included in resolving all domain names.');
+	await resolve.uncheck();
+	await expect(proxies).toBeEnabled();
+	await expect(proxies).toBeChecked();
+	await proxies.uncheck();
+	await form.getByLabel('AS database').selectOption('iptoasn-ip2asn-asn');
+	await form.getByLabel('Update interval').selectOption({ label: 'Weekly' });
+	// Only proxy rules can carry the download; fixed-target forwards are not offered.
+	const download = form.getByLabel('Download databases through');
+	await expect(download).toHaveValue('');
+	await expect(download).toHaveAccessibleDescription(/forward way carries the download/);
+	const offered = await download.locator('option').allTextContents();
+	expect(offered[0]).toBe('Direct (honors HTTP(S)_PROXY)');
+	expect(offered).toContain('Rule office');
+	for (const forward of ['mirror', 'db-tunnel', 'lan-entry', 'orphan'])
+		expect(offered).not.toContain('Rule ' + forward);
+	await download.selectOption({ label: 'Rule office' });
+	await expect(unsaved(form)).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.ipLocation).toEqual({
+		asn_source: 'iptoasn-ip2asn-asn',
+		update_interval: '168h',
+		download_rule: 'office',
+		resolve_proxy_hosts: false,
+		resolve_domains: false
+	});
+
+	await form.getByRole('switch', { name: 'Show where public IP addresses are' }).uncheck();
+	await expect(form.getByLabel('Country database')).toBeDisabled();
+	await expect(resolve).toBeDisabled();
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.ipLocation).toEqual({
+		disabled: true,
+		asn_source: 'iptoasn-ip2asn-asn',
+		update_interval: '168h',
+		download_rule: 'office',
+		resolve_proxy_hosts: false,
+		resolve_domains: false
+	});
+	expect(writes(api)).toEqual(['PUT /apis/configs/ip-location', 'PUT /apis/configs/ip-location']);
 });
 
 test('a new port shows a persistent moved link with ?lang= and the hash; the closed listener does not replace it', async ({

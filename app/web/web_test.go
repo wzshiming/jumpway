@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -19,9 +20,11 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/sockowner"
 	"golang.org/x/net/html"
@@ -92,7 +95,7 @@ func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *f
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, "# stub metrics\n")
 	})
-	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), metricsHandler), fake, store, source
+	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), metricsHandler), fake, store, source
 }
 
 func requestAPI(t *testing.T, handler http.Handler, method, target, body string, wantStatus int) *httptest.ResponseRecorder {
@@ -289,6 +292,85 @@ func TestProcessesGet(t *testing.T) {
 	}
 	if report.Processes == nil {
 		t.Fatalf("processes is null in %q", response.Body.String())
+	}
+}
+
+type fakeGeo struct{}
+
+func (fakeGeo) Settings() geoip.Settings {
+	return geoip.Settings{CachePath: "/home/me/.jumpway/cache/iplocation"}
+}
+
+func (fakeGeo) LookupHost(host string) ([]netip.Addr, geoip.Status) {
+	switch host {
+	case "dns.google":
+		return []netip.Addr{netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("8.8.8.8")}, geoip.StatusFound
+	case "slow.example":
+		return nil, geoip.StatusPending
+	}
+	return nil, geoip.StatusFailed
+}
+
+func (fakeGeo) LookupNames(addr netip.Addr) ([]string, geoip.Status) {
+	if addr == netip.MustParseAddr("8.8.8.8") {
+		return []string{"dns.google"}, geoip.StatusFound
+	}
+	if addr == netip.MustParseAddr("1.1.1.1") {
+		return nil, geoip.StatusPending
+	}
+	return nil, geoip.StatusDisabled
+}
+
+func (fakeGeo) Database() geoip.DatabaseStatus {
+	return geoip.DatabaseStatus{State: geoip.StateFailed, Error: "download: connection reset"}
+}
+
+func (fakeGeo) Lookup(addr netip.Addr) (geoip.Info, geoip.Status) {
+	if !geoip.Public(addr) {
+		return geoip.Info{}, geoip.StatusLocal
+	}
+	if addr == netip.MustParseAddr("203.0.113.9") {
+		return geoip.Info{}, geoip.StatusFailed
+	}
+	return geoip.Info{Country: "US", ASN: 15169, Org: "Google LLC"}, geoip.StatusFound
+}
+
+func TestGeoLookup(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodPost, "/apis/geo",
+		`{"addresses":["8.8.8.8:53","1.1.1.1","[::1]:80","10.0.0.1","203.0.113.9","dns.google:853","slow.example","nx.example:80","virtual://x"]}`, http.StatusOK)
+	var result geo.Result
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatalf("body = %q: %v", response.Body.String(), err)
+	}
+	google := geoip.Info{Country: "US", ASN: 15169, Org: "Google LLC"}
+	want := map[string]geo.Location{
+		// An address is named by the domains resolving to it and by reverse DNS.
+		"8.8.8.8:53":  {Info: google, Status: geoip.StatusFound, Scope: geoip.ScopePublic, IP: "8.8.8.8", Names: []string{"dns.google"}},
+		"1.1.1.1":     {Info: google, Status: geoip.StatusFound, Scope: geoip.ScopePublic, IP: "1.1.1.1", NamesPending: true},
+		"[::1]:80":    {Status: geoip.StatusLocal, Scope: geoip.ScopeLoopback, IP: "::1"},
+		"10.0.0.1":    {Status: geoip.StatusLocal, Scope: geoip.ScopePrivate, IP: "10.0.0.1"},
+		"203.0.113.9": {Status: geoip.StatusFailed, Scope: geoip.ScopePublic, IP: "203.0.113.9", Error: "download: connection reset"},
+		// A name is located by its first public address.
+		"dns.google:853": {Info: google, Status: geoip.StatusFound, Scope: geoip.ScopePublic, IP: "8.8.8.8", Resolved: []string{"192.168.1.1", "8.8.8.8"}},
+		"slow.example":   {Status: geoip.StatusPending},
+		"nx.example:80":  {Status: geoip.StatusFailed},
+	}
+	if !reflect.DeepEqual(result.Locations, want) {
+		t.Fatalf("locations = %#v, want %#v", result.Locations, want)
+	}
+	requestAPI(t, handler, http.MethodPost, "/apis/geo", "null", http.StatusBadRequest)
+}
+
+func TestGeoStatus(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/geo/status", "", http.StatusOK)
+	var status geoip.DatabaseStatus
+	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if want := (geoip.DatabaseStatus{State: geoip.StateFailed, Error: "download: connection reset"}); status != want {
+		t.Fatalf("status = %#v, want %#v", status, want)
 	}
 }
 
@@ -602,7 +684,7 @@ func TestMetricsCompression(t *testing.T) {
 		acceptEncoding = r.Header.Get("Accept-Encoding")
 		exposition.ServeHTTP(w, r)
 	})
-	handler := NewHandler(configs.NewConfigsService(config.NewStore(t.TempDir()), &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), metricsHandler)
+	handler := NewHandler(configs.NewConfigsService(config.NewStore(t.TempDir()), &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), metricsHandler)
 	response := requestEncoded(t, handler, http.MethodGet, "/metrics", "", "gzip", http.StatusOK)
 	// CompressHandler drops Accept-Encoding before delegating, so promhttp only sees it when nothing wraps /metrics.
 	if acceptEncoding != "gzip" {
@@ -1169,6 +1251,43 @@ func TestNoProxy(t *testing.T) {
 	}
 }
 
+func TestIPLocation(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/ip-location", "", http.StatusOK)
+	if body := strings.TrimSpace(response.Body.String()); body != "{}" {
+		t.Fatalf("default ip-location = %s, want {}", body)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/ip-location",
+		`{"country_source":"sapics-dbip-country","asn_source":"iptoasn-ip2asn-asn","update_interval":"12h"}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config.IPLocation{CountrySource: "sapics-dbip-country", ASNSource: "iptoasn-ip2asn-asn", UpdateInterval: "12h"}
+	if conf.IPLocation != want || len(conf.Rules) != 1 {
+		t.Fatalf("saved config = %#v", conf)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/ip-location", `{"update_interval":"1m"}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "shorter than") {
+		t.Fatalf("body = %q", response.Body.String())
+	}
+}
+
+func TestGeoSources(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/geo/sources", "", http.StatusOK)
+	var sources geo.Sources
+	if err := json.Unmarshal(response.Body.Bytes(), &sources); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(sources.Country, sources.DefaultCountry) || !slices.Contains(sources.ASN, sources.DefaultASN) || sources.MinUpdateInterval != "1h0m0s" || sources.CacheDir != "/home/me/.jumpway/cache/iplocation" {
+		t.Fatalf("sources = %+v", sources)
+	}
+}
+
 func TestConfigResourceNullBody(t *testing.T) {
 	for _, test := range []struct {
 		target    string
@@ -1177,6 +1296,7 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "", wantError: "config is nil"},
 		{target: "/web-ui", wantError: "web_ui is nil"},
 		{target: "/no-proxy", wantError: "no-proxy is nil"},
+		{target: "/ip-location", wantError: "ip-location is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)

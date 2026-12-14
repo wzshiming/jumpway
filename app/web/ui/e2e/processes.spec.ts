@@ -123,3 +123,31 @@ test('the page polls every two seconds only while it is shown', async ({ page, a
 	await page.clock.runFor(10_000);
 	expect(count(api, 'GET /apis/processes')).toBe(left);
 });
+
+test('public peers carry their country, with the autonomous system in a tooltip', async ({
+	page,
+	api
+}) => {
+	api.geo = {
+		'203.0.113.9': { status: 'found', country: 'JP', asn: 64500, org: 'Example Net' },
+		'2001:db8::99': { status: 'found', asn: 64501 }
+	};
+	await page.setViewportSize({ width: 375, height: 812 });
+	await page.goto('/#/processes');
+	await page.getByRole('button', { name: 'Expand: jumpway (4000)' }).click();
+	const tag = page.locator('[data-geo="JP"]');
+	await expect(tag).toHaveText('\u{1F1EF}\u{1F1F5} JP');
+	await expect(tag).toHaveAccessibleName('Japan · AS64500 Example Net');
+	await tag.hover();
+	await expect(page.locator('#tooltip')).toHaveText('Japan · AS64500 Example Net');
+	await page.getByRole('button', { name: 'Expand: electron-app (5100)' }).click();
+	await expect(page.locator('[data-geo=""]')).toHaveText('AS64501');
+	await expectFits(page, 'geo');
+	// Loopback and private peers are not tagged, and an address is asked for once per page load.
+	await expect(page.locator('[data-geo]')).toHaveCount(2);
+	const asked = count(api, 'POST /apis/geo');
+	await page.getByRole('button', { name: 'Collapse: jumpway (4000)' }).click();
+	await page.getByRole('button', { name: 'Expand: jumpway (4000)' }).click();
+	await expect(tag).toBeVisible();
+	expect(count(api, 'POST /apis/geo')).toBe(asked);
+});

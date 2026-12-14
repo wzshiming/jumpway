@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { ApiError, configsApi, errorMessage, isAborted } from '../lib/api';
+	import { ApiError, configsApi, errorMessage, geoApi, isAborted } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
@@ -9,7 +9,9 @@
 	import FormActions from '../lib/components/ui/FormActions.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
-	import { t } from '../lib/i18n.svelte';
+	import { sourceGroups, UPDATE_INTERVALS } from '../lib/geo';
+	import { geo } from '../lib/geo.svelte';
+	import { t, type MessageKey } from '../lib/i18n.svelte';
 	import { moved } from '../lib/moved.svelte';
 	import { router } from '../lib/router.svelte';
 	import {
@@ -19,15 +21,35 @@
 		writeFailure,
 		type WriteFailure
 	} from '../lib/settings';
+	import { isForward } from '../lib/rule';
 	import { status } from '../lib/status.svelte';
 	import { toasts } from '../lib/toast.svelte';
-	import { list, type Address, type NoProxy } from '../lib/types';
+	import {
+		list,
+		type Address,
+		type GeoDatabaseStatus,
+		type GeoSources,
+		type IPLocation,
+		type NoProxy,
+		type Rule
+	} from '../lib/types';
 
-	// Two resources, two forms: saving one never touches the other's draft or dirty state.
+	// Three resources, three forms: saving one never touches another's draft or dirty state.
 
 	interface AddressDraft {
 		host: string;
 		port: string;
+	}
+
+	interface IPLocationDraft {
+		enabled: boolean;
+		resolveProxyHosts: boolean;
+		resolveDomains: boolean;
+		country: string;
+		asn: string;
+		interval: string;
+		// The rule whose forward way downloads the databases; '' downloads them directly.
+		downloadRule: string;
 	}
 
 	interface BypassDraft {
@@ -40,12 +62,29 @@
 	let addressBaseline = $state('');
 	let bypass = $state<BypassDraft>({ list: '', from_env: '', from_file: '' });
 	let bypassBaseline = $state('');
+	let ip = $state<IPLocationDraft>({
+		enabled: true,
+		resolveProxyHosts: true,
+		resolveDomains: true,
+		country: '',
+		asn: '',
+		interval: '',
+		downloadRule: ''
+	});
+	let ipBaseline = $state('');
+	let sources = $state.raw<GeoSources | null>(null);
+	// Proxy rules, which can download the databases.
+	let proxyRules = $state.raw<string[]>([]);
+	let database = $state.raw<GeoDatabaseStatus | null>(null);
 	let ready = $state(false);
 	let loading = $state(false);
 	let loadError = $state.raw<unknown>(null);
 	let portInvalid = $state(false);
 	let savingAddress = $state(false);
 	let savingBypass = $state(false);
+	let savingIP = $state(false);
+	let ipFailure = $state<WriteFailure | null>(null);
+	let ipForm = $state<HTMLFormElement | null>(null);
 	let addressFailure = $state<WriteFailure | null>(null);
 	let bypassFailure = $state<WriteFailure | null>(null);
 	let addressForm = $state<HTMLFormElement | null>(null);
@@ -60,12 +99,51 @@
 		from_file: readLines(draft.from_file)
 	});
 	const bypassSnapshot = (draft: BypassDraft) => JSON.stringify(readBypass(draft));
+	const DATABASE_POLL_MS = 3_000;
+	// Defaults are saved as empty fields, so the config keeps following them.
+	const readIP = (draft: IPLocationDraft): IPLocation => {
+		const body: IPLocation = {};
+		if (!draft.enabled) body.disabled = true;
+		if (draft.country && draft.country !== sources?.default_country)
+			body.country_source = draft.country;
+		if (draft.asn && draft.asn !== sources?.default_asn) body.asn_source = draft.asn;
+		if (draft.interval) body.update_interval = draft.interval;
+		if (draft.downloadRule) body.download_rule = draft.downloadRule;
+		if (!draft.resolveProxyHosts) body.resolve_proxy_hosts = false;
+		if (!draft.resolveDomains) body.resolve_domains = false;
+		return body;
+	};
+	const ipSnapshot = (draft: IPLocationDraft) => JSON.stringify(readIP(draft));
+
+	// A saved interval outside the offered ones stays selectable.
+	const intervals = $derived(
+		UPDATE_INTERVALS.includes(ip.interval as (typeof UPDATE_INTERVALS)[number])
+			? [...UPDATE_INTERVALS]
+			: [...UPDATE_INTERVALS, ip.interval]
+	);
+	const intervalLabel = (value: string) =>
+		(UPDATE_INTERVALS as readonly string[]).includes(value)
+			? t(('interval.' + value) as MessageKey)
+			: value;
+	// A saved source the server no longer lists stays selectable, so it is not silently replaced.
+	const withCurrent = (names: string[], current: string) =>
+		current && !names.includes(current) ? [current, ...names] : names;
+	const countryGroups = $derived(sourceGroups(withCurrent(list(sources?.country), ip.country)));
+	const asnGroups = $derived(sourceGroups(withCurrent(list(sources?.asn), ip.asn)));
+	const downloadRules = $derived(withCurrent(proxyRules, ip.downloadRule));
 
 	const addressDirty = $derived(ready && addressSnapshot(address) !== addressBaseline);
 	const bypassDirty = $derived(ready && bypassSnapshot(bypass) !== bypassBaseline);
-	const dirty = $derived(addressDirty || bypassDirty);
+	const ipDirty = $derived(ready && ipSnapshot(ip) !== ipBaseline);
+	const dirty = $derived(addressDirty || bypassDirty || ipDirty);
 
-	function adopt(web: Address, noProxy: NoProxy) {
+	function adopt(
+		web: Address,
+		noProxy: NoProxy,
+		ipLocation: IPLocation,
+		geoSources: GeoSources,
+		rules: Rule[]
+	) {
 		address = { host: web.host ?? '', port: String(web.port ?? 0) };
 		addressBaseline = addressSnapshot(address);
 		bypass = {
@@ -74,6 +152,18 @@
 			from_file: list(noProxy.from_file).join('\n')
 		};
 		bypassBaseline = bypassSnapshot(bypass);
+		sources = geoSources;
+		proxyRules = rules.filter((rule) => !isForward(rule)).map((rule) => rule.name);
+		ip = {
+			enabled: !ipLocation.disabled,
+			resolveProxyHosts: ipLocation.resolve_proxy_hosts !== false,
+			resolveDomains: ipLocation.resolve_domains !== false,
+			country: ipLocation.country_source || geoSources.default_country,
+			asn: ipLocation.asn_source || geoSources.default_asn,
+			interval: ipLocation.update_interval ?? '',
+			downloadRule: ipLocation.download_rule ?? ''
+		};
+		ipBaseline = ipSnapshot(ip);
 		ready = true;
 	}
 
@@ -83,10 +173,16 @@
 		controller = own;
 		loading = true;
 		loadError = null;
-		Promise.all([configsApi.getWebUI(own.signal), configsApi.getNoProxy(own.signal)])
+		Promise.all([
+			configsApi.getWebUI(own.signal),
+			configsApi.getNoProxy(own.signal),
+			configsApi.getIPLocation(own.signal),
+			geoApi.sources(own.signal),
+			configsApi.listRules(own.signal)
+		])
 			.then(
-				([web, noProxy]) => {
-					if (controller === own) adopt(web, noProxy);
+				([web, noProxy, ipLocation, geoSources, rules]) => {
+					if (controller === own) adopt(web, noProxy, ipLocation, geoSources, list(rules));
 				},
 				(reason: unknown) => {
 					if (controller === own && !isAborted(reason)) loadError = reason;
@@ -99,10 +195,25 @@
 			});
 	}
 
+	// The databases download on the first lookup; their state is polled while the page is open.
+	function pollDatabase(signal: AbortSignal) {
+		geoApi.status(signal).then(
+			(status) => {
+				if (!signal.aborted) database = status;
+			},
+			() => {}
+		);
+	}
+
 	onMount(() => {
 		load();
 		const unregister = router.registerLeaveGuard(() => dirty);
+		const polling = new AbortController();
+		pollDatabase(polling.signal);
+		const timer = setInterval(() => pollDatabase(polling.signal), DATABASE_POLL_MS);
 		return () => {
+			clearInterval(timer);
+			polling.abort();
 			unregister();
 			controller?.abort();
 			controller = null;
@@ -178,14 +289,43 @@
 		void status.refresh();
 	}
 
+	async function saveIP() {
+		if (!ready || busy.value || loading) return;
+		ipFailure = null;
+		const body = readIP(ip);
+		let applied = true;
+		savingIP = true;
+		try {
+			await busy.run(() => configsApi.updateIPLocation(body));
+		} catch (reason) {
+			savingIP = false;
+			if (!(reason instanceof ApiError && reason.saved)) {
+				ipFailure = writeFailure(reason);
+				return;
+			}
+			applied = false;
+			toasts.warning(errorMessage(reason));
+		}
+		savingIP = false;
+		ipBaseline = ipSnapshot(ip);
+		// Answers from the previous databases, or from while it was off, no longer hold.
+		geo.reset();
+		if (applied) toasts.success(t('saved'));
+		void status.refresh();
+	}
+
 	// Ctrl/Cmd+S saves the form owning the focus, else the only dirty one; ambiguity saves nothing.
 	function saveFocused() {
 		const active = document.activeElement;
-		const forms = [addressForm, bypassForm];
-		const focused = forms.find((form) => form && active && form.contains(active));
-		const target =
-			focused ?? (addressDirty !== bypassDirty ? (addressDirty ? addressForm : bypassForm) : null);
-		target?.requestSubmit();
+		const forms = [
+			{ form: addressForm, dirty: addressDirty },
+			{ form: bypassForm, dirty: bypassDirty },
+			{ form: ipForm, dirty: ipDirty }
+		];
+		const focused = forms.find(({ form }) => form && active && form.contains(active));
+		const dirtyForms = forms.filter((entry) => entry.dirty);
+		const target = focused ?? (dirtyForms.length === 1 ? dirtyForms[0] : null);
+		target?.form?.requestSubmit();
 	}
 </script>
 
@@ -301,6 +441,161 @@
 				<FormActions dirty={bypassDirty} disabled={busy.value} saving={savingBypass} />
 			</fieldset>
 		</form>
+
+		<form
+			bind:this={ipForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="ip-location-heading"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveIP();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value} data-ip-location>
+				<legend id="ip-location-heading" class="band-title">{t('ipLocation')}</legend>
+				{#if ipFailure}
+					<Banner kind="error" title={ipFailure.title} message={ipFailure.message} />
+				{/if}
+				<p class="mb-3 max-w-prose text-[13px] text-fg-muted">
+					{t('ipLocationHint')}
+					{#if sources?.cache_dir}
+						<span class="block font-mono [overflow-wrap:anywhere]" data-cache-dir>
+							{t('ipLocationCacheDir', { dir: sources.cache_dir })}
+						</span>
+					{/if}
+					{#if database && database.state !== 'disabled'}
+						<span
+							class="block [overflow-wrap:anywhere] {database.state === 'failed'
+								? 'text-danger'
+								: ''}"
+							role="status"
+							data-database-state={database.state}
+						>
+							{t(`databaseState.${database.state}`)}{database.error ? ': ' + database.error : ''}
+						</span>
+					{/if}
+				</p>
+				<label class="mb-3 inline-flex h-8 items-center gap-2 text-sm">
+					<input
+						type="checkbox"
+						role="switch"
+						class="size-4 accent-accent"
+						bind:checked={ip.enabled}
+					/>
+					{t('ipLocationEnabled')}
+				</label>
+				{#snippet sourceOptions(groups: typeof countryGroups, fallback: string)}
+					{#each groups as group (group.provider)}
+						<optgroup label={group.provider}>
+							{#each group.sources as name (name)}
+								<option value={name}>
+									{name === fallback ? t('defaultSource', { name }) : name}
+								</option>
+							{/each}
+						</optgroup>
+					{/each}
+				{/snippet}
+				<div class="mb-3">
+					<label class="inline-flex min-h-8 items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							role="switch"
+							class="size-4 accent-accent"
+							bind:checked={ip.resolveDomains}
+							disabled={!ip.enabled}
+							aria-describedby="ip-location-resolve-hint"
+						/>
+						{t('resolveDomains')}
+					</label>
+					<p id="ip-location-resolve-hint" class="ml-6 max-w-prose text-xs text-fg-muted">
+						{t('resolveDomainsHint')}
+					</p>
+				</div>
+				<div class="mb-3">
+					<label class="inline-flex min-h-8 items-center gap-2 text-sm">
+						<input
+							type="checkbox"
+							role="switch"
+							class="size-4 accent-accent"
+							checked={ip.resolveDomains || ip.resolveProxyHosts}
+							onchange={(event) => (ip.resolveProxyHosts = event.currentTarget.checked)}
+							disabled={!ip.enabled || ip.resolveDomains}
+							aria-describedby="ip-location-proxy-hint"
+						/>
+						{t('resolveProxyHosts')}
+					</label>
+					<p id="ip-location-proxy-hint" class="ml-6 max-w-prose text-xs text-fg-muted">
+						{ip.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
+					</p>
+				</div>
+				<div class="grid gap-4 md:grid-cols-2">
+					<Field id="ip-location-country" label={t('countrySource')}>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-location-country"
+								class="input font-mono text-[13px]"
+								bind:value={ip.country}
+								disabled={!ip.enabled}
+								aria-describedby={describedBy}
+							>
+								{@render sourceOptions(countryGroups, sources?.default_country ?? '')}
+							</select>
+						{/snippet}
+					</Field>
+					<Field id="ip-location-asn" label={t('asnSource')}>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-location-asn"
+								class="input font-mono text-[13px]"
+								bind:value={ip.asn}
+								disabled={!ip.enabled}
+								aria-describedby={describedBy}
+							>
+								{@render sourceOptions(asnGroups, sources?.default_asn ?? '')}
+							</select>
+						{/snippet}
+					</Field>
+					<Field id="ip-location-interval" label={t('updateInterval')}>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-location-interval"
+								class="input"
+								bind:value={ip.interval}
+								disabled={!ip.enabled}
+								aria-describedby={describedBy}
+							>
+								{#each intervals as value (value)}
+									<option {value}>{intervalLabel(value)}</option>
+								{/each}
+							</select>
+						{/snippet}
+					</Field>
+					<Field
+						id="ip-location-download"
+						label={t('downloadThrough')}
+						hint={t('downloadThroughHint')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-location-download"
+								class="input"
+								bind:value={ip.downloadRule}
+								disabled={!ip.enabled}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('downloadDirect')}</option>
+								{#each downloadRules as name (name)}
+									<option value={name}>{t('downloadViaRule', { rule: name })}</option>
+								{/each}
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={ipDirty} disabled={busy.value} saving={savingIP} />
+			</fieldset>
+		</form>
 	{:else}
 		{#snippet fieldSkeleton(height: string)}
 			<div class="min-w-0">
@@ -323,6 +618,14 @@
 					{@render fieldSkeleton('h-44')}
 					{@render fieldSkeleton('h-44')}
 					{@render fieldSkeleton('h-44')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 md:grid-cols-3">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
 				</div>
 			</div>
 		</div>

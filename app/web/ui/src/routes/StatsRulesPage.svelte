@@ -11,6 +11,7 @@
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import GeoTag from '../lib/components/ui/GeoTag.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
@@ -264,12 +265,15 @@
 						<ul class="mt-3 divide-y divide-line border-l-2 border-line pl-3" data-targets>
 							{#each visible.shown as item (item.address + '\n' + item.via)}
 								<li class="py-2.5 first:pt-0 last:pb-0" data-target>
-									<p
-										class="font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
-										data-target-address
-									>
-										{item.address}
-									</p>
+									<div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+										<p
+											class="min-w-0 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
+											data-target-address
+										>
+											{item.address}
+										</p>
+										<GeoTag address={item.address} />
+									</div>
 									{#if item.via}
 										<p
 											class="text-xs [overflow-wrap:anywhere] text-fg-muted"

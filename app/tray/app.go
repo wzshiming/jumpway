@@ -13,9 +13,11 @@ import (
 	"github.com/gogpu/systray"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/icon"
 	"github.com/wzshiming/jumpway/log"
@@ -30,7 +32,11 @@ type App struct {
 	store   *config.Store
 	web     http.Handler
 	metrics *metrics.Registry
-	logPath string
+	// geo locates IP addresses for the web UI, and is where geographic routing will look them up.
+	geo *geoip.Resolver
+	// geoDownload carries the database downloads, through ip_location.download_rule.
+	geoDownload *downloadTransport
+	logPath     string
 
 	root          context.Context
 	cancel        context.CancelFunc
@@ -97,9 +103,11 @@ var _ configs.Runtime = (*App)(nil)
 
 func NewApp(store *config.Store) *App {
 	a := &App{
-		actions: make(chan func()),
-		store:   store,
-		metrics: metrics.NewRegistry(),
+		actions:     make(chan func()),
+		store:       store,
+		metrics:     metrics.NewRegistry(),
+		geo:         geoip.NewResolver(),
+		geoDownload: newDownloadTransport(),
 	}
 	notify.On(syscall.SIGINT, a.Quit)
 	notify.On(syscall.SIGTERM, func() { a.do(a.Quit) })
@@ -138,7 +146,7 @@ func (a *App) Run() {
 		}
 	}()
 
-	a.web = web.NewHandler(configs.NewConfigsService(a.store, a), stats.NewStatsService(a.metrics), processes.NewProcessesService(a.metrics), metrics.NewHandler(a.metrics))
+	a.web = web.NewHandler(configs.NewConfigsService(a.store, a), stats.NewStatsService(a.metrics), processes.NewProcessesService(a.metrics), geo.NewGeoService(a.geo), metrics.NewHandler(a.metrics))
 	a.tray = systray.New()
 	a.onReady()
 	err = a.tray.Run()
@@ -276,6 +284,9 @@ func (a *App) stop() {
 	}
 	if metricsCancel != nil {
 		metricsCancel()
+	}
+	if a.geoDownload != nil {
+		a.geoDownload.close()
 	}
 	if server != nil {
 		server.Close()

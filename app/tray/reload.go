@@ -67,6 +67,9 @@ func (a *App) reload() error {
 		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], policy)
 	}
 	failures := collectFirstErrors(enabled, firsts, timer.C)
+	if err := a.configureGeo(conf, policy); err != nil {
+		failures = append(failures, err)
+	}
 
 	a.mu.Lock()
 	webErr := a.webErr
@@ -263,7 +266,12 @@ func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (lis
 }
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
+// A nil rs, for a rule that is not running, leaves out the metrics.
 func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy exit) (bridge.Dialer, error) {
+	var hops jumpway.HopWrapper
+	if rs != nil {
+		hops = rs.HopWrapper(metrics.Forward)
+	}
 	target := rule.Forward.Target()
 	dialer := jumpway.NewLogDialer(local.LOCAL, func(ctx context.Context, network, address string) {
 		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
@@ -271,7 +279,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 	if rule.Forward.Virtual != "" {
 		dialer = virtualDialer{network: &a.virtual, name: rule.Forward.Virtual}
 	}
-	dialer, err := jumpway.NewChainDialer(ctx, dialer, rule.Forward.Way, rs.HopWrapper(metrics.Forward))
+	dialer, err := jumpway.NewChainDialer(ctx, dialer, rule.Forward.Way, hops)
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +299,9 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
 		})
 		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)
+	}
+	if rs == nil {
+		return dialer, nil
 	}
 	return rs.WrapDialer(dialer), nil
 }
@@ -331,4 +342,23 @@ func collectFirstErrors(enabled []config.Rule, firsts []<-chan error, deadline <
 		}
 	}
 	return failures
+}
+
+// configureGeo points the resolver at the configured databases, cached under the config
+// directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
+// databases; a changed download rule does not reload them either.
+func (a *App) configureGeo(conf *config.Config, policy exit) error {
+	a.geo.SetProxyHosts(conf.ProxyHosts())
+	settings, err := conf.IPLocation.Settings(a.store.Dir())
+	if err == nil {
+		err = a.configureGeoDownload(conf, policy)
+	}
+	if err == nil {
+		settings.Transport = a.geoDownload
+		err = a.geo.Configure(settings)
+	}
+	if err != nil {
+		return fmt.Errorf("ip_location: %w", err)
+	}
+	return nil
 }

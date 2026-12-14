@@ -1,6 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+	geoSourcesFixture,
+	ipLocationFixture,
 	noProxyFixture,
 	rawFixture,
 	snapshotFixture,
@@ -12,7 +14,7 @@ import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
 import { status } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, NoProxy, RawConfig } from '../lib/types';
+import type { Address, IPLocation, NoProxy, RawConfig } from '../lib/types';
 
 // Settings (web UI address + no-proxy) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
@@ -29,6 +31,7 @@ let app: ReturnType<typeof mount> | null = null;
 let calls: Call[];
 let webUI: Address;
 let noProxy: NoProxy;
+let ipLocation: IPLocation;
 let raw: RawConfig;
 let statusAddress: string;
 let statusRunning: boolean;
@@ -90,6 +93,12 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(noProxy);
 			noProxy = body as NoProxy;
 			return answer();
+		case '/apis/configs/ip-location':
+			if (method === 'GET') return json(ipLocation);
+			ipLocation = body as IPLocation;
+			return answer();
+		case '/apis/geo/sources':
+			return json(geoSourcesFixture);
 		case '/apis/configs/raw':
 			if (method === 'GET') return json(raw);
 			raw = { yaml: rawAfterSave ?? (body as RawConfig).yaml };
@@ -102,6 +111,7 @@ function stubApi() {
 	calls = [];
 	webUI = structuredClone(webUIFixture);
 	noProxy = structuredClone(noProxyFixture);
+	ipLocation = structuredClone(ipLocationFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
 	statusRunning = true;
@@ -130,7 +140,8 @@ function stubApi() {
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
-const writes = () => calls.filter((call) => call.method !== 'GET');
+// POST /apis/geo only reads locations.
+const writes = () => calls.filter((call) => call.method !== 'GET' && call.url !== '/apis/geo');
 const requested = (entry: string) =>
 	calls.filter((call) => `${call.method} ${call.url}` === entry).length;
 
@@ -762,7 +773,7 @@ const loadingAnnounced = (root: ParentNode) =>
 const skeletons = () => target.querySelectorAll('main [data-skeleton]');
 const busyWrapper = () => target.querySelector<HTMLElement>('main [aria-busy="true"]');
 
-test('the settings show field skeletons behind a busy wrapper until both reads answer', async () => {
+test('the settings show field skeletons behind a busy wrapper until every read answers', async () => {
 	let release!: () => void;
 	delay.set(
 		'GET /apis/configs/no-proxy',
@@ -778,14 +789,14 @@ test('the settings show field skeletons behind a busy wrapper until both reads a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(2);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(3);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(2);
+	expect(target.querySelectorAll('main form')).toHaveLength(3);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {
@@ -810,4 +821,79 @@ test('the YAML page shows a label, a tall block and a button-sized block until t
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(field('yaml-source').value).toBe(rawFixture.yaml);
+});
+
+test('IP location: sources grouped by provider, defaults saved as empty fields, a custom interval kept', async () => {
+	ipLocation = { update_interval: '36h' };
+	await render('#/settings');
+	const form = () => target.querySelector('form[aria-labelledby="ip-location-heading"]')!;
+	const select = (id: string) => field(id) as unknown as HTMLSelectElement;
+	const choose = (id: string, value: string) => {
+		select(id).value = value;
+		select(id).dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+	};
+	const toggle = form().querySelector<HTMLInputElement>('input[role="switch"]')!;
+
+	expect(form().querySelector('[data-cache-dir]')?.textContent?.trim()).toBe(
+		'Stored in /home/alice/.jumpway/cache/iplocation'
+	);
+	expect(toggle.checked).toBe(true);
+	expect(select('ip-location-country').value).toBe('sapics-geolite2-country');
+	expect(select('ip-location-asn').value).toBe('sapics-origin-asn');
+	expect(
+		Array.from(select('ip-location-country').querySelectorAll('optgroup')).map((group) => [
+			group.label,
+			Array.from(group.querySelectorAll('option')).map((option) => option.textContent?.trim())
+		])
+	).toEqual([
+		['iptoasn', ['iptoasn-ip2asn-country']],
+		['sapics', ['sapics-dbip-city', 'sapics-geolite2-country (default)', 'sapics-server-country']],
+		['tdulcet', ['tdulcet-geolite2-zh-cn-city']]
+	]);
+	expect(
+		Array.from(select('ip-location-interval').options).map((option) => [
+			option.value,
+			option.textContent?.trim()
+		])
+	).toEqual([
+		['', "Follow each database's schedule"],
+		['6h', 'Every 6 hours'],
+		['12h', 'Every 12 hours'],
+		['24h', 'Daily'],
+		['72h', 'Every 3 days'],
+		['168h', 'Weekly'],
+		['720h', 'Every 30 days'],
+		['36h', '36h']
+	]);
+	expect(select('ip-location-interval').value).toBe('36h');
+	expect(badge(form())).toBeNull();
+
+	choose('ip-location-country', 'sapics-dbip-city');
+	choose('ip-location-interval', '24h');
+	expect(badge(form())).toBe('Unsaved changes');
+	click(button('Save & Apply', form()));
+	await settle();
+	expect(writes()).toEqual([
+		{
+			method: 'PUT',
+			url: '/apis/configs/ip-location',
+			body: { country_source: 'sapics-dbip-city', update_interval: '24h' }
+		}
+	]);
+	expect(badge(form())).toBeNull();
+
+	// Back to the defaults, and turned off: the selects keep their values but are disabled.
+	choose('ip-location-country', 'sapics-geolite2-country');
+	choose('ip-location-interval', '');
+	toggle.click();
+	flushSync();
+	expect(select('ip-location-asn').disabled).toBe(true);
+	click(button('Save & Apply', form()));
+	await settle();
+	expect(writes().at(-1)).toEqual({
+		method: 'PUT',
+		url: '/apis/configs/ip-location',
+		body: { disabled: true }
+	});
 });

@@ -95,7 +95,8 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 const poll = () => vi.advanceTimersByTimeAsync(1_000);
 const requested = (entry: string) =>
 	calls.filter((call) => `${call.method} ${call.url}` === entry).length;
-const writes = () => calls.filter((call) => call.method !== 'GET');
+// POST /apis/geo only reads locations.
+const writes = () => calls.filter((call) => call.method !== 'GET' && call.url !== '/apis/geo');
 
 const click = (element: Element | null | undefined) => {
 	if (!element) throw new Error('missing element');

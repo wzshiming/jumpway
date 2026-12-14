@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
+	import GeoTag from '../../lib/components/ui/GeoTag.svelte';
 	import { DASH, formatCount } from '../../lib/format';
 	import { t } from '../../lib/i18n.svelte';
 	import {
@@ -122,7 +123,8 @@
 					data-socket-addresses
 				>
 					{socket.local}{#if socket.remote}<span class="text-fg-subtle">{' \u2192 '}</span
-						>{socket.remote}{/if}
+						>{socket.remote}
+						<GeoTag address={socket.remote} />{/if}
 				</span>
 				<span class="col-span-2 min-w-0 @2xl:col-span-1">
 					{#if socket.connection}
@@ -137,6 +139,7 @@
 							<span class="font-mono [overflow-wrap:anywhere] text-fg-muted" data-socket-target>
 								{socket.connection.target}
 							</span>
+							<GeoTag address={socket.connection.target} />
 						</span>
 					{/if}
 				</span>
