@@ -1,0 +1,143 @@
+{
+	"proxies": {
+		"http": {
+			"requires": ["stream"],
+			"provides": ["stream"]
+		},
+		"socks4": {
+			"requires": ["stream"],
+			"provides": ["stream"]
+		},
+		"socks4a": {
+			"requires": ["stream"],
+			"provides": ["stream"]
+		},
+		"socks5": {
+			"requires": ["stream"],
+			"provides": ["stream", "packet"]
+		},
+		"socks5h": {
+			"requires": ["stream"],
+			"provides": ["stream", "packet"]
+		},
+		"ssh": {
+			"requires": ["stream"],
+			"provides": ["stream", "packet"],
+			"options": [
+				{
+					"key": "identity_file",
+					"kind": "file",
+					"placeholder": "~/.ssh/id_ed25519"
+				},
+				{
+					"key": "identity_data",
+					"kind": "secret"
+				},
+				{
+					"key": "hostkey_file",
+					"kind": "file",
+					"placeholder": "~/.ssh/known_host_key.pub"
+				},
+				{
+					"key": "hostkey_data",
+					"kind": "text",
+					"placeholder": "ssh-ed25519 AAAA…"
+				},
+				{
+					"key": "udp_relay",
+					"kind": "select",
+					"items": ["", "auto", "perl", "python3"]
+				},
+				{
+					"key": "udp_command",
+					"kind": "text",
+					"placeholder": "nc -u -w 30 %h %p"
+				}
+			]
+		},
+		"ss": {
+			"preserves": ["stream", "packet"]
+		}
+	},
+	"adapters": [
+		{
+			"name": "tls",
+			"requires": ["stream"],
+			"provides": ["stream"],
+			"options": [
+				{
+					"key": "tls_server_name",
+					"kind": "text",
+					"placeholder": "{host}"
+				},
+				{
+					"key": "tls_ca_file",
+					"kind": "file",
+					"placeholder": "/etc/ssl/proxy-ca.pem"
+				},
+				{
+					"key": "tls_skip_verify",
+					"kind": "bool"
+				}
+			]
+		},
+		{
+			"name": "quic",
+			"requires": ["packet"],
+			"provides": ["stream"],
+			"options": [
+				{
+					"key": "tls_server_name",
+					"kind": "text",
+					"placeholder": "{host}"
+				},
+				{
+					"key": "tls_ca_file",
+					"kind": "file",
+					"placeholder": "/etc/ssl/proxy-ca.pem"
+				},
+				{
+					"key": "tls_skip_verify",
+					"kind": "bool"
+				}
+			]
+		},
+		{
+			"name": "snappy",
+			"requires": ["stream"],
+			"provides": ["stream"]
+		},
+		{
+			"name": "lz4",
+			"requires": ["stream"],
+			"provides": ["stream"]
+		},
+		{
+			"name": "zstd",
+			"requires": ["stream"],
+			"provides": ["stream"]
+		}
+	],
+	"networks": [
+		{
+			"name": "tcp",
+			"plane": "stream",
+			"address": "host"
+		},
+		{
+			"name": "udp",
+			"plane": "packet",
+			"address": "host"
+		},
+		{
+			"name": "unix",
+			"plane": "stream",
+			"address": "path"
+		},
+		{
+			"name": "unixgram",
+			"plane": "packet",
+			"address": "path"
+		}
+	]
+}

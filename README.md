@@ -23,6 +23,11 @@ A cross-platform proxy GUI client
     - [x] Configure the multi-level proxy
     - [ ] Support to get SSH proxy configuration from `~/.ssh/config`
 - [x] Multi-level proxy [Bridge](https://github.com/wzshiming/bridge)
+    - [x] Each hop is a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI: a proxy over layers joined with `+`, outermost first
+        - `socks5://`, `socks5h://`, `socks4://`, `socks4a://`, `http://`, `https://` (`http+tls`), `ssh://`, `ss://`
+        - layers: `tls`, `quic`, and the compressions `snappy`, `lz4` and `zstd`, such as `socks5+snappy+tls://` or `http+zstd+quic://`
+        - over a unix socket: `ssh+unix:///run/proxy.sock`
+        - `cmd:ssh -W %h:%p jump`, `nc:ssh jump` and `exec:docker exec -i ctr` (also `exec:kubectl exec -i pod --`)
     - [x] Several rules at once, each on its own port
     - [x] Remote entry: bind the port on another machine over SSH (bridge bind)
     - [x] Port forwarding to a fixed target

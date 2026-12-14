@@ -4,15 +4,9 @@ import (
 	"os"
 	_ "time/tzdata"
 
-	_ "github.com/wzshiming/bridge/protocols/command"
-	_ "github.com/wzshiming/bridge/protocols/connect"
-	_ "github.com/wzshiming/bridge/protocols/netcat"
-	_ "github.com/wzshiming/bridge/protocols/shadowsocks"
-	_ "github.com/wzshiming/bridge/protocols/snappy"
-	_ "github.com/wzshiming/bridge/protocols/socks4"
-	_ "github.com/wzshiming/bridge/protocols/socks5"
-	_ "github.com/wzshiming/bridge/protocols/ssh"
-	_ "github.com/wzshiming/bridge/protocols/tls"
+	// Every network and layer permuteproxy bundles, so a way hop may be any permuteproxy URI:
+	// stacked layers such as socks5+tls or http+zstd+quic, unix sockets, cmd:, nc: and exec:.
+	_ "github.com/wzshiming/permuteproxy/protocols/all"
 
 	"github.com/wzshiming/jumpway/app/tray"
 	"github.com/wzshiming/jumpway/config"

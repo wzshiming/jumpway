@@ -30,7 +30,9 @@ describe('dictionaries', () => {
 	test('en and zh expose the same keys and keep the legacy copy', () => {
 		expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
 		expect(Object.keys(en).length).toBeGreaterThanOrEqual(153);
-		expect(en.listenThroughHint).toContain('Only ssh://, cmd: and nc hops can bind.');
+		expect(en.listenThroughHint).toContain(
+			'Only ssh:// (also over layers, such as ssh+tls://), cmd:, nc: and exec: hops can bind.'
+		);
 		expect(zh.showingConnections).toBe('显示 {total} 个连接中的 {shown} 个');
 		expect(en['field.encrypto']).toBe('Encryption method');
 	});

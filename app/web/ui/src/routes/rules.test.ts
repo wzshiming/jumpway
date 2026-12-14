@@ -740,6 +740,16 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	click(wand);
 	await settle();
 	const select = dialog.querySelector<HTMLSelectElement>('#url-builder-protocol')!;
+	// Each protocol reads as its URL scheme, the command clients grouped after the proxies.
+	expect(
+		[...select.querySelectorAll('optgroup')].map((group) => [
+			group.label,
+			[...group.querySelectorAll('option')].map((option) => option.textContent)
+		])
+	).toEqual([
+		['Proxies', ['http', 'socks4', 'socks4a', 'socks5', 'socks5h', 'ssh', 'ss (shadowsocks)']],
+		['Commands (cmd:, nc:, exec:)', ['cmd: (command)', 'nc: (netcat)', 'exec:']]
+	]);
 	select.value = 'shadowsocks';
 	select.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
@@ -756,6 +766,119 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	expect(badge()).toBe('Unsaved changes');
 	expect(document.activeElement).toBe(row);
 	expect(chain()).toContain('Hop 1 \u00b7 exit node ss://ss.example:8379');
+});
+
+test('the URL builder stacks any layers under the protocol, over any network', async () => {
+	await render('#/rules/office');
+	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	click(button('Build\u2026', row.parentElement!)!);
+	await settle();
+	const dialog = target.querySelector<HTMLDialogElement>(
+		'dialog[open][aria-labelledby="url-builder-title"]'
+	)!;
+	const select = (id: string, value: string) => {
+		const element = dialog.querySelector<HTMLSelectElement>('#' + id)!;
+		element.value = value;
+		element.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+	};
+	const value = (id: string) =>
+		dialog.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)?.value;
+	const preview = () => dialog.querySelector('output')!.textContent!.trim();
+	const layers = () =>
+		Array.from(
+			dialog.querySelectorAll<HTMLSelectElement>(
+				'[data-builder-stack] select[id^="url-builder-layer-"]'
+			)
+		).map((element) => element.value);
+	const addLayer = async () => {
+		click(button('Add layer', dialog)!);
+		await settle();
+	};
+	const stackError = () => dialog.querySelector('#url-builder-stack-error')?.textContent?.trim();
+
+	// Protocol, layers and network sit together, outermost first.
+	const stack = dialog.querySelector('[data-builder-stack]')!;
+	expect(Array.from(stack.querySelectorAll('select')).map((element) => element.id)).toEqual([
+		'url-builder-protocol',
+		'url-builder-network'
+	]);
+	expect(value('url-builder-network')).toBe('');
+	await addLayer();
+	expect(layers()).toEqual(['tls']);
+	expect(document.activeElement?.id).toBe('url-builder-layer-0');
+	await addLayer();
+	select('url-builder-layer-1', 'zstd');
+	await addLayer();
+	select('url-builder-layer-2', 'snappy');
+	expect(layers()).toEqual(['tls', 'zstd', 'snappy']);
+	expect(preview()).toBe('socks5+tls+zstd+snappy://demo:placeholder@hop-a.example:1080');
+
+	// Move snappy up, drop zstd.
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Up"]'))[2]);
+	await settle();
+	expect(layers()).toEqual(['tls', 'snappy', 'zstd']);
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[2]);
+	await settle();
+	expect(layers()).toEqual(['tls', 'snappy']);
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!);
+	expect(preview()).toBe(
+		'socks5+tls+snappy://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
+	);
+
+	// QUIC needs datagrams: over TCP the stack does not fit.
+	select('url-builder-layer-1', 'quic');
+	select('url-builder-network', 'tcp');
+	expect(stackError()).toBe('"quic" needs a datagram carrier beneath it.');
+	expect(button('Use URL', dialog)?.disabled).toBe(true);
+	select('url-builder-network', 'udp');
+	expect(stackError()).toBeUndefined();
+	expect(preview()).toBe(
+		'socks5+tls+quic+udp://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
+	);
+
+	// Another protocol keeps the stack; HTTP straight over TLS is https on 443.
+	select('url-builder-protocol', 'http');
+	expect(layers()).toEqual(['tls', 'quic']);
+	expect(value('url-builder-port')).toBe('443');
+	type('url-builder-host', 'proxy.example');
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[1]);
+	await settle();
+	select('url-builder-network', '');
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!);
+	dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!.checked = false;
+	dialog
+		.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!
+		.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(preview()).toBe('https://proxy.example:443');
+
+	// A unix network takes a socket path in place of host and port.
+	select('url-builder-protocol', 'ssh');
+	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[0]);
+	await settle();
+	select('url-builder-network', 'unix');
+	expect(value('url-builder-host')).toBeUndefined();
+	expect(value('url-builder-port')).toBeUndefined();
+	expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+		'An absolute socket path is required.'
+	);
+	type('url-builder-path', '/run/proxy.sock');
+	expect(preview()).toBe('ssh+unix:///run/proxy.sock');
+	dialog.querySelector('form')!.requestSubmit();
+	await settle();
+	expect(row.value).toBe('ssh+unix:///run/proxy.sock');
+
+	// The stack is read back from the row.
+	row.value = 'socks5+zstd+tls://h:1080';
+	row.dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+	click(button('Build\u2026', row.parentElement!)!);
+	await settle();
+	expect(value('url-builder-protocol')).toBe('socks5');
+	expect(layers()).toEqual(['zstd', 'tls']);
+	click(button('Cancel', dialog));
+	await settle();
 });
 
 test('the URL builder offers command and netcat hops with a single raw command field', async () => {

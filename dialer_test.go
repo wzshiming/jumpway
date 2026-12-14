@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/permuteproxy"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -227,6 +228,23 @@ func TestRetryDialerReturnsAHopsRefusalAtOnce(t *testing.T) {
 		}
 		if calls != scenario.calls {
 			t.Errorf("%v: dial calls = %d, want %d", scenario.reason, calls, scenario.calls)
+		}
+	}
+}
+
+func TestRetryDialerReturnsAnUnsupportedDialAtOnce(t *testing.T) {
+	for _, unsupported := range []error{errors.ErrUnsupported, permuteproxy.ErrUnsupported} {
+		calls := 0
+		dialer := NewRetryDialer(bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+			calls++
+			return nil, fmt.Errorf("hop could not dial udp: %w", unsupported)
+		}), 3, time.Millisecond, nil)
+		conn, err := dialer.DialContext(context.Background(), "udp", "127.0.0.1:53")
+		if conn != nil || !errors.Is(err, unsupported) {
+			t.Fatalf("DialContext = (%v, %v), want %v", conn, err, unsupported)
+		}
+		if calls != 1 {
+			t.Errorf("%v: dial calls = %d, want 1", unsupported, calls)
 		}
 	}
 }

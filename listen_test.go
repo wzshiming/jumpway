@@ -17,10 +17,9 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/bridge/protocols/local"
-	_ "github.com/wzshiming/bridge/protocols/socks5"
-	_ "github.com/wzshiming/bridge/protocols/ssh"
 	"github.com/wzshiming/hostmatcher"
+	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
+	_ "github.com/wzshiming/permuteproxy/protocols/sshproxy"
 	_ "github.com/wzshiming/sshd/directtcp"
 	_ "github.com/wzshiming/sshd/tcpforward"
 	"github.com/wzshiming/sshproxy"
@@ -34,8 +33,8 @@ func TestNewListenConfigLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if listenConfig != local.LOCAL {
-		t.Fatalf("NewListenConfig(nil) = %v, want local.LOCAL", listenConfig)
+	if listenConfig != chain.Local {
+		t.Fatalf("NewListenConfig(nil) = %v, want chain.Local", listenConfig)
 	}
 	listener, err := listenConfig.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -69,7 +68,7 @@ func TestNewListenConfigIgnoresDialRouting(t *testing.T) {
 }
 
 func TestNewListenConfigCannotListen(t *testing.T) {
-	for _, scheme := range []string{"socks4", "socks4a", "socks5", "socks5h"} {
+	for _, scheme := range []string{"socks4", "socks4a", "socks5", "socks5h", "socks5+tls", "socks4+snappy+tls"} {
 		t.Run(scheme, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
@@ -131,7 +130,7 @@ func TestNewListenConfigSSHRemoteBind(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		listener, err := local.LOCAL.Listen(callCtx, network, net.JoinHostPort("127.0.0.1", port))
+		listener, err := chain.Local.Listen(callCtx, network, net.JoinHostPort("127.0.0.1", port))
 		if err == nil {
 			binds.Add(1)
 		}
@@ -218,7 +217,7 @@ func TestNewListenConfigSSHRemoteBind(t *testing.T) {
 			done <- Serve(proxyCtx, func(callCtx context.Context) (net.Listener, error) {
 				return listenConfig.Listen(callCtx, "tcp", "0.0.0.0:0")
 			}, func(callCtx context.Context, listener net.Listener) error {
-				return RunProxy(callCtx, listener, local.LOCAL, legacySchemes(nil)[:4])
+				return RunProxy(callCtx, listener, chain.Local, legacySchemes(nil)[:4])
 			}, func(event Event) {
 				select {
 				case events <- event:
@@ -338,7 +337,7 @@ func TestSSHRemoteListenerSurvivesConnectionLoss(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return local.LOCAL.Listen(callCtx, network, net.JoinHostPort("127.0.0.1", port))
+		return chain.Local.Listen(callCtx, network, net.JoinHostPort("127.0.0.1", port))
 	}
 	if err := server.Start(ctx); err != nil {
 		t.Fatal(err)
@@ -410,7 +409,7 @@ func TestSSHHopSurvivesRejectedDial(t *testing.T) {
 	// Mirrors a port-forward rule: one chain per hop URL, no NO_PROXY shunt.
 	forwardChain := *chain.Default
 	forwardChain.DialerFunc = nil
-	dialer, err := forwardChain.BridgeChainWithConfig(ctx, local.LOCAL, config.Node{LB: []string{server.ProxyURL()}})
+	dialer, err := forwardChain.BridgeChainWithConfig(ctx, chain.Local, config.Node{LB: []string{server.ProxyURL()}})
 	if err != nil {
 		t.Fatal(err)
 	}
