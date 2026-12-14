@@ -111,7 +111,7 @@ func (r *Registry) resolveProcesses() {
 	cancel()
 	r.mu.Lock()
 	for _, entry := range pending {
-		if process, ok := owners[entry.pending]; ok {
+		if process, ok := owners[sockowner.Socket{Network: "tcp", Addr: entry.pending}]; ok {
 			entry.process = process
 		}
 		entry.pending = netip.AddrPort{}

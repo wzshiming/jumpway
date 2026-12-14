@@ -10,18 +10,20 @@ import (
 	"strings"
 )
 
-// procSocket is an established socket from /proc/net/tcp{,6}.
+// procSocket is a socket from a /proc/net table, such as /proc/net/tcp or /proc/net/udp6.
 type procSocket struct {
 	socket
 	inode uint64
 }
 
-func parseProcNet(reader io.Reader) []procSocket {
+// parseProcNet reads the sockets of a /proc/net table; state, unless empty, keeps only those in
+// that state, as "01" the established TCP sockets.
+func parseProcNet(reader io.Reader, state string) []procSocket {
 	var sockets []procSocket
 	scanner := bufio.NewScanner(reader)
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) < 10 || fields[3] != "01" {
+		if len(fields) < 10 || state != "" && fields[3] != state {
 			continue
 		}
 		local, ok := parseProcAddress(fields[1])
