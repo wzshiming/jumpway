@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/test.ts';
 import type { MockApi } from './mockApi.ts';
 
@@ -26,6 +26,13 @@ function locate(api: MockApi) {
 		'::1': { status: 'local', scope: 'loopback', ip: '::1' },
 		'10.1.2.3': { status: 'local', scope: 'private', ip: '10.1.2.3' }
 	};
+}
+
+// A scroll hides the tooltip, and the one hover() makes can land after the pointer enters.
+async function hover(page: Page, locator: Locator) {
+	await locator.scrollIntoViewIfNeeded();
+	await page.waitForTimeout(100);
+	await locator.hover();
 }
 
 const connection = (page: Page, target: string) =>
@@ -59,7 +66,7 @@ for (const [width, label] of [
 
 		const lan = connection(page, '10.1.2.3:8080');
 		await expect(lan.locator('[data-geo-scope="private"]')).toHaveText('LAN');
-		await lan.locator('[data-geo-scope="private"]').hover();
+		await hover(page, lan.locator('[data-geo-scope="private"]'));
 		await expect(page.locator('#tooltip')).toHaveText(
 			'Private network address (10/8, 172.16/12, 192.168/16, fc00::/7)'
 		);
@@ -147,8 +154,7 @@ for (const [width, label] of [
 			.locator('[data-socket-addresses]', { hasText: '2001:db8::99' })
 			.locator('[data-geo]');
 		await expect(failed.locator('[data-geo-failed]')).toBeVisible();
-		await failed.scrollIntoViewIfNeeded();
-		await failed.hover();
+		await hover(page, failed);
 		await expect(page.locator('#tooltip')).toHaveText(
 			'IP location failed: download: connection reset'
 		);

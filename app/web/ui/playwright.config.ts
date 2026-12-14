@@ -16,6 +16,8 @@ export default defineConfig({
 			},
 	use: {
 		baseURL: previewURL,
+		// Kept only for a failed test, which CI uploads with test-results.
+		trace: 'retain-on-failure',
 		// PW_CHANNEL=chrome runs against the locally installed Chrome instead of a downloaded browser.
 		channel: process.env.PW_CHANNEL
 	},
