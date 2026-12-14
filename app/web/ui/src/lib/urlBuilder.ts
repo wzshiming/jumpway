@@ -8,15 +8,16 @@ export type BuilderField =
 	| 'password'
 	| 'host'
 	| 'port'
-	| 'identity'
 	| 'encrypto'
 	| 'command'
 	| 'path'
-	| StackField;
+	| StackField
+	| `opt.${string}`;
 
-// What a proxy is carried over: its layers, outermost first and joined with '+', its network ('' lets permuteproxy
-// pick TCP or UDP) and the options of its TLS or QUIC layers.
-export type StackField = 'layers' | 'network' | 'tlsServerName' | 'tlsCAFile' | 'tlsSkipVerify';
+// What a proxy is carried over: its layers, outermost first and joined with '+', and its network ('' lets
+// permuteproxy pick TCP or UDP). The options of the proxy and its layers are the fields opt.<key>; extra keeps the
+// query parameters the builder does not know, verbatim.
+export type StackField = 'layers' | 'network' | 'extra';
 
 export interface LayoutInput {
 	name?: BuilderField;
@@ -42,16 +43,23 @@ export const layouts = rawLayouts as ProxyLayout[];
 // The planes of permuteproxy: a stream of bytes, or datagrams.
 export type Plane = 'stream' | 'packet';
 
+// An option of a client, its query parameter. A placeholder of {host} shows the host.
+export interface LayerOption {
+	key: string;
+	kind: 'text' | 'file' | 'secret' | 'bool' | 'select';
+	items?: string[];
+	placeholder?: string;
+}
+
 interface Planes {
 	requires?: Plane[];
 	provides?: Plane[];
 	preserves?: Plane[];
+	options?: LayerOption[];
 }
 
 export interface Adapter extends Planes {
 	name: string;
-	// Takes the TLS options: tls_server_name, tls_ca_file and tls_skip_verify.
-	tls?: boolean;
 }
 
 export interface NetworkSpec {
@@ -95,8 +103,36 @@ const adapterOf = (name: string) => catalog.adapters.find((adapter) => adapter.n
 export const pathAddress = (values: BuilderValues): boolean =>
 	networkOf(values)?.address === 'path';
 
-export const takesTLS = (layout: ProxyLayout, values: BuilderValues): boolean =>
-	Boolean(layout.scheme) && stackOf(values).some((name) => adapterOf(name)?.tls);
+export const optionField = (key: string): BuilderField => `opt.${key}`;
+
+// The options of the proxy and of each layer, outermost first. A URL sets each option once, and permuteproxy gives it
+// to the outermost layer that takes it, so a layer lists only the options no layer above it takes; shared names the
+// layer above that sets the others.
+export interface StackOptions {
+	// -1 for the proxy, else the index of the layer.
+	index: number;
+	name: string;
+	options: LayerOption[];
+	shared: string | null;
+}
+
+const entriesOf = (layout: ProxyLayout, values: BuilderValues): [string, Planes][] => [
+	[layout.scheme ?? '', catalog.proxies[layout.scheme ?? ''] ?? {}],
+	...stackOf(values).map((name): [string, Planes] => [name, adapterOf(name) ?? {}])
+];
+
+export function stackOptions(layout: ProxyLayout, values: BuilderValues): StackOptions[] {
+	if (!layout.scheme) return [];
+	const owners = new Map<string, string>();
+	return entriesOf(layout, values).map(([name, spec], position) => {
+		const all = spec.options ?? [];
+		const options = all.filter((option) => !owners.has(option.key));
+		const shared = all.find((option) => owners.has(option.key));
+		const label = position ? `${position}` : name;
+		for (const option of options) owners.set(option.key, label);
+		return { index: position - 1, name, options, shared: shared ? owners.get(shared.key)! : null };
+	});
+}
 
 // The fields of the address and credentials: host and port, or the socket path over a unix network.
 export function addressFieldsOf(
@@ -167,10 +203,10 @@ const STACK_DEFAULTS: Record<StackField | 'path', string> = {
 	layers: '',
 	network: '',
 	path: '',
-	tlsServerName: '',
-	tlsCAFile: '',
-	tlsSkipVerify: ''
+	extra: ''
 };
+
+const isOption = (field: string) => field.startsWith('opt.');
 
 export function initialValues(layout: ProxyLayout, values: BuilderValues = {}): BuilderValues {
 	const initial: BuilderValues = Object.fromEntries(
@@ -186,6 +222,9 @@ export function initialValues(layout: ProxyLayout, values: BuilderValues = {}): 
 	if (layout.scheme) {
 		for (const [field, fallback] of Object.entries(STACK_DEFAULTS)) {
 			initial[field as BuilderField] = values[field as BuilderField] ?? fallback;
+		}
+		for (const [field, value] of Object.entries(values)) {
+			if (isOption(field)) initial[field as BuilderField] = value;
 		}
 	}
 	return initial;
@@ -226,17 +265,24 @@ export function moveLayer(
 	return changeStack(layout, values, joinLayers(layers));
 }
 
-// Another protocol keeps what the proxy is carried over, and starts from that layout's own defaults otherwise.
+// Another protocol keeps what the proxy is carried over and the options of its layers, and starts from that
+// layout's own defaults otherwise.
 export function switchLayout(
 	from: ProxyLayout,
 	values: BuilderValues,
 	to: ProxyLayout
 ): BuilderValues {
 	if (!from.scheme || !to.scheme) return initialValues(to);
-	const stack = Object.fromEntries(
+	const kept: BuilderValues = Object.fromEntries(
 		Object.keys(STACK_DEFAULTS).map((field) => [field, values[field as BuilderField]])
 	);
-	return initialValues(to, stack);
+	for (const entry of stackOptions(from, values)) {
+		if (entry.index < 0) continue;
+		for (const option of entry.options) {
+			kept[optionField(option.key)] = values[optionField(option.key)];
+		}
+	}
+	return initialValues(to, kept);
 }
 
 export interface BuiltURL {
@@ -244,7 +290,11 @@ export interface BuiltURL {
 	valid: boolean;
 	hint: Extract<
 		MessageKey,
-		'builderHint' | 'builderShadowsocksHint' | 'builderCommandHint' | 'builderPathHint'
+		| 'builderHint'
+		| 'builderShadowsocksHint'
+		| 'builderCommandHint'
+		| 'builderPathHint'
+		| 'builderUDPHint'
 	> | null;
 	// Why the layers do not fit, when they do not.
 	stack: StackError | null;
@@ -255,6 +305,25 @@ const commandFieldOf = (layout: ProxyLayout) =>
 
 const spanScheme = (layout: ProxyLayout) =>
 	layout.inputs.find((field) => field.kind === 'span')?.value ?? '';
+
+const escape = (char: string) =>
+	Array.from(
+		new TextEncoder().encode(char),
+		(byte) => '%' + byte.toString(16).toUpperCase().padStart(2, '0')
+	).join('');
+
+// A URL keeps the characters it can carry as they are, so the preview reads as typed: a query value escapes only
+// what would end or split it (% & # + ;) and control characters.
+export const queryPart = (value: string): string =>
+	value.replace(/[%&#+;\u0000-\u001f\u007f]/g, escape);
+
+// A username or password escapes all but the characters Go reads in userinfo as they are; a username also escapes ':'.
+const userinfoPart = (value: string, colon: boolean) =>
+	encodeURIComponent(value).replace(/%(24|2C|3D|3A)/g, (match, hex: string) =>
+		hex === '3A' && !colon ? match : decodeURIComponent(match)
+	);
+const userPart = (value: string) => userinfoPart(value, false);
+const passwordPart = (value: string) => userinfoPart(value, true);
 
 export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 	const commandField = commandFieldOf(layout);
@@ -268,31 +337,40 @@ export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 			stack: null
 		};
 	}
-	const enc = encodeURIComponent;
 	const shadowsocks = layout.name === 'shadowsocks';
 	const username = values.username || '';
 	const password = values.password || '';
 	const encrypto = values.encrypto || '';
 	const userinfo = shadowsocks
-		? enc(encrypto) + ':' + enc(password) + '@'
+		? userPart(encrypto) + ':' + passwordPart(password) + '@'
 		: username || password
-			? enc(username) + (password ? ':' + enc(password) : '') + '@'
+			? userPart(username) + (password ? ':' + passwordPart(password) : '') + '@'
 			: '';
 	const scheme = layout.scheme ? schemeOf(layout, values) + '://' : spanScheme(layout);
 	const stack = layout.scheme
 		? checkStack(layout.scheme, stackOf(values), values.network ?? '')
 		: null;
 	const query: string[] = [];
-	if (layout.name === 'ssh' && values.identity) query.push('identity_file=' + enc(values.identity));
-	if (takesTLS(layout, values)) {
-		if (values.tlsServerName?.trim())
-			query.push('tls_server_name=' + enc(values.tlsServerName.trim()));
-		if (values.tlsCAFile) query.push('tls_ca_file=' + enc(values.tlsCAFile));
-		if (values.tlsSkipVerify) query.push('tls_skip_verify=true');
+	for (const entry of stackOptions(layout, values)) {
+		for (const option of entry.options) {
+			const value = (values[optionField(option.key)] ?? '').trim();
+			if (!value) continue;
+			query.push(option.key + '=' + (option.kind === 'bool' ? 'true' : queryPart(value)));
+		}
 	}
+	const extra = (values.extra ?? '').trim().replace(/^[?&]+/, '');
+	if (layout.scheme && extra) query.push(extra);
 	const search = query.length ? '?' + query.join('&') : '';
-	const credentialsOK = !(shadowsocks && (!encrypto || !password));
-	const credentialsHint = shadowsocks ? 'builderShadowsocksHint' : null;
+	// ssh carries UDP through a relay or a command, not both.
+	const udpBoth = Boolean(
+		values[optionField('udp_relay')] && values[optionField('udp_command')]?.trim()
+	);
+	const credentialsOK = !(shadowsocks && (!encrypto || !password)) && !udpBoth;
+	const credentialsHint = udpBoth
+		? 'builderUDPHint'
+		: shadowsocks
+			? 'builderShadowsocksHint'
+			: null;
 	if (layout.scheme && pathAddress(values)) {
 		const path = (values.path || '').trim();
 		const addressOK = path.startsWith('/');
@@ -342,11 +420,21 @@ function parseScheme(scheme: string): { layout: ProxyLayout; values: BuilderValu
 	return { layout, values };
 }
 
-function parseQuery(search: URLSearchParams, values: BuilderValues) {
-	values.identity = search.get('identity_file') ?? '';
-	values.tlsServerName = search.get('tls_server_name') ?? '';
-	values.tlsCAFile = search.get('tls_ca_file') ?? '';
-	values.tlsSkipVerify = search.get('tls_skip_verify') === 'true' ? 'true' : '';
+// Reads the options of the stack's layers, keeping the others in extra as they were written.
+function parseQuery(layout: ProxyLayout, raw: string, values: BuilderValues) {
+	const known = new Map<string, LayerOption>();
+	for (const [, spec] of entriesOf(layout, values)) {
+		for (const option of spec.options ?? []) known.set(option.key, option);
+	}
+	const extra: string[] = [];
+	for (const pair of raw.split('&').filter(Boolean)) {
+		const [key, value = ''] = pair.split(/=(.*)/s).map((part) => decode(part.replace(/\+/g, ' ')));
+		const option = known.get(key);
+		if (!option) extra.push(pair);
+		else if (option.kind === 'bool') values[optionField(key)] = value === 'true' ? 'true' : '';
+		else values[optionField(key)] = value;
+	}
+	values.extra = extra.join('&');
 }
 
 export function parseURL(value: string): { layout: ProxyLayout; values: BuilderValues } | null {
@@ -374,7 +462,7 @@ export function parseURL(value: string): { layout: ProxyLayout; values: BuilderV
 		values.password = decode(password);
 		values.encrypto = values.username;
 		values.path = decode(address.slice(slash));
-		parseQuery(new URLSearchParams(query < 0 ? '' : rest.slice(query + 1)), values);
+		parseQuery(layout, query < 0 ? '' : rest.slice(query + 1), values);
 		return { layout, values };
 	}
 	let url: URL;
@@ -388,6 +476,8 @@ export function parseURL(value: string): { layout: ProxyLayout; values: BuilderV
 	values.host = url.hostname;
 	values.port = url.port || undefined;
 	values.encrypto = values.username;
-	parseQuery(url.searchParams, values);
+	// The query as written: URL would escape the characters the builder leaves as they are.
+	const question = value.indexOf('?');
+	parseQuery(layout, question < 0 ? '' : value.slice(question + 1).split('#')[0], values);
 	return { layout, values };
 }

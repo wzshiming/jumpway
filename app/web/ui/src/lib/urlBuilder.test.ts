@@ -16,6 +16,7 @@ import {
 	parseURL,
 	removeLayer,
 	setLayer,
+	stackOptions,
 	switchLayout
 } from './urlBuilder';
 
@@ -55,16 +56,13 @@ describe('layouts', () => {
 			'username',
 			'password',
 			'host',
-			'port',
-			'identity'
+			'port'
 		]);
 		const layers = {
 			layers: '',
 			network: '',
 			path: '',
-			tlsServerName: '',
-			tlsCAFile: '',
-			tlsSkipVerify: ''
+			extra: ''
 		};
 		expect(initialValues(layout('shadowsocks'))).toEqual({
 			encrypto: 'aes-256-gcm',
@@ -121,9 +119,9 @@ describe('buildURL goldens', () => {
 				username: 'user',
 				host: 'host',
 				port: '22',
-				identity: '~/.ssh/id_ed25519'
+				'opt.identity_file': '~/.ssh/id_ed25519'
 			}).url
-		).toBe('ssh://user@host:22?identity_file=~%2F.ssh%2Fid_ed25519');
+		).toBe('ssh://user@host:22?identity_file=~/.ssh/id_ed25519');
 		expect(buildURL(layout('ssh'), { host: 'host', port: '22' }).url).toBe('ssh://host:22');
 	});
 
@@ -175,7 +173,7 @@ describe('parseURL', () => {
 		for (const golden of [
 			'socks5://u:p%40ss@h:1080',
 			'ss://aes-256-gcm:secret@host:8379',
-			'ssh://user@host:22?identity_file=~%2F.ssh%2Fid_ed25519',
+			'ssh://user@host:22?identity_file=~/.ssh/id_ed25519',
 			'socks5://[::1]:1080'
 		]) {
 			const parsed = parseURL(golden);
@@ -192,13 +190,10 @@ describe('parseURL', () => {
 				password: 'p@ss',
 				host: 'h',
 				port: '1080',
-				identity: '',
 				encrypto: 'u',
 				layers: '',
 				network: '',
-				tlsServerName: '',
-				tlsCAFile: '',
-				tlsSkipVerify: ''
+				extra: ''
 			}
 		});
 		expect(parseURL('ss://aes-256-gcm:secret@host:8379')?.values).toMatchObject({
@@ -386,24 +381,25 @@ describe('protocol stacks', () => {
 		expect(switchLayout(layout('socks5'), values, layout('command'))).toEqual({ command: '' });
 	});
 
-	test('TLS options go in the query, only with a TLS or QUIC layer', () => {
+	test('layer options go in the query, only for layers in the stack', () => {
 		const values = {
 			host: 'h',
 			port: '1080',
-			tlsServerName: ' proxy.example ',
-			tlsCAFile: '/etc/ca.pem',
-			tlsSkipVerify: 'true'
+			'opt.tls_server_name': ' proxy.example ',
+			'opt.tls_ca_file': '/etc/ca.pem',
+			'opt.tls_skip_verify': 'true'
 		};
 		expect(buildURL(layout('socks5'), { ...values, layers: 'zstd+tls' }).url).toBe(
-			'socks5+zstd+tls://h:1080?tls_server_name=proxy.example&tls_ca_file=%2Fetc%2Fca.pem&tls_skip_verify=true'
+			'socks5+zstd+tls://h:1080?tls_server_name=proxy.example&tls_ca_file=/etc/ca.pem&tls_skip_verify=true'
 		);
 		expect(buildURL(layout('socks5'), { ...values, layers: 'zstd' }).url).toBe(
 			'socks5+zstd://h:1080'
 		);
 		expect(
-			buildURL(layout('ssh'), { ...values, port: '22', identity: '~/k', layers: 'quic' }).url
+			buildURL(layout('ssh'), { ...values, port: '22', 'opt.identity_file': '~/k', layers: 'quic' })
+				.url
 		).toBe(
-			'ssh+quic://h:22?identity_file=~%2Fk&tls_server_name=proxy.example&tls_ca_file=%2Fetc%2Fca.pem&tls_skip_verify=true'
+			'ssh+quic://h:22?identity_file=~/k&tls_server_name=proxy.example&tls_ca_file=/etc/ca.pem&tls_skip_verify=true'
 		);
 	});
 
@@ -412,8 +408,7 @@ describe('protocol stacks', () => {
 		expect(addressFieldsOf(ssh, { network: 'unix' }).map((field) => field.name)).toEqual([
 			'username',
 			'password',
-			'path',
-			'identity'
+			'path'
 		]);
 		expect(buildURL(ssh, { network: 'unix', path: '/run/proxy.sock' })).toEqual({
 			url: 'ssh+unix:///run/proxy.sock',
@@ -441,7 +436,7 @@ describe('protocol stacks', () => {
 			'https+zstd://h:443',
 			'socks5+tls+zstd+tls://h:1',
 			'ssh+unix:///run/proxy.sock',
-			'ssh+unix://u:p%40ss@/run/proxy.sock?identity_file=~%2Fk',
+			'ssh+unix://u:p%40ss@/run/proxy.sock?identity_file=~/k',
 			'ss+lz4://aes-256-gcm:secret@host:8379',
 			'exec:docker exec -i ctr'
 		]) {
@@ -468,5 +463,116 @@ describe('protocol stacks', () => {
 		]) {
 			expect(parseURL(url), url).toBeNull();
 		}
+	});
+});
+
+describe('raw characters', () => {
+	test('the URL keeps every character it can carry as typed, and reads back the same', () => {
+		const ssh = layout('ssh');
+		const values = {
+			...initialValues(ssh),
+			host: 'h',
+			port: '22',
+			username: 'me:x@y',
+			password: "p@ss:$,=!'()* /é",
+			'opt.identity_file': '~/.ssh/id é,[1]',
+			'opt.udp_command': 'nc -u %h %p; echo a&b#c+d'
+		};
+		const { url } = buildURL(ssh, values);
+		expect(url).toBe(
+			"ssh://me%3Ax%40y:p%40ss:$,=!'()*%20%2F%C3%A9@h:22" +
+				'?identity_file=~/.ssh/id é,[1]&udp_command=nc -u %25h %25p%3B echo a%26b%23c%2Bd'
+		);
+		const parsed = parseURL(url);
+		expect(parsed?.values).toMatchObject({
+			username: values.username,
+			password: values.password,
+			'opt.identity_file': values['opt.identity_file'],
+			'opt.udp_command': values['opt.udp_command']
+		});
+	});
+});
+
+describe('layer options', () => {
+	test('each option is listed once, under the outermost layer that takes it', () => {
+		const values = { layers: 'tls+zstd+quic' };
+		const entries = stackOptions(layout('ssh'), values);
+		expect(
+			entries.map((entry) => [
+				entry.index,
+				entry.name,
+				entry.options.map((o) => o.key),
+				entry.shared
+			])
+		).toEqual([
+			[
+				-1,
+				'ssh',
+				[
+					'identity_file',
+					'identity_data',
+					'hostkey_file',
+					'hostkey_data',
+					'udp_relay',
+					'udp_command'
+				],
+				null
+			],
+			[0, 'tls', ['tls_server_name', 'tls_ca_file', 'tls_skip_verify'], null],
+			[1, 'zstd', [], null],
+			[2, 'quic', [], '1']
+		]);
+		expect(stackOptions(layout('command'), {})).toEqual([]);
+	});
+
+	test('ssh options are written in order, and UDP takes a relay or a command', () => {
+		const ssh = layout('ssh');
+		const base = { host: 'h', port: '22' };
+		expect(
+			buildURL(ssh, {
+				...base,
+				'opt.hostkey_file': '~/.ssh/host.pub',
+				'opt.udp_relay': 'python3'
+			}).url
+		).toBe('ssh://h:22?hostkey_file=~/.ssh/host.pub&udp_relay=python3');
+		expect(
+			buildURL(ssh, { ...base, 'opt.udp_relay': 'auto', 'opt.udp_command': 'nc -u %h %p' })
+		).toMatchObject({ valid: false, hint: 'builderUDPHint' });
+	});
+
+	test('options of layers no longer in the stack are left out', () => {
+		expect(
+			buildURL(layout('socks5'), {
+				host: 'h',
+				port: '1',
+				layers: 'zstd',
+				'opt.tls_skip_verify': 'true'
+			}).url
+		).toBe('socks5+zstd://h:1');
+	});
+
+	test('unknown parameters are kept verbatim, after the known ones', () => {
+		const url = 'ssh+tls://h:22?x_future=1&tls_skip_verify=true&identity_file=/k&y=a%20b';
+		const parsed = parseURL(url)!;
+		expect(parsed.values).toMatchObject({
+			'opt.tls_skip_verify': 'true',
+			'opt.identity_file': '/k',
+			extra: 'x_future=1&y=a%20b'
+		});
+		expect(buildURL(parsed.layout, initialValues(parsed.layout, parsed.values)).url).toBe(
+			'ssh+tls://h:22?identity_file=/k&tls_skip_verify=true&x_future=1&y=a%20b'
+		);
+	});
+
+	test('another protocol keeps the options of the layers, not those of the proxy', () => {
+		const values = {
+			...initialValues(layout('ssh')),
+			layers: 'tls',
+			'opt.identity_file': '/k',
+			'opt.tls_ca_file': '/ca.pem'
+		};
+		const next = switchLayout(layout('ssh'), values, layout('socks5'));
+		expect(next['opt.tls_ca_file']).toBe('/ca.pem');
+		expect(next['opt.identity_file']).toBeUndefined();
 	});
 });

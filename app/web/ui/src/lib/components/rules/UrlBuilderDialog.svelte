@@ -21,7 +21,9 @@
 		setLayer,
 		stackOf,
 		switchLayout,
-		takesTLS,
+		optionField,
+		stackOptions,
+		type LayerOption,
 		type BuilderValues,
 		type ProxyLayout
 	} from '../../urlBuilder';
@@ -36,6 +38,14 @@
 
 	let dialog: HTMLDialogElement;
 	let layout = $state<ProxyLayout>(layouts[0]);
+
+	// The scheme as it is written in a URL, and the layout's name where it says more (ss, cmd:, nc:).
+	const protocolLabel = (entry: ProxyLayout) => {
+		const scheme =
+			entry.scheme ?? entry.inputs.find((input) => input.kind === 'span')?.value ?? entry.name;
+		const short = scheme.replace(/:$/, '');
+		return short === entry.name ? scheme : `${scheme} (${entry.name})`;
+	};
 	let values = $state<BuilderValues>({});
 	let active = $state(false);
 	let pending: ((value: string | null) => void) | null = null;
@@ -43,7 +53,10 @@
 
 	const fields = $derived(addressFieldsOf(layout, values));
 	const layers = $derived(stackOf(values));
-	const tls = $derived(takesTLS(layout, values));
+	const options = $derived(stackOptions(layout, values));
+	// Which entries show their options: those whose options the URL sets, until toggled.
+	let expanded = $state<Record<string, boolean>>({});
+	const entryKey = (entry: { index: number; name: string }) => `${entry.index}:${entry.name}`;
 	const built = $derived(buildURL(layout, values));
 	const layerId = (index: number) => 'url-builder-layer-' + index;
 
@@ -53,6 +66,12 @@
 		const parsed = parseURL(initial);
 		layout = parsed?.layout ?? layouts[0];
 		values = initialValues(layout, parsed?.values ?? {});
+		expanded = Object.fromEntries(
+			stackOptions(layout, values).map((entry) => [
+				entryKey(entry),
+				entry.options.some((option) => values[optionField(option.key)])
+			])
+		);
 		opener = document.activeElement;
 		active = true;
 		return new Promise<string | null>((resolve) => {
@@ -113,6 +132,81 @@
 	onMount(() => () => settle(null));
 </script>
 
+{#snippet optionFields(entry: (typeof options)[number] | undefined)}
+	{#if entry && entry.options.length}
+		{@const set = entry.options.filter((option) => values[optionField(option.key)]).length}
+		<details
+			class="rounded-md border-l-2 border-line pl-3"
+			bind:open={expanded[entryKey(entry)]}
+			data-builder-options={entry.name}
+		>
+			<summary class="cursor-pointer py-0.5 text-xs text-fg-muted select-none">
+				{set ? t('builderOptionsSet', { count: set }) : t('builderOptions')}
+			</summary>
+			<div class="space-y-2 pt-1 pb-1">
+				{#each entry.options as option (option.key)}
+					{@render optionInput(option)}
+				{/each}
+				{#if entry.shared}
+					<p class="text-xs text-fg-muted">
+						{t('builderOptionsShared', { layer: t('builderLayer', { number: entry.shared }) })}
+					</p>
+				{/if}
+			</div>
+		</details>
+	{:else if entry?.shared}
+		<p class="border-l-2 border-line pl-3 text-xs text-fg-muted" data-builder-options={entry.name}>
+			{t('builderOptionsShared', {
+				layer:
+					entry.shared === layout.scheme
+						? entry.shared
+						: t('builderLayer', { number: entry.shared })
+			})}
+		</p>
+	{/if}
+{/snippet}
+
+{#snippet optionInput(option: LayerOption)}
+	{@const id = 'url-builder-opt-' + option.key}
+	{@const field = optionField(option.key)}
+	{#if option.kind === 'bool'}
+		<label class="flex items-center gap-2 text-sm">
+			<input
+				{id}
+				type="checkbox"
+				checked={values[field] === 'true'}
+				onchange={(event) => (values[field] = event.currentTarget.checked ? 'true' : '')}
+			/>
+			{t(`option.${option.key}` as MessageKey)}
+		</label>
+	{:else}
+		<Field {id} label={t(`option.${option.key}` as MessageKey)} optional>
+			{#snippet children()}
+				{#if option.kind === 'select'}
+					<select {id} class="input" bind:value={values[field]}>
+						{#each option.items ?? [] as item (item)}
+							<option value={item}>{item || t('builderOptionDefault')}</option>
+						{/each}
+					</select>
+				{:else}
+					<input
+						{id}
+						class="input font-mono text-[13px]"
+						type={option.kind === 'secret' ? 'password' : 'text'}
+						bind:value={values[field]}
+						placeholder={option.placeholder === '{host}'
+							? values.host?.trim() || undefined
+							: option.placeholder}
+						autocomplete={option.kind === 'secret' ? 'new-password' : 'off'}
+						autocapitalize="none"
+						spellcheck="false"
+					/>
+				{/if}
+			{/snippet}
+		</Field>
+	{/if}
+{/snippet}
+
 <dialog
 	bind:this={dialog}
 	class="m-auto w-[min(440px,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-fg shadow-xl"
@@ -147,12 +241,20 @@
 							value={layout.name}
 							onchange={(event) => selectLayout(event.currentTarget.value)}
 						>
-							{#each layouts as entry (entry.name)}
-								<option value={entry.name}>{entry.name}</option>
-							{/each}
+							<optgroup label={t('builderProxies')}>
+								{#each layouts.filter((entry) => entry.scheme) as entry (entry.name)}
+									<option value={entry.name}>{protocolLabel(entry)}</option>
+								{/each}
+							</optgroup>
+							<optgroup label={t('builderCommands')}>
+								{#each layouts.filter((entry) => !entry.scheme) as entry (entry.name)}
+									<option value={entry.name}>{protocolLabel(entry)}</option>
+								{/each}
+							</optgroup>
 						</select>
 					{/snippet}
 				</Field>
+				{@render optionFields(options[0])}
 				{#if layout.scheme}
 					<p class="text-xs text-fg-muted">{t('builderStackHint')}</p>
 					{#each layers as layer, index (index)}
@@ -194,6 +296,7 @@
 								<IconX class="size-4" aria-hidden="true" />
 							</IconButton>
 						</div>
+						{@render optionFields(options[index + 1])}
 					{/each}
 					<Button id="url-builder-add-layer" variant="ghost" onclick={appendLayer}>
 						<IconPlus class="size-4" aria-hidden="true" />
@@ -232,7 +335,7 @@
 					{@const id = 'url-builder-' + field.name}
 					<Field
 						{id}
-						label={t(field.label ?? `field.${field.name}`)}
+						label={t(field.label ?? (`field.${field.name}` as MessageKey))}
 						optional={field.option === true}
 					>
 						{#snippet children()}
@@ -264,45 +367,19 @@
 					</Field>
 				{/each}
 			</div>
-			{#if tls}
-				<div class="space-y-3" data-builder-tls>
-					<Field id="url-builder-tlsServerName" label={t('field.tlsServerName')} optional>
-						{#snippet children()}
-							<input
-								id="url-builder-tlsServerName"
-								class="input font-mono text-[13px]"
-								bind:value={values.tlsServerName}
-								placeholder={values.host?.trim() || undefined}
-								autocomplete="off"
-								autocapitalize="none"
-								spellcheck="false"
-							/>
-						{/snippet}
-					</Field>
-					<Field id="url-builder-tlsCAFile" label={t('field.tlsCAFile')} optional>
-						{#snippet children()}
-							<input
-								id="url-builder-tlsCAFile"
-								class="input font-mono text-[13px]"
-								bind:value={values.tlsCAFile}
-								placeholder="/etc/ssl/proxy-ca.pem"
-								autocomplete="off"
-								autocapitalize="none"
-								spellcheck="false"
-							/>
-						{/snippet}
-					</Field>
-					<label class="flex items-center gap-2 text-sm">
+			{#if layout.scheme && values.extra}
+				<Field id="url-builder-extra" label={t('builderExtra')} optional>
+					{#snippet children()}
 						<input
-							id="url-builder-tlsSkipVerify"
-							type="checkbox"
-							checked={values.tlsSkipVerify === 'true'}
-							onchange={(event) =>
-								(values.tlsSkipVerify = event.currentTarget.checked ? 'true' : '')}
+							id="url-builder-extra"
+							class="input font-mono text-[13px]"
+							bind:value={values.extra}
+							autocomplete="off"
+							autocapitalize="none"
+							spellcheck="false"
 						/>
-						{t('field.tlsSkipVerify')}
-					</label>
-				</div>
+					{/snippet}
+				</Field>
 			{/if}
 			<div>
 				<p id="{PREVIEW_ID}-label" class="field-label">{t('preview')}</p>

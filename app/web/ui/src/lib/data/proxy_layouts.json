@@ -223,15 +223,6 @@
 				"name": "port",
 				"kind": "text",
 				"value": "22"
-			},
-			{
-				"kind": "span",
-				"value": "?identity_file="
-			},
-			{
-				"name": "identity",
-				"kind": "file",
-				"option": true
 			}
 		],
 		"scheme": "ssh"

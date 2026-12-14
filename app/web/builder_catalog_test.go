@@ -106,3 +106,50 @@ func TestURLBuilderCatalogMatchesPermuteproxy(test *testing.T) {
 		test.Fatalf("%s no longer matches permuteproxy; rerun with UPDATE_GOLDEN=1 and check the catalog in %s", builderGolden, builderCatalog)
 	}
 }
+
+// Every option the URL builder offers for a layer is one permuteproxy takes from a URL on that layer, and the only
+// layer of the chain that may take it.
+func TestURLBuilderCatalogOptions(test *testing.T) {
+	data, err := os.ReadFile(builderCatalog)
+	if err != nil {
+		test.Fatal(err)
+	}
+	type options struct {
+		Options []struct {
+			Key  string `json:"key"`
+			Kind string `json:"kind"`
+		} `json:"options"`
+	}
+	var catalog struct {
+		Proxies  map[string]options `json:"proxies"`
+		Adapters []struct {
+			Name string `json:"name"`
+			options
+		} `json:"adapters"`
+	}
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		test.Fatal(err)
+	}
+	check := func(scheme string, layer options) {
+		for _, option := range layer.Options {
+			value := "x"
+			if option.Kind == "bool" {
+				value = "true"
+			}
+			if _, err := permuteproxy.ParseURI(scheme + "://proxy.example:1080?" + option.Key + "=" + value); err != nil {
+				test.Errorf("%s does not take %s: %v", scheme, option.Key, err)
+			}
+		}
+		if _, err := permuteproxy.ParseURI(scheme + "://proxy.example:1080?builder_unknown=x"); err == nil {
+			test.Errorf("%s takes any option, so the check above proves nothing", scheme)
+		}
+	}
+	for proxy, layer := range catalog.Proxies {
+		check(proxy, layer)
+	}
+	for _, adapter := range catalog.Adapters {
+		// socks5 takes no option of its own, so the adapter's are its only takers.
+		scheme := "socks5+" + adapter.Name
+		check(scheme, adapter.options)
+	}
+}

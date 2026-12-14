@@ -740,6 +740,16 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	click(wand);
 	await settle();
 	const select = dialog.querySelector<HTMLSelectElement>('#url-builder-protocol')!;
+	// Each protocol reads as its URL scheme, the command clients grouped after the proxies.
+	expect(
+		[...select.querySelectorAll('optgroup')].map((group) => [
+			group.label,
+			[...group.querySelectorAll('option')].map((option) => option.textContent)
+		])
+	).toEqual([
+		['Proxies', ['http', 'socks4', 'socks4a', 'socks5', 'socks5h', 'ssh', 'ss (shadowsocks)']],
+		['Commands (cmd:, nc:, exec:)', ['cmd: (command)', 'nc: (netcat)', 'exec:']]
+	]);
 	select.value = 'shadowsocks';
 	select.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
@@ -811,7 +821,7 @@ test('the URL builder stacks any layers under the protocol, over any network', a
 	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[2]);
 	await settle();
 	expect(layers()).toEqual(['tls', 'snappy']);
-	choose(dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!);
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!);
 	expect(preview()).toBe(
 		'socks5+tls+snappy://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
 	);
@@ -835,10 +845,10 @@ test('the URL builder stacks any layers under the protocol, over any network', a
 	click(Array.from(stack.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove"]'))[1]);
 	await settle();
 	select('url-builder-network', '');
-	choose(dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!);
-	dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!.checked = false;
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!);
+	dialog.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!.checked = false;
 	dialog
-		.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!
+		.querySelector<HTMLInputElement>('#url-builder-opt-tls_skip_verify')!
 		.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
 	expect(preview()).toBe('https://proxy.example:443');
