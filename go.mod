@@ -12,7 +12,9 @@ require (
 	github.com/kardianos/service v1.3.0
 	github.com/pkg/browser v0.0.0-20210911075715-681adbf594b8
 	github.com/prometheus/client_golang v1.24.1
-	github.com/shirou/gopsutil/v4 v4.26.11
+	// Pinned: later releases pull in ebitengine/purego on darwin, whose fakecgo
+	// clashes with goffi's (duplicated _cgo_init), breaking the macOS link.
+	github.com/shirou/gopsutil/v4 v4.24.8
 	github.com/wzshiming/anyproxy v0.10.0
 	github.com/wzshiming/bridge v0.15.0
 	github.com/wzshiming/cmux v0.6.0
@@ -43,7 +45,6 @@ require (
 	github.com/aead/chacha20 v0.0.0-20180709150244-8b13a72661da // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/edsrzf/mmap-go v1.2.0 // indirect
 	github.com/felixge/httpsnoop v1.0.3 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
@@ -60,6 +61,7 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.70.1 // indirect
 	github.com/prometheus/procfs v0.21.1 // indirect
+	github.com/shoenig/go-m1cpu v0.1.6 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 // indirect
