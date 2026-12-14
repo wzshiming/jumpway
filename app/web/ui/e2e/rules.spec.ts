@@ -320,8 +320,18 @@ test('Cancel sits between Save & Apply and Duplicate/Delete: clean leaves at onc
 	failures.allow = expected400;
 	const native = dialogs(page);
 	const cancel = () => form(page).getByRole('button', { name: 'Cancel', exact: true });
+	// The editor shows before its own reads answer; leaving while they are in flight aborts them, and
+	// Chrome reports an aborted fetch as a failed request. Each visit leaves once they are done.
+	const editorLoaded = () =>
+		Promise.all(
+			['/apis/configs/rules/office', '/apis/configs/web-ui'].map((path) =>
+				page.waitForResponse((response) => new URL(response.url()).pathname === path)
+			)
+		);
+	let loaded = editorLoaded();
 	await page.goto('/#/rules/office');
 	await expect(heading(page)).toHaveText('office');
+	await loaded;
 	await expect(form(page).locator('[data-form-actions] button')).toHaveText([
 		'Save & Apply',
 		'Cancel',
@@ -337,8 +347,10 @@ test('Cancel sits between Save & Apply and Duplicate/Delete: clean leaves at onc
 	expect(api.writes).toEqual([]);
 
 	// Back lands on the editor: Cancel was an ordinary navigation, not a replaced entry.
+	loaded = editorLoaded();
 	await page.goBack();
 	await expect(heading(page)).toHaveText('office');
+	await loaded;
 	await page.goForward();
 	await expect(heading(page)).toHaveText('Overview');
 	await newRule(page).click();

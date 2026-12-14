@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"net/netip"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -82,17 +81,19 @@ type targetKey struct {
 }
 
 type live struct {
-	id      uint64
-	rule    *Rule
-	client  string
-	pending netip.AddrPort
-	process sockowner.Process
-	target  string
-	via     string
-	path    []PathHop
-	started time.Time
-	count   *counter
-	conn    *conn
+	id     uint64
+	rule   *Rule
+	client string
+	// clientNetwork is the transport the client reached this machine over: tcp or udp.
+	clientNetwork string
+	pending       sockowner.Socket
+	process       sockowner.Process
+	target        string
+	via           string
+	path          []PathHop
+	started       time.Time
+	count         *counter
+	conn          *conn
 }
 
 func NewRegistry() *Registry {

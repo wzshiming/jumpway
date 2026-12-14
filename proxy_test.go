@@ -44,7 +44,7 @@ func TestRunProxyClientAddr(test *testing.T) {
 			}
 			clients := make(chan string, 1)
 			dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
-				clients <- ClientAddr(ctx)
+				clients <- clientAddrString(ctx)
 				return local.LOCAL.DialContext(ctx, network, address)
 			})
 			done := make(chan error, 1)
@@ -340,7 +340,7 @@ func TestRunProxyVirtualListener(t *testing.T) {
 	listener := &virtualTestListener{conns: make(chan net.Conn), done: make(chan struct{})}
 	clients := make(chan string, 1)
 	dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
-		clients <- ClientAddr(ctx)
+		clients <- clientAddrString(ctx)
 		return local.LOCAL.DialContext(ctx, network, address)
 	})
 	done := make(chan error, 1)

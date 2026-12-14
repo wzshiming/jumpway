@@ -524,9 +524,12 @@ func TestLiveClients(t *testing.T) {
 	dial(registry.Rule("a"), &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1001}, "example.com:443")
 	dial(registry.Rule("b"), &net.TCPAddr{IP: net.ParseIP("::ffff:127.0.0.1"), Port: 1002}, "example.org:80")
 	dial(registry.Rule("a"), nil, "example.net:22")
+	// A client that reached this machine over UDP, such as a SOCKS5 UDP association, keeps its transport.
+	dial(registry.Rule("b"), &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1003}, "example.org:53")
 	want := []LiveClient{
-		{ID: 1, Rule: "a", Client: netip.MustParseAddrPort("127.0.0.1:1001"), Target: "example.com:443"},
-		{ID: 2, Rule: "b", Client: netip.MustParseAddrPort("127.0.0.1:1002"), Target: "example.org:80"},
+		{ID: 1, Rule: "a", Network: "tcp", Client: netip.MustParseAddrPort("127.0.0.1:1001"), Target: "example.com:443"},
+		{ID: 2, Rule: "b", Network: "tcp", Client: netip.MustParseAddrPort("127.0.0.1:1002"), Target: "example.org:80"},
+		{ID: 4, Rule: "b", Network: "udp", Client: netip.MustParseAddrPort("127.0.0.1:1003"), Target: "example.org:53"},
 	}
 	if got := registry.LiveClients(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("LiveClients = %+v, want %+v", got, want)

@@ -15,17 +15,28 @@ import (
 
 func TestClientAddr(t *testing.T) {
 	ctx := context.Background()
-	if got := ClientAddr(ctx); got != "" {
-		t.Fatalf("ClientAddr() = %q, want empty address", got)
+	if got := ClientAddr(ctx); got != nil {
+		t.Fatalf("ClientAddr() = %v, want nil", got)
 	}
-	addr := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
-	ctx = WithClientAddr(ctx, addr)
-	if got := ClientAddr(ctx); got != addr.String() {
-		t.Fatalf("ClientAddr() = %q, want %q", got, addr.String())
+	for _, addr := range []net.Addr{
+		&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345},
+		&net.UDPAddr{IP: net.ParseIP("::1"), Port: 53},
+	} {
+		if got := ClientAddr(WithClientAddr(ctx, addr)); got != addr {
+			t.Fatalf("ClientAddr() = %v, want %v", got, addr)
+		}
 	}
-	if got := ClientAddr(WithClientAddr(ctx, nil)); got != "" {
-		t.Fatalf("ClientAddr(nil) = %q, want empty address", got)
+	if got := ClientAddr(WithClientAddr(WithClientAddr(ctx, &net.TCPAddr{}), nil)); got != nil {
+		t.Fatalf("ClientAddr(nil) = %v, want nil", got)
 	}
+}
+
+// clientAddrString is the client address in ctx as a string, empty without one.
+func clientAddrString(ctx context.Context) string {
+	if addr := ClientAddr(ctx); addr != nil {
+		return addr.String()
+	}
+	return ""
 }
 
 func TestRunForwardPassesClientAddr(t *testing.T) {
@@ -37,7 +48,7 @@ func TestRunForwardPassesClientAddr(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	addresses := make(chan string, 1)
 	dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
-		addresses <- ClientAddr(ctx)
+		addresses <- clientAddrString(ctx)
 		return local.LOCAL.DialContext(ctx, network, address)
 	})
 	done := make(chan error, 1)

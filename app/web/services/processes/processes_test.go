@@ -123,6 +123,70 @@ func TestReport(t *testing.T) {
 	}
 }
 
+func TestReportCapturedFlows(t *testing.T) {
+	const self, browser, game = 100, 200, 300
+	b := build{
+		self: self,
+		clients: []metrics.LiveClient{
+			// Captured by the TUN entry: the client is the app's own socket on the TUN address.
+			{ID: 1, Rule: "work", Network: "tcp", Client: netip.MustParseAddrPort("198.18.0.1:50001"), Target: "203.0.113.1:443"},
+			// Captured by the TPROXY entry: the client is the app's socket on the LAN address.
+			{ID: 2, Rule: "work", Network: "tcp", Client: netip.MustParseAddrPort("192.168.1.5:50002"), Target: "203.0.113.2:443"},
+			{ID: 3, Rule: "work", Network: "udp", Client: netip.MustParseAddrPort("192.168.1.5:50003"), Target: "203.0.113.3:443"},
+			// One unconnected socket on [::] sends two sessions; the oldest names it.
+			{ID: 5, Rule: "work", Network: "udp", Client: netip.MustParseAddrPort("192.168.1.5:50004"), Target: "203.0.113.5:3478"},
+			{ID: 4, Rule: "work", Network: "udp", Client: netip.MustParseAddrPort("192.168.1.5:50004"), Target: "203.0.113.4:3478"},
+			// A TCP client of the same address as a UDP socket is not that socket.
+			{ID: 6, Rule: "work", Network: "tcp", Client: netip.MustParseAddrPort("192.168.1.5:50005"), Target: "203.0.113.6:443"},
+			// A client whose socket now talks to another peer, as after a port is reused.
+			{ID: 7, Rule: "work", Network: "tcp", Client: netip.MustParseAddrPort("192.168.1.5:50006"), Target: "203.0.113.7:443"},
+		},
+		localIPs: []netip.Addr{netip.MustParseAddr("192.168.1.5")},
+		info: func(pid int32) Info {
+			return map[int32]Info{self: {Name: "jumpway"}, browser: {Name: "browser"}, game: {Name: "game"}}[pid]
+		},
+	}
+	stats := []gnet.ConnectionStat{
+		// The TPROXY entry accepts the captured connection as its target.
+		tcp(self, "ESTABLISHED", "203.0.113.2:443", "192.168.1.5:50002"),
+		tcp(browser, "ESTABLISHED", "198.18.0.1:50001", "203.0.113.1:443"),
+		tcp(browser, "ESTABLISHED", "192.168.1.5:50002", "203.0.113.2:443"),
+		udp(browser, "192.168.1.5:50003", "203.0.113.3:443"),
+		udp(game, "[::]:50004", ""),
+		udp(game, "0.0.0.0:50005", ""),
+		tcp(game, "ESTABLISHED", "192.168.1.5:50006", "198.51.100.1:443"),
+		tcp(game, "ESTABLISHED", "192.168.1.5:50007", "203.0.113.8:443"),
+	}
+	report := b.report(stats)
+	want := Report{
+		Processes: []Process{
+			{PID: self, Name: "jumpway", Self: true, Counts: Counts{Self: 1}, Sockets: []Socket{
+				{Proto: "tcp", Family: 4, State: "ESTABLISHED", Local: "203.0.113.2:443", Remote: "192.168.1.5:50002", Route: RouteSelf},
+			}},
+			{PID: browser, Name: "browser", Counts: Counts{Proxied: 3}, Sockets: []Socket{
+				{Proto: "tcp", Family: 4, State: "ESTABLISHED", Local: "192.168.1.5:50002", Remote: "203.0.113.2:443", Route: RouteProxied,
+					Connection: &Connection{ID: 2, Rule: "work", Target: "203.0.113.2:443"}},
+				{Proto: "tcp", Family: 4, State: "ESTABLISHED", Local: "198.18.0.1:50001", Remote: "203.0.113.1:443", Route: RouteProxied,
+					Connection: &Connection{ID: 1, Rule: "work", Target: "203.0.113.1:443"}},
+				{Proto: "udp", Family: 4, Local: "192.168.1.5:50003", Remote: "203.0.113.3:443", Route: RouteProxied,
+					Connection: &Connection{ID: 3, Rule: "work", Target: "203.0.113.3:443"}},
+			}},
+			{PID: game, Name: "game", Counts: Counts{Proxied: 1, Direct: 2, Listen: 1}, Sockets: []Socket{
+				{Proto: "udp", Family: 6, Local: "[::]:50004", Route: RouteProxied,
+					Connection: &Connection{ID: 4, Rule: "work", Target: "203.0.113.4:3478"}},
+				{Proto: "tcp", Family: 4, State: "ESTABLISHED", Local: "192.168.1.5:50006", Remote: "198.51.100.1:443", Route: RouteDirect},
+				{Proto: "tcp", Family: 4, State: "ESTABLISHED", Local: "192.168.1.5:50007", Remote: "203.0.113.8:443", Route: RouteDirect},
+				{Proto: "udp", Family: 4, Local: "0.0.0.0:50005", Route: RouteListen},
+			}},
+		},
+	}
+	if !reflect.DeepEqual(report, want) {
+		got, _ := json.MarshalIndent(report, "", "  ")
+		expected, _ := json.MarshalIndent(want, "", "  ")
+		t.Fatalf("report =\n%s\nwant\n%s", got, expected)
+	}
+}
+
 func TestGetReusesRecentScan(t *testing.T) {
 	now := time.Unix(1000, 0)
 	scans, lookups := 0, 0

@@ -11,6 +11,7 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/sockowner"
 )
 
 type dialer struct {
@@ -104,7 +105,6 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	entry := &live{
 		id:      registry.nextID.Add(1),
 		rule:    d.rule,
-		client:  jumpway.ClientAddr(ctx),
 		target:  address,
 		via:     key.via,
 		path:    path,
@@ -112,9 +112,14 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		count:   newCounter(registry.lastTick),
 		conn:    wrapped,
 	}
+	if client := jumpway.ClientAddr(ctx); client != nil {
+		entry.client = client.String()
+		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
+		entry.clientNetwork = clientTransport(client.Network())
+	}
 	if len(d.rule.ways[Listen]) == 0 {
 		if addr, err := netip.ParseAddrPort(entry.client); err == nil && addr.Addr().Unmap().IsLoopback() {
-			entry.pending = netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())
+			entry.pending = sockowner.Socket{Network: entry.clientNetwork, Addr: netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())}
 		}
 	}
 	wrapped.extra = entry.count
@@ -125,4 +130,12 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		registry.mu.Unlock()
 	}
 	return wrapped, nil
+}
+
+// clientTransport is udp for a client that reached this machine over UDP, else tcp.
+func clientTransport(network string) string {
+	if network == "udp" || network == "udp4" || network == "udp6" {
+		return "udp"
+	}
+	return "tcp"
 }
