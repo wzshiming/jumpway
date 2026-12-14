@@ -1,45 +1,5 @@
 [
 	{
-		"name": "https",
-		"inputs": [
-			{
-				"kind": "span",
-				"value": "https://"
-			},
-			{
-				"name": "username",
-				"kind": "text",
-				"option": true
-			},
-			{
-				"kind": "span",
-				"value": ":"
-			},
-			{
-				"name": "password",
-				"kind": "password",
-				"option": true
-			},
-			{
-				"kind": "span",
-				"value": "@"
-			},
-			{
-				"name": "host",
-				"kind": "text"
-			},
-			{
-				"kind": "span",
-				"value": ":"
-			},
-			{
-				"name": "port",
-				"kind": "text",
-				"value": "443"
-			}
-		]
-	},
-	{
 		"name": "http",
 		"inputs": [
 			{
@@ -77,7 +37,8 @@
 				"kind": "text",
 				"value": "80"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "socks4",
@@ -108,7 +69,8 @@
 				"kind": "text",
 				"value": "1080"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "socks4a",
@@ -139,7 +101,8 @@
 				"kind": "text",
 				"value": "1080"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "socks5",
@@ -179,7 +142,8 @@
 				"kind": "text",
 				"value": "1080"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "socks5h",
@@ -219,7 +183,8 @@
 				"kind": "text",
 				"value": "1080"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "ssh",
@@ -268,7 +233,8 @@
 				"kind": "file",
 				"option": true
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "shadowsocks",
@@ -325,7 +291,8 @@
 				"kind": "text",
 				"value": "8379"
 			}
-		]
+		],
+		"layers": true
 	},
 	{
 		"name": "command",
@@ -354,6 +321,20 @@
 				"label": "field.commandPrefix",
 				"option": true,
 				"placeholder": "ssh jump"
+			}
+		]
+	},
+	{
+		"name": "exec",
+		"inputs": [
+			{
+				"kind": "span",
+				"value": "exec:"
+			},
+			{
+				"name": "command",
+				"kind": "text",
+				"placeholder": "docker exec -i ctr"
 			}
 		]
 	}

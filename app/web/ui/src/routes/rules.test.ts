@@ -758,6 +758,76 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	expect(chain()).toContain('Hop 1 \u00b7 exit node ss://ss.example:8379');
 });
 
+test('the URL builder carries a proxy over TLS, QUIC or a unix socket, compressed or not', async () => {
+	await render('#/rules/office');
+	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	click(button('Build\u2026', row.parentElement!)!);
+	await settle();
+	const dialog = target.querySelector<HTMLDialogElement>(
+		'dialog[open][aria-labelledby="url-builder-title"]'
+	)!;
+	const select = (id: string, value: string) => {
+		const element = dialog.querySelector<HTMLSelectElement>('#' + id)!;
+		element.value = value;
+		element.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+	};
+	const value = (id: string) =>
+		dialog.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)?.value;
+	const preview = () => dialog.querySelector('output')!.textContent!.trim();
+	const fieldIds = () =>
+		Array.from(
+			dialog.querySelectorAll<HTMLElement>('[data-builder-fields] :is(input, select)')
+		).map((element) => element.id);
+
+	expect(value('url-builder-transport')).toBe('tcp');
+	expect(value('url-builder-compression')).toBe('');
+	expect(dialog.querySelector('#url-builder-tlsSkipVerify')).toBeNull();
+	select('url-builder-transport', 'tls');
+	select('url-builder-compression', 'snappy');
+	choose(dialog.querySelector<HTMLInputElement>('#url-builder-tlsSkipVerify')!);
+	expect(preview()).toBe(
+		'socks5+snappy+tls://demo:placeholder@hop-a.example:1080?tls_skip_verify=true'
+	);
+
+	// HTTP over TLS is https://, and the port moves from 80 to 443 while it is the default.
+	select('url-builder-protocol', 'http');
+	expect(value('url-builder-port')).toBe('80');
+	type('url-builder-host', 'proxy.example');
+	select('url-builder-transport', 'tls');
+	expect(value('url-builder-port')).toBe('443');
+	expect(preview()).toBe('https://proxy.example:443');
+
+	// A unix socket takes a path in place of host and port, and no TLS options.
+	select('url-builder-protocol', 'ssh');
+	select('url-builder-transport', 'unix');
+	expect(fieldIds()).toEqual([
+		'url-builder-username',
+		'url-builder-password',
+		'url-builder-path',
+		'url-builder-identity'
+	]);
+	expect(dialog.querySelector('#url-builder-tlsServerName')).toBeNull();
+	expect(button('Use URL', dialog)?.disabled).toBe(true);
+	expect(dialog.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+		'An absolute socket path is required.'
+	);
+	type('url-builder-path', '/run/proxy.sock');
+	expect(preview()).toBe('ssh+unix:///run/proxy.sock');
+	dialog.querySelector('form')!.requestSubmit();
+	await settle();
+	expect(row.value).toBe('ssh+unix:///run/proxy.sock');
+
+	// The layers are read back from the row.
+	click(button('Build\u2026', row.parentElement!)!);
+	await settle();
+	expect(value('url-builder-protocol')).toBe('ssh');
+	expect(value('url-builder-transport')).toBe('unix');
+	expect(value('url-builder-path')).toBe('/run/proxy.sock');
+	click(button('Cancel', dialog));
+	await settle();
+});
+
 test('the URL builder offers command and netcat hops with a single raw command field', async () => {
 	await render('#/rules/office');
 	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;

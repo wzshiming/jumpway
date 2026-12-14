@@ -561,7 +561,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await expect(dialog.getByLabel('Password')).toHaveValue('placeholder');
 	await expect(dialog.getByLabel('Password')).toHaveAttribute('type', 'password');
 	await expect(dialog.getByLabel('Host')).toHaveValue('hop-a.example');
-	await expect(dialog.getByLabel('Port')).toHaveValue('1080');
+	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('1080');
 	const preview = dialog.locator('output');
 	await expect(preview).toHaveText('socks5://demo:placeholder@hop-a.example:1080');
 
@@ -588,7 +588,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await wand.click();
 	await dialog.getByLabel('Protocol').selectOption('shadowsocks');
 	await expect(dialog.getByLabel('Encryption method')).toHaveValue('aes-256-gcm');
-	await expect(dialog.getByLabel('Port')).toHaveValue('8379');
+	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('8379');
 	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
 	await expect(dialog.locator('#url-builder-hint')).toHaveText(
 		'Host, a numeric port, encryption method, and password are required.'
@@ -605,7 +605,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await expect(dialog.getByLabel('Encryption method')).toHaveValue('aes-256-gcm');
 	await expect(dialog.getByLabel('Password')).toHaveValue('secret');
 	await dialog.getByLabel('Protocol').selectOption('ssh');
-	await expect(dialog.getByLabel('Port')).toHaveValue('22');
+	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('22');
 	await dialog.getByLabel('Username').fill('user');
 	await dialog.getByLabel('Host').fill('host');
 	await dialog.getByLabel('Identity file').fill('~/.ssh/id_ed25519');
@@ -636,6 +636,63 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await expect(row).toHaveValue('socks5://[::1]:1080');
 });
 
+test('the URL builder: a proxy over TLS, QUIC or a unix socket, compressed or not', async ({
+	page
+}) => {
+	await page.goto('/#/rules/office');
+	const row = page.locator('input[id^="exit-url-"]').first();
+	const wand = row.locator('..').getByRole('button', { name: 'Build…' });
+	await wand.click();
+	const dialog = builder(page);
+	const preview = dialog.locator('output');
+	const transport = dialog.getByLabel('Transport');
+	const port = dialog.getByLabel('Port', { exact: true });
+
+	await expect(transport).toHaveValue('tcp');
+	await expect(dialog.getByLabel('Compression')).toHaveValue('');
+	await expect(dialog.getByLabel('Skip certificate verification')).toHaveCount(0);
+	await transport.selectOption('quic');
+	await dialog.getByLabel('Compression').selectOption('zstd');
+	await dialog.getByLabel('TLS server name').fill('proxy.example');
+	await dialog.getByLabel('Skip certificate verification').check();
+	await expect(preview).toHaveText(
+		'socks5+zstd+quic://demo:placeholder@hop-a.example:1080?tls_server_name=proxy.example&tls_skip_verify=true'
+	);
+
+	await dialog.getByLabel('Protocol').selectOption('http');
+	await expect(port).toHaveValue('80');
+	await dialog.getByLabel('Host').fill('proxy.example');
+	await transport.selectOption('tls');
+	await expect(port).toHaveValue('443');
+	await expect(preview).toHaveText('https://proxy.example:443');
+	await dialog.getByRole('button', { name: 'Use URL' }).click();
+	await expect(row).toHaveValue('https://proxy.example:443');
+
+	await wand.click();
+	await expect(dialog.getByLabel('Protocol')).toHaveValue('http');
+	await expect(transport).toHaveValue('tls');
+	await dialog.getByLabel('Protocol').selectOption('ssh');
+	await transport.selectOption('unix');
+	await expect(dialog.getByLabel('Host')).toHaveCount(0);
+	await expect(port).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
+	await expect(dialog.locator('#url-builder-hint')).toHaveText(
+		'An absolute socket path is required.'
+	);
+	await dialog.getByLabel('Socket path').fill('/run/proxy.sock');
+	await expect(preview).toHaveText('ssh+unix:///run/proxy.sock');
+	await dialog.getByRole('button', { name: 'Use URL' }).click();
+	await expect(row).toHaveValue('ssh+unix:///run/proxy.sock');
+
+	await wand.click();
+	await dialog.getByLabel('Protocol').selectOption('exec');
+	await expect(dialog.getByLabel('Transport')).toHaveCount(0);
+	await dialog.getByLabel('Command').fill('docker exec -i ctr');
+	await expect(preview).toHaveText('exec:docker exec -i ctr');
+	await dialog.getByRole('button', { name: 'Use URL' }).click();
+	await expect(row).toHaveValue('exec:docker exec -i ctr');
+});
+
 test('the URL builder: command and netcat hops take one raw command field, no host or port', async ({
 	page,
 	api
@@ -655,7 +712,7 @@ test('the URL builder: command and netcat hops take one raw command field, no ho
 	await protocol.selectOption('command');
 	await expect(fields).toHaveCount(1);
 	await expect(dialog.getByLabel('Host')).toHaveCount(0);
-	await expect(dialog.getByLabel('Port')).toHaveCount(0);
+	await expect(dialog.getByLabel('Port', { exact: true })).toHaveCount(0);
 	await expect(command).toHaveValue('');
 	await expect(command).toHaveAttribute('placeholder', 'nc %h %p');
 	await expect(preview).toHaveText('cmd:');

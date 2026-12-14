@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { buildURL, fieldsOf, initialValues, layoutFor, layouts, parseURL } from './urlBuilder';
+import {
+	addressFieldsOf,
+	buildURL,
+	changeLayer,
+	defaultPort,
+	fieldsOf,
+	initialValues,
+	layerFieldsOf,
+	layoutFor,
+	layouts,
+	parseURL
+} from './urlBuilder';
 
 const layout = (name: string) => {
 	const found = layoutFor(name);
@@ -8,9 +19,8 @@ const layout = (name: string) => {
 };
 
 describe('layouts', () => {
-	test('ship the ten protocols in order with ss/cmd/nc as aliases', () => {
+	test('ship the ten protocols in order with ss/cmd/nc as aliases and https as http over TLS', () => {
 		expect(layouts.map((entry) => entry.name)).toEqual([
-			'https',
 			'http',
 			'socks4',
 			'socks4a',
@@ -19,7 +29,8 @@ describe('layouts', () => {
 			'ssh',
 			'shadowsocks',
 			'command',
-			'netcat'
+			'netcat',
+			'exec'
 		]);
 		expect(layoutFor('ss')?.name).toBe('shadowsocks');
 		expect(layoutFor('SOCKS5')?.name).toBe('socks5');
@@ -40,17 +51,27 @@ describe('layouts', () => {
 			'port',
 			'identity'
 		]);
+		const layers = {
+			transport: 'tcp',
+			compression: '',
+			path: '',
+			tlsServerName: '',
+			tlsCAFile: '',
+			tlsSkipVerify: ''
+		};
 		expect(initialValues(layout('shadowsocks'))).toEqual({
 			encrypto: 'aes-256-gcm',
 			password: '',
 			host: '',
-			port: '8379'
+			port: '8379',
+			...layers
 		});
 		expect(initialValues(layout('http'), { host: 'h', port: undefined })).toEqual({
 			username: '',
 			password: '',
 			host: 'h',
-			port: '80'
+			port: '80',
+			...layers
 		});
 	});
 
@@ -165,7 +186,10 @@ describe('parseURL', () => {
 				host: 'h',
 				port: '1080',
 				identity: '',
-				encrypto: 'u'
+				encrypto: 'u',
+				tlsServerName: '',
+				tlsCAFile: '',
+				tlsSkipVerify: ''
 			}
 		});
 		expect(parseURL('ss://aes-256-gcm:secret@host:8379')?.values).toMatchObject({
@@ -241,6 +265,146 @@ describe('command layouts', () => {
 		]) {
 			const parsed = parseURL(input)!;
 			expect(buildURL(parsed.layout, parsed.values).url).toBe(url);
+		}
+	});
+});
+
+describe('layered proxies', () => {
+	test('only proxies take layers, and the layer fields follow the transport', () => {
+		expect(layouts.filter((entry) => entry.layers).map((entry) => entry.name)).toEqual([
+			'http',
+			'socks4',
+			'socks4a',
+			'socks5',
+			'socks5h',
+			'ssh',
+			'shadowsocks'
+		]);
+		expect(layerFieldsOf(layout('command'), {})).toEqual([]);
+		expect(layerFieldsOf(layout('socks5'), { transport: 'tcp' })).toEqual([
+			'transport',
+			'compression'
+		]);
+		expect(layerFieldsOf(layout('socks5'), { transport: 'quic' })).toEqual([
+			'transport',
+			'compression',
+			'tlsServerName',
+			'tlsCAFile',
+			'tlsSkipVerify'
+		]);
+	});
+
+	test('the scheme joins the proxy, its compression and its transport', () => {
+		const socks5 = layout('socks5');
+		const base = { host: 'h', port: '1080' };
+		expect(buildURL(socks5, { ...base, transport: 'tcp', compression: '' }).url).toBe(
+			'socks5://h:1080'
+		);
+		expect(buildURL(socks5, { ...base, transport: 'tls', compression: 'snappy' }).url).toBe(
+			'socks5+snappy+tls://h:1080'
+		);
+		expect(
+			buildURL(layout('http'), { host: 'h', port: '8443', transport: 'quic', compression: 'zstd' })
+				.url
+		).toBe('http+zstd+quic://h:8443');
+		expect(
+			buildURL(layout('shadowsocks'), {
+				encrypto: 'aes-256-gcm',
+				password: 'p',
+				host: 'h',
+				transport: 'tcp',
+				compression: 'lz4'
+			}).url
+		).toBe('ss+lz4://aes-256-gcm:p@h:8379');
+	});
+
+	test('HTTP over TLS alone is https:// on 443, and the port follows the default', () => {
+		const http = layout('http');
+		expect(defaultPort(http, { transport: 'tls' })).toBe('443');
+		expect(defaultPort(http, { transport: 'tls', compression: 'zstd' })).toBe('80');
+		expect(buildURL(http, { host: 'h', transport: 'tls' }).url).toBe('https://h:443');
+		const values = initialValues(http, { host: 'h' });
+		const tls = changeLayer(http, values, 'transport', 'tls');
+		expect(tls.port).toBe('443');
+		expect(changeLayer(http, { ...tls, port: '8443' }, 'transport', 'tcp').port).toBe('8443');
+		expect(changeLayer(http, tls, 'transport', 'tcp').port).toBe('80');
+	});
+
+	test('TLS options go in the query, only over TLS or QUIC', () => {
+		const values = {
+			host: 'h',
+			port: '1080',
+			tlsServerName: ' proxy.example ',
+			tlsCAFile: '/etc/ca.pem',
+			tlsSkipVerify: 'true'
+		};
+		expect(buildURL(layout('socks5'), { ...values, transport: 'tls' }).url).toBe(
+			'socks5+tls://h:1080?tls_server_name=proxy.example&tls_ca_file=%2Fetc%2Fca.pem&tls_skip_verify=true'
+		);
+		expect(buildURL(layout('socks5'), { ...values, transport: 'tcp' }).url).toBe('socks5://h:1080');
+		expect(
+			buildURL(layout('ssh'), { ...values, port: '22', identity: '~/k', transport: 'tls' }).url
+		).toBe(
+			'ssh+tls://h:22?identity_file=~%2Fk&tls_server_name=proxy.example&tls_ca_file=%2Fetc%2Fca.pem&tls_skip_verify=true'
+		);
+	});
+
+	test('a unix socket takes a path in place of host and port', () => {
+		const ssh = layout('ssh');
+		expect(addressFieldsOf(ssh, { transport: 'unix' }).map((field) => field.name)).toEqual([
+			'username',
+			'password',
+			'path',
+			'identity'
+		]);
+		expect(buildURL(ssh, { transport: 'unix', path: '/run/proxy.sock' })).toEqual({
+			url: 'ssh+unix:///run/proxy.sock',
+			valid: true,
+			hint: null
+		});
+		expect(
+			buildURL(ssh, { transport: 'unix', username: 'u', password: 'p', path: '/run/p.sock' }).url
+		).toBe('ssh+unix://u:p@/run/p.sock');
+		expect(buildURL(ssh, { transport: 'unix', path: 'run/p.sock' })).toMatchObject({
+			valid: false,
+			hint: 'builderPathHint'
+		});
+	});
+
+	test('parseURL reads every layer back', () => {
+		for (const golden of [
+			'socks5+snappy+tls://u:p@h:1080?tls_skip_verify=true',
+			'http+zstd+quic://h:8443?tls_server_name=proxy.example',
+			'https://h:443',
+			'ssh+unix:///run/proxy.sock',
+			'ssh+unix://u:p%40ss@/run/proxy.sock?identity_file=~%2Fk',
+			'ss+lz4://aes-256-gcm:secret@host:8379',
+			'exec:docker exec -i ctr'
+		]) {
+			const parsed = parseURL(golden);
+			expect(parsed, golden).not.toBeNull();
+			const values = initialValues(parsed!.layout, parsed!.values);
+			expect(buildURL(parsed!.layout, values).url).toBe(golden);
+		}
+		expect(parseURL('https://h')?.values).toMatchObject({ transport: 'tls', port: undefined });
+		expect(initialValues(layout('http'), parseURL('https://h')!.values).port).toBe('443');
+		expect(parseURL('ssh+unix://u:p%40ss@/run/proxy.sock')?.values).toMatchObject({
+			username: 'u',
+			password: 'p@ss',
+			path: '/run/proxy.sock'
+		});
+	});
+
+	test('parseURL refuses layers the builder does not offer', () => {
+		for (const url of [
+			'socks5+tls+snappy://h:1',
+			'socks5+tls+quic://h:1',
+			'socks5+bogus://h:1',
+			'cmd+tls://h:1',
+			'tls://h:1',
+			'snappy:'
+		]) {
+			expect(parseURL(url), url).toBeNull();
 		}
 	});
 });

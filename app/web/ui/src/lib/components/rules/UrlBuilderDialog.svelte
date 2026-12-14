@@ -3,12 +3,17 @@
 	import { closeModal, openModal } from '../../dialog';
 	import { t } from '../../i18n.svelte';
 	import {
+		addressFieldsOf,
 		buildURL,
-		fieldsOf,
+		changeLayer,
+		COMPRESSIONS,
 		initialValues,
+		layerFieldsOf,
 		layouts,
 		parseURL,
+		TRANSPORTS,
 		type BuilderValues,
+		type LayerField,
 		type ProxyLayout
 	} from '../../urlBuilder';
 	import Button from '../ui/Button.svelte';
@@ -25,7 +30,8 @@
 	let pending: ((value: string | null) => void) | null = null;
 	let opener: Element | null = null;
 
-	const fields = $derived(fieldsOf(layout));
+	const fields = $derived(addressFieldsOf(layout, values));
+	const layerFields = $derived(layerFieldsOf(layout, values));
 	const built = $derived(buildURL(layout, values));
 
 	// Resolves with the chosen URL, or null on Cancel, Escape and unmount; one question at a time.
@@ -62,6 +68,10 @@
 		if (!next) return;
 		layout = next;
 		values = initialValues(next);
+	}
+
+	function setLayer(field: LayerField, value: string) {
+		values = changeLayer(layout, values, field, value);
 	}
 
 	onMount(() => () => settle(null));
@@ -138,6 +148,81 @@
 					</Field>
 				{/each}
 			</div>
+			{#if layerFields.length}
+				<fieldset class="space-y-3 border-t border-line pt-3" data-builder-layers>
+					<legend class="field-label">{t('builderLayers')}</legend>
+					<div class="grid grid-cols-2 gap-3">
+						<Field id="url-builder-transport" label={t('field.transport')}>
+							{#snippet children()}
+								<select
+									id="url-builder-transport"
+									class="input"
+									value={values.transport}
+									onchange={(event) => setLayer('transport', event.currentTarget.value)}
+								>
+									{#each TRANSPORTS as transport (transport)}
+										<option value={transport}>{t(`transport.${transport}`)}</option>
+									{/each}
+								</select>
+							{/snippet}
+						</Field>
+						<Field id="url-builder-compression" label={t('field.compression')}>
+							{#snippet children()}
+								<select
+									id="url-builder-compression"
+									class="input"
+									value={values.compression}
+									onchange={(event) => setLayer('compression', event.currentTarget.value)}
+								>
+									{#each COMPRESSIONS as compression (compression)}
+										<option value={compression}>
+											{compression || t('compression.none')}
+										</option>
+									{/each}
+								</select>
+							{/snippet}
+						</Field>
+					</div>
+					{#if layerFields.includes('tlsServerName')}
+						<Field id="url-builder-tlsServerName" label={t('field.tlsServerName')} optional>
+							{#snippet children()}
+								<input
+									id="url-builder-tlsServerName"
+									class="input font-mono text-[13px]"
+									bind:value={values.tlsServerName}
+									placeholder={values.host?.trim() || undefined}
+									autocomplete="off"
+									autocapitalize="none"
+									spellcheck="false"
+								/>
+							{/snippet}
+						</Field>
+						<Field id="url-builder-tlsCAFile" label={t('field.tlsCAFile')} optional>
+							{#snippet children()}
+								<input
+									id="url-builder-tlsCAFile"
+									class="input font-mono text-[13px]"
+									bind:value={values.tlsCAFile}
+									placeholder="/etc/ssl/proxy-ca.pem"
+									autocomplete="off"
+									autocapitalize="none"
+									spellcheck="false"
+								/>
+							{/snippet}
+						</Field>
+						<label class="flex items-center gap-2 text-sm">
+							<input
+								id="url-builder-tlsSkipVerify"
+								type="checkbox"
+								checked={values.tlsSkipVerify === 'true'}
+								onchange={(event) =>
+									(values.tlsSkipVerify = event.currentTarget.checked ? 'true' : '')}
+							/>
+							{t('field.tlsSkipVerify')}
+						</label>
+					{/if}
+				</fieldset>
+			{/if}
 			<div>
 				<p id="{PREVIEW_ID}-label" class="field-label">{t('preview')}</p>
 				<output
