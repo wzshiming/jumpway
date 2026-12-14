@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/permuteproxy"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -42,8 +43,8 @@ type retryDialer struct {
 	onRetry func(ctx context.Context, network, address string, attempt int, err error)
 }
 
-// NewRetryDialer retries failed dials up to retries times with exponential backoff, but never one a hop refused, see
-// refusedByHop.
+// NewRetryDialer retries failed dials up to retries times with exponential backoff, but never an unsupported one, such
+// as UDP through a hop that carries none, nor one a hop refused, see refusedByHop.
 func NewRetryDialer(dialer bridge.Dialer, retries int, backoff time.Duration, onRetry func(ctx context.Context, network, address string, attempt int, err error)) bridge.Dialer {
 	return &retryDialer{
 		dialer:  dialer,
@@ -68,7 +69,7 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 		if ctx.Err() != nil {
 			return nil, joinContextErr(errs, ctx.Err())
 		}
-		if attempt > r.retries || refusedByHop(err) {
+		if attempt > r.retries || unsupported(err) || refusedByHop(err) {
 			return nil, errors.Join(errs...)
 		}
 		timer := time.NewTimer(backoff)
@@ -89,6 +90,11 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 func refusedByHop(err error) bool {
 	var open *ssh.OpenChannelError
 	return errors.As(err, &open) && open.Reason != ssh.ResourceShortage
+}
+
+// unsupported reports whether err says the way cannot do what was asked at all, which no retry changes.
+func unsupported(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, permuteproxy.ErrUnsupported)
 }
 
 // joinContextErr appends ctxErr unless the last dial error already wraps it.

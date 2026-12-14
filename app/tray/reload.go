@@ -12,7 +12,6 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
-	"github.com/wzshiming/bridge/protocols/local"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
@@ -273,7 +272,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 		hops = rs.HopWrapper(metrics.Forward)
 	}
 	target := rule.Forward.Target()
-	dialer := jumpway.NewLogDialer(local.LOCAL, func(ctx context.Context, network, address string) {
+	dialer := jumpway.NewLogDialer(chain.Local, func(ctx context.Context, network, address string) {
 		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
 	})
 	if rule.Forward.Virtual != "" {
@@ -295,7 +294,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 
 	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.
 	if target == "" && len(policy.noProxy) != 0 {
-		subDialer := jumpway.NewLogDialer(local.LOCAL, func(ctx context.Context, network, address string) {
+		subDialer := jumpway.NewLogDialer(chain.Local, func(ctx context.Context, network, address string) {
 			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
 		})
 		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)

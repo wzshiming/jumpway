@@ -50,7 +50,7 @@ export const en = {
 	cipherRequired: 'Shadowsocks needs a cipher.',
 	passwordRequired: 'Shadowsocks needs a password.',
 	listenThroughHint:
-		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh://, cmd: and nc hops can bind.',
+		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh:// (also over layers, such as ssh+tls://), cmd:, nc: and exec: hops can bind.',
 	deleteRule: 'Delete',
 	duplicateRule: 'Duplicate rule',
 	confirmDeleteRule: 'Delete rule "{name}"?',

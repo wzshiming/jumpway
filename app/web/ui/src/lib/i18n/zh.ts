@@ -51,7 +51,7 @@ export const zh = {
 	cipherRequired: 'Shadowsocks 需要加密方式。',
 	passwordRequired: 'Shadowsocks 需要密码。',
 	listenThroughHint:
-		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://、cmd: 和 nc 节点支持监听。',
+		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://（包括叠加了其他层的，例如 ssh+tls://）、cmd:、nc: 和 exec: 节点支持监听。',
 	deleteRule: '删除',
 	duplicateRule: '复制规则',
 	confirmDeleteRule: '删除规则“{name}”吗？',

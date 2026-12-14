@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/bridge/protocols/local"
+	"github.com/wzshiming/bridge/chain"
 )
 
 func TestClientAddr(t *testing.T) {
@@ -49,7 +49,7 @@ func TestRunForwardPassesClientAddr(t *testing.T) {
 	addresses := make(chan string, 1)
 	dialer := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
 		addresses <- clientAddrString(ctx)
-		return local.LOCAL.DialContext(ctx, network, address)
+		return chain.Local.DialContext(ctx, network, address)
 	})
 	done := make(chan error, 1)
 	go func() { done <- RunForward(ctx, listener, dialer, target) }()
@@ -229,7 +229,7 @@ func TestRunForwardContextCancel(t *testing.T) {
 }
 
 func TestRunForwardEmptyTarget(t *testing.T) {
-	err := RunForward(context.Background(), nil, local.LOCAL, "")
+	err := RunForward(context.Background(), nil, chain.Local, "")
 	if err == nil || err.Error() != "forward target is empty" {
 		t.Fatalf("RunForward() = %v, want forward target is empty", err)
 	}
@@ -242,9 +242,9 @@ func TestRunForwardThroughServe(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- Serve(ctx, func(callCtx context.Context) (net.Listener, error) {
-			return local.LOCAL.Listen(callCtx, "tcp", "127.0.0.1:0")
+			return chain.Local.Listen(callCtx, "tcp", "127.0.0.1:0")
 		}, func(callCtx context.Context, listener net.Listener) error {
-			return RunForward(callCtx, listener, local.LOCAL, target)
+			return RunForward(callCtx, listener, chain.Local, target)
 		}, func(event Event) {
 			select {
 			case events <- event:
@@ -325,7 +325,7 @@ func startForward(t *testing.T, ctx context.Context, target string) net.Listener
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
-	go func() { done <- RunForward(ctx, listener, local.LOCAL, target) }()
+	go func() { done <- RunForward(ctx, listener, chain.Local, target) }()
 	t.Cleanup(func() {
 		cancel()
 		listener.Close()
