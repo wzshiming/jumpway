@@ -293,3 +293,11 @@ func TestCounterLatestEvent(t *testing.T) {
 		t.Fatalf("out-of-order activity = %q, want %q", stats.LastActive, want)
 	}
 }
+
+func TestCounterDialBelowClockResolution(t *testing.T) {
+	count := &counter{}
+	count.dial(0, time.Now(), nil)
+	if count.latency.Load() <= 0 || count.latencySum.Load() != count.latency.Load() {
+		t.Fatalf("zero-elapsed successful dial: latency = %d, sum = %d, want > 0 and equal", count.latency.Load(), count.latencySum.Load())
+	}
+}

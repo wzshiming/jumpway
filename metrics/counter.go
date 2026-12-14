@@ -59,6 +59,10 @@ func (c *counter) dial(elapsed time.Duration, now time.Time, err error) {
 	if err != nil {
 		c.dialFailures.Add(1)
 	} else {
+		// A coarse monotonic clock (about 0.5ms on Windows) can read a fast
+		// dial as 0; record at least 1ns so a successful dial always has a
+		// latency, which is what separates it from an unmeasured one.
+		elapsed = max(elapsed, time.Nanosecond)
 		if now.UnixNano() >= c.lastDial.Load() {
 			c.latency.Store(int64(elapsed))
 			c.lastDial.Store(now.UnixNano())

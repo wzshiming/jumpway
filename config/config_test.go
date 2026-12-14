@@ -1007,8 +1007,14 @@ func TestStoreSaveRawAtomic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() != 0o644 {
-			t.Fatalf("config mode = %04o, want 0644", info.Mode().Perm())
+		// Windows has no Unix permission bits: Chmod(0644) only clears the
+		// read-only attribute, and a writable file reports as 0666.
+		wantMode := os.FileMode(0o644)
+		if runtime.GOOS == "windows" {
+			wantMode = 0o666
+		}
+		if info.Mode().Perm() != wantMode {
+			t.Fatalf("config mode = %04o, want %04o", info.Mode().Perm(), wantMode)
 		}
 	})
 	t.Run("concurrent", func(t *testing.T) {
