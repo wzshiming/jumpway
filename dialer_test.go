@@ -3,12 +3,14 @@ package jumpway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestRetryDialerSucceedsAfterFailures(t *testing.T) {
@@ -199,5 +201,32 @@ func TestRetryDialerNonPositiveRetries(t *testing.T) {
 				t.Errorf("retry attempts = %v, want [1]", attempts)
 			}
 		})
+	}
+}
+
+func TestRetryDialerReturnsAHopsRefusalAtOnce(t *testing.T) {
+	for _, scenario := range []struct {
+		reason ssh.RejectionReason
+		calls  int
+	}{
+		{ssh.ConnectionFailed, 1},
+		{ssh.Prohibited, 1},
+		{ssh.UnknownChannelType, 1},
+		{ssh.ResourceShortage, 4},
+	} {
+		refusal := fmt.Errorf("hop: %w", &ssh.OpenChannelError{Reason: scenario.reason, Message: "connect failed (Network is unreachable)"})
+		calls := 0
+		dialer := NewRetryDialer(bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+			calls++
+			return nil, refusal
+		}), 3, time.Millisecond, nil)
+		conn, err := dialer.DialContext(context.Background(), "tcp", "[2001::1]:443")
+		var open *ssh.OpenChannelError
+		if conn != nil || !errors.As(err, &open) {
+			t.Fatalf("%v: DialContext = (%v, %v), want the refusal", scenario.reason, conn, err)
+		}
+		if calls != scenario.calls {
+			t.Errorf("%v: dial calls = %d, want %d", scenario.reason, calls, scenario.calls)
+		}
 	}
 }
