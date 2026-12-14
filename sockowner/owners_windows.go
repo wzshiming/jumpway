@@ -1,6 +1,6 @@
 //go:build windows
 
-package netproc
+package sockowner
 
 import (
 	"context"

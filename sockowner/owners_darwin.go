@@ -1,6 +1,6 @@
 //go:build darwin
 
-package netproc
+package sockowner
 
 import (
 	"bytes"

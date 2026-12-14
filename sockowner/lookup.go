@@ -1,4 +1,4 @@
-package netproc
+package sockowner
 
 import (
 	"context"

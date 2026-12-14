@@ -1,5 +1,5 @@
-// Package netproc identifies the processes that own local TCP sockets.
-package netproc
+// Package sockowner identifies the processes that own local TCP sockets.
+package sockowner
 
 import (
 	"errors"
@@ -19,10 +19,10 @@ var (
 	// ErrUnsupported reports that this platform cannot map sockets to processes.
 	ErrUnsupported = errors.ErrUnsupported
 	// ErrNotFound reports that no visible established TCP socket matches the addresses.
-	ErrNotFound = errors.New("netproc: socket not found")
+	ErrNotFound = errors.New("sockowner: socket not found")
 	// ErrPermission reports that the socket exists but its owner cannot be inspected,
 	// typically because it belongs to another user. It also matches fs.ErrPermission.
-	ErrPermission = fmt.Errorf("netproc: socket owner not visible: %w", fs.ErrPermission)
+	ErrPermission = fmt.Errorf("sockowner: socket owner not visible: %w", fs.ErrPermission)
 )
 
 // socket is one established TCP socket seen from the local host.

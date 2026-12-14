@@ -1,6 +1,6 @@
 //go:build linux
 
-package netproc
+package sockowner
 
 import (
 	"bytes"

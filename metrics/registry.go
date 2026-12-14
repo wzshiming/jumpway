@@ -13,7 +13,7 @@ import (
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/netproc"
+	"github.com/wzshiming/jumpway/sockowner"
 )
 
 type Role int
@@ -33,7 +33,7 @@ type Registry struct {
 	rules     map[string]*Rule
 	order     []string
 	live      map[uint64]*live
-	lookup    func(context.Context) (map[netip.AddrPort]netproc.Process, error)
+	lookup    func(context.Context) (map[netip.AddrPort]sockowner.Process, error)
 	resolving sync.Mutex
 }
 
@@ -86,7 +86,7 @@ type live struct {
 	rule    *Rule
 	client  string
 	pending netip.AddrPort
-	process netproc.Process
+	process sockowner.Process
 	target  string
 	via     string
 	path    []PathHop
@@ -102,7 +102,7 @@ func NewRegistry() *Registry {
 		lastTick: now,
 		rules:    make(map[string]*Rule),
 		live:     make(map[uint64]*live),
-		lookup:   netproc.Owners,
+		lookup:   sockowner.Owners,
 	}
 }
 

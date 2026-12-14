@@ -22,7 +22,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
-	"github.com/wzshiming/jumpway/netproc"
+	"github.com/wzshiming/jumpway/sockowner"
 	"golang.org/x/net/html"
 )
 
@@ -181,7 +181,7 @@ func TestStatsGet(t *testing.T) {
 			Targets: []metrics.Target{{Address: "example.com:443", Via: "ssh://u:xxxxx@h:22"}},
 			Connections: []metrics.Connection{{
 				ID: 42, Client: "127.0.0.1:12345", Target: "example.com:443", Via: "ssh://u:xxxxx@h:22",
-				Process: &netproc.Process{PID: 4242, Name: "curl"},
+				Process: &sockowner.Process{PID: 4242, Name: "curl"},
 				Path:    []metrics.PathHop{{Index: 0, URL: "ssh://u:xxxxx@h:22", Dialed: true}},
 				Started: "2026-09-15T12:00:01.123Z",
 				Stats: metrics.Stats{

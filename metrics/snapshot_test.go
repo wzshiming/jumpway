@@ -17,7 +17,7 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/netproc"
+	"github.com/wzshiming/jumpway/sockowner"
 )
 
 func TestSnapshotJSON(t *testing.T) {
@@ -183,8 +183,8 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		closeOnCleanup(t, connected)
 	}
 	client := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
-	want := &netproc.Process{PID: 4242, Name: "curl"}
-	owners := map[netip.AddrPort]netproc.Process{netip.MustParseAddrPort("127.0.0.1:12345"): *want}
+	want := &sockowner.Process{PID: 4242, Name: "curl"}
+	owners := map[netip.AddrPort]sockowner.Process{netip.MustParseAddrPort("127.0.0.1:12345"): *want}
 	t.Run("resolution", func(t *testing.T) {
 		registry := NewRegistry()
 		registry.lookup = nil
@@ -206,7 +206,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			}
 		}
 		var calls atomic.Int32
-		registry.lookup = func(ctx context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(ctx context.Context) (map[netip.AddrPort]sockowner.Process, error) {
 			calls.Add(1)
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("lookup context has no deadline")
@@ -264,7 +264,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		dial(registry.Rule("remote"), client)
 		dial(registry.Rule("local"), nil)
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netip.AddrPort]sockowner.Process, error) {
 			calls.Add(1)
 			return owners, nil
 		}
@@ -277,7 +277,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		registry.Sync([]config.Rule{{Name: "local"}})
 		dial(registry.Rule("local"), client)
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netip.AddrPort]sockowner.Process, error) {
 			calls.Add(1)
 			return nil, errors.New("boom")
 		}
@@ -302,7 +302,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			}
 		}()
 		var calls atomic.Int32
-		registry.lookup = func(context.Context) (map[netip.AddrPort]netproc.Process, error) {
+		registry.lookup = func(context.Context) (map[netip.AddrPort]sockowner.Process, error) {
 			calls.Add(1)
 			started <- struct{}{}
 			<-release

@@ -1,4 +1,4 @@
-package netproc
+package sockowner
 
 import (
 	"context"
@@ -151,14 +151,14 @@ n127.0.0.1:52912->127.0.0.1:1088
 f22
 n127.0.0.1:59732->127.0.0.1:1088
 p42
-cnetproc.test
+csockowner.test
 n[::1]:52913->[::1]:1088
 n[::ffff:127.0.0.1]:52914->127.0.0.1:1088
 n*:1088
 ngarbage->garbage
 `
 	helper := Process{PID: 20102, Name: "Code Helper"}
-	test := Process{PID: 42, Name: "netproc.test"}
+	test := Process{PID: 42, Name: "sockowner.test"}
 	entry := func(local, remote string, process Process) lsofSocket {
 		return lsofSocket{socket{netip.MustParseAddrPort(local), netip.MustParseAddrPort(remote)}, process}
 	}

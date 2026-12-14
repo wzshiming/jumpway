@@ -1,6 +1,6 @@
 //go:build !darwin && !linux && !windows
 
-package netproc
+package sockowner
 
 import (
 	"context"
