@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway"
@@ -71,7 +74,7 @@ func TestSnapshotJSON(t *testing.T) {
 	url := hop["urls"].([]interface{})[0].(map[string]interface{})
 	assertKeys(t, url, "url", "stats")
 	target := full["targets"].([]interface{})[0].(map[string]interface{})
-	assertKeys(t, target, "address", "via", "stats")
+	assertKeys(t, target, "network", "address", "via", "stats")
 	statKeys := []string{"up", "down", "rate_up", "rate_down", "peak_rate_up", "peak_rate_down", "active", "total", "dials", "dial_failures", "latency_ms", "avg_latency_ms"}
 	assertKeys(t, plain["stats"].(map[string]interface{}), statKeys...)
 	for _, object := range []map[string]interface{}{full, hop, url, target} {
@@ -133,7 +136,7 @@ func TestSnapshotTransferJSON(t *testing.T) {
 	url := hop["urls"].([]interface{})[0].(map[string]interface{})
 	target := full["targets"].([]interface{})[0].(map[string]interface{})
 	connection := full["connections"].([]interface{})[0].(map[string]interface{})
-	assertKeys(t, connection, "id", "target", "via", "path", "started", "stats")
+	assertKeys(t, connection, "id", "network", "target", "via", "path", "started", "stats")
 	for _, entity := range []struct {
 		name   string
 		object map[string]interface{}
@@ -247,7 +250,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			if err := json.Unmarshal(data, &object); err != nil {
 				t.Fatal(err)
 			}
-			keys := []string{"id", "client", "target", "via", "path", "started", "stats"}
+			keys := []string{"id", "network", "client", "target", "via", "path", "started", "stats"}
 			if index == 0 {
 				keys = append(keys, "process")
 			}
@@ -488,7 +491,7 @@ func TestSnapshotConnections(t *testing.T) {
 		if err := json.Unmarshal(data, &object); err != nil {
 			t.Fatal(err)
 		}
-		keys := []string{"id", "target", "via", "path", "started", "stats"}
+		keys := []string{"id", "network", "target", "via", "path", "started", "stats"}
 		if client != "" {
 			keys = append(keys, "client")
 		}
@@ -496,6 +499,44 @@ func TestSnapshotConnections(t *testing.T) {
 		if path, ok := object["path"].([]interface{}); !ok || len(path) != 0 {
 			t.Fatalf("direct path = %#v, want []", object["path"])
 		}
+	}
+}
+
+func TestSnapshotSeparatesTheTransportsOfATarget(t *testing.T) {
+	registry := NewRegistry()
+	registry.Sync([]config.Rule{{Name: "rule"}})
+	rule := registry.Rule("rule")
+	for _, network := range []string{"tcp", "udp4", "tcp6"} {
+		inner, peer := net.Pipe()
+		closeOnCleanup(t, inner)
+		closeOnCleanup(t, peer)
+		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
+			return inner, nil
+		})).DialContext(context.Background(), network, "192.0.2.1:443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		closeOnCleanup(t, connected)
+	}
+	snapshot := registry.Snapshot().Rules[0]
+	var targets []string
+	for _, target := range snapshot.Targets {
+		targets = append(targets, fmt.Sprintf("%s %s active %d", target.Network, target.Address, target.Stats.Active))
+	}
+	if want := []string{"tcp 192.0.2.1:443 active 2", "udp 192.0.2.1:443 active 1"}; !slices.Equal(targets, want) {
+		t.Fatalf("targets = %q, want %q", targets, want)
+	}
+	var networks []string
+	for _, connection := range snapshot.Connections {
+		networks = append(networks, connection.Network)
+	}
+	if want := []string{"tcp", "udp", "tcp"}; !slices.Equal(networks, want) {
+		t.Fatalf("connection networks = %q, want %q", networks, want)
+	} // The two transports are two series of the target metrics, which a gather refuses to repeat.
+	gathering := prometheus.NewPedanticRegistry()
+	gathering.MustRegister(NewCollector(registry))
+	if _, err := gathering.Gather(); err != nil {
+		t.Fatalf("gather: %v", err)
 	}
 }
 

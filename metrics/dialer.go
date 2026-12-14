@@ -74,7 +74,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	now := time.Now()
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
-	key := targetKey{address: address, via: endpoint(trace.urls[0])}
+	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[0])}
 	registry := d.rule.registry
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
@@ -105,6 +105,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	entry := &live{
 		id:      registry.nextID.Add(1),
 		rule:    d.rule,
+		network: key.network,
 		target:  address,
 		via:     key.via,
 		path:    path,
@@ -115,7 +116,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	if client := jumpway.ClientAddr(ctx); client != nil {
 		entry.client = client.String()
 		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
-		entry.clientNetwork = clientTransport(client.Network())
+		entry.clientNetwork = transport(client.Network())
 	}
 	if len(d.rule.ways[Listen]) == 0 {
 		if addr, err := netip.ParseAddrPort(entry.client); err == nil && addr.Addr().Unmap().IsLoopback() {
@@ -130,12 +131,4 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		registry.mu.Unlock()
 	}
 	return wrapped, nil
-}
-
-// clientTransport is udp for a client that reached this machine over UDP, else tcp.
-func clientTransport(network string) string {
-	if network == "udp" || network == "udp4" || network == "udp6" {
-		return "udp"
-	}
-	return "tcp"
 }

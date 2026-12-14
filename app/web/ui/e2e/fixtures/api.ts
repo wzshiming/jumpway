@@ -264,6 +264,7 @@ export const snapshotFixture: Snapshot = {
 			// Listed in first-seen order; the UI orders them by last_active, the never-active one last.
 			targets: [
 				{
+					network: 'tcp',
 					address: 'example.com:443',
 					via: BASTION_URL,
 					stats: statsOf({
@@ -279,6 +280,7 @@ export const snapshotFixture: Snapshot = {
 					})
 				},
 				{
+					network: 'udp',
 					address: 'cdn.example.net:443',
 					via: BASTION_2_URL,
 					stats: statsOf({
@@ -293,6 +295,7 @@ export const snapshotFixture: Snapshot = {
 					})
 				},
 				{
+					network: 'tcp',
 					address: '10.1.2.3:8080',
 					via: '',
 					stats: statsOf({
@@ -309,6 +312,7 @@ export const snapshotFixture: Snapshot = {
 			connections: [
 				{
 					id: 101,
+					network: 'tcp',
 					client: '127.0.0.1:18094',
 					process: { pid: 4242, name: 'curl' },
 					target: 'example.com:443',
@@ -333,8 +337,10 @@ export const snapshotFixture: Snapshot = {
 				},
 				{
 					id: 102,
+					network: 'udp',
 					client: '127.0.0.1:18095',
 					process: { pid: 777, name: 'Google Chrome Helper' },
+					// QUIC: one UDP session through the SOCKS5 way.
 					target: 'cdn.example.net:443',
 					via: BASTION_2_URL,
 					// A cached transport: nothing was dialed for this connection.
@@ -358,6 +364,7 @@ export const snapshotFixture: Snapshot = {
 				},
 				{
 					id: 103,
+					network: 'tcp',
 					client: '[::1]:52000',
 					target: '10.1.2.3:8080',
 					via: '',
@@ -430,6 +437,7 @@ export const snapshotFixture: Snapshot = {
 			],
 			targets: [
 				{
+					network: 'tcp',
 					address: '10.0.0.5:5432',
 					via: BASTION_URL,
 					stats: statsOf({ up: 1_048_576, down: 2_097_152, active: 1, total: 4 })
@@ -438,6 +446,7 @@ export const snapshotFixture: Snapshot = {
 			connections: [
 				{
 					id: 201,
+					network: 'tcp',
 					client: '127.0.0.1:60000',
 					process: { pid: 9, name: 'psql' },
 					target: '10.0.0.5:5432',

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -76,14 +77,25 @@ type urlCounter struct {
 }
 
 type targetKey struct {
+	network string
 	address string
 	via     string
 }
 
+// transport is tcp or udp, the transport of network: udp for udp, udp4 and udp6, tcp for the rest.
+func transport(network string) string {
+	if strings.HasPrefix(network, "udp") {
+		return "udp"
+	}
+	return "tcp"
+}
+
 type live struct {
-	id     uint64
-	rule   *Rule
-	client string
+	id   uint64
+	rule *Rule
+	// network is the transport the connection was dialed over: tcp or udp.
+	network string
+	client  string
 	// clientNetwork is the transport the client reached this machine over: tcp or udp.
 	clientNetwork string
 	pending       sockowner.Socket
@@ -230,7 +242,7 @@ func (r *Registry) Reset() {
 	for _, entry := range r.live {
 		entry.count.reset(r.lastTick)
 		entry.started = now
-		kept[entry.rule.targets[targetKey{address: entry.target, via: entry.via}]] = true
+		kept[entry.rule.targets[targetKey{network: entry.network, address: entry.target, via: entry.via}]] = true
 	}
 	for _, rule := range r.rules {
 		for key, count := range rule.targets {

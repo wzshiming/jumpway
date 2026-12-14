@@ -289,7 +289,7 @@ func TestTargetCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeOnCleanup(t, active)
-	rule.targets[targetKey{address: "active:443"}].lastActive.Store(1)
+	rule.targets[targetKey{network: "tcp", address: "active:443"}].lastActive.Store(1)
 	failing := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 		return nil, errors.New("offline")
 	}))
@@ -298,7 +298,7 @@ func TestTargetCap(t *testing.T) {
 		if connected, err := failing.DialContext(context.Background(), "tcp", address); connected != nil || err == nil {
 			t.Fatalf("expected failed dial, got (%v, %v)", connected, err)
 		}
-		rule.targets[targetKey{address: address}].lastActive.Store(int64(index + 2))
+		rule.targets[targetKey{network: "tcp", address: address}].lastActive.Store(int64(index + 2))
 	}
 	snapshot := registry.Snapshot().Rules[0]
 	if len(snapshot.Targets) != MaxTargets || snapshot.TargetsEvicted != 3 {
@@ -308,12 +308,12 @@ func TestTargetCap(t *testing.T) {
 		t.Fatal("oldest active target did not survive")
 	}
 	for index := range 3 {
-		if _, exists := rule.targets[targetKey{address: fmt.Sprintf("target-%04d:443", index)}]; exists {
+		if _, exists := rule.targets[targetKey{network: "tcp", address: fmt.Sprintf("target-%04d:443", index)}]; exists {
 			t.Fatalf("old idle target %d was not evicted", index)
 		}
 	}
 	for index := 3; index < MaxTargets+2; index++ {
-		if _, exists := rule.targets[targetKey{address: fmt.Sprintf("target-%04d:443", index)}]; !exists {
+		if _, exists := rule.targets[targetKey{network: "tcp", address: fmt.Sprintf("target-%04d:443", index)}]; !exists {
 			t.Fatalf("newer idle target %d was evicted", index)
 		}
 	}
@@ -326,7 +326,7 @@ func TestTargetCap(t *testing.T) {
 	if connected, err := failing.DialContext(context.Background(), "tcp", "all-active-new:443"); connected != nil || err == nil {
 		t.Fatalf("expected failed dial, got (%v, %v)", connected, err)
 	}
-	if _, exists := rule.targets[targetKey{address: "active:443"}]; exists || rule.targetsEvicted != 4 {
+	if _, exists := rule.targets[targetKey{network: "tcp", address: "active:443"}]; exists || rule.targetsEvicted != 4 {
 		t.Fatal("oldest target was not evicted when every entry was active")
 	}
 }
@@ -386,7 +386,7 @@ func TestRegistryResetKeepsConnections(t *testing.T) {
 	}
 	connection := snapshot.Connections[0]
 	if connection.ID != before[0].ID || connection.Client != before[0].Client ||
-		connection.Target != before[0].Target || connection.Via != before[0].Via ||
+		connection.Target != before[0].Target || connection.Via != before[0].Via || connection.Network != before[0].Network ||
 		!reflect.DeepEqual(connection.Path, before[0].Path) {
 		t.Fatalf("reset connection = %+v, want identity and path from %+v", connection, before[0])
 	}

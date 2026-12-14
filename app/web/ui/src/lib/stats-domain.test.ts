@@ -8,6 +8,7 @@ import {
 	currentConnections,
 	filterConnections,
 	formatConnectionPath,
+	networkCounts,
 	sortConnections
 } from './connections';
 import {
@@ -348,6 +349,7 @@ describe('connections', () => {
 			connections: [
 				{
 					id: 3,
+					network: 'tcp',
 					client: '127.0.0.1:18094',
 					process: { pid: 42, name: 'curl' },
 					target: 'example.com:443',
@@ -358,6 +360,7 @@ describe('connections', () => {
 				},
 				{
 					id: 1,
+					network: 'udp',
 					client: '[::1]:5000',
 					target: 'zeta.test:80',
 					via: '',
@@ -417,6 +420,17 @@ describe('connections', () => {
 		expect(ids(filterConnections(all, '', 'z8'))).toEqual([1]);
 		expect(ids(filterConnections(all, '', 'et:'))).toEqual([1, 2]);
 		expect(ids(filterConnections(all, 'r2', 'zeta'))).toEqual([]);
+	});
+
+	test('filters by transport, and the query matches it too; one without a transport is in neither', () => {
+		i18n.init();
+		expect(ids(filterConnections(all, '', '', 'tcp'))).toEqual([3]);
+		expect(ids(filterConnections(all, '', '', 'udp'))).toEqual([1]);
+		expect(ids(filterConnections(all, 'r2', '', 'udp'))).toEqual([]);
+		expect(ids(filterConnections(all, '', 'UDP'))).toEqual([1]);
+		expect(ids(filterConnections(all, '', 'zeta', 'tcp'))).toEqual([]);
+		expect(networkCounts(all)).toEqual({ tcp: 1, udp: 1 });
+		expect(networkCounts([])).toEqual({ tcp: 0, udp: 0 });
 	});
 
 	test('sorts by time, numbers and locale strings with the id as tie breaker', () => {

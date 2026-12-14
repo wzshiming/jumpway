@@ -811,6 +811,7 @@
    "Connection.1": {
     "required": [
      "id",
+     "network",
      "target",
      "via",
      "path",
@@ -826,6 +827,10 @@
       "type": "integer",
       "format": "uint64"
      },
+     "network": {
+      "type": "string",
+      "description": "Network is the transport the connection was dialed over: tcp or udp.\n"
+     },
      "path": {
       "type": "array",
       "items": {
@@ -838,7 +843,7 @@
         "$ref": "#/components/schemas/Process.1"
        }
       ],
-      "description": "Process identifies the local process that owns a TCP socket.\n"
+      "description": "Process identifies the local process that owns a socket.\n"
      },
      "started": {
       "type": "string"
@@ -1308,7 +1313,7 @@
       "format": "int64"
      }
     },
-    "description": "Process identifies the local process that owns a TCP socket.\n"
+    "description": "Process identifies the local process that owns a socket.\n"
    },
    "Protocol": {
     "required": [
@@ -1405,7 +1410,7 @@
      "direct"
     ],
     "type": "string",
-    "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a connection to a jumpway listener matched to a rule's connection.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+    "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
    },
    "Rule": {
     "required": [
@@ -1628,7 +1633,7 @@
         "$ref": "#/components/schemas/Route"
        }
       ],
-      "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a connection to a jumpway listener matched to a rule's connection.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+      "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
      },
      "state": {
       "type": "string"
@@ -1801,6 +1806,7 @@
    },
    "Target": {
     "required": [
+     "network",
      "address",
      "via",
      "stats"
@@ -1809,6 +1815,10 @@
     "properties": {
      "address": {
       "type": "string"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network is the transport of the traffic to Address: tcp or udp.\n"
      },
      "stats": {
       "allOf": [

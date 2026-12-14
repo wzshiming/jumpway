@@ -6,6 +6,7 @@
 	import ChainFlow, { type HopStage } from '../lib/components/rules/ChainFlow.svelte';
 	import VirtualPeers from '../lib/components/rules/VirtualPeers.svelte';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
+	import NetworkBadge from '../lib/components/stats/NetworkBadge.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
@@ -20,6 +21,7 @@
 	import { DASH, displayURL, redactURL } from '../lib/format';
 	import { i18n, t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
+	import { networkCounts } from '../lib/connections';
 	import { statsRoute } from '../lib/routes';
 	import { forwardTarget, isForward, listenAddress } from '../lib/rule';
 	import { stats } from '../lib/stats.svelte';
@@ -237,6 +239,7 @@
 				{#snippet targetsDetail()}
 					{@const distinct = new Set(list(entry?.targets).map((item) => item.address)).size}
 					{@const live = list(entry?.connections).length}
+					{@const liveCounts = networkCounts(list(entry?.connections))}
 					{@const evicted = entry?.targets_evicted ?? 0}
 					{@const visible = visibleTargets(entry?.targets)}
 					{#if target}
@@ -253,6 +256,9 @@
 							>
 								{t('connectionCount', { count: live })}
 							</a>
+							<p class="text-xs text-fg-muted tabular-nums" data-network-counts>
+								{t('networkCounts', liveCounts)}
+							</p>
 						{/if}
 					{/if}
 					{#if evicted > 0}
@@ -263,17 +269,18 @@
 					{/if}
 					{#if visible.shown.length > 0}
 						<ul class="mt-3 divide-y divide-line border-l-2 border-line pl-3" data-targets>
-							{#each visible.shown as item (item.address + '\n' + item.via)}
+							{#each visible.shown as item (item.network + '\n' + item.address + '\n' + item.via)}
 								<li class="py-2.5 first:pt-0 last:pb-0" data-target>
-									<div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-										<p
+									<p class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+										<NetworkBadge network={item.network} />
+										<span
 											class="min-w-0 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
 											data-target-address
 										>
 											{item.address}
-										</p>
+										</span>
 										<GeoTag address={item.address} />
-									</div>
+									</p>
 									{#if item.via}
 										<p
 											class="text-xs [overflow-wrap:anywhere] text-fg-muted"

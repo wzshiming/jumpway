@@ -3,6 +3,7 @@
 	import IconUnplug from '~icons/lucide/unplug';
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
+	import NetworkBadge from '../../lib/components/stats/NetworkBadge.svelte';
 	import TrafficMetrics from '../../lib/components/stats/TrafficMetrics.svelte';
 	import GeoTag from '../../lib/components/ui/GeoTag.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
@@ -38,6 +39,7 @@
 >
 	{#snippet identity()}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+			<NetworkBadge network={connection.network} />
 			<span
 				class="min-w-0 font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
 				data-target
