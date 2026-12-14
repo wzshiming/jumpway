@@ -1,6 +1,6 @@
 import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
-import type { Address, NoProxy, RawConfig, Rule, Snapshot, Status } from './types';
+import type { Address, NoProxy, ProcessReport, RawConfig, Rule, Snapshot, Status } from './types';
 
 // Mirrors configs.SavedPrefix: the config was written, only the reload failed.
 export const SAVED_PREFIX = 'saved, but ';
@@ -8,6 +8,7 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 
 const CONFIGS = '/apis/configs';
 const STATS = '/apis/stats';
+const PROCESSES = '/apis/processes';
 
 export type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
 
@@ -129,4 +130,8 @@ export const statsApi = {
 	reset: (signal?: AbortSignal) => request<null>(STATS, { method: 'DELETE', signal }),
 	disconnect: (id: number, signal?: AbortSignal) =>
 		request<null>(STATS + '/connections/' + id, { method: 'DELETE', signal })
+};
+
+export const processesApi = {
+	get: (signal?: AbortSignal) => request<ProcessReport>(PROCESSES, { signal })
 };

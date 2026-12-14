@@ -4,6 +4,7 @@ import IconCable from '~icons/lucide/cable';
 import IconChartColumn from '~icons/lucide/chart-column';
 import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
+import IconMonitorCog from '~icons/lucide/monitor-cog';
 import IconServer from '~icons/lucide/server';
 import IconSettings from '~icons/lucide/settings';
 import { t, type MessageKey } from './i18n.svelte';
@@ -27,6 +28,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 	{ hash: '#/stats', label: 'page.stats', kinds: ['stats'], icon: IconChartColumn },
 	{ hash: '#/hosts', label: 'page.hosts', kinds: ['hosts'], icon: IconServer },
 	{ hash: '#/connections', label: 'page.connections', kinds: ['connections'], icon: IconCable },
+	{ hash: '#/processes', label: 'page.processes', kinds: ['processes'], icon: IconMonitorCog },
 	{ hash: '#/settings', label: 'page.settings', kinds: ['settings'], icon: IconSettings },
 	{ hash: '#/yaml', label: 'page.yaml', kinds: ['yaml'], icon: IconFileCode }
 ];

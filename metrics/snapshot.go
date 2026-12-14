@@ -273,3 +273,33 @@ func (c *counterSnapshot) finish() {
 		c.stats.LastDown = time.Unix(0, c.lastDown).UTC().Format(time.RFC3339Nano)
 	}
 }
+
+// LiveClient is a current connection, keyed by the client's address.
+type LiveClient struct {
+	ID     uint64
+	Rule   string
+	Client netip.AddrPort
+	Target string
+}
+
+// LiveClients lists the current connections whose client address is known,
+// without resolving their processes.
+func (r *Registry) LiveClients() []LiveClient {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	clients := make([]LiveClient, 0, len(r.live))
+	for _, entry := range r.live {
+		client, err := netip.ParseAddrPort(entry.client)
+		if err != nil {
+			continue
+		}
+		clients = append(clients, LiveClient{
+			ID:     entry.id,
+			Rule:   entry.rule.name,
+			Client: netip.AddrPortFrom(client.Addr().Unmap(), client.Port()),
+			Target: entry.target,
+		})
+	}
+	sort.Slice(clients, func(i, j int) bool { return clients[i].ID < clients[j].ID })
+	return clients
+}

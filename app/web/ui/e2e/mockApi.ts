@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type {
 	Address,
 	NoProxy,
+	ProcessReport,
 	RawConfig,
 	Rule,
 	RuleStatus,
@@ -11,6 +12,7 @@ import type {
 } from '../src/lib/types.ts';
 import {
 	noProxyFixture,
+	processesFixture,
 	rawFixture,
 	rulesFixture,
 	snapshotFixture,
@@ -29,6 +31,7 @@ export interface MockApi {
 	status: Status;
 	rules: Rule[];
 	snapshot: Snapshot;
+	processes: ProcessReport;
 	webUI: Address;
 	noProxy: NoProxy;
 	raw: RawConfig;
@@ -106,6 +109,7 @@ export async function installMockApi(
 		status: structuredClone(statusFixture),
 		rules: structuredClone(rulesFixture),
 		snapshot: structuredClone(snapshotFixture),
+		processes: structuredClone(processesFixture),
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
 		raw: structuredClone(rawFixture),
@@ -224,6 +228,8 @@ export async function installMockApi(
 					return json(api.raw);
 				case '/apis/stats':
 					return json(api.snapshot);
+				case '/apis/processes':
+					return json(api.processes);
 			}
 			if (name !== null) {
 				const rule = api.rules.find((entry) => entry.name === name);

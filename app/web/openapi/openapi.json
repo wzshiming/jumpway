@@ -445,6 +445,38 @@
     }
    }
   },
+  "/processes": {
+   "get": {
+    "tags": [
+     "ProcessesService"
+    ],
+    "summary": "Get the local processes with TCP or UDP sockets and how each socket's traffic is routed",
+    "description": "Get the local processes with TCP or UDP sockets and how each socket's traffic is routed\n\n\n#route:\"GET /\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Report"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/stats": {
    "get": {
     "tags": [
@@ -595,6 +627,27 @@
    "Connection": {
     "required": [
      "id",
+     "rule",
+     "target"
+    ],
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "integer",
+      "format": "uint64"
+     },
+     "rule": {
+      "type": "string"
+     },
+     "target": {
+      "type": "string"
+     }
+    },
+    "description": "Connection identifies a rule's current connection, as listed by /stats.\n"
+   },
+   "Connection.1": {
+    "required": [
+     "id",
      "target",
      "via",
      "path",
@@ -619,7 +672,7 @@
      "process": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Process"
+        "$ref": "#/components/schemas/Process.1"
        }
       ],
       "description": "Process identifies the local process that owns a TCP socket.\n"
@@ -641,6 +694,44 @@
       "type": "string"
      }
     }
+   },
+   "Counts": {
+    "required": [
+     "proxied",
+     "jumpway",
+     "direct",
+     "local",
+     "listen",
+     "self"
+    ],
+    "type": "object",
+    "properties": {
+     "direct": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "jumpway": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "listen": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "local": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "proxied": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "self": {
+      "type": "integer",
+      "format": "int64"
+     }
+    },
+    "description": "Counts tallies a process's sockets by route.\n"
    },
    "Forward": {
     "type": "object",
@@ -831,6 +922,49 @@
    "Process": {
     "required": [
      "pid",
+     "name",
+     "counts",
+     "sockets"
+    ],
+    "type": "object",
+    "properties": {
+     "counts": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Counts"
+       }
+      ],
+      "description": "Counts tallies a process's sockets by route.\n"
+     },
+     "exe": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pid": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "self": {
+      "type": "boolean",
+      "description": "Self marks jumpway's own process.\n"
+     },
+     "sockets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Socket"
+      }
+     },
+     "user": {
+      "type": "string"
+     }
+    },
+    "description": "Process is one local process and its sockets.\n"
+   },
+   "Process.1": {
+    "required": [
+     "pid",
      "name"
     ],
     "type": "object",
@@ -878,6 +1012,39 @@
      }
     },
     "description": "RawConfig carries config.yaml verbatim.\n"
+   },
+   "Report": {
+    "required": [
+     "processes",
+     "unattributed"
+    ],
+    "type": "object",
+    "properties": {
+     "processes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Process"
+      }
+     },
+     "unattributed": {
+      "type": "integer",
+      "description": "Unattributed counts sockets whose owner is hidden from jumpway,\ntypically those of other users when it does not run as root or administrator.\n",
+      "format": "int64"
+     }
+    },
+    "description": "Report lists the local processes that hold network sockets.\n"
+   },
+   "Route": {
+    "enum": [
+     "self",
+     "proxied",
+     "local",
+     "listen",
+     "jumpway",
+     "direct"
+    ],
+    "type": "string",
+    "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a connection to a jumpway listener matched to a rule's connection.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
    },
    "Rule": {
     "required": [
@@ -960,7 +1127,7 @@
      "connections": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/Connection"
+       "$ref": "#/components/schemas/Connection.1"
       }
      },
      "forward": {
@@ -1049,6 +1216,50 @@
       "type": "string"
      }
     }
+   },
+   "Socket": {
+    "required": [
+     "proto",
+     "family",
+     "local",
+     "route"
+    ],
+    "type": "object",
+    "properties": {
+     "connection": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Connection"
+       }
+      ],
+      "description": "Connection identifies a rule's current connection, as listed by /stats.\nConnection is the rule connection a proxied socket belongs to.\n"
+     },
+     "family": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "local": {
+      "type": "string"
+     },
+     "proto": {
+      "type": "string"
+     },
+     "remote": {
+      "type": "string"
+     },
+     "route": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Route"
+       }
+      ],
+      "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a connection to a jumpway listener matched to a rule's connection.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "description": "Socket is one TCP or UDP socket.\n"
    },
    "Stats": {
     "required": [
@@ -1238,6 +1449,17 @@
      }
     }
    },
+   "err_body.2": {
+    "description": "Response code is 400",
+    "content": {
+     "text/plain": {
+      "schema": {
+       "type": "string",
+       "format": "error"
+      }
+     }
+    }
+   },
    "noProxy_body": {
     "description": "Response code is 200",
     "content": {
@@ -1254,6 +1476,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "report_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Report"
       }
      }
     }
@@ -1376,6 +1608,10 @@
   {
    "name": "ConfigsService",
    "description": "ConfigsService\n\n\n#path:\"/configs/\"#"
+  },
+  {
+   "name": "ProcessesService",
+   "description": "ProcessesService exposes the local processes that hold network sockets\n\n\n#path:\"/processes/\"#"
   },
   {
    "name": "StatsService",

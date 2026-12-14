@@ -24,6 +24,7 @@
 	import ConnectionsPage from './routes/ConnectionsPage.svelte';
 	import HostsPage from './routes/HostsPage.svelte';
 	import OverviewPage from './routes/OverviewPage.svelte';
+	import ProcessesPage from './routes/ProcessesPage.svelte';
 	import RuleEditorPage from './routes/RuleEditorPage.svelte';
 	import SettingsPage from './routes/SettingsPage.svelte';
 	import StatsRulesPage from './routes/StatsRulesPage.svelte';
@@ -167,6 +168,8 @@
 						<HostsPage />
 					{:else if route.kind === 'connections'}
 						<ConnectionsPage />
+					{:else if route.kind === 'processes'}
+						<ProcessesPage />
 					{:else if route.kind === 'settings'}
 						<SettingsPage />
 					{:else}
