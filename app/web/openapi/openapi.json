@@ -1471,7 +1471,8 @@
        {
         "$ref": "#/components/schemas/Stats"
        }
-      ]
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
      },
      "target": {
       "type": "string"
@@ -1479,7 +1480,8 @@
      "via": {
       "type": "string"
      }
-    }
+    },
+    "description": "Connection is a live connection or UDP session of a rule.\n"
    },
    "Counts": {
     "required": [
@@ -1705,7 +1707,8 @@
        {
         "$ref": "#/components/schemas/Stats"
        }
-      ]
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
      },
      "urls": {
       "type": "array",
@@ -1713,7 +1716,8 @@
        "$ref": "#/components/schemas/URLStats"
       }
      }
-    }
+    },
+    "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.\n"
    },
    "IP": {
     "type": "object",
@@ -2463,7 +2467,8 @@
        {
         "$ref": "#/components/schemas/Stats"
        }
-      ]
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
      },
      "targets": {
       "type": "array",
@@ -2475,7 +2480,8 @@
       "type": "integer",
       "format": "int64"
      }
-    }
+    },
+    "description": "RuleStats is a rule's statistics, with those of its hops, targets and live connections.\n"
    },
    "RuleStatus": {
     "required": [
@@ -2562,7 +2568,8 @@
      "since": {
       "type": "string"
      }
-    }
+    },
+    "description": "Snapshot is the statistics of every enabled rule, in configuration order.\n"
    },
    "Socket": {
     "required": [
@@ -2732,7 +2739,8 @@
       "type": "integer",
       "format": "int64"
      }
-    }
+    },
+    "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
    },
    "Status": {
     "required": [
@@ -3230,12 +3238,14 @@
        {
         "$ref": "#/components/schemas/Stats"
        }
-      ]
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
      },
      "via": {
       "type": "string"
      }
-    }
+    },
+    "description": "Target is the statistics of the traffic of a rule to one address through one exit server.\n"
    },
    "UDP": {
     "type": "object",
@@ -3287,12 +3297,14 @@
        {
         "$ref": "#/components/schemas/Stats"
        }
-      ]
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
      },
      "url": {
       "type": "string"
      }
-    }
+    },
+    "description": "URLStats is the statistics of one redacted proxy URL of a hop.\n"
    }
   },
   "responses": {
