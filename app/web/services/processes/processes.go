@@ -53,7 +53,7 @@ type cachedInfo struct {
 	info    Info
 }
 
-// NewProcessesService Create a new ProcessesService
+// NewProcessesService returns the service that scans this machine's sockets and matches them to the connections of source.
 func NewProcessesService(source Source) *ProcessesService {
 	return &ProcessesService{
 		source: source,

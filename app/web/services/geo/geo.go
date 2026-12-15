@@ -1,6 +1,7 @@
 package geo
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -27,7 +28,7 @@ type GeoService struct {
 	source Source
 }
 
-// NewGeoService Create a new GeoService
+// NewGeoService returns the service that locates addresses with source.
 func NewGeoService(source Source) *GeoService {
 	return &GeoService{source: source}
 }
@@ -73,7 +74,7 @@ type Result struct {
 // #route:"POST /"#
 func (s *GeoService) Lookup(query *Query) (result *Result, err error) {
 	if query == nil {
-		return nil, fmt.Errorf("no addresses to look up")
+		return nil, errors.New("no addresses to look up")
 	}
 	if len(query.Addresses) > maxAddresses {
 		return nil, fmt.Errorf("at most %d addresses can be looked up at once", maxAddresses)
@@ -87,34 +88,41 @@ func (s *GeoService) Lookup(query *Query) (result *Result, err error) {
 			result.Locations[raw] = location
 			continue
 		}
-		host := HostOf(raw)
-		// URLs such as virtual://name are not host names.
-		if strings.ContainsAny(raw, "/@") || !geoip.ValidHost(host) {
-			continue
+		if location, ok := s.lookupHost(raw); ok {
+			result.Locations[raw] = location
 		}
-		addrs, status := s.source.LookupHost(host)
-		switch status {
-		case geoip.StatusDisabled:
-			continue
-		case geoip.StatusFound:
-			if len(addrs) == 0 {
-				result.Locations[raw] = Location{Status: geoip.StatusFailed}
-				continue
-			}
-		default:
-			result.Locations[raw] = Location{Status: status}
-			continue
-		}
-		location := s.locate(pick(addrs))
-		location.Resolved = make([]string, len(addrs))
-		for i, addr := range addrs {
-			location.Resolved[i] = addr.String()
-		}
-		result.Locations[raw] = location
 	}
 	return result, nil
 }
 
+// lookupHost locates raw as a host name, resolved on this machine. It reports false when raw is no
+// host name or resolving host names is turned off, so the result leaves raw out.
+func (s *GeoService) lookupHost(raw string) (Location, bool) {
+	host := HostOf(raw)
+	// URLs such as virtual://name are not host names.
+	if strings.ContainsAny(raw, "/@") || !geoip.ValidHost(host) {
+		return Location{}, false
+	}
+	addrs, status := s.source.LookupHost(host)
+	switch status {
+	case geoip.StatusDisabled:
+		return Location{}, false
+	case geoip.StatusFound:
+		if len(addrs) == 0 {
+			return Location{Status: geoip.StatusFailed}, true
+		}
+	default:
+		return Location{Status: status}, true
+	}
+	location := s.locate(pick(addrs))
+	location.Resolved = make([]string, len(addrs))
+	for i, addr := range addrs {
+		location.Resolved[i] = addr.String()
+	}
+	return location, true
+}
+
+// locate looks up one IP address.
 func (s *GeoService) locate(addr netip.Addr) Location {
 	info, status := s.source.Lookup(addr)
 	location := Location{Info: info, Status: status, IP: addr.String()}

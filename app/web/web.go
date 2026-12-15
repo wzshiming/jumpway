@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"embed"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/pprof"
@@ -28,23 +29,22 @@ import (
 // NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry and
 // locates addresses with resolver.
 func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
-	return NewHandler(configs.NewConfigsService(store, runtime), stats.NewStatsService(registry), processes.NewProcessesService(registry), geo.NewGeoService(resolver), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(registry))
+	return NewHandler(
+		configs.NewConfigsService(store, runtime),
+		stats.NewStatsService(registry),
+		processes.NewProcessesService(registry),
+		geo.NewGeoService(resolver),
+		authorization.NewPrivilegedService(store, authorization.System),
+		metrics.NewHandler(registry),
+	)
 }
 
 // NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
 // Prometheus metrics at /metrics and pprof under /debug/pprof/.
 func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
-	m.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
-	m.HandleFunc("/debug/pprof/profile", pprof.Profile)
-	m.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
-	m.HandleFunc("/debug/pprof/trace", pprof.Trace)
-	m.PathPrefix("/debug/pprof/").Handler(http.HandlerFunc(pprof.Index))
-	m.Handle("/swaggerui/openapi.json",
-		http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			http.ServeContent(rw, r, "openapi.json", time.Time{}, bytes.NewReader(openapiJSON))
-		}))
-	m.PathPrefix("/swaggerui/").Handler(http.FileServer(http.FS(swaggerui.FS)))
+	routeDebug(m)
+	routeSwagger(m)
 	m.Handle("/metrics", metricsHandler)
 	// The generated Router builds a zero-value service; register the injected instance here.
 	apis := route.RouteConfigsService(mux.NewRouter(), svc)
@@ -56,6 +56,24 @@ func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, proce
 	m.PathPrefix("/apis/").Handler(http.StripPrefix("/apis", handlers.CompressHandler(http.MaxBytesHandler(apiHandler, 1<<20))))
 	m.PathPrefix("/").Handler(handlers.CompressHandler(cacheControl(http.FileServer(http.FS(staticsFS)))))
 	return handlers.RecoveryHandler()(m)
+}
+
+// routeDebug serves the pprof profiles under /debug/pprof/.
+func routeDebug(m *mux.Router) {
+	m.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	m.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	m.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	m.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	m.PathPrefix("/debug/pprof/").Handler(http.HandlerFunc(pprof.Index))
+}
+
+// routeSwagger serves the Swagger UI and the API's OpenAPI spec under /swaggerui/.
+func routeSwagger(m *mux.Router) {
+	m.Handle("/swaggerui/openapi.json",
+		http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			http.ServeContent(rw, r, "openapi.json", time.Time{}, bytes.NewReader(openapiJSON))
+		}))
+	m.PathPrefix("/swaggerui/").Handler(http.FileServer(http.FS(swaggerui.FS)))
 }
 
 // cacheControl caches Vite's content-hashed /assets/ forever and has everything else revalidated.
@@ -89,21 +107,29 @@ func (e *errorHeaders) WriteHeader(code int) {
 }
 
 //go:embed openapi/openapi.json
-var openapiJSON []byte
+var rawOpenAPI []byte
+
+// openapiJSON is the generated spec with its base path moved under /apis/, where the API is served.
+var openapiJSON = rewriteBase(rawOpenAPI)
 
 // statics is built from app/web/ui (make -C app/web ui) and committed.
 //
 //go:embed statics
 var staticsEmbed embed.FS
 
-var staticsFS fs.FS
+// staticsFS is the web UI, rooted at statics.
+var staticsFS = mustSub(staticsEmbed, "statics")
 
-func init() {
-	// Rewrite the base path once so requests serve the prefixed spec directly.
-	openapiJSON = bytes.ReplaceAll(openapiJSON, []byte(`"/"`), []byte(`"/apis/"`))
-	f, err := fs.Sub(staticsEmbed, "statics")
+// rewriteBase moves the spec's base path "/" to "/apis/".
+func rewriteBase(spec []byte) []byte {
+	return bytes.ReplaceAll(spec, []byte(`"/"`), []byte(`"/apis/"`))
+}
+
+// mustSub is fs.Sub for a directory embedded at build time, which can only fail on a broken build.
+func mustSub(fsys fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(fsys, dir)
 	if err != nil {
-		os.Exit(2)
+		panic(fmt.Sprintf("web: embedded %s: %v", dir, err))
 	}
-	staticsFS = f
+	return sub
 }

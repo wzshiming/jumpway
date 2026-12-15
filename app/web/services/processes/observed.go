@@ -37,11 +37,6 @@ type ObservedTarget struct {
 	LastSeen  time.Time `json:"last_seen"`
 }
 
-type observedKey struct {
-	network string
-	addr    netip.AddrPort
-}
-
 type socketKey struct {
 	proto  string
 	local  netip.AddrPort
@@ -58,7 +53,7 @@ type observedEntry struct {
 // for them, so it holds what was seen then, and misses sockets opened and closed between scans.
 type observed struct {
 	since   time.Time
-	entries map[observedKey]*observedEntry
+	entries map[addrKey]*observedEntry
 	// sockets are the direct sockets of the latest scan, so that one lasting several scans counts once.
 	sockets map[socketKey]bool
 	evicted int
@@ -80,14 +75,14 @@ func (o *observed) record(now, since time.Time, sockets []direct, host func(neti
 		o.evicted = 0
 	}
 	if o.entries == nil {
-		o.entries = make(map[observedKey]*observedEntry)
+		o.entries = make(map[addrKey]*observedEntry)
 	}
 	for _, entry := range o.entries {
 		entry.target.Open = 0
 	}
 	current := make(map[socketKey]bool, len(sockets))
 	for _, s := range sockets {
-		key := observedKey{s.proto, s.remote}
+		key := addrKey{s.proto, s.remote}
 		entry := o.entries[key]
 		if entry == nil {
 			if len(o.entries) >= maxObserved {
@@ -121,7 +116,7 @@ func (o *observed) record(now, since time.Time, sockets []direct, host func(neti
 }
 
 func (o *observed) evictOldest() {
-	var oldest observedKey
+	var oldest addrKey
 	var found bool
 	for key, entry := range o.entries {
 		if !found || entry.target.LastSeen.Before(o.entries[oldest].target.LastSeen) {
@@ -152,13 +147,4 @@ func (o *observed) report() ObservedReport {
 		return a.Address < b.Address
 	})
 	return report
-}
-
-// observable reports whether a direct socket is a connection to its peer: an established TCP
-// socket, which leaves out a dial still in progress or a connection closing, or a connected UDP socket.
-func observable(s socket) bool {
-	if !s.remote.IsValid() {
-		return false
-	}
-	return s.proto == "udp" || s.state == "ESTABLISHED"
 }
