@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { configsApi } from '../../lib/api';
 	import { busy } from '../../lib/busy.svelte';
 	import {
@@ -15,9 +14,8 @@
 	import ProcessRules from '../../lib/components/ui/ProcessRules.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
-	import type { WriteFailure } from '../../lib/settings';
 	import type { TUN } from '../../lib/types';
-	import { focusInvalid, writeSection } from './save';
+	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The virtual interface that captures traffic routed into it; the draft can be explained
@@ -32,48 +30,25 @@
 
 	let { stored, defaults, family, shown, dirty = $bindable(false) }: Props = $props();
 
-	let tun = $state<TUNDraft>(untrack(() => tunDraftFrom(stored, defaults)));
-	let baseline = $state(untrack(() => tunSnapshot(tun, defaults)));
-	let errors = $state<TUNErrors>({});
-	let saving = $state(false);
-	let failure = $state<WriteFailure | null>(null);
-	let form = $state<HTMLFormElement | null>(null);
-	const mods = $derived(tunChanged(tun, defaults));
-
-	$effect.pre(() => {
-		dirty = tunSnapshot(tun, defaults) !== baseline;
+	const form = createSectionForm({
+		section: 'tun',
+		draftFrom: () => tunDraftFrom(stored, defaults),
+		snapshot: (draft: TUNDraft) => tunSnapshot(draft, defaults),
+		read: (draft): SectionRead<TUN, TUNErrors> => {
+			const result = readTUN(draft, defaults);
+			return result.ok ? { ok: true, body: result.tun } : result;
+		},
+		put: (body) => configsApi.updateTUN(body),
+		ondirty: (value) => (dirty = value)
 	});
+	const mods = $derived(tunChanged(form.draft, defaults));
 
 	// Reset puts a field's default back and clears the errors of the form.
-	function reset(key: keyof TUNDraft) {
-		tun = { ...tun, [key]: tunDraftFrom(null, defaults)[key] };
-		errors = {};
-	}
-
-	// The draft as the server takes it, or null with its errors marked and the first focused.
-	function read() {
-		const result = readTUN(tun, defaults);
-		if (result.ok) return result.tun;
-		errors = result.errors;
-		void focusInvalid('tun', form);
-		return null;
-	}
+	const reset = (key: keyof TUNDraft) => form.reset(key, tunDraftFrom(null, defaults)[key]);
 
 	function explain(signal: AbortSignal) {
-		const body = read();
+		const body = form.read();
 		return body && configsApi.explainTUN(body, signal);
-	}
-
-	async function save() {
-		if (busy.value) return;
-		const body = read();
-		if (!body) return;
-		await writeSection(
-			() => configsApi.updateTUN(body),
-			(value) => (saving = value),
-			(value) => (failure = value),
-			() => (baseline = tunSnapshot(tun, defaults))
-		);
 	}
 </script>
 
@@ -83,11 +58,11 @@
 	title={t('tun')}
 	help={t('captureIntro') + ' ' + t('tunScope')}
 	{family}
-	{failure}
+	failure={form.failure}
 	{dirty}
-	{saving}
-	onsave={() => void save()}
-	bind:form
+	saving={form.saving}
+	onsave={() => void form.save()}
+	bind:form={form.element}
 >
 	<div class="grid items-start gap-4 sm:grid-cols-3">
 		<Field
@@ -102,7 +77,7 @@
 					id="tun-name"
 					class="input font-mono text-[13px]"
 					type="text"
-					bind:value={tun.name}
+					bind:value={form.draft.name}
 					aria-describedby={describedBy}
 					autocapitalize="off"
 					spellcheck="false"
@@ -115,7 +90,7 @@
 			onreset={() => reset('mtu')}
 			label={t('tunMTU')}
 			help={t('tunMTUHelp')}
-			error={errors.tunMTU ? t(errors.tunMTU) : null}
+			error={form.errors.tunMTU ? t(form.errors.tunMTU) : null}
 		>
 			{#snippet children({ describedBy, invalid })}
 				<input
@@ -123,8 +98,8 @@
 					class="input font-mono text-[13px]"
 					type="text"
 					inputmode="numeric"
-					bind:value={tun.mtu}
-					oninput={() => (errors.tunMTU = undefined)}
+					bind:value={form.draft.mtu}
+					oninput={() => (form.errors.tunMTU = undefined)}
 					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
 				/>
@@ -141,7 +116,7 @@
 				<select
 					id="tun-strict-routes"
 					class="input"
-					bind:value={tun.strictRoutes}
+					bind:value={form.draft.strictRoutes}
 					aria-describedby={describedBy}
 				>
 					<option value="">{t('tunStrictRoutes.off')}</option>
@@ -157,7 +132,12 @@
 			help={t('tunStackHelp')}
 		>
 			{#snippet children({ describedBy })}
-				<select id="tun-stack" class="input" bind:value={tun.stack} aria-describedby={describedBy}>
+				<select
+					id="tun-stack"
+					class="input"
+					bind:value={form.draft.stack}
+					aria-describedby={describedBy}
+				>
 					<option value="gvisor">{t('tunStack.gvisor')}</option>
 					<option value="mixed">{t('tunStack.mixed')}</option>
 				</select>
@@ -177,7 +157,7 @@
 					id="tun-addresses"
 					class="textarea font-mono text-[13px]"
 					rows="6"
-					bind:value={tun.addresses}
+					bind:value={form.draft.addresses}
 					aria-describedby={describedBy}
 					spellcheck="false"></textarea>
 			{/snippet}
@@ -194,7 +174,7 @@
 					id="tun-rules"
 					class="textarea font-mono text-[13px]"
 					rows="6"
-					bind:value={tun.rules}
+					bind:value={form.draft.rules}
 					aria-describedby={describedBy}
 					spellcheck="false"></textarea>
 			{/snippet}
@@ -205,16 +185,16 @@
 			onreset={() => reset('sets')}
 			label={t('tunSets')}
 			help={t('tunSetsHelp')}
-			error={errors.tunSets ? t(errors.tunSets) : null}
+			error={form.errors.tunSets ? t(form.errors.tunSets) : null}
 		>
 			{#snippet children({ describedBy, invalid })}
 				<textarea
 					id="tun-sets"
 					class="textarea font-mono text-[13px]"
 					rows="6"
-					bind:value={tun.sets}
+					bind:value={form.draft.sets}
 					placeholder="office = 10.8.0.0/16, 192.0.2.10"
-					oninput={() => (errors.tunSets = undefined)}
+					oninput={() => (form.errors.tunSets = undefined)}
 					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
 					spellcheck="false"></textarea>
@@ -226,7 +206,7 @@
 			id="tun-explain"
 			title={t('tunExplain')}
 			help={t('tunExplainHelp')}
-			snapshot={tunSnapshot(tun, defaults)}
+			snapshot={tunSnapshot(form.draft, defaults)}
 			run={explain}
 			disabled={busy.value}
 		>

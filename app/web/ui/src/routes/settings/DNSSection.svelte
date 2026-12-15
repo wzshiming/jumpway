@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { configsApi } from '../../lib/api';
-	import { busy } from '../../lib/busy.svelte';
 	import Banner from '../../lib/components/ui/Banner.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import {
@@ -19,9 +17,8 @@
 	} from '../../lib/dnsSettings';
 	import { t } from '../../lib/i18n.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
-	import type { WriteFailure } from '../../lib/settings';
 	import type { DNS } from '../../lib/types';
-	import { focusInvalid, writeSection } from './save';
+	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// How the DNS queries the TUN and TPROXY entries capture are answered.
@@ -37,51 +34,34 @@
 
 	let { stored, defaults, proxyRules, family, shown, dirty = $bindable(false) }: Props = $props();
 
-	let dns = $state<DNSDraft>(untrack(() => dnsDraftFrom(stored, defaults)));
-	let baseline = $state(untrack(() => dnsSnapshot(dns, defaults)));
-	let errors = $state<DNSErrors>({});
-	let saving = $state(false);
-	let failure = $state<WriteFailure | null>(null);
-	let form = $state<HTMLFormElement | null>(null);
-	const mods = $derived(dnsChanged(dns, defaults));
+	const form = createSectionForm({
+		section: 'dns',
+		draftFrom: () => dnsDraftFrom(stored, defaults),
+		snapshot: (draft: DNSDraft) => dnsSnapshot(draft, defaults),
+		read: (draft): SectionRead<DNS, DNSErrors> => {
+			const result = readDNS(draft, defaults);
+			return result.ok ? { ok: true, body: result.dns } : result;
+		},
+		put: (body) => configsApi.updateDNS(body),
+		ondirty: (value) => (dirty = value),
+		saved: (body, draft) => {
+			draft.legacyUDP = body.mode === 'udp';
+		}
+	});
+	const mods = $derived(dnsChanged(form.draft, defaults));
 	// The dns.mode udp of an earlier configuration leaves the queries alone until a setting here changes.
-	const legacy = $derived(keepsLegacyUDP(dns, defaults));
+	const legacy = $derived(keepsLegacyUDP(form.draft, defaults));
 	// A rule the config names that is no longer a proxy rule stays selectable, so it is not silently replaced.
 	const rules = $derived.by(() => {
-		const current = ruleOfVia(dns.via);
+		const current = ruleOfVia(form.draft.via);
 		return current !== null && !proxyRules.includes(current)
 			? [current, ...proxyRules]
 			: proxyRules;
 	});
 
-	$effect.pre(() => {
-		dirty = dnsSnapshot(dns, defaults) !== baseline;
-	});
-
 	// Reset puts a field's default back and clears the errors of the form.
-	function reset(key: 'servers' | 'via' | 'idle') {
-		dns = { ...dns, [key]: dnsDraftFrom(null, defaults)[key] };
-		errors = {};
-	}
-
-	async function save() {
-		if (busy.value) return;
-		const result = readDNS(dns, defaults);
-		if (!result.ok) {
-			errors = result.errors;
-			await focusInvalid('dns', form);
-			return;
-		}
-		await writeSection(
-			() => configsApi.updateDNS(result.dns),
-			(value) => (saving = value),
-			(value) => (failure = value),
-			() => {
-				dns.legacyUDP = result.dns.mode === 'udp';
-				baseline = dnsSnapshot(dns, defaults);
-			}
-		);
-	}
+	const reset = (key: 'servers' | 'via' | 'idle') =>
+		form.reset(key, dnsDraftFrom(null, defaults)[key]);
 </script>
 
 <SettingsForm
@@ -90,11 +70,11 @@
 	title={t('dns')}
 	help={t('dnsScope')}
 	{family}
-	{failure}
+	failure={form.failure}
 	{dirty}
-	{saving}
-	onsave={() => void save()}
-	bind:form
+	saving={form.saving}
+	onsave={() => void form.save()}
+	bind:form={form.element}
 >
 	{#if legacy}
 		<Banner kind="info" title={t('dnsLegacyUDP')} message={t('dnsLegacyUDPHelp')} />
@@ -105,7 +85,7 @@
 		onreset={() => reset('servers')}
 		label={t('dnsServers')}
 		help={t('dnsServersHelp')}
-		error={errors.dnsServers ? t(errors.dnsServers) : null}
+		error={form.errors.dnsServers ? t(form.errors.dnsServers) : null}
 	>
 		{#snippet children({ describedBy, invalid })}
 			<textarea
@@ -113,8 +93,8 @@
 				class="textarea font-mono text-[13px]"
 				rows="4"
 				placeholder={t('dnsServersPlaceholder')}
-				bind:value={dns.servers}
-				oninput={() => (errors.dnsServers = undefined)}
+				bind:value={form.draft.servers}
+				oninput={() => (form.errors.dnsServers = undefined)}
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedBy}
 				autocapitalize="off"
@@ -130,7 +110,12 @@
 			help={t('dnsViaHelp')}
 		>
 			{#snippet children({ describedBy })}
-				<select id="dns-via" class="input" bind:value={dns.via} aria-describedby={describedBy}>
+				<select
+					id="dns-via"
+					class="input"
+					bind:value={form.draft.via}
+					aria-describedby={describedBy}
+				>
 					<option value={VIA_CAPTURE}>{t('dnsViaCapture')}</option>
 					<option value={VIA_DIRECT}>{t('dnsViaDirect')}</option>
 					{#each rules as name (name)}
@@ -145,7 +130,7 @@
 			onreset={() => reset('idle')}
 			label={t('dnsIdle')}
 			help={t('dnsIdleHelp')}
-			error={errors.dnsIdle ? t(errors.dnsIdle) : null}
+			error={form.errors.dnsIdle ? t(form.errors.dnsIdle) : null}
 		>
 			{#snippet children({ describedBy, invalid })}
 				<input
@@ -153,8 +138,8 @@
 					class="input font-mono text-[13px]"
 					type="text"
 					inputmode="numeric"
-					bind:value={dns.idle}
-					oninput={() => (errors.dnsIdle = undefined)}
+					bind:value={form.draft.idle}
+					oninput={() => (form.errors.dnsIdle = undefined)}
 					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
 				/>
