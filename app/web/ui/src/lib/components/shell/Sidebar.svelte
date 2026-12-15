@@ -44,7 +44,7 @@
 							aria-label={collapsed
 								? t(item.label) + (unsaved(item) ? ` (${t('unsaved')})` : '')
 								: undefined}
-							class="relative flex items-center gap-2.5 rounded-md py-1 text-sm text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent {collapsed
+							class="relative flex items-center gap-2.5 rounded-md py-[3px] text-sm text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent {collapsed
 								? 'justify-center px-0'
 								: 'px-2.5'}"
 							data-nav-section={item.section}
