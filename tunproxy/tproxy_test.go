@@ -20,7 +20,8 @@ import (
 	"github.com/wzshiming/tproxy/elevated"
 )
 
-// ttCapture stands in for the packet filter on the capture side: it records what it opens and hands the handler to the test.
+// ttCapture stands in for the packet filter on the capture side: it records what it opens and hands the handler to the
+// test.
 type ttCapture struct {
 	mu       sync.Mutex
 	err      func(tproxy.Config) error
@@ -62,29 +63,6 @@ func (c *ttCapture) recorded() []tproxy.Config {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]tproxy.Config(nil), c.requests...)
-}
-
-// ttTCPEcho is a loopback TCP echo server.
-func ttTCPEcho(test *testing.T) netip.AddrPort {
-	test.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		test.Fatal(err)
-	}
-	test.Cleanup(func() { ln.Close() })
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer conn.Close()
-				io.Copy(conn, conn)
-			}()
-		}
-	}()
-	return ln.Addr().(*net.TCPAddr).AddrPort()
 }
 
 // ttServeTProxy runs ServeTProxy with capture in this process until the test ends, and returns once the capture is up.
@@ -200,38 +178,4 @@ func TestServeTProxyFallsBackToTCPAndSinglePortUDPWithoutUDPRelay(test *testing.
 	if len(*logged) != 1 || !strings.Contains((*logged)[0], "TCP and the UDP of single ports only") {
 		test.Fatalf("logged %q, want the fallback", *logged)
 	}
-}
-
-func ttRules(test *testing.T, texts ...string) []rule.Rule {
-	test.Helper()
-	rules := make([]rule.Rule, len(texts))
-	for i, text := range texts {
-		r, err := rule.Parse(text)
-		if err != nil {
-			test.Fatal(err)
-		}
-		rules[i] = r
-	}
-	return rules
-}
-
-// ttUDPEcho serves a UDP echo on IPv4 loopback until the test ends and returns its address.
-func ttUDPEcho(test *testing.T) *net.UDPAddr {
-	test.Helper()
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		test.Fatal(err)
-	}
-	test.Cleanup(func() { conn.Close() })
-	go func() {
-		buf := make([]byte, 2048)
-		for {
-			n, source, err := conn.ReadFrom(buf)
-			if err != nil {
-				return
-			}
-			conn.WriteTo(buf[:n], source)
-		}
-	}()
-	return conn.LocalAddr().(*net.UDPAddr)
 }
