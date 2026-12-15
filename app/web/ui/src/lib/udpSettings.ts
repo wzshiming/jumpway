@@ -1,4 +1,4 @@
-import { changedFields, type Changed } from './defaults';
+import { changedFields, type Changed } from './changedFields';
 import type { MessageKey } from './i18n/en';
 import { idleText, parseIdle } from './ruleEditor';
 import type { UDP } from './types';

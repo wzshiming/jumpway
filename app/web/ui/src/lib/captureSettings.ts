@@ -1,4 +1,4 @@
-import { changedFields, type Changed } from './defaults';
+import { changedFields, type Changed } from './changedFields';
 import { text } from './format';
 import type { MessageKey } from './i18n/en';
 import { readLines } from './settings';
