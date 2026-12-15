@@ -70,11 +70,18 @@ export function createSectionForm<D extends object, B, E extends object = Record
 		options.ondirty(dirty);
 	});
 
-	function read(): B | null {
+	// The body, or the errors marked and the focus of the first invalid field under way.
+	function check(): { body: B } | { focused: Promise<void> } {
 		const result = options.read(draft);
-		if (result.ok) return result.body;
+		if (result.ok) return { body: result.body };
 		errors = result.errors;
-		void focusInvalid(section, element);
+		return { focused: focusInvalid(section, element) };
+	}
+
+	function read(): B | null {
+		const checked = check();
+		if ('body' in checked) return checked.body;
+		void checked.focused;
 		return null;
 	}
 
@@ -116,8 +123,12 @@ export function createSectionForm<D extends object, B, E extends object = Record
 		read,
 		async save() {
 			if (busy.value) return;
-			const body = read();
-			if (body === null) return;
+			const checked = check();
+			if (!('body' in checked)) {
+				await checked.focused;
+				return;
+			}
+			const { body } = checked;
 			const form: SectionWrite = {
 				setSaving: (value) => (saving = value),
 				setFailure: (value) => (failure = value),
