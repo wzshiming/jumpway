@@ -15,10 +15,9 @@
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
+# Release builds (tools/build_*) and the code generator (app/web/Makefile)
 release
 tmp
-webview/webview
-webview/webview.exe
 
 # Web UI toolchain output (sources in app/web/ui, build lands in app/web/statics)
 app/web/ui/node_modules/

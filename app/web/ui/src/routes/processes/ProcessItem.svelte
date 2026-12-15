@@ -13,7 +13,8 @@
 		binaryName,
 		processRoutes
 	} from '../../lib/processes';
-	import { list, type ProcessEntry } from '../../lib/types';
+	import { list } from '../../lib/list';
+	import type { ProcessEntry } from '../../lib/types';
 
 	// One process: its identity and how many of its sockets take each route stay visible; the
 	// expansion lists every socket.

@@ -1,31 +1,31 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { ApiError, configsApi, errorMessage, isAborted } from '../lib/api';
+	import { configsApi, errorMessage } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import FormActions from '../lib/components/ui/FormActions.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { confirm } from '../lib/confirm';
 	import { t } from '../lib/i18n.svelte';
+	import { createLoader } from '../lib/loader.svelte';
 	import { moved } from '../lib/moved.svelte';
-	import { router } from '../lib/router.svelte';
 	import { writeFailure, type WriteFailure } from '../lib/settings';
 	import { toasts } from '../lib/toast.svelte';
+	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
+	import { runWrite } from '../lib/write';
 
 	// config.yaml as text: nothing is parsed here, so comments and spacing round-trip untouched.
 
 	let text = $state('');
 	let baseline = $state('');
 	let ready = $state(false);
-	let loading = $state(false);
 	let saving = $state(false);
-	let loadError = $state.raw<unknown>(null);
 	let failure = $state<WriteFailure | null>(null);
 	let form = $state<HTMLFormElement | null>(null);
-	let controller: AbortController | null = null;
 
 	const dirty = $derived(ready && text !== baseline);
 
@@ -35,68 +35,32 @@
 		ready = true;
 	}
 
-	function load() {
-		controller?.abort();
-		const own = new AbortController();
-		controller = own;
-		loading = true;
-		loadError = null;
-		configsApi
-			.getRaw(own.signal)
-			.then(
-				(raw) => {
-					if (controller === own) adopt(raw.yaml);
-				},
-				(reason: unknown) => {
-					if (controller === own && !isAborted(reason)) loadError = reason;
-				}
-			)
-			.finally(() => {
-				if (controller !== own) return;
-				controller = null;
-				loading = false;
-			});
-	}
+	const loader = createLoader(
+		(signal) => configsApi.getRaw(signal),
+		(raw) => adopt(raw.yaml)
+	);
 
 	onMount(() => {
-		load();
-		const unregister = router.registerLeaveGuard(() => dirty);
-		return () => {
-			unregister();
-			controller?.abort();
-			controller = null;
-		};
+		loader.load();
+		return () => loader.abort();
 	});
 
-	$effect(() => {
-		if (!dirty) return;
-		const warn = (event: BeforeUnloadEvent) => {
-			event.preventDefault();
-			event.returnValue = '';
-		};
-		window.addEventListener('beforeunload', warn);
-		return () => window.removeEventListener('beforeunload', warn);
-	});
+	guardUnsaved(() => dirty);
 
 	async function save() {
-		if (!ready || busy.value || loading) return;
+		if (!ready || busy.value || loader.loading) return;
 		failure = null;
 		const yaml = text;
 		moved.beginWrite();
-		let applied = true;
 		saving = true;
-		try {
-			await busy.run(() => configsApi.updateRaw({ yaml }));
-		} catch (reason) {
-			if (!(reason instanceof ApiError && reason.saved)) {
-				failure = writeFailure(reason);
-				saving = false;
-				return;
-			}
-			applied = false;
-			toasts.warning(errorMessage(reason));
-		}
+		const result = await runWrite(() => busy.run(() => configsApi.updateRaw({ yaml })));
 		saving = false;
+		if (result.kind === 'failed') {
+			failure = writeFailure(result.reason);
+			return;
+		}
+		if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
+		const applied = result.kind === 'applied';
 		// On disk from here on; whatever the re-read does, the text is not unsaved.
 		baseline = yaml;
 		if (applied) toasts.success(t('saved'));
@@ -110,7 +74,7 @@
 	}
 
 	async function reload() {
-		if (!ready || busy.value || loading) return;
+		if (!ready || busy.value || loader.loading) return;
 		if (dirty) {
 			const ok = await confirm({
 				message: t('confirmReload'),
@@ -132,10 +96,8 @@
 
 <PageHeader title={t('page.yaml')} description={t('desc.page.yaml')} />
 
-{#if loadError}
-	<Banner kind="error" title={errorMessage(loadError)} message={null}>
-		<Button variant="secondary" onclick={load}>{t('retry')}</Button>
-	</Banner>
+{#if loader.error}
+	<ErrorBanner error={loader.error} onretry={loader.load} />
 {:else if ready}
 	<form
 		bind:this={form}

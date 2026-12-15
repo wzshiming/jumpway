@@ -11,18 +11,18 @@ import (
 
 // Probes are the checks of the engine that package watchdog runs: of the actions worker, which every change, reload
 // and menu action goes through, and of the web UI, whose status request takes the engine's lock.
-func (a *Engine) Probes() []watchdog.Probe {
+func (e *Engine) Probes() []watchdog.Probe {
 	return []watchdog.Probe{
-		{Name: "actions worker", Check: a.pingWorker},
-		{Name: "web UI", Check: a.probeWebUI},
+		{Name: "actions worker", Check: e.pingWorker},
+		{Name: "web UI", Check: e.probeWebUI},
 	}
 }
 
 // pingWorker has the actions worker run nothing, and waits for it to.
-func (a *Engine) pingWorker(ctx context.Context) error {
+func (e *Engine) pingWorker(ctx context.Context) error {
 	ran := make(chan struct{})
 	select {
-	case a.actions <- func() { close(ran) }:
+	case e.actions <- func() { close(ran) }:
 	case <-ctx.Done():
 		return errors.New("the actions worker takes no action")
 	}
@@ -38,10 +38,10 @@ func (a *Engine) pingWorker(ctx context.Context) error {
 var probeClient = &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
 
 // probeWebUI asks the web UI for its status while it listens; any response tells that it answers.
-func (a *Engine) probeWebUI(ctx context.Context) error {
-	a.mu.Lock()
-	address, listening := a.webAddress, a.webListener != nil && a.webErr == nil
-	a.mu.Unlock()
+func (e *Engine) probeWebUI(ctx context.Context) error {
+	e.mu.Lock()
+	address, listening := e.webAddress, e.webListener != nil && e.webErr == nil
+	e.mu.Unlock()
 	if !listening {
 		return nil
 	}

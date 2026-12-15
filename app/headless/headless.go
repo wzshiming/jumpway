@@ -46,9 +46,6 @@ func New(store *config.Store, launcher elevate.Launcher) *Server {
 	}
 }
 
-// Engine is the server's runtime.
-func (s *Server) Engine() *engine.Engine { return s.engine }
-
 // Start logs to a new file, creates the config unless it exists, and applies it, serving the web UI it configures;
 // it does not wait for the rules to listen.
 func (s *Server) Start() error {
@@ -77,7 +74,8 @@ func (s *Server) Start() error {
 }
 
 // stopTimeout is how long Stop waits for the rules to exit. A rule that takes longer must not keep the service from
-// stopping, which the service manager would end by killing it, and so take for a failure.
+// stopping, which the service manager would end by killing it, and so take for a failure. It is a variable so that
+// tests can shorten it.
 var stopTimeout = 10 * time.Second
 
 // Stop stops the rules, the capture and the web UI, waits for the rules to exit, for stopTimeout at most, and closes
@@ -103,6 +101,9 @@ func (s *Server) Stop() {
 		}
 	}
 	if s.logDir != "" {
-		log.Close()
+		if err := log.Close(); err != nil {
+			// The log writes to stderr once closed.
+			log.Warn("Close the log file", "err", err)
+		}
 	}
 }

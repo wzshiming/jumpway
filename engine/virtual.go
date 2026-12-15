@@ -6,13 +6,13 @@ import (
 	"net"
 	"sync"
 
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 )
 
 type virtualAddr string
 
-func (virtualAddr) Network() string { return jumpway.VirtualNetwork }
+func (virtualAddr) Network() string { return proxy.VirtualNetwork }
 
 func (a virtualAddr) String() string { return config.VirtualScheme + string(a) }
 
