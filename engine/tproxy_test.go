@@ -231,7 +231,7 @@ func TestSelectTPROXYOpenFailureStopsTheRule(test *testing.T) {
 		err  string
 	}{
 		{name: "denied", fake: &ttTPROXY{denied: true}, want: i18n.TPROXYDenied(), err: tproxyelevated.ErrDenied.Error()},
-		{name: "open failed", fake: &ttTPROXY{err: errors.New("tt: no packet filter")}, want: i18n.TPROXYUnavailable(), err: "tt: no packet filter"},
+		{name: "open failed", fake: &ttTPROXY{err: errors.New("tt: no packet filter")}, want: i18n.TPROXYFailed(), err: "tt: no packet filter"},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}}, scenario.fake)

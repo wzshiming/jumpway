@@ -34,6 +34,8 @@ func main() {
 		os.Exit(2)
 	}
 	store := config.NewStore(dir)
+	// An OS service installed by an earlier JumpWay gets the restart behaviour of this one.
+	daemon.Refresh()
 	launcher := privileged.Launcher(func() bool {
 		conf, err := store.Load()
 		return err == nil && conf.KeepPrivilegedService()
@@ -48,7 +50,9 @@ func main() {
 		return
 	}
 	a := tray.NewApp(store, launcher)
-	a.Run()
+	if err := a.Run(); err != nil {
+		os.Exit(1)
+	}
 }
 
 // headlessMode tells whether JumpWay runs without a tray, as the config's tray chooses. A config that cannot be read

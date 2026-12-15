@@ -28,3 +28,13 @@ func socketPath() (string, error) {
 
 // logDirectory is empty: Windows services have no output to keep.
 func logDirectory() string { return "" }
+
+// crashDirectory is where the report of a crash of the service is kept, in its install directory, as its output goes
+// nowhere; it goes with the service when it is removed.
+func crashDirectory() string {
+	dir, err := installDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "logs")
+}

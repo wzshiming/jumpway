@@ -87,6 +87,11 @@
             "translation": "Init Config"
         },
         {
+            "id": "Crashed Last Time",
+            "message": "Crashed Last Time",
+            "translation": "Crashed Last Time"
+        },
+        {
             "id": "Write Clipboard",
             "message": "Write Clipboard",
             "translation": "Write Clipboard"
@@ -165,6 +170,16 @@
             "id": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
             "message": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
             "translation": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry"
+        },
+        {
+            "id": "TUN failed; retrying",
+            "message": "TUN failed; retrying",
+            "translation": "TUN failed; retrying"
+        },
+        {
+            "id": "TPROXY failed; retrying",
+            "message": "TPROXY failed; retrying",
+            "translation": "TPROXY failed; retrying"
         }
     ]
 }

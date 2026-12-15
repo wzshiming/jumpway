@@ -144,7 +144,7 @@ The TUN implementation lives in [github.com/wzshiming/tun](https://github.com/wz
         - tcp
         - udp
     ```
-- Status and failures: the Web UI shows a TUN badge on the rule currently carrying the TUN entry. If the prompt is denied or the TUN cannot be opened, the rule shows as stopped with a TUN error; nothing retries on its own until you choose Off, select the rule again in the TUN submenu, or reload the config. IPv6 setup failures next to an IPv4 address are only logged as warnings.
+- Status and failures: the Web UI shows a TUN badge on the rule currently carrying the TUN entry. If the TUN fails to open, or closes after it was up, as when its helper exits, the rule shows as stopped with a TUN error and starts again by itself, with the config of then, 1 second later, then 2, 4 and so on up to a minute after each failure in a row; its port comes back with it. If the prompt is denied, or this system has no TUN, nothing retries on its own until you choose Off, select the rule again in the TUN submenu, or reload the config. The same holds for the TPROXY entry. IPv6 setup failures next to an IPv4 address are only logged as warnings.
 - Limits:
     - While the TUN entry is on, JumpWay's own outgoing connections bypass the TUN by binding to the interface that holds the default route (`IP_UNICAST_IF` on Windows); on Linux this needs kernel 5.7 or later unless JumpWay runs as root. On macOS the helper also adds an interface-scoped default route for the physical default interface when it is missing, so JumpWay's own connections can leave through it while capture routes point at the TUN; that route only steers sockets bound to the interface and remains after the TUN closes.
     - Hops that run a command on this machine (`cmd:` and `nc:` hops) connect from a child process whose sockets are not bound, so the TUN captures them like any other program's; list the addresses those commands connect to, such as that of `jump` in `cmd:ssh -W %h:%p jump`, in `no_proxy` as IPs or CIDRs.
@@ -193,6 +193,7 @@ privileged_service: false   # absent or true: JumpWay keeps the privileged servi
 - What it does: through [github.com/wzshiming/elevate/broker](https://github.com/wzshiming/elevate), it starts its own copy of `jumpway`, only as `tun-helper` or `tproxy-elevated`, only for the user who installed it, whose user ID (SID on Windows) it checks on each connection, and only for a `jumpway` of the same build as its copy, which it checks by the SHA-256 digest of the executable. It never runs a program it is handed. The helper it starts connects back to JumpWay as one started behind the prompt does.
 - Updates: a JumpWay of another build, as after an update, falls back to the privileged session, and its prompt, once, then installs the service again from its build, which replaces the old one.
 - When the service is not running or refuses, JumpWay starts the helpers through the privileged session as without it.
+- The service manager starts the service again after it fails or crashes, as it does the headless service (see [Headless and service](#headless-and-service)). On Windows the report of a crash goes to `logs\crash.log` in its install directory; on macOS and Linux to its output. It backs off from failures in a row as JumpWay does, with `run.json` in its install directory, by listening only after the wait; meanwhile JumpWay starts the helpers through the privileged session.
 - On macOS and Linux, stopping or removing the service also stops the helpers it started, which closes the TUN or TPROXY entry they serve; on Windows they keep running until the entry closes.
 
 ## Headless and service
@@ -204,6 +205,22 @@ tray: false
 ```
 
 `jumpway install` and `jumpway start` install and start an OS service that runs `jumpway`. On macOS it is a login item of the user's session with the user's config, so `tray` chooses whether it shows the tray. On Linux and Windows it is a system service, as root or LocalSystem with that account's home directory for the config, with no desktop to show a tray on, so it runs headless whatever `tray` is. `stop`, `remove` and `status` manage the service. Do not run the tray at the same time as a headless service of the same config, as both would listen on the same ports.
+
+The service manager starts JumpWay again a second after it fails or crashes, and leaves it stopped after a clean exit, such as Quit from the tray or `jumpway stop`:
+
+- macOS: the login item's `KeepAlive` is `SuccessfulExit: false`, with a `ThrottleInterval` of 1 second.
+- Linux (systemd): the drop-in `/etc/systemd/system/JumpWay.service.d/jumpway-keepalive.conf` sets `Restart=on-failure` and `RestartSec=1`, and never gives up. Other init systems keep their own behaviour.
+- Windows: the service's recovery actions restart it 1 second after each failure, also when JumpWay stops with an error, as when it cannot start.
+
+JumpWay backs off itself, the same on every system, as launchd and systemd before 254 cannot: `~/.jumpway/run.json` is there while it runs and a clean exit removes it, so a start that finds it knows the run before failed. After one failure JumpWay starts at once; after failures in a row, each within a minute of its start, it waits 1 second, then 2, 4 and so on up to 5 minutes before it starts the rules and the Web UI. The tray shows meanwhile. A run that lasts longer than a minute, or a clean exit, starts the count over. The log directory keeps the latest 20 log files.
+
+A service installed by an earlier JumpWay gets this the next time it starts, or with `jumpway install`: on macOS the login item updates itself and takes the change at the next login; on Linux and Windows the system service, which runs as root or LocalSystem, updates itself at once, and a tray of a user leaves it alone, having no right to change it.
+
+The Web UI listens again by itself when its port is in use or its server fails, 1 second later and then up to every 30 seconds, and the rules listen again after a failure as they always have.
+
+A watchdog ends JumpWay when it hangs, as in a deadlock, which no service manager sees, so that it starts again as after a crash: every 30 seconds it checks that the worker every change and menu action goes through runs an action, and that the Web UI answers its status request, each within 20 seconds. After 4 failed checks of either in a row, about 2 minutes, JumpWay ends with a panic whose report holds the stacks of every goroutine, kept as `crash.log` below, which tells where it hung. Under systemd, the drop-in also sets `WatchdogSec=300` and JumpWay tells systemd it is alive while every check passes, so that systemd ends it if it hangs as a whole, the watchdog too; the privileged service tells it the same.
+
+A clean stop exits within about 10 seconds even when a rule is slow to close, so that the service manager does not kill JumpWay and take it for a failure. When JumpWay crashes, its report, the panic and the stacks of its goroutines, goes to `crash.log` in `~/.jumpway/logs`, besides stderr, which goes nowhere for a Windows service or a tray opened from the desktop. The next start renames it after the time of the crash, as `crash_2006_01_02_15_04_05.log`, keeping the latest five, and reports it in the log and, from the tray, with an alert.
 
 ## License
 

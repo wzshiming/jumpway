@@ -160,6 +160,11 @@
             "translation": "初始化加载配置"
         },
         {
+            "id": "Crashed Last Time",
+            "message": "Crashed Last Time",
+            "translation": "上次运行崩溃"
+        },
+        {
             "id": "Write Clipboard",
             "message": "Write Clipboard",
             "translation": "导出到剪切板"
@@ -233,6 +238,16 @@
             "id": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
             "message": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
             "translation": "TPROXY 授权被拒绝；在 TPROXY 菜单中重新选择或重载配置以重试"
+        },
+        {
+            "id": "TUN failed; retrying",
+            "message": "TUN failed; retrying",
+            "translation": "TUN 出错；正在重试"
+        },
+        {
+            "id": "TPROXY failed; retrying",
+            "message": "TPROXY failed; retrying",
+            "translation": "TPROXY 出错；正在重试"
         }
     ]
 }
