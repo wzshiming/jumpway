@@ -42,7 +42,7 @@ func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, 
 	}
 	proxy, err := anyproxy.NewAnyProxy(ctx, proxies, &anyproxy.Config{
 		Dialer:    dialer,
-		BytesPool: BytesPool,
+		BytesPool: bufferPool,
 	})
 	if err != nil {
 		return err
