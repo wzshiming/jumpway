@@ -92,10 +92,10 @@ export const en = {
 	'dnsMode.udp': 'UDP',
 	dnsModeHelp:
 		"DNS over TCP: DNS queries captured by the TUN or TPROXY entry (UDP port 53) are relayed over TCP through the exit chain of the rule carrying it. UDP: handled like that rule's other UDP.",
-	dnsServer: 'DNS server',
-	dnsServerPlaceholder: 'Server the query was sent to',
-	dnsServerHelp:
-		'Send every query to this host:port instead of its original server. DNS over TCP only.',
+	dnsServers: 'DNS servers',
+	dnsServersPlaceholder: 'Server the query was sent to',
+	dnsServersHelp:
+		'Send every query to these servers instead of its original server, one per line, asked in order: the next is tried when one fails. host:port or tcp://host[:port] for DNS over TCP (port 53 by default), tls://host[:port] for DNS over TLS (port 853 by default; add ?sni=name to verify the certificate for a name other than the host). DNS over TCP mode only.',
 	dnsIdle: 'DNS idle timeout (s)',
 	dnsIdleHelp: 'Seconds without queries before a DNS session closes. DNS over TCP only.',
 	ipFamily: 'IP families',
@@ -103,7 +103,7 @@ export const en = {
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
 	'ipFamily.ipv6': 'IPv6 only (disable IPv4)',
 	ipFamilyHelp:
-		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses, in either DNS mode. DNS queries (port 53) are never refused. The DNS server and the TUN addresses must keep an address of the family used.',
+		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses, in either DNS mode. DNS queries (port 53) are never refused. The DNS servers and the TUN addresses must keep an address of the family used.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
 	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
@@ -611,7 +611,9 @@ export const en = {
 	hopUrlEmpty: 'Enter a proxy URL.',
 	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
 	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
-	dnsServerInvalid: 'Enter host:port with a host and a port between 1 and 65535.',
+	dnsServersInvalid:
+		'Enter each server on its own line as host:port, tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',
+	dnsServersRepeated: 'List each server once.',
 	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
 	tproxySetsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',
 	ruleNotFound: 'Rule "{name}" was not found.',

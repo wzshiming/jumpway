@@ -597,6 +597,8 @@ func TestValidate(t *testing.T) {
 		{name: "dns_ipv6_server", conf: &Config{DNS: DNS{Server: "[2606:4700::1111]:65535"}}},
 		{name: "dns_udp_mode", conf: &Config{DNS: DNS{Mode: "udp"}}},
 		{name: "dns_named_server", conf: &Config{DNS: DNS{Server: "dns.example:1"}}},
+		{name: "dns_servers", conf: &Config{DNS: DNS{Servers: []string{"1.1.1.1:53", "tcp://8.8.8.8", "tls://dns.google", "tls://[2606:4700::1111]:853?sni=one.one.one.one"}}}},
+		{name: "dns_tls_server_of_a_name_without_ipv6", conf: &Config{IP: IP{DisableIPv6: true}, DNS: DNS{Servers: []string{"tls://dns.google"}}}},
 		{name: "ip_disable_ipv4", conf: &Config{IP: IP{DisableIPv4: true}}},
 		{name: "ip_disable_ipv6_with_dns_in_tcp_mode", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53"}, IP: IP{DisableIPv6: true}}},
 		// The DNS answers keep both families in udp mode; the captured flows of the other family are refused all the same.
@@ -669,6 +671,31 @@ func TestValidate(t *testing.T) {
 			name:      "unknown_dns_mode",
 			conf:      &Config{DNS: DNS{Mode: "doh"}},
 			wantError: `dns.mode "doh" is unknown`,
+		},
+		{
+			name:      "dns_server_and_servers",
+			conf:      &Config{DNS: DNS{Server: "1.1.1.1:53", Servers: []string{"8.8.8.8:53"}}},
+			wantError: `dns.server and dns.servers cannot both be set, list the server in dns.servers`,
+		},
+		{
+			name:      "dns_servers_in_udp_mode",
+			conf:      &Config{DNS: DNS{Mode: "udp", Servers: []string{"8.8.8.8:53"}}},
+			wantError: `dns.servers are only used by mode tcp`,
+		},
+		{
+			name:      "dns_servers_repeated",
+			conf:      &Config{DNS: DNS{Servers: []string{"tls://1.1.1.1", "8.8.8.8:53", "tls://1.1.1.1:853"}}},
+			wantError: `dns.servers[2] "tls://1.1.1.1:853" repeats dns.servers[0]`,
+		},
+		{
+			name:      "dns_servers_unknown_scheme",
+			conf:      &Config{DNS: DNS{Servers: []string{"8.8.8.8:53", "https://dns.google/dns-query"}}},
+			wantError: `dns.servers[1] "https://dns.google/dns-query" scheme "https" is unknown, use tcp:// or tls://`,
+		},
+		{
+			name:      "dns_servers_of_the_disabled_family",
+			conf:      &Config{IP: IP{DisableIPv4: true}, DNS: DNS{Servers: []string{"tls://1.1.1.1"}}},
+			wantError: `dns.servers[0] "tls://1.1.1.1" is an IPv4 address, the family ip.disable_ipv4 leaves out`,
 		},
 		{
 			name:      "dns_server_without_port",
@@ -1749,5 +1776,66 @@ func TestStoreSaveCapture(t *testing.T) {
 	}
 	if conf, _ = load(); conf.Capture != selected {
 		t.Fatalf("capture saved into an empty config = %+v", conf.Capture)
+	}
+}
+
+func TestParseDNSServer(t *testing.T) {
+	for _, test := range []struct {
+		server    string
+		want      DNSServer
+		wantError string
+	}{
+		{server: "1.1.1.1:53", want: DNSServer{Address: "1.1.1.1:53"}},
+		{server: "[2606:4700::1111]:53", want: DNSServer{Address: "[2606:4700::1111]:53"}},
+		{server: "dns.example:5353", want: DNSServer{Address: "dns.example:5353"}},
+		{server: "tcp://1.1.1.1", want: DNSServer{Address: "1.1.1.1:53"}},
+		{server: "tcp://[2606:4700::1111]", want: DNSServer{Address: "[2606:4700::1111]:53"}},
+		{server: "tcp://dns.example:5353", want: DNSServer{Address: "dns.example:5353"}},
+		{server: "tls://dns.google", want: DNSServer{Address: "dns.google:853", TLS: true}},
+		{server: "tls://1.1.1.1:8853", want: DNSServer{Address: "1.1.1.1:8853", TLS: true}},
+		{server: "tls://[2606:4700::1111]?sni=one.one.one.one", want: DNSServer{Address: "[2606:4700::1111]:853", TLS: true, ServerName: "one.one.one.one"}},
+		{server: "1.1.1.1", wantError: "must be host:port"},
+		{server: "tcp://", wantError: "must be host or host:port"},
+		{server: "tls://2606:4700::1111", wantError: "must be host or host:port"},
+		{server: "tls://[1.1.1.1]", wantError: "must be host or host:port"},
+		{server: "tls://[::1", wantError: "must be host or host:port"},
+		{server: "tls://dns.google:", wantError: "port must be a number from 1 to 65535"},
+		{server: "tls://dns.google:0", wantError: "port must be a number from 1 to 65535"},
+		{server: "tls://dns.google/dns-query", wantError: "must be tls://host[:port]"},
+		{server: "tls://user@dns.google", wantError: "must be tls://host[:port]"},
+		{server: "tls://dns.google?sni=", wantError: "must give sni one name"},
+		{server: "tls://dns.google?sni=a&sni=b", wantError: "must give sni one name"},
+		{server: "tls://dns.google?insecure=1", wantError: `has an unknown parameter "insecure"`},
+		{server: "tcp://dns.google?sni=dns.google", wantError: `has an unknown parameter "sni"`},
+		{server: "udp://1.1.1.1", wantError: `scheme "udp" is unknown, use tcp:// or tls://`},
+		{server: "tls://dns.google ", wantError: "must not start or end with whitespace"},
+	} {
+		t.Run(test.server, func(t *testing.T) {
+			got, err := ParseDNSServer(test.server)
+			if test.wantError != "" {
+				if err == nil || err.Error() != test.wantError {
+					t.Fatalf("ParseDNSServer(%q) = %+v, %v; want the error %q", test.server, got, err, test.wantError)
+				}
+				return
+			}
+			if err != nil || got != test.want {
+				t.Fatalf("ParseDNSServer(%q) = %+v, %v; want %+v", test.server, got, err, test.want)
+			}
+		})
+	}
+}
+
+func TestDNSUpstreams(t *testing.T) {
+	for _, test := range []struct {
+		dns  DNS
+		want []string
+	}{
+		{dns: DNS{}},
+		{dns: DNS{Server: "1.1.1.1:53"}, want: []string{"1.1.1.1:53"}},
+		{dns: DNS{Servers: []string{"1.1.1.1:53", "tls://dns.google"}}, want: []string{"1.1.1.1:53", "tls://dns.google"}},
+	} {
+		if got := test.dns.Upstreams(); !slices.Equal(got, test.want) {
+			t.Errorf("%+v.Upstreams() = %q, want %q", test.dns, got, test.want)
+		}
 	}
 }

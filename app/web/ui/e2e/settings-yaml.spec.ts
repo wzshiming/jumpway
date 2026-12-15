@@ -640,12 +640,12 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await showSection(page, 'dns');
 	const form = dnsForm(page);
 	const mode = form.getByLabel('DNS mode', { exact: true });
-	const server = form.getByLabel('DNS server', { exact: true });
+	const servers = form.getByLabel('DNS servers', { exact: true });
 	const idle = form.getByLabel('DNS idle timeout (s)', { exact: true });
 	await expect(mode.locator('option:checked')).toHaveText('DNS over TCP');
 	await expect(mode.locator('option')).toHaveText(['DNS over TCP', 'UDP']);
-	await expect(server).toHaveValue('');
-	await expect(server).toHaveAttribute('placeholder', 'Server the query was sent to');
+	await expect(servers).toHaveValue('');
+	await expect(servers).toHaveAttribute('placeholder', 'Server the query was sent to');
 	await expect(idle).toHaveValue('10');
 	await expect(form).toHaveAccessibleDescription(
 		'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.'
@@ -661,14 +661,15 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await expect(unsaved(form)).toHaveCount(0);
 	await idle.fill('10');
 
-	await server.fill('dns.example');
+	await servers.fill('tls://dns.google\ndns.example');
 	await idle.fill('4294967296');
 	await mode.focus();
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(server).toBeFocused();
-	await expect(server).toHaveAttribute('aria-invalid', 'true');
-	await expect(form.locator('#dns-server-error')).toHaveText(
-		'Enter host:port with a host and a port between 1 and 65535.'
+	// The first invalid field takes the focus: the idle, which comes before the servers.
+	await expect(idle).toBeFocused();
+	await expect(servers).toHaveAttribute('aria-invalid', 'true');
+	await expect(form.locator('#dns-servers-error')).toHaveText(
+		'Enter each server on its own line as host:port, tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.'
 	);
 	await expect(idle).toHaveAttribute('aria-invalid', 'true');
 	await expect(form.locator('#dns-idle-error')).toHaveText(
@@ -678,27 +679,30 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 
 	// Mode UDP takes the tcp-only fields out of the save, keeping their drafts.
 	await mode.selectOption('udp');
-	await expect(server).toBeDisabled();
+	await expect(servers).toBeDisabled();
 	await expect(idle).toBeDisabled();
-	await expect(form.locator('#dns-server-error')).toHaveCount(0);
-	await expect(server).toHaveValue('dns.example');
+	await expect(form.locator('#dns-servers-error')).toHaveCount(0);
+	await expect(servers).toHaveValue('tls://dns.google\ndns.example');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.writes).toEqual([{ method: 'PUT', path: '/apis/configs/dns', body: { mode: 'udp' } }]);
 	await expect(toast(page, 'Saved and applied.')).toBeVisible();
 
 	await mode.selectOption('tcp');
-	await server.fill(' [2606:4700::1111]:53 ');
+	await servers.fill(' tls://1.1.1.1?sni=one.one.one.one \n[2606:4700::1111]:53\n');
 	await idle.fill('7');
-	await server.focus();
+	await idle.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.writes[1]).toEqual({
 		method: 'PUT',
 		path: '/apis/configs/dns',
-		body: { server: '[2606:4700::1111]:53', idle: 7 }
+		body: { servers: ['tls://1.1.1.1?sni=one.one.one.one', '[2606:4700::1111]:53'], idle: 7 }
 	});
-	expect(api.dns).toEqual({ server: '[2606:4700::1111]:53', idle: 7 });
+	expect(api.dns).toEqual({
+		servers: ['tls://1.1.1.1?sni=one.one.one.one', '[2606:4700::1111]:53'],
+		idle: 7
+	});
 	expect(writes(api)).toEqual(['PUT /apis/configs/dns', 'PUT /apis/configs/dns']);
 });
 
@@ -770,17 +774,18 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	await showSection(page, 'dns');
 	const form = dnsForm(page);
 	await expect(form.getByLabel('DNS mode', { exact: true })).toHaveValue('tcp');
-	await expect(form.getByLabel('DNS server', { exact: true })).toHaveValue('1.1.1.1:53');
+	// The one server of an older configuration shows as the list.
+	await expect(form.getByLabel('DNS servers', { exact: true })).toHaveValue('1.1.1.1:53');
 	await expect(form.getByLabel('DNS idle timeout (s)', { exact: true })).toHaveValue('30');
 
-	api.fail.set('PUT /apis/configs/dns', 'dns.server "1.1.1.1:5300" is refused');
-	await form.getByLabel('DNS server', { exact: true }).fill('1.1.1.1:5300');
+	api.fail.set('PUT /apis/configs/dns', 'dns.servers[1] "1.1.1.1:5300" is refused');
+	await form.getByLabel('DNS servers', { exact: true }).fill('1.1.1.1:53\n1.1.1.1:5300');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(form.getByRole('alert')).toContainText('is refused');
 	await expect(unsaved(form)).toBeVisible();
 	api.fail.clear();
 
-	await form.getByLabel('DNS server', { exact: true }).fill('');
+	await form.getByLabel('DNS servers', { exact: true }).fill('');
 	await form.getByLabel('DNS idle timeout (s)', { exact: true }).fill('0');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
@@ -796,8 +801,8 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	await expect(zh.getByLabel('DNS 空闲超时（秒）', { exact: true })).toHaveValue('10');
 	await zh.getByLabel('DNS 服务器', { exact: true }).fill('x');
 	await zh.getByRole('button', { name: '保存并应用' }).click();
-	await expect(zh.locator('#dns-server-error')).toHaveText(
-		'请输入主机:端口，主机不能为空，端口须为 1 到 65535。'
+	await expect(zh.locator('#dns-servers-error')).toHaveText(
+		'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
 	);
 });
 

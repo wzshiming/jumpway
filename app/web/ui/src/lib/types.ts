@@ -48,6 +48,10 @@ export interface UDP {
 // Every field is optional and absent when unset; all but mode apply to tcp mode only.
 export interface DNS {
 	mode?: 'tcp' | 'udp';
+	// Asked in turn, the next when one fails: host:port or tcp://host[:port] for DNS over TCP,
+	// tls://host[:port][?sni=name] for DNS over TLS.
+	servers?: string[];
+	// The one server of a configuration written before servers; the Settings page saves servers instead.
 	server?: string;
 	// Whole seconds; absent or 0 means 10.
 	idle?: number;

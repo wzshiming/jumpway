@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
@@ -173,10 +175,120 @@ const (
 type DNS struct {
 	// Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).
 	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
-	// Server, in tcp mode, is the host:port every query is sent to instead of the addressed server.
+	// Servers, in tcp mode, are the DNS servers every query is sent to instead of the addressed server, each host:port or
+	// tcp://host[:port] for DNS over TCP, port 53 by default, or tls://host[:port][?sni=name] for DNS over TLS, port 853
+	// by default, its certificate verified for the sni name or else the host: a query goes to the first and on to the
+	// next when one cannot be reached, does not answer in time or answers SERVFAIL, and a server that failed is asked
+	// after the others for 30 seconds.
+	Servers []string `yaml:"servers,omitempty" json:"servers,omitempty"`
+	// Server is the one server of the configurations before Servers, the same as Servers holding it alone; it is not set with Servers.
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
 	// Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
+}
+
+// Upstreams are the servers of dns, those of Servers or else Server.
+func (dns DNS) Upstreams() []string {
+	if len(dns.Servers) == 0 && dns.Server != "" {
+		return []string{dns.Server}
+	}
+	return dns.Servers
+}
+
+// DNSServer is a server of DNS.Servers, which is written host:port or tcp://host[:port] for DNS over TCP, port 53 by
+// default, or tls://host[:port][?sni=name] for DNS over TLS, port 853 by default; an IPv6 host is in brackets.
+type DNSServer struct {
+	// Address is the host:port dialled.
+	Address string
+	// TLS asks the server over TLS rather than over plain TCP.
+	TLS bool
+	// ServerName, with TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the host of Address.
+	ServerName string
+}
+
+// DNS server schemes and their default ports.
+const (
+	DNSSchemeTCP = "tcp"
+	DNSSchemeTLS = "tls"
+
+	DefaultDNSPort    = "53"
+	DefaultDNSTLSPort = "853"
+)
+
+// ParseDNSServer parses a server of DNS.Servers.
+func ParseDNSServer(server string) (DNSServer, error) {
+	if strings.TrimSpace(server) != server {
+		return DNSServer{}, fmt.Errorf("must not start or end with whitespace")
+	}
+	scheme, rest, found := strings.Cut(server, "://")
+	if !found {
+		address, err := dnsAddress(server, "")
+		return DNSServer{Address: address}, err
+	}
+	var parsed DNSServer
+	var port string
+	switch scheme {
+	case DNSSchemeTCP:
+		port = DefaultDNSPort
+	case DNSSchemeTLS:
+		parsed.TLS, port = true, DefaultDNSTLSPort
+	default:
+		return DNSServer{}, fmt.Errorf("scheme %q is unknown, use %s:// or %s://", scheme, DNSSchemeTCP, DNSSchemeTLS)
+	}
+	hostPort, query, _ := strings.Cut(rest, "?")
+	if strings.ContainsAny(hostPort, "/@#") {
+		return DNSServer{}, fmt.Errorf("must be %s://host[:port]", scheme)
+	}
+	address, err := dnsAddress(hostPort, port)
+	if err != nil {
+		return DNSServer{}, err
+	}
+	parsed.Address = address
+	if query == "" {
+		return parsed, nil
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return DNSServer{}, fmt.Errorf("has an invalid query: %w", err)
+	}
+	for key, value := range values {
+		if key != "sni" || !parsed.TLS {
+			return DNSServer{}, fmt.Errorf("has an unknown parameter %q", key)
+		}
+		if len(value) != 1 || value[0] == "" || strings.TrimSpace(value[0]) != value[0] {
+			return DNSServer{}, fmt.Errorf("must give sni one name")
+		}
+		parsed.ServerName = value[0]
+	}
+	return parsed, nil
+}
+
+// dnsAddress is the host:port of hostPort, which may leave the port out when defaultPort is set.
+func dnsAddress(hostPort, defaultPort string) (string, error) {
+	form := "host:port"
+	if defaultPort != "" {
+		form = "host or host:port"
+	}
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil && defaultPort != "" && !strings.HasSuffix(hostPort, ":") {
+		// A host alone, an IPv6 one in brackets.
+		host, port, err = hostPort, defaultPort, nil
+		if inner, bracketed := strings.CutPrefix(hostPort, "["); bracketed {
+			var closed bool
+			if host, closed = strings.CutSuffix(inner, "]"); !closed || !strings.Contains(host, ":") {
+				err = errors.New(form)
+			}
+		} else if strings.ContainsAny(host, ":[]") {
+			err = errors.New(form)
+		}
+	}
+	if err != nil || host == "" {
+		return "", fmt.Errorf("must be %s", form)
+	}
+	if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+		return "", fmt.Errorf("port must be a number from 1 to 65535")
+	}
+	return net.JoinHostPort(host, port), nil
 }
 
 // IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.

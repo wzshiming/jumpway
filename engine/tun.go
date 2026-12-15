@@ -190,7 +190,7 @@ func (a *Engine) flowOptions(rule config.Rule, dialer bridge.Dialer, listen netf
 		TunnelUDP:    policy.directUDP(),
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
 		DNS: tunproxy.DNS{
-			AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second,
+			AsUDP: dns.Mode == config.DNSModeUDP, Servers: dnsServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
 			Direct: direct, DirectDialer: directDialer,
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
@@ -198,6 +198,19 @@ func (a *Engine) flowOptions(rule config.Rule, dialer bridge.Dialer, listen netf
 		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
 		DNSReply: a.metrics.RecordDNS,
 	}
+}
+
+// dnsServers are the servers of dns, which Validate checked.
+func dnsServers(dns config.DNS) []tunproxy.DNSServer {
+	var servers []tunproxy.DNSServer
+	for _, server := range dns.Upstreams() {
+		parsed, err := config.ParseDNSServer(server)
+		if err != nil {
+			continue
+		}
+		servers = append(servers, tunproxy.DNSServer{Address: parsed.Address, TLS: parsed.TLS, ServerName: parsed.ServerName})
+	}
+	return servers
 }
 
 // captureError explains why a capture entry stopped: it never came up, denied privileges or not, or it failed later.

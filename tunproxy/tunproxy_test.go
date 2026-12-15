@@ -3,10 +3,17 @@ package tunproxy
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/netip"
 	"os"
@@ -63,7 +70,7 @@ func TestHandlerServesEachFlowItsWay(test *testing.T) {
 		{name: "dns over tcp", network: "udp", target: "192.0.2.1:53", want: ttDial{network: "tcp", address: "192.0.2.1:53"}},
 		{name: "udp per destination", network: "udp", target: "192.0.2.1:443", want: ttDial{network: "udp", address: "192.0.2.1:443"}},
 		{name: "udp full cone", network: "udp", target: "192.0.2.1:443", listen: true, want: ttDial{network: "udp4", address: ":0"}},
-		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Server: "192.0.2.53:5353"}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
+		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Servers: []DNSServer{{Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
 		{name: "dns as udp per destination", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, want: ttDial{network: "udp", address: "192.0.2.1:53"}},
 		{name: "dns as udp full cone", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, listen: true, want: ttDial{network: "udp4", address: ":0"}},
 		{name: "udp idle", network: "udp", target: "192.0.2.1:443", opts: Options{UDPIdle: 10 * time.Millisecond}, want: ttDial{network: "udp", address: "192.0.2.1:443"}, idles: true},
@@ -845,4 +852,114 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 	}
 	cancel()
 	ttWithin(test, done, "the return of Serve")
+}
+
+func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
+	query, reply := ttDNSMessages(0x2468, dnsmessage.TypeA)
+	certificate, roots := ttCertificate(test, "dns.test")
+	for _, scenario := range []struct {
+		name       string
+		serverName string
+		answered   bool
+	}{
+		{name: "verified", serverName: "dns.test", answered: true},
+		{name: "certificate of another name", serverName: "other.test"},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var mu sync.Mutex
+			var dialed []string
+			upstream := &ttDNSServer{reply: reply}
+			// Over loopback rather than a pipe, whose writes wait for their reader as no TCP conn does.
+			listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{certificate}})
+			if err != nil {
+				test.Fatal(err)
+			}
+			test.Cleanup(func() { listener.Close() })
+			go func() {
+				for {
+					conn, err := listener.Accept()
+					if err != nil {
+						return
+					}
+					go upstream.serve(conn)
+				}
+			}()
+			dialer := netflow.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+				mu.Lock()
+				dialed = append(dialed, network+" "+address)
+				mu.Unlock()
+				if address != "192.0.2.53:853" {
+					return nil, errors.New("tt unreachable")
+				}
+				var direct net.Dialer
+				return direct.DialContext(ctx, network, listener.Addr().String())
+			})
+			handler := Handler(Options{Dialer: dialer, DNS: DNS{
+				Servers: []DNSServer{{Address: "192.0.2.52:53"}, {Address: "192.0.2.53:853", TLS: true, ServerName: scenario.serverName}},
+				TLS:     &tls.Config{RootCAs: roots},
+			}})
+			got := ttAsk(test, handler, "udp", ttClientAddr, query)
+			if scenario.answered != bytes.Equal(got, reply) {
+				test.Fatalf("reply %x, answered by the TLS server %v, want %v", got, !scenario.answered, scenario.answered)
+			}
+			if !scenario.answered && dnsmessage.RCode(got[3]&0x0f) != dnsmessage.RCodeServerFailure {
+				test.Fatalf("reply %x, want SERVFAIL once the TLS server failed its verification", got)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			// The first server fails to be dialed, and the query goes on to the second, over TLS.
+			if len(dialed) < 2 || dialed[0] != "tcp 192.0.2.52:53" || dialed[1] != "tcp 192.0.2.53:853" {
+				test.Fatalf("dialed %q, want the plain server and then the TLS one", dialed)
+			}
+			if frames := upstream.frames.Load(); (frames != 0) != scenario.answered {
+				test.Fatalf("the TLS server read %d queries, want them only over a verified connection", frames)
+			}
+		})
+	}
+}
+
+func TestDNSServerUpstreamNamesEachServerApart(test *testing.T) {
+	for _, scenario := range []struct {
+		server DNSServer
+		want   string
+	}{
+		{DNSServer{Address: "1.1.1.1:53"}, "1.1.1.1:53"},
+		{DNSServer{Address: "1.1.1.1:853", TLS: true}, "tls://1.1.1.1:853"},
+		{DNSServer{Address: "1.1.1.1:853", TLS: true, ServerName: "one.one.one.one"}, "tls://1.1.1.1:853?sni=one.one.one.one"},
+	} {
+		if got := scenario.server.upstream(); got != scenario.want {
+			test.Errorf("%+v named %q, want %q", scenario.server, got, scenario.want)
+		}
+	}
+}
+
+// ttCertificate is a self-signed certificate for name and the pool that trusts it.
+func ttCertificate(test *testing.T, name string) (tls.Certificate, *x509.CertPool) {
+	test.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		test.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: name},
+		DNSNames:              []string{name},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		test.Fatal(err)
+	}
+	parsed, err := x509.ParseCertificate(der)
+	if err != nil {
+		test.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(parsed)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: parsed}, roots
 }

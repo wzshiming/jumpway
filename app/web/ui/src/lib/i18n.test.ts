@@ -37,8 +37,10 @@ describe('dictionaries', () => {
 		expect(en['field.encrypto']).toBe('Encryption method');
 	});
 
-	test('the zh DNS server invalid text writes 主机:端口 without a stray space', () => {
-		expect(zh.dnsServerInvalid).toBe('请输入主机:端口，主机不能为空，端口须为 1 到 65535。');
+	test('the zh DNS servers invalid text writes host:port without a stray space', () => {
+		expect(zh.dnsServersInvalid).toBe(
+			'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
+		);
 	});
 });
 

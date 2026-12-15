@@ -459,11 +459,21 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 		noIPv4, noIPv6 bool
 	}{
 		{name: "absent"},
-		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Server: "1.1.1.1:53", Idle: 30 * time.Second}},
+		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
+		{
+			name:      "servers",
+			globalDNS: config.DNS{Servers: []string{"1.1.1.1:53", "tcp://[2606:4700::1111]", "tls://dns.google", "tls://1.1.1.1:8853?sni=cloudflare-dns.com"}},
+			dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{
+				{Address: "1.1.1.1:53"},
+				{Address: "[2606:4700::1111]:53"},
+				{Address: "dns.google:853", TLS: true},
+				{Address: "1.1.1.1:8853", TLS: true, ServerName: "cloudflare-dns.com"},
+			}},
+		},
 		{name: "explicit tcp", globalDNS: config.DNS{Mode: config.DNSModeTCP}},
 		{name: "udp", globalDNS: config.DNS{Mode: config.DNSModeUDP}, dns: tunproxy.DNS{AsUDP: true}},
 		{name: "no IPv6", globalIP: config.IP{DisableIPv6: true}, noIPv6: true},
-		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Server: "[2606:4700::1111]:53"}, noIPv4: true},
+		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "[2606:4700::1111]:53"}}}, noIPv4: true},
 		{name: "no IPv6 with DNS as UDP", globalDNS: config.DNS{Mode: config.DNSModeUDP}, globalIP: config.IP{DisableIPv6: true}, dns: tunproxy.DNS{AsUDP: true}, noIPv6: true},
 		{name: "udp direct", globalUDP: config.UDP{Mode: config.UDPModeDirect}},
 		{name: "udp block", globalUDP: config.UDP{Mode: config.UDPModeBlock}},
@@ -788,6 +798,7 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 		{name: "udp.nat", apply: func() { conf.UDP.NAT = config.NATSymmetric }},
 		{name: "udp.idle", apply: func() { conf.UDP.Idle = 5 }},
 		{name: "dns.server", apply: func() { conf.DNS.Server = "192.0.2.53:53" }},
+		{name: "dns.servers", apply: func() { conf.DNS.Server, conf.DNS.Servers = "", []string{"192.0.2.53:53", "tls://192.0.2.54"} }},
 		{name: "dns.idle", apply: func() { conf.DNS.Idle = 5 }},
 		{name: "dns.mode", apply: func() { conf.DNS = config.DNS{Mode: config.DNSModeUDP} }},
 		{name: "tun.mtu", apply: func() { conf.TUN.MTU = 1400 }},
@@ -1296,7 +1307,7 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.UDP != (config.UDP{Idle: 60}) {
 			test.Errorf("%s: udp defaults = %+v, want only the idle", goos, got.UDP)
 		}
-		if got.DNS != (config.DNS{Mode: config.DNSModeTCP, Idle: 10}) {
+		if !reflect.DeepEqual(got.DNS, config.DNS{Mode: config.DNSModeTCP, Idle: 10}) {
 			test.Errorf("%s: dns defaults = %+v", goos, got.DNS)
 		}
 		if got.IP != (config.IP{}) {

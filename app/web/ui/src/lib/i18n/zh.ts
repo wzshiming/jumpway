@@ -92,9 +92,10 @@ export const zh = {
 	'dnsMode.udp': 'UDP',
 	dnsModeHelp:
 		'DNS over TCP：TUN 或 TPROXY 捕获的 DNS 查询（UDP 53 端口）经由承载它的规则的出口链路以 TCP 转发。UDP：与该规则的其他 UDP 一样处理。',
-	dnsServer: 'DNS 服务器',
-	dnsServerPlaceholder: '查询原本发往的服务器',
-	dnsServerHelp: '所有查询都发往此主机:端口，而不是原本的服务器。仅用于 DNS over TCP。',
+	dnsServers: 'DNS 服务器',
+	dnsServersPlaceholder: '查询原本发往的服务器',
+	dnsServersHelp:
+		'所有查询都发往这些服务器，而不是原本的服务器。每行一个，按顺序询问：一个失败时尝试下一个。host:port 或 tcp://host[:port] 为 DNS over TCP（默认端口 53），tls://host[:port] 为 DNS over TLS（默认端口 853；证书按主机名校验，可加 ?sni=名称 改用其他名称）。仅用于 DNS over TCP 模式。',
 	dnsIdle: 'DNS 空闲超时（秒）',
 	dnsIdleHelp: '多少秒无查询后关闭 DNS 会话。仅用于 DNS over TCP。',
 	ipFamily: 'IP 协议',
@@ -587,7 +588,9 @@ export const zh = {
 	hopUrlEmpty: '请输入代理地址。',
 	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
-	dnsServerInvalid: '请输入主机:端口，主机不能为空，端口须为 1 到 65535。',
+	dnsServersInvalid:
+		'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
+	dnsServersRepeated: '每个服务器只写一次。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
 	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
 	ruleNotFound: '未找到规则“{name}”。',

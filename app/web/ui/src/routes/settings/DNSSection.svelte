@@ -36,7 +36,7 @@
 	let failure = $state<WriteFailure | null>(null);
 	let form = $state<HTMLFormElement | null>(null);
 	const mods = $derived(dnsChanged(dns, defaults));
-	// Mode udp ignores the server and idle; they keep their drafts but are neither sent nor checked.
+	// Mode udp ignores the servers and idle; they keep their drafts but are neither sent nor checked.
 	const viaUDP = $derived(dns.mode === 'udp');
 
 	$effect.pre(() => {
@@ -100,30 +100,6 @@
 			{/snippet}
 		</Field>
 		<Field
-			id="dns-server"
-			changed={!viaUDP && mods.server}
-			onreset={() => reset('server')}
-			label={t('dnsServer')}
-			help={t('dnsServerHelp')}
-			error={errors.dnsServer ? t(errors.dnsServer) : null}
-		>
-			{#snippet children({ describedBy, invalid })}
-				<input
-					id="dns-server"
-					class="input font-mono text-[13px]"
-					type="text"
-					placeholder={t('dnsServerPlaceholder')}
-					bind:value={dns.server}
-					oninput={() => (errors.dnsServer = undefined)}
-					disabled={viaUDP}
-					aria-invalid={invalid || undefined}
-					aria-describedby={describedBy}
-					autocapitalize="off"
-					spellcheck="false"
-				/>
-			{/snippet}
-		</Field>
-		<Field
 			id="dns-idle"
 			changed={!viaUDP && mods.idle}
 			onreset={() => reset('idle')}
@@ -143,6 +119,31 @@
 					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
 				/>
+			{/snippet}
+		</Field>
+	</div>
+	<div class="mt-4">
+		<Field
+			id="dns-servers"
+			changed={!viaUDP && mods.servers}
+			onreset={() => reset('servers')}
+			label={t('dnsServers')}
+			help={t('dnsServersHelp')}
+			error={errors.dnsServers ? t(errors.dnsServers) : null}
+		>
+			{#snippet children({ describedBy, invalid })}
+				<textarea
+					id="dns-servers"
+					class="textarea font-mono text-[13px]"
+					rows="4"
+					placeholder={t('dnsServersPlaceholder')}
+					bind:value={dns.servers}
+					oninput={() => (errors.dnsServers = undefined)}
+					disabled={viaUDP}
+					aria-invalid={invalid || undefined}
+					aria-describedby={describedBy}
+					autocapitalize="off"
+					spellcheck="false"></textarea>
 			{/snippet}
 		</Field>
 	</div>

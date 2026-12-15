@@ -630,43 +630,43 @@ test('UDP: stored settings load into their own form, which validates the idle, s
 });
 
 test('DNS: stored settings load into their own form, which validates, saves alone and is the only dirty form an unfocused Ctrl+S saves', async () => {
-	dns = { server: '1.1.1.1:53', idle: 30 };
+	dns = { servers: ['1.1.1.1:53', 'tls://dns.google'], idle: 30 };
 	await render('#/settings');
 	const mode = target.querySelector<HTMLSelectElement>('#dns-mode')!;
 	// The unset mode shows its default; the stored fields differ from theirs and can be reset.
 	expect(mode.value).toBe('tcp');
-	expect(field('dns-server').value).toBe('1.1.1.1:53');
+	expect(field('dns-servers').value).toBe('1.1.1.1:53\ntls://dns.google');
 	expect(field('dns-idle').value).toBe('30');
 	expect(resetButtons(dnsForm())).toEqual([
-		'Reset DNS server to its default',
-		'Reset DNS idle timeout (s) to its default'
+		'Reset DNS idle timeout (s) to its default',
+		'Reset DNS servers to its default'
 	]);
 	expect(badge(dnsForm())).toBeNull();
 	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-heading-help');
 
-	type('dns-server', 'nonsense');
+	type('dns-servers', '1.1.1.1:53\nnonsense');
 	expect(badge(dnsForm())).toBe('Unsaved changes');
 	expect(badge(bypassForm())).toBeNull();
 	expect(unloadArmed()).toBe(true);
 	click(button('Save & Apply', dnsForm()));
 	await settle();
 	expect(writes()).toEqual([]);
-	expect(field('dns-server').getAttribute('aria-invalid')).toBe('true');
-	expect(document.activeElement).toBe(field('dns-server'));
+	expect(field('dns-servers').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('dns-servers'));
 
-	// Mode UDP leaves the server and idle out, unchecked.
+	// Mode UDP leaves the servers and idle out, unchecked.
 	mode.value = 'udp';
 	mode.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
-	expect(field('dns-server').disabled).toBe(true);
-	expect(target.querySelector('#dns-server-error')).toBeNull();
+	expect(field('dns-servers').disabled).toBe(true);
+	expect(target.querySelector('#dns-servers-error')).toBeNull();
 	(document.activeElement as HTMLElement | null)?.blur();
 	await shortcut();
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: { mode: 'udp' } }]);
 	expect(dns).toEqual({ mode: 'udp' });
 	expect(badge(dnsForm())).toBeNull();
 	expect(unloadArmed()).toBe(false);
-	expect(field('dns-server').value).toBe('nonsense');
+	expect(field('dns-servers').value).toBe('1.1.1.1:53\nnonsense');
 });
 
 test('IP: the stored family loads into its own form, which saves alone the flag disabling the other family', async () => {
