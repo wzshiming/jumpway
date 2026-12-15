@@ -19,6 +19,7 @@ type Scheme struct {
 	User *url.Userinfo
 }
 
+// RunProxy serves the schemes on every accepted connection, dialing through dialer, until the listener fails.
 func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, schemes []Scheme) error {
 	if len(schemes) == 0 {
 		return errors.New("no proxy protocols to serve")
@@ -40,7 +41,7 @@ func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, 
 		}
 		proxies = append(proxies, scheme.Type+"://"+proxyAddress)
 	}
-	proxy, err := anyproxy.NewAnyProxy(ctx, proxies, &anyproxy.Config{
+	server, err := anyproxy.NewAnyProxy(ctx, proxies, &anyproxy.Config{
 		Dialer:    dialer,
 		BytesPool: bufferPool,
 	})
@@ -48,7 +49,7 @@ func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, 
 		return err
 	}
 
-	host := proxy.Match(address)
+	host := server.Match(address)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
