@@ -247,6 +247,10 @@ func install(user string) error {
 			_ = svc.Uninstall()
 		}
 	}
+	// This build starts afresh: the failures of the earlier one do not hold it back from listening.
+	if err := keepalive.End(filepath.Dir(exe)); err != nil {
+		log.Warn("Forget the failures of the earlier privileged service", "err", err)
+	}
 	if err := copyExecutable(self, exe); err != nil {
 		return err
 	}
@@ -264,8 +268,40 @@ func install(user string) error {
 	if err := svc.Start(); err != nil {
 		return fmt.Errorf("start the service: %w", err)
 	}
+	if socket, err := socketPath(); err == nil && !waitAnswers(socket, installWait) {
+		log.Warn("The privileged service does not answer yet", "socket", socket)
+	}
 	log.Info("Privileged service installed", "user", user, "executable", exe)
 	return nil
+}
+
+// installWait bounds how long install waits for the service it started to answer, so that the status shown next is
+// the one the service settles in.
+const installWait = 5 * time.Second
+
+// waitAnswers reports whether the service answers on socket within d.
+func waitAnswers(socket string, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for {
+		if answers(socket) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// answers reports whether something listens on socket: a socket left by a service that ended, or none, refuses the
+// connection. The broker drops a connection that sends no request.
+func answers(socket string) bool {
+	conn, err := net.DialTimeout("unix", socket, time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 // remove stops and removes the service and its copy of the executable.
@@ -301,7 +337,7 @@ type State struct {
 	Elevated bool
 	// Installed tells whether the service's copy of jumpway is installed.
 	Installed bool
-	// Listening tells whether the service's socket is there, as it is while the service runs.
+	// Listening tells whether the service answers on its socket, as it does while it runs.
 	Listening bool
 	// Socket is where the service listens.
 	Socket string
@@ -313,8 +349,7 @@ func Status() State {
 	if err != nil {
 		return State{Elevated: elevate.IsElevated()}
 	}
-	_, statErr := os.Stat(socket)
-	return State{Supported: true, Elevated: elevate.IsElevated(), Installed: IsInstalled(), Listening: statErr == nil, Socket: socket}
+	return State{Supported: true, Elevated: elevate.IsElevated(), Installed: IsInstalled(), Listening: answers(socket), Socket: socket}
 }
 
 // status logs whether the service is installed and answers.
@@ -348,7 +383,7 @@ func (p *program) Start(service.Service) error {
 	// Tells systemd, where it watches the service, that the service is alive, during the wait too.
 	go watchdog.Run(ctx)
 	if wait <= 0 {
-		ln, err := p.server.Listen(p.socket)
+		ln, err := p.listen()
 		if err != nil {
 			cancel()
 			close(p.done)
@@ -367,7 +402,7 @@ func (p *program) Start(service.Service) error {
 			close(p.done)
 			return
 		}
-		ln, err := p.server.Listen(p.socket)
+		ln, err := p.listen()
 		if err != nil {
 			log.Error(err, "Privileged service")
 			os.Exit(1)
@@ -375,6 +410,15 @@ func (p *program) Start(service.Service) error {
 		p.serve(ctx, ln)
 	}()
 	return nil
+}
+
+// listen opens the socket, in its directory, which it makes when it is not there: on macOS /var/run starts empty at
+// each boot.
+func (p *program) listen() (net.Listener, error) {
+	if err := os.MkdirAll(filepath.Dir(p.socket), 0o755); err != nil {
+		return nil, err
+	}
+	return p.server.Listen(p.socket)
 }
 
 // serve serves the broker on ln until ctx is done, and exits with a failure if it fails.
