@@ -47,9 +47,14 @@ type exit struct {
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
 	ip config.IP
 	// route, unless nil, decides where the proxy rules send what they dial.
-	route  *routePlan
-	tun    bool
-	tproxy bool
+	route *routePlan
+	// liveRoute, unless nil, takes the routes of the rule being built, for reloads to change them in place.
+	liveRoute *liveRoute
+	// dnsRoute, unless nil, takes the routes of dns.rule for the DNS queries of the capture the rule being built
+	// carries, for reloads to change them in place as those of the rule.
+	dnsRoute *liveRoute
+	tun      bool
+	tproxy   bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -98,11 +103,32 @@ func (a *Engine) reload() error {
 		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
 		captureRule, captureMode, label = tproxyRule, config.CaptureTPROXY, "TPROXY"
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf), policy.route.key)
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf), func(rule config.Rule) string {
+		return routeKey(policy.route, rule, rule.Name == captureRule)
+	})
 	if captureRule != "" {
 		a.updateCapture(fingerprints, captureRule, label, policy.plan)
 	}
 	a.stopStaleRules(fingerprints)
+	// The rules that keep running take the new routes in place.
+	var routeFailures []error
+	for _, rule := range enabled {
+		runtime, ok := a.runtimes[rule.Name]
+		if !ok {
+			continue
+		}
+		if runtime.route != nil {
+			if err := a.updateRoute(runtime.ctx, runtime.route, rule, policy); err != nil {
+				routeFailures = append(routeFailures, fmt.Errorf("rule %q: %w", rule.Name, err))
+			}
+		}
+		// A change of dns.rule itself restarts the rule carrying the capture: the routes of the same rule are left.
+		if runtime.dnsRoute != nil && policy.dnsRule != nil {
+			if err := a.updateRoute(runtime.ctx, runtime.dnsRoute, *policy.dnsRule, policy); err != nil {
+				routeFailures = append(routeFailures, fmt.Errorf("rule %q: dns.rule %q: %w", rule.Name, policy.dnsRule.Name, err))
+			}
+		}
+	}
 	a.tunRoutes.store(routes)
 	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
@@ -118,7 +144,7 @@ func (a *Engine) reload() error {
 		rulePolicy.tproxy = rule.Name == tproxyRule
 		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], rulePolicy)
 	}
-	failures := collectFirstErrors(enabled, firsts, timer.C)
+	failures := append(routeFailures, collectFirstErrors(enabled, firsts, timer.C)...)
 	if err := a.configureGeo(conf, policy); err != nil {
 		failures = append(failures, err)
 	}
@@ -155,11 +181,11 @@ func (a *Engine) failReload(err error) error {
 }
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list, the route, routeKey, and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
+// list, what of the routes they cannot change in place, routeKey, and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
 // captureMode "tun" or "tproxy") selected every rule also folds in the mode, and the selected rule a marker of its mode
 // with the settings of the capture that it cannot change while it runs, captureSettings. What the capture changes in
 // place, its routes and rules, see capturePlan, restarts no rule: the bypass of every rule follows the routes.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings, routeKey string) ([]config.Rule, map[string]string) {
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string, routeKey func(config.Rule) string) ([]config.Rule, map[string]string) {
 	capture := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
@@ -185,7 +211,10 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
 		if rule.Forward.IsProxy() {
-			fingerprint += string(noProxyJSON) + routeKey
+			fingerprint += string(noProxyJSON)
+			if routeKey != nil {
+				fingerprint += routeKey(rule)
+			}
 		}
 		if rule.Forward.IsProxy() || rule.Name == captureRule {
 			fingerprint += string(udpJSON)
@@ -262,7 +291,21 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 	if policy.tun || policy.tproxy {
 		live = newLiveCapture(policy.plan)
 	}
+	if rule.Forward.IsProxy() {
+		policy.liveRoute = &liveRoute{}
+	}
+	// The capture opens later, as its authorization may wait for the user: the routes of dns.rule are taken now, so
+	// that a reload meanwhile is not undone by the settings of this one.
+	if (policy.tun || policy.tproxy) && policy.route != nil && !policy.dns.Direct && policy.dnsRule != nil && policy.dnsRule.Name != rule.Name {
+		policy.dnsRoute = &liveRoute{}
+		if err := a.updateRoute(ctx, policy.dnsRoute, *policy.dnsRule, policy); err != nil {
+			log.Error(err, "dns.rule routes", "rule", rule.Name)
+		}
+	}
 	a.runtimes[rule.Name] = &ruleRuntime{
+		ctx:         ctx,
+		route:       policy.liveRoute,
+		dnsRoute:    policy.dnsRoute,
 		fingerprint: fingerprint,
 		state:       state,
 		cancel:      cancel,
@@ -424,13 +467,21 @@ func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name)
 	})
 
-	// The routes choose, past no_proxy, between this way and the others.
+	// The routes choose, past no_proxy, between this way and the others; a reload changes them in place, see liveRoute.
 	if target == "" && policy.route != nil {
-		if table := policy.route.table(rule.Forward, a.routeOptions(policy.route.route)); table != nil {
-			if dialer, err = a.routedDialer(ctx, rule, table, dialer, policy); err != nil {
+		live := policy.liveRoute
+		if live == nil {
+			live = &liveRoute{}
+		}
+		// Routes taken already, as the startRule takes those of dns.rule, are a reload's to change.
+		if live.state.Load() == nil {
+			if err := a.updateRoute(ctx, live, rule, policy); err != nil {
 				return nil, err
 			}
 		}
+		dialer = &routeDialer{rule: rule.Name, live: live, proxy: dialer, direct: jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
+			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
+		})}
 	}
 
 	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.

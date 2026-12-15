@@ -20,7 +20,8 @@ func RunForward(ctx context.Context, listener net.Listener, dialer bridge.Dialer
 			return err
 		}
 		go func() {
-			remote, err := dialer.DialContext(WithClientAddr(ctx, conn.RemoteAddr()), "tcp", target)
+			// The client's addresses go with the dial, so that a rule behind an in-process channel sees them.
+			remote, err := dialer.DialContext(WithLocalAddr(WithClientAddr(ctx, conn.RemoteAddr()), conn.LocalAddr()), "tcp", target)
 			if err != nil {
 				conn.Close()
 				return

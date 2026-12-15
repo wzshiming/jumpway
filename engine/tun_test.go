@@ -124,7 +124,7 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tproxy on a forward rule: udp", before: with(tproxyAlpha, onDatabase), after: with(with(tproxyAlpha, onDatabase), udp), restarted: all},
 	} {
 		prints := func(a args) map[string]string {
-			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings, "")
+			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings, nil)
 			var names []string
 			for _, rule := range enabled {
 				names = append(names, rule.Name)
@@ -842,7 +842,6 @@ func TestReloadClearsIneligibleTUNRule(test *testing.T) {
 		{name: "remote", change: func(rule *config.Rule) {
 			rule.Listen.Way = []bridgeconfig.Node{{LB: []string{"socks5://127.0.0.1:1"}}}
 		}},
-		{name: "virtual", change: func(rule *config.Rule) { rule.Listen = config.Listen{Virtual: "tt-alpha"} }},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			original := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}}

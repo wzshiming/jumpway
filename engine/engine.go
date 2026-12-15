@@ -98,6 +98,13 @@ type Engine struct {
 }
 
 type ruleRuntime struct {
+	// ctx lasts as long as the runtime.
+	ctx context.Context
+	// route, of a proxy rule, holds its routes, which a reload changes in place.
+	route *liveRoute
+	// dnsRoute, of the rule carrying the TUN or TPROXY entry, holds the routes of dns.rule its DNS queries follow,
+	// which a reload changes in place.
+	dnsRoute    *liveRoute
 	fingerprint string
 	state       *ruleState
 	cancel      context.CancelFunc
@@ -161,8 +168,10 @@ func (r Rule) LocalProxy() bool {
 	return !r.Remote && !r.Virtual && r.Target == "" && r.HTTP
 }
 
-// TUNCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
-func (r Rule) TUNCapable() bool { return !r.Remote && !r.Virtual }
+// TUNCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry: one that
+// listens on an in-process channel does, as a router behind entries, since a capture hands its flows to the rule's
+// dialer rather than to its listener.
+func (r Rule) TUNCapable() bool { return !r.Remote }
 
 // DisplayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
 func (r Rule) DisplayAddress() string {

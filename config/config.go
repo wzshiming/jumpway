@@ -459,7 +459,7 @@ type TPROXY struct {
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
 }
 
-// Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual
+// Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled or remote
 // carries none: the entry stays off until the rule can carry it again or another is selected.
 type Capture struct {
 	// Mode is tun or tproxy; empty turns both entries off.

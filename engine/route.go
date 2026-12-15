@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wzshiming/bridge"
@@ -150,22 +151,61 @@ func (a *Engine) routeOptions(route config.Route) routing.Options {
 	return opts
 }
 
-// routedDialer is a proxy rule's dialer by its routes: proxy through its own way, direct, refused, or through an outbound.
-func (a *Engine) routedDialer(ctx context.Context, rule config.Rule, table *routing.Table, proxy bridge.Dialer, policy exit) (bridge.Dialer, error) {
-	outbounds := map[string]bridge.Dialer{
-		routing.Proxy: proxy,
-		routing.Direct: jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
-			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
-		}),
+// liveRoute is the routes of a running proxy rule, which a reload replaces in place: the dials after it decide by the
+// new routes and the connections already made go on.
+type liveRoute struct {
+	state atomic.Pointer[routeState]
+}
+
+// routeState is a table and the dialers of the outbounds it names.
+type routeState struct {
+	// table is nil when everything goes through the rule's own way.
+	table     *routing.Table
+	outbounds map[string]routeOutbound
+}
+
+// routeOutbound is the dialer of an outbound and the way it dials through, so that a reload that keeps the way keeps
+// the dialer, and the hops it holds, such as an SSH session.
+type routeOutbound struct {
+	way    string
+	dialer bridge.Dialer
+}
+
+// updateRoute decides the dials of rule after it by the routes of policy, building the dialers of the outbounds whose
+// way is new and keeping the others; on an error the routes before stay.
+func (a *Engine) updateRoute(ctx context.Context, live *liveRoute, rule config.Rule, policy exit) error {
+	table := policy.route.table(rule.Forward, a.routeOptions(policy.route.route))
+	next := &routeState{table: table, outbounds: map[string]routeOutbound{}}
+	var previous map[string]routeOutbound
+	if current := live.state.Load(); current != nil {
+		previous = current.outbounds
 	}
 	for _, name := range table.Outbounds() {
-		dialer, err := a.outboundDialer(ctx, rule.Name, name, policy.route.ways[name], policy)
-		if err != nil {
-			return nil, fmt.Errorf("route.outbounds.%s: %w", name, err)
+		way := policy.route.ways[name]
+		key, _ := json.Marshal(way)
+		if old, ok := previous[name]; ok && old.way == string(key) {
+			next.outbounds[name] = old
+			continue
 		}
-		outbounds[name] = dialer
+		dialer, err := a.outboundDialer(ctx, rule.Name, name, way, policy)
+		if err != nil {
+			return fmt.Errorf("route.outbounds.%s: %w", name, err)
+		}
+		next.outbounds[name] = routeOutbound{way: string(key), dialer: dialer}
 	}
-	return &routeDialer{rule: rule.Name, table: table, outbounds: outbounds}, nil
+	live.state.Store(next)
+	return nil
+}
+
+// routeKey is what of the routes of a proxy rule its runtime cannot follow in place, which restarts it when it changes:
+// whether they send anything elsewhere than its own way, which its UDP follows, and, for the rule carrying the TUN or
+// TPROXY entry, whether they match domains, which the entry then sniffs.
+func routeKey(route *routePlan, rule config.Rule, capture bool) string {
+	key := fmt.Sprintf("routed=%t", route.routed(rule.Forward))
+	if capture {
+		key += fmt.Sprintf(",sniffs=%t", route.sniffs(rule.Forward))
+	}
+	return key
 }
 
 // outboundDialer dials through the way of the outbound name, as a proxy rule's own way dials: with retries, logging
@@ -199,11 +239,12 @@ func envShunts(dialer, base bridge.Dialer) bridge.Dialer {
 	return dialer
 }
 
-// routeDialer dials each destination through the outbound its table decides.
+// routeDialer dials each destination through the outbound the current routes of its rule decide.
 type routeDialer struct {
-	rule      string
-	table     *routing.Table
-	outbounds map[string]bridge.Dialer
+	rule   string
+	live   *liveRoute
+	proxy  bridge.Dialer
+	direct bridge.Dialer
 }
 
 // RouteRejectedError is the error of a dial a route refused.
@@ -216,7 +257,11 @@ func (e *RouteRejectedError) Error() string {
 }
 
 func (d *routeDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	decision := d.table.Decide(ctx, routing.Traffic{
+	state := d.live.state.Load()
+	if state == nil || state.table == nil {
+		return d.proxy.DialContext(ctx, network, address)
+	}
+	decision := state.table.Decide(ctx, routing.Traffic{
 		Network: network,
 		Address: address,
 		Domain:  netflow.Domain(ctx),
@@ -235,14 +280,19 @@ func (d *routeDialer) DialContext(ctx context.Context, network, address string) 
 		}
 		log.Info("Route", args...)
 	}
-	if decision.Outbound == routing.Reject {
+	switch decision.Outbound {
+	case routing.Reject:
 		return nil, &RouteRejectedError{Rule: d.rule, Route: decision.Rule, Address: address}
+	case routing.Proxy:
+		return d.proxy.DialContext(ctx, network, address)
+	case routing.Direct:
+		return d.direct.DialContext(ctx, network, address)
 	}
-	dialer, ok := d.outbounds[decision.Outbound]
+	outbound, ok := state.outbounds[decision.Outbound]
 	if !ok {
 		return nil, fmt.Errorf("rule %q: route %q goes to the outbound %q, which is not defined", d.rule, decision.Rule, decision.Outbound)
 	}
-	return dialer.DialContext(ctx, network, address)
+	return outbound.dialer.DialContext(ctx, network, address)
 }
 
 // clientAddrPort is the address of the client a dial serves, a captured flow's or a listener's, invalid when unknown.
