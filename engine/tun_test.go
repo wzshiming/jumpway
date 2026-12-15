@@ -103,6 +103,13 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tun: settings", before: tunAlpha, after: with(tunAlpha, func(a *args) {
 			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{MTU: 1400}})
 		}), restarted: []string{"alpha"}},
+		{name: "tun: stack", before: tunAlpha, after: with(tunAlpha, func(a *args) {
+			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{Stack: config.TUNStackMixed}})
+		}), restarted: []string{"alpha"}},
+		// The empty stack is gVisor's: naming it changes nothing.
+		{name: "tun: default stack named", before: tunAlpha, after: with(tunAlpha, func(a *args) {
+			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{Stack: config.TUNStackGVisor}})
+		})},
 		{name: "tun: move", before: tunAlpha, after: with(tunAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
@@ -586,6 +593,24 @@ func (flow *ttDNSFlow) WriteTo(p []byte, _ net.Addr) (int, error) { return len(p
 func (flow *ttDNSFlow) Close() error {
 	flow.once.Do(func() { close(flow.closed) })
 	return nil
+}
+
+func TestSelectTUNServesTheConfiguredStack(test *testing.T) {
+	for _, scenario := range []struct {
+		stack string
+		want  tun.Stack
+	}{
+		{stack: "", want: tun.StackGVisor},
+		{stack: config.TUNStackGVisor, want: tun.StackGVisor},
+		{stack: config.TUNStackMixed, want: tun.StackMixed},
+	} {
+		test.Run(cmp.Or(scenario.stack, "default"), func(test *testing.T) {
+			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: config.TUN{Stack: scenario.stack}})
+			if opts.Stack != scenario.want {
+				test.Fatalf("served the TUN with stack %q, want %q", opts.Stack, scenario.want)
+			}
+		})
+	}
 }
 
 func TestSelectTUNCountsATCPFlowOnTheRule(test *testing.T) {
@@ -1288,7 +1313,7 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		for _, address := range device.Addresses {
 			addresses = append(addresses, address.String())
 		}
-		want := config.TUN{Name: wantName, Addresses: addresses, MTU: uint32(device.MTU), Rules: config.DefaultTUNRules}
+		want := config.TUN{Name: wantName, Addresses: addresses, MTU: uint32(device.MTU), Rules: config.DefaultTUNRules, Stack: config.TUNStackGVisor}
 		if !reflect.DeepEqual(got.TUN, want) {
 			test.Errorf("%s: tun defaults = %+v, want %+v", goos, got.TUN, want)
 		}

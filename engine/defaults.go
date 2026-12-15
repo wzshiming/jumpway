@@ -29,6 +29,7 @@ func defaults(goos string) api.Defaults {
 		DNS: config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
 		TUN: config.TUN{
 			Name: name, Addresses: addresses, MTU: uint32(device.MTU), Rules: config.DefaultTUNRules,
+			Stack: string(tunStack(config.TUN{})),
 		},
 		TPROXY: config.TPROXY{Backend: tproxy.DefaultBackend, Rules: config.DefaultTPROXYRules},
 	}

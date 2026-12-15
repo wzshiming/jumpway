@@ -149,6 +149,20 @@
 				</select>
 			{/snippet}
 		</Field>
+		<Field
+			id="tun-stack"
+			changed={mods.stack}
+			onreset={() => reset('stack')}
+			label={t('tunStack')}
+			help={t('tunStackHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<select id="tun-stack" class="input" bind:value={tun.stack} aria-describedby={describedBy}>
+					<option value="gvisor">{t('tunStack.gvisor')}</option>
+					<option value="mixed">{t('tunStack.mixed')}</option>
+				</select>
+			{/snippet}
+		</Field>
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
 		<Field

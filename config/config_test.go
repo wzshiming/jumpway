@@ -608,7 +608,9 @@ func TestValidate(t *testing.T) {
 			Rules:        append([]string{"office=tcp->@office", "reject:quic", "pass:ssh"}, DefaultTUNRules...),
 			Sets:         map[string][]string{"office": {"10.0.0.0/8", "fd00::/8", "192.0.2.1"}},
 			StrictRoutes: true,
+			Stack:        "mixed",
 		}}},
+		{name: "tun_gvisor_stack", conf: &Config{TUN: TUN{Stack: "gvisor"}}},
 		{name: "tun_default_rules", conf: &Config{TUN: TUN{Rules: DefaultTUNRules}}},
 		{name: "tun_mtu_bounds", conf: &Config{TUN: TUN{MTU: 65535}}},
 		{name: "tproxy_settings", conf: &Config{TPROXY: TPROXY{
@@ -625,6 +627,10 @@ func TestValidate(t *testing.T) {
 		{name: "tun_address_without_prefix", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1"}}}, wantError: `tun.addresses[0] "10.0.0.1" must be an address with its prefix length, as 198.18.0.1/30`},
 		{name: "tun_two_ipv4_addresses", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1/24", "fd00::1/64", "10.0.1.1/24"}}}, wantError: `tun.addresses[2] "10.0.1.1/24" is the second address of its family, one per family is allowed`},
 		{name: "tun_mtu_too_small", conf: &Config{TUN: TUN{MTU: 576}}, wantError: `tun.mtu 576 is out of range (1280-65535)`},
+		{name: "tun_mixed_stack_with_one_peered_family", conf: &Config{TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/32", "fd00::1/126"}}}},
+		{name: "tun_mixed_stack_without_a_peer", conf: &Config{TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/31", "fd00::1/128"}}}, wantError: `tun.stack "mixed" needs an address whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider`},
+		{name: "tun_gvisor_stack_without_a_peer", conf: &Config{TUN: TUN{Stack: "gvisor", Addresses: []string{"10.0.0.1/32"}}}},
+		{name: "tun_unknown_stack", conf: &Config{TUN: TUN{Stack: "system"}}, wantError: `tun.stack "system" is unknown (gvisor or mixed)`},
 		{name: "tun_bad_rule", conf: &Config{TUN: TUN{Rules: []string{"tcp->example..com"}}}, wantError: `tun.rules[0]: rule "tcp->example..com": destination "example..com" has an empty label`},
 		{name: "tun_unknown_set", conf: &Config{TUN: TUN{Rules: []string{"pass->@office", "tcp"}}}, wantError: `tun.rules[0] "pass->@office" names the set "office", which sets has not`},
 		{name: "tun_bad_set_network", conf: &Config{TUN: TUN{Sets: map[string][]string{"office": {"lan"}}}}, wantError: `tun.sets.office[0] "lan" must be an IP or a CIDR`},
@@ -1496,8 +1502,8 @@ func TestJSONTags(t *testing.T) {
 		},
 		{
 			name:  "tun",
-			value: TUN{Name: "a", Addresses: []string{"x"}, MTU: 1, Rules: []string{"x"}, Sets: map[string][]string{"a": {"x"}}, StrictRoutes: true},
-			keys:  []string{"name", "addresses", "mtu", "rules", "sets", "strict_routes"},
+			value: TUN{Name: "a", Addresses: []string{"x"}, MTU: 1, Rules: []string{"x"}, Sets: map[string][]string{"a": {"x"}}, StrictRoutes: true, Stack: "mixed"},
+			keys:  []string{"name", "addresses", "mtu", "rules", "sets", "strict_routes", "stack"},
 		},
 		{
 			name:  "tproxy",

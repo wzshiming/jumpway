@@ -16,6 +16,8 @@ export interface TUNDraft {
 	sets: string;
 	// 'on' takes the routes even where a narrower route of the main table, a LAN's or a VPN's, would keep them.
 	strictRoutes: '' | 'on';
+	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
+	stack: NonNullable<TUN['stack']>;
 }
 
 export interface TPROXYDraft {
@@ -57,7 +59,8 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	mtu: text(tun?.mtu || defaults.mtu || ''),
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
-	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : ''
+	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
+	stack: tun?.stack ?? defaults.stack ?? 'gvisor'
 });
 
 export const tproxyDraftFrom = (
@@ -110,7 +113,8 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		mtu: mtu === null ? draft.mtu.trim() : mtu || (defaults.mtu ?? 0),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
-		strictRoutes: draft.strictRoutes === 'on'
+		strictRoutes: draft.strictRoutes === 'on',
+		stack: draft.stack
 	};
 };
 
@@ -153,6 +157,7 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (changed.rules && normal.rules.length) tun.rules = normal.rules;
 	if (Object.keys(sets).length) tun.sets = sets;
 	if (normal.strictRoutes) tun.strict_routes = true;
+	if (changed.stack) tun.stack = draft.stack;
 	return { ok: true, tun };
 }
 

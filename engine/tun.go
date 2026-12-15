@@ -141,6 +141,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 	direct := newLiveDNSDirect(plan.rules, plan.sets)
 	opts := a.flowOptions(rule, dialer, listen, policy, direct.match, policy.base)
 	opts.Config = plan.tun
+	opts.Stack = plan.stack
 	opts.Rules, opts.Sets = plan.rules, plan.sets
 	opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
 	opts.Open = open
@@ -230,6 +231,11 @@ func tunConfig(noProxy []string, settings config.TUN) tun.Config {
 	cfg.Routes = tun.RuleRoutes(cfg.Addresses, rules, sets).Prefixes()
 	cfg.Linux.StrictRoutes = settings.StrictRoutes
 	return cfg
+}
+
+// tunStack is the stack settings choose, gVisor's when they choose none.
+func tunStack(settings config.TUN) tun.Stack {
+	return tun.Stack(cmp.Or(settings.Stack, config.TUNStackGVisor))
 }
 
 // tunRules are the rules the TUN decides its flows by, the settings' or JumpWay's default rules, and the sets they name,

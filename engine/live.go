@@ -22,12 +22,13 @@ const captureUpdateTimeout = 30 * time.Second
 
 // capturePlan is what a reload has the TUN or the TPROXY capture take that the capture changes while it runs: the
 // routes and the rules of the TUN, by tun.Device.Reconfigure, or the rules and the sets of the TPROXY capture, by
-// Capture.Update. Its key tells two plans apart. The rest of the settings, the TUN's name, addresses, MTU and strict
-// routes and the TPROXY backend, are in the fingerprint of the rule carrying the capture, which a change restarts.
+// Capture.Update. Its key tells two plans apart. The rest of the settings, the TUN's name, addresses, MTU, strict
+// routes and stack and the TPROXY backend, are in the fingerprint of the rule carrying the capture, which a change restarts.
 type capturePlan struct {
 	key string
-	// tun, rules and sets are those of the TUN.
+	// tun, stack, rules and sets are those of the TUN; the stack takes effect when the TUN opens.
 	tun   tun.Config
+	stack tun.Stack
 	rules []rule.Rule
 	sets  rule.Sets
 	// tproxy is the TPROXY capture.
@@ -39,7 +40,7 @@ func tunPlan(noProxy []string, settings config.TUN) capturePlan {
 	rules, sets := tunRules(noProxy, settings)
 	return capturePlan{
 		key: planKey(noProxy, orDefault(settings.Rules, config.DefaultTUNRules), settings.Sets),
-		tun: tunConfig(noProxy, settings), rules: rules, sets: sets,
+		tun: tunConfig(noProxy, settings), stack: tunStack(settings), rules: rules, sets: sets,
 	}
 }
 
@@ -71,7 +72,8 @@ func captureSettings(mode string, conf *config.Config) string {
 			Addresses    []string
 			MTU          uint32
 			StrictRoutes bool
-		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes}
+			Stack        tun.Stack
+		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes, tunStack(conf.TUN)}
 	case config.CaptureTPROXY:
 		settings = struct{ Backend string }{conf.TPROXY.Backend}
 	default:

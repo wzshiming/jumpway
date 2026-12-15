@@ -35,7 +35,8 @@ describe('global TUN settings', () => {
 				mtu: 1400,
 				rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
 				sets: { office: ['203.0.113.0/24', '192.0.2.1'] },
-				strict_routes: true
+				strict_routes: true,
+				stack: 'mixed'
 			}
 		] as TUN[]) {
 			expect(savedTUN(tun), JSON.stringify(tun)).toEqual(tun);
@@ -51,7 +52,8 @@ describe('global TUN settings', () => {
 				mtu: '',
 				rules: '',
 				sets: '',
-				strictRoutes: ''
+				strictRoutes: '',
+				stack: 'gvisor'
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
 		}
@@ -134,7 +136,8 @@ describe('defaults', () => {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 1500,
-		rules: ['pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy', 'tcp', 'udp']
+		rules: ['pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy', 'tcp', 'udp'],
+		stack: 'gvisor'
 	};
 
 	test('unset TUN fields show their defaults, are unchanged and are not saved', () => {
@@ -145,7 +148,8 @@ describe('defaults', () => {
 			mtu: '1500',
 			rules: 'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp',
 			sets: '',
-			strictRoutes: ''
+			strictRoutes: '',
+			stack: 'gvisor'
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: {} });
@@ -159,7 +163,8 @@ describe('defaults', () => {
 			mtu: true,
 			rules: false,
 			sets: false,
-			strictRoutes: false
+			strictRoutes: false,
+			stack: false
 		});
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: { name: 'jw', mtu: 1400 } });
 		for (const mtu of ['1500', ' 1500 ', '']) {
@@ -169,6 +174,19 @@ describe('defaults', () => {
 		expect(tunSnapshot({ ...draft, mtu: '' }, tunDefaults)).toBe(
 			tunSnapshot({ ...draft, mtu: '1500' }, tunDefaults)
 		);
+	});
+
+	test('the stack is saved only when it differs from the default', () => {
+		const draft = tunDraftFrom({}, tunDefaults);
+		expect(tunChanged({ ...draft, stack: 'mixed' }, tunDefaults).stack).toBe(true);
+		expect(readTUN({ ...draft, stack: 'mixed' }, tunDefaults)).toEqual({
+			ok: true,
+			tun: { stack: 'mixed' }
+		});
+		expect(readTUN(tunDraftFrom({ stack: 'gvisor' }, tunDefaults), tunDefaults)).toEqual({
+			ok: true,
+			tun: {}
+		});
 	});
 
 	test('a stored value equal to its default reads as the default', () => {
