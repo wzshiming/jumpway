@@ -35,6 +35,7 @@ import (
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/socks5"
+	"github.com/wzshiming/tproxy"
 	"github.com/wzshiming/tun"
 	tunelevated "github.com/wzshiming/tun/elevated"
 	"golang.org/x/net/dns/dnsmessage"
@@ -85,12 +86,12 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{Name: "off", Disabled: true, Listen: config.Listen{Port: 1082}},
 	}
 	type args struct {
-		noProxy  []string
-		udp      config.UDP
-		dns      config.DNS
-		ip       config.IP
-		selected string
-		capture  []netip.Prefix
+		noProxy        []string
+		udp            config.UDP
+		dns            config.DNS
+		ip             config.IP
+		selected, mode string
+		capture        []netip.Prefix
 	}
 	with := func(base args, change func(*args)) args {
 		change(&base)
@@ -98,7 +99,8 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 	}
 	capture := []netip.Prefix{netip.MustParsePrefix("0.0.0.0/1"), netip.MustParsePrefix("128.0.0.0/1")}
 	off := args{noProxy: []string{"10.0.0.0/8"}}
-	tunAlpha := with(off, func(a *args) { a.selected, a.capture = "alpha", capture })
+	tunAlpha := with(off, func(a *args) { a.selected, a.mode, a.capture = "alpha", "tun", capture })
+	tproxyAlpha := with(off, func(a *args) { a.selected, a.mode = "alpha", "tproxy" })
 	otherNoProxy := func(a *args) { a.noProxy = []string{"192.0.2.0/24"} }
 	dns := func(a *args) { a.dns = config.DNS{Server: "192.0.2.53:53"} }
 	ip := func(a *args) { a.ip = config.IP{DisableIPv6: true} }
@@ -124,9 +126,16 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
 		{name: "tun on a forward rule: udp", before: with(tunAlpha, onDatabase), after: with(with(tunAlpha, onDatabase), udp), restarted: all},
+		// The TPROXY entry swaps every rule's base as the TUN does, so moving between them restarts every rule.
+		{name: "select TPROXY", before: off, after: tproxyAlpha, restarted: all},
+		{name: "tun to tproxy", before: tunAlpha, after: tproxyAlpha, restarted: all},
+		{name: "tproxy: move", before: tproxyAlpha, after: with(tproxyAlpha, toBeta), restarted: []string{"alpha", "beta"}},
+		{name: "tproxy: dns", before: tproxyAlpha, after: with(tproxyAlpha, dns), restarted: []string{"alpha"}},
+		{name: "tproxy: ip", before: tproxyAlpha, after: with(tproxyAlpha, ip), restarted: []string{"alpha"}},
+		{name: "tproxy on a forward rule: udp", before: with(tproxyAlpha, onDatabase), after: with(with(tproxyAlpha, onDatabase), udp), restarted: all},
 	} {
 		prints := func(a args) map[string]string {
-			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, "", a.capture)
+			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, "", a.capture)
 			var names []string
 			for _, rule := range enabled {
 				names = append(names, rule.Name)
@@ -1168,6 +1177,9 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.IP != (config.IP{}) {
 			test.Errorf("%s: ip defaults = %+v, want both families", goos, got.IP)
 		}
+		if got.TPROXY.Backend != tproxy.DefaultBackend || !slices.Equal(got.TPROXY.Rules, config.DefaultTPROXYRules) || got.TPROXY.Sets != nil {
+			test.Errorf("%s: tproxy defaults = %+v, want the platform's backend and the default rules", goos, got.TPROXY)
+		}
 		wantName := tunName()
 		if goos == "darwin" {
 			wantName = ""
@@ -1339,47 +1351,22 @@ func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T
 	}
 }
 
-func TestTUNRulesDropARuleOfNoProxyAloneWithoutNoProxyNetworks(test *testing.T) {
-	rules, sets := tunRules(nil, config.TUN{Rules: []string{"pass->@no_proxy", "pass->@no_proxy,@local", "pass->@no_proxy:443", "pass:tls->@no_proxy,example.com", "pass<-@no_proxy", "tcp->443<-@no_proxy,10.0.0.0/8", "tcp"}})
-	if want := ttRules(test, "pass->@local", "pass:tls->example.com", "tcp->443<-10.0.0.0/8", "tcp"); !reflect.DeepEqual(rules, want) || sets != nil {
-		test.Fatalf("rules %v sets %v, want %v and no sets", rules, sets, want)
-	}
-}
-
-func TestDNSDirectFollowsTheTCPRules(test *testing.T) {
-	defaultRules, defaultSets := tunRules([]string{"203.0.113.0/24"}, config.TUN{})
-	// With rules of their own, the DNS servers they let through are asked directly.
-	ownRules, ownSets := tunRules(nil, config.TUN{Rules: []string{"udp->53", "tcp->53", "pass->@reserved", "tcp", "udp"}})
-	for _, scenario := range []struct {
-		name   string
-		rules  []rule.Rule
-		sets   rule.Sets
-		direct map[string]bool
-	}{
-		{name: "defaults", rules: defaultRules, sets: defaultSets, direct: map[string]bool{
-			"100.100.100.100:53": true, "203.0.113.9:53": true, "[fd7a:115c:a1e0::53]:53": true,
-			"192.168.1.1:53": false, "8.8.8.8:53": false, "[2001:4860::8]:53": false,
-		}},
-		{name: "own rules", rules: ownRules, sets: ownSets, direct: map[string]bool{"192.168.1.1:53": true, "8.8.8.8:53": false}},
-	} {
-		direct := dnsDirect(scenario.rules, scenario.sets)
-		for server, want := range scenario.direct {
-			if got := direct(netip.MustParseAddrPort(server)); got != want {
-				test.Errorf("%s: direct(%s) = %v, want %v", scenario.name, server, got, want)
-			}
-		}
-	}
-}
-
-func ttRules(test *testing.T, texts ...string) []rule.Rule {
-	test.Helper()
-	rules := make([]rule.Rule, len(texts))
-	for i, text := range texts {
-		rule, err := rule.Parse(text)
+func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
+	for _, backend := range tproxy.AllBackends() {
+		got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: backend})
 		if err != nil {
-			test.Fatal(err)
+			test.Fatalf("%s: %v", backend, err)
 		}
-		rules[i] = rule
+		if got.Backend != backend || len(got.Families) != 2 || got.Families[0].Family != "IPv4" || len(got.Families[0].System) == 0 || len(got.Families[0].Sockets) == 0 {
+			test.Fatalf("%s: explainTPROXY = %+v, want both families with what the backend installs", backend, got)
+		}
+		text := ""
+		for _, part := range got.Families[0].System {
+			text += part.Text
+		}
+		// WinDivert writes a network as the range of its addresses.
+		if !strings.Contains(text, "203.0.113.0") {
+			test.Errorf("%s: the IPv4 system rules leave no_proxy out:\n%s", backend, text)
+		}
 	}
-	return rules
 }

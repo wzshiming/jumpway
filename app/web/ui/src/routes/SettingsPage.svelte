@@ -44,10 +44,16 @@
 	} from '../lib/dnsSettings';
 	import { ipChanged, ipDraftFrom, ipSnapshot, readIP, type IPDraft } from '../lib/ipSettings';
 	import {
+		readTPROXY,
 		readTUN,
+		tproxyChanged,
+		tproxyDraftFrom,
+		tproxySnapshot,
 		tunChanged,
 		tunDraftFrom,
 		tunSnapshot,
+		type TPROXYDraft,
+		type TPROXYErrors,
 		type TUNDraft,
 		type TUNErrors
 	} from '../lib/captureSettings';
@@ -62,12 +68,13 @@
 		type IPLocation,
 		type NoProxy,
 		type Rule,
+		type TPROXY,
 		type TUN,
 		type UDP
 	} from '../lib/types';
 
-	// Seven resources, seven forms: saving one never touches another's draft or dirty state. The IP,
-	// UDP, DNS and TUN forms show the defaults in unset fields and save only what differs.
+	// Eight resources, eight forms: saving one never touches another's draft or dirty state. The IP,
+	// UDP, DNS, TUN and TPROXY forms show the defaults in unset fields and save only what differs.
 
 	interface AddressDraft {
 		host: string;
@@ -95,7 +102,7 @@
 	let addressBaseline = $state('');
 	let bypass = $state<BypassDraft>({ list: '', from_env: '', from_file: '' });
 	let bypassBaseline = $state('');
-	let defaults = $state.raw<Defaults>({ udp: {}, dns: {}, ip: {}, tun: {} });
+	let defaults = $state.raw<Defaults>({ udp: {}, dns: {}, ip: {}, tun: {}, tproxy: {} });
 	let ipLoc = $state<IPLocationDraft>({
 		enabled: true,
 		resolveProxyHosts: true,
@@ -136,6 +143,12 @@
 	let savingTUN = $state(false);
 	let tunFailure = $state<WriteFailure | null>(null);
 	let tunForm = $state<HTMLFormElement | null>(null);
+	let tproxy = $state<TPROXYDraft>(tproxyDraftFrom(null));
+	let tproxyBaseline = $state('');
+	let tproxyErrors = $state<TPROXYErrors>({});
+	let savingTPROXY = $state(false);
+	let tproxyFailure = $state<WriteFailure | null>(null);
+	let tproxyForm = $state<HTMLFormElement | null>(null);
 	let ready = $state(false);
 	let loading = $state(false);
 	let loadError = $state.raw<unknown>(null);
@@ -196,13 +209,22 @@
 	const udpDirty = $derived(ready && udpSnapshot(udp, defaults.udp) !== udpBaseline);
 	const dnsDirty = $derived(ready && dnsSnapshot(dns, defaults.dns) !== dnsBaseline);
 	const tunDirty = $derived(ready && tunSnapshot(tun, defaults.tun) !== tunBaseline);
+	const tproxyDirty = $derived(ready && tproxySnapshot(tproxy, defaults.tproxy) !== tproxyBaseline);
 	const dirty = $derived(
-		addressDirty || bypassDirty || ipDirty || udpDirty || dnsDirty || tunDirty || ipLocDirty
+		addressDirty ||
+			bypassDirty ||
+			ipDirty ||
+			udpDirty ||
+			dnsDirty ||
+			tunDirty ||
+			tproxyDirty ||
+			ipLocDirty
 	);
 	const ipMods = $derived(ipChanged(ip, defaults.ip));
 	const udpMods = $derived(udpChanged(udp, defaults.udp));
 	const dnsMods = $derived(dnsChanged(dns, defaults.dns));
 	const tunMods = $derived(tunChanged(tun, defaults.tun));
+	const tproxyMods = $derived(tproxyChanged(tproxy, defaults.tproxy));
 
 	// Reset puts a field's default back and clears the errors of the form.
 	function resetIP(key: keyof IPDraft) {
@@ -220,6 +242,10 @@
 		tun = { ...tun, [key]: tunDraftFrom(null, defaults.tun)[key] };
 		tunErrors = {};
 	}
+	function resetTPROXY(key: keyof TPROXYDraft) {
+		tproxy = { ...tproxy, [key]: tproxyDraftFrom(null, defaults.tproxy)[key] };
+		tproxyErrors = {};
+	}
 
 	// DNS mode udp ignores the server and idle; they keep their drafts but are neither sent nor checked.
 	const dnsUDP = $derived(dns.mode === 'udp');
@@ -231,6 +257,7 @@
 		storedUDP: UDP,
 		storedDNS: DNS,
 		storedTUN: TUN,
+		storedTPROXY: TPROXY,
 		stored: Defaults,
 		ipLocation: IPLocation,
 		geoSources: GeoSources,
@@ -253,6 +280,8 @@
 		dnsBaseline = dnsSnapshot(dns, defaults.dns);
 		tun = tunDraftFrom(storedTUN, defaults.tun);
 		tunBaseline = tunSnapshot(tun, defaults.tun);
+		tproxy = tproxyDraftFrom(storedTPROXY, defaults.tproxy);
+		tproxyBaseline = tproxySnapshot(tproxy, defaults.tproxy);
 		sources = geoSources;
 		proxyRules = rules.filter((rule) => !isForward(rule)).map((rule) => rule.name);
 		ipLoc = {
@@ -281,6 +310,7 @@
 			configsApi.getUDP(own.signal),
 			configsApi.getDNS(own.signal),
 			configsApi.getTUN(own.signal),
+			configsApi.getTPROXY(own.signal),
 			configsApi.getDefaults(own.signal),
 			configsApi.getIPLocation(own.signal),
 			geoApi.sources(own.signal),
@@ -294,6 +324,7 @@
 					storedUDP,
 					stored,
 					storedTUN,
+					storedTPROXY,
 					storedDefaults,
 					ipLocation,
 					geoSources,
@@ -307,6 +338,7 @@
 							storedUDP,
 							stored,
 							storedTUN,
+							storedTPROXY,
 							storedDefaults,
 							ipLocation,
 							geoSources,
@@ -504,6 +536,16 @@
 		return configsApi.explainTUN(result.tun, signal);
 	}
 
+	function explainTPROXY(signal: AbortSignal) {
+		const result = readTPROXY(tproxy, defaults.tproxy);
+		if (!result.ok) {
+			tproxyErrors = result.errors;
+			void focusInvalid(tproxyForm);
+			return null;
+		}
+		return configsApi.explainTPROXY(result.tproxy, signal);
+	}
+
 	async function saveTUN() {
 		if (!ready || busy.value || loading) return;
 		const result = readTUN(tun, defaults.tun);
@@ -517,6 +559,22 @@
 			(saving) => (savingTUN = saving),
 			(failure) => (tunFailure = failure),
 			() => (tunBaseline = tunSnapshot(tun, defaults.tun))
+		);
+	}
+
+	async function saveTPROXY() {
+		if (!ready || busy.value || loading) return;
+		const result = readTPROXY(tproxy, defaults.tproxy);
+		if (!result.ok) {
+			tproxyErrors = result.errors;
+			await focusInvalid(tproxyForm);
+			return;
+		}
+		await writeSection(
+			() => configsApi.updateTPROXY(result.tproxy),
+			(saving) => (savingTPROXY = saving),
+			(failure) => (tproxyFailure = failure),
+			() => (tproxyBaseline = tproxySnapshot(tproxy, defaults.tproxy))
 		);
 	}
 
@@ -555,6 +613,7 @@
 			[udpForm, udpDirty],
 			[dnsForm, dnsDirty],
 			[tunForm, tunDirty],
+			[tproxyForm, tproxyDirty],
 			[ipLocForm, ipLocDirty]
 		];
 		const focused = forms.find(([form]) => form && active && form.contains(active))?.[0];
@@ -1058,6 +1117,131 @@
 		</form>
 
 		<form
+			bind:this={tproxyForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="tproxy-heading"
+			aria-describedby="tproxy-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveTPROXY();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="tproxy-heading" class="band-title">{t('tproxy')}</legend>
+				<p id="tproxy-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('tproxyScope')}</p>
+				{#if tproxyFailure}
+					<Banner kind="error" title={tproxyFailure.title} message={tproxyFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					<Field
+						id="tproxy-backend"
+						changed={tproxyMods.backend}
+						onreset={() => resetTPROXY('backend')}
+						label={t('tproxyBackend')}
+						help={t('tproxyBackendHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="tproxy-backend"
+								class="input"
+								bind:value={tproxy.backend}
+								aria-describedby={describedBy}
+							>
+								<option value="pf">{t('tproxyBackend.pf')}</option>
+								<option value="iptables">{t('tproxyBackend.iptables')}</option>
+								<option value="nftables">{t('tproxyBackend.nftables')}</option>
+								<option value="windivert">{t('tproxyBackend.windivert')}</option>
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
+					<Field
+						id="tproxy-rules"
+						changed={tproxyMods.rules}
+						onreset={() => resetTPROXY('rules')}
+						label={t('tproxyRules')}
+						help={t('tproxyRulesHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<textarea
+								id="tproxy-rules"
+								class="textarea font-mono text-[13px]"
+								rows="7"
+								bind:value={tproxy.rules}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+					<Field
+						id="tproxy-sets"
+						changed={tproxyMods.sets}
+						onreset={() => resetTPROXY('sets')}
+						label={t('tproxySets')}
+						help={t('tproxySetsHelp')}
+						error={tproxyErrors.tproxySets ? t(tproxyErrors.tproxySets) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<textarea
+								id="tproxy-sets"
+								class="textarea font-mono text-[13px]"
+								rows="7"
+								bind:value={tproxy.sets}
+								placeholder="office = 10.8.0.0/16, 192.0.2.10"
+								oninput={() => (tproxyErrors.tproxySets = undefined)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={tproxyDirty} disabled={busy.value} saving={savingTPROXY} />
+				<Explain
+					id="tproxy-explain"
+					title={t('tproxyExplain')}
+					help={t('tproxyExplainHelp')}
+					snapshot={tproxySnapshot(tproxy, defaults.tproxy)}
+					run={explainTPROXY}
+					disabled={busy.value || loading}
+				>
+					{#snippet children(explanation)}
+						<p class="text-xs text-fg-muted">
+							{t('explainBackend', { backend: explanation.backend })}
+						</p>
+						{#each explanation.families as family (family.family)}
+							<div data-explain-family={family.family}>
+								<h4 class="text-sm font-medium text-fg">{family.family}</h4>
+								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSockets')}</h5>
+								<ul class="mt-1 font-mono text-[12px]">
+									{#each family.sockets as socket (socket.network + socket.target + ':' + socket.port)}
+										<li>
+											{socket.network === 'tcp'
+												? t('explainTCPListener', { port: socket.port })
+												: socket.target
+													? t('explainUDPPortSocket', { target: socket.target, port: socket.port })
+													: t('explainUDPSocket', { port: socket.port })}
+										</li>
+									{/each}
+								</ul>
+								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSystem')}</h5>
+								{#each family.system as part, index (index)}
+									<p class="mt-1 font-mono text-[12px] text-fg-muted"># {part.command}</p>
+									<pre class="explain-text mt-1 max-h-64" data-explain-system>{part.text}</pre>
+								{/each}
+								<ProcessRules process={family.process} none={t('tproxyExplainProcessNone')} />
+							</div>
+						{/each}
+						{#if !explanation.families.length}
+							<p class="text-sm text-fg-muted">{t('explainNone')}</p>
+						{/if}
+					{/snippet}
+				</Explain>
+			</fieldset>
+		</form>
+
+		<form
 			bind:this={ipLocForm}
 			novalidate
 			autocomplete="off"
@@ -1265,6 +1449,17 @@
 				</div>
 				<div class="mt-4 grid gap-4 md:grid-cols-3">
 					{@render fieldSkeleton('h-24')}
+					{@render fieldSkeleton('h-24')}
+					{@render fieldSkeleton('h-24')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+				</div>
+				<div class="mt-4 grid gap-4 md:grid-cols-2">
 					{@render fieldSkeleton('h-24')}
 					{@render fieldSkeleton('h-24')}
 				</div>

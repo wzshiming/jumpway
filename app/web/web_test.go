@@ -48,13 +48,18 @@ type fakeRuntime struct {
 	reloads int
 	err     error
 	status  configs.Status
-	// explained are the settings ExplainTUN was asked about.
+	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
 	explained []any
 }
 
 func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (configs.TUNExplanation, error) {
 	fake.explained = append(fake.explained, settings)
 	return configs.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: configs.ProcessRules{Rules: []configs.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []configs.ProcessSet{}}}, nil
+}
+
+func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (configs.TPROXYExplanation, error) {
+	fake.explained = append(fake.explained, settings)
+	return configs.TPROXYExplanation{Backend: "pf", Families: []configs.TPROXYFamily{{Family: "IPv4", Sockets: []configs.TPROXYSocket{{Network: "tcp", Port: 65001}}, System: []configs.TPROXYPart{{Command: "pfctl", Text: "rdr"}}, Process: configs.ProcessRules{Rules: []configs.ProcessRule{}, Sets: []configs.ProcessSet{}}}}}, nil
 }
 
 func (fake *fakeRuntime) Reload() error {
@@ -68,9 +73,10 @@ func (fake *fakeRuntime) Status() configs.Status {
 
 func (fake *fakeRuntime) Defaults() configs.Defaults {
 	return configs.Defaults{
-		UDP: config.UDP{Idle: config.DefaultUDPIdle},
-		DNS: config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
-		TUN: config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
+		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
+		DNS:    config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
+		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
+		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
 	}
 }
 
@@ -1330,7 +1336,7 @@ func TestTopLevelSections(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
-	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500}}`
+	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("defaults = %s, want %s", got, want)
 	}
@@ -1339,9 +1345,9 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
-func TestTUN(t *testing.T) {
+func TestTUNAndTPROXY(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
-	if err := store.SaveRaw([]byte(testConfigYAML + "tun:\n  mtu: 1400\n")); err != nil {
+	if err := store.SaveRaw([]byte(testConfigYAML + "tun:\n  mtu: 1400\ntproxy:\n  backend: pf\n")); err != nil {
 		t.Fatal(err)
 	}
 	var tunSettings config.TUN
@@ -1352,10 +1358,19 @@ func TestTUN(t *testing.T) {
 	if !reflect.DeepEqual(tunSettings, config.TUN{MTU: 1400}) {
 		t.Fatalf("tun = %#v, want the seeded mtu", tunSettings)
 	}
+	var tproxySettings config.TPROXY
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/tproxy", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tproxySettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tproxySettings, config.TPROXY{Backend: config.TPROXYBackendPF}) {
+		t.Fatalf("tproxy = %#v, want the seeded backend", tproxySettings)
+	}
 
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
-	if fake.reloads != 1 {
-		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if fake.reloads != 2 {
+		t.Fatalf("reloads = %d, want 2", fake.reloads)
 	}
 	conf, err := store.Load()
 	if err != nil {
@@ -1363,6 +1378,9 @@ func TestTUN(t *testing.T) {
 	}
 	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TUN, want) {
 		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
+	}
+	if want := (config.TPROXY{Rules: []string{"tcp->192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TPROXY, want) {
+		t.Fatalf("saved tproxy = %#v, want %#v", conf.TPROXY, want)
 	}
 	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
 		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
@@ -1372,18 +1390,19 @@ func TestTUN(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `tun.mtu 100 is out of range (1280-65535)`) {
 		t.Fatalf("invalid tun = %q, want the validation error", response.Body.String())
 	}
-	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"rules":["tcp->@lan"]}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), `tun.rules[0] "tcp->@lan" names the set "lan", which sets has not`) || fake.reloads != 1 {
-		t.Fatalf("invalid tun = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->@lan"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tproxy.rules[0] "tcp->@lan" names the set "lan", which sets has not`) || fake.reloads != 2 {
+		t.Fatalf("invalid tproxy = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
 	}
 
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{}`, http.StatusOK)
 	raw, err := store.LoadRaw()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), "tun") {
-		t.Fatalf("config.yaml after clearing = %q, want no tun key", raw)
+	if strings.Contains(string(raw), "tun") || strings.Contains(string(raw), "tproxy") {
+		t.Fatalf("config.yaml after clearing = %q, want no tun nor tproxy key", raw)
 	}
 }
 
@@ -1437,6 +1456,7 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "/ip", wantError: "ip is nil"},
 		{target: "/udp", wantError: "udp is nil"},
 		{target: "/tun", wantError: "tun is nil"},
+		{target: "/tproxy", wantError: "tproxy is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
@@ -1705,7 +1725,7 @@ func TestConfigAPIIsolation(t *testing.T) {
 	}
 }
 
-func TestTUNExplainsTheDraftWithoutSavingIt(t *testing.T) {
+func TestTUNAndTPROXYExplainTheDraftWithoutSavingIt(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	if err := store.SaveRaw([]byte(testConfigYAML)); err != nil {
 		t.Fatal(err)
@@ -1718,8 +1738,13 @@ func TestTUNExplainsTheDraftWithoutSavingIt(t *testing.T) {
 	if got, want := strings.TrimSpace(response.Body.String()), `{"routes":["0.0.0.0/0"],"process":{"rules":[{"rule":"udp-\u003e53","action":"capture","network":"udp","ports":["53"]}],"sets":[]}}`; got != want {
 		t.Fatalf("tun explanation = %s, want %s", got, want)
 	}
+	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/tproxy/explain", `{"backend":"pf","rules":["tcp"]}`, http.StatusOK)
+	if got, want := strings.TrimSpace(response.Body.String()), `{"backend":"pf","families":[{"family":"IPv4","sockets":[{"network":"tcp","port":65001}],"system":[{"command":"pfctl","text":"rdr"}],"process":{"rules":[],"sets":[]}}]}`; got != want {
+		t.Fatalf("tproxy explanation = %s, want %s", got, want)
+	}
 	want := []any{
 		config.TUN{Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}},
+		config.TPROXY{Backend: "pf", Rules: []string{"tcp"}},
 	}
 	if !reflect.DeepEqual(fake.explained, want) {
 		t.Fatalf("explained %#v, want %#v", fake.explained, want)
@@ -1729,11 +1754,12 @@ func TestTUNExplainsTheDraftWithoutSavingIt(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `tun.rules: rule 2 "tcp->443" is never reached`) {
 		t.Fatalf("invalid tun explain = %s", response.Body.String())
 	}
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/tproxy/explain", `{"backend":"nft"}`, http.StatusBadRequest)
 	after, err := store.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(fake.explained) != 1 || fake.reloads != 0 || !reflect.DeepEqual(before, after) {
+	if len(fake.explained) != 2 || fake.reloads != 0 || !reflect.DeepEqual(before, after) {
 		t.Fatalf("explained %d, reloads %d, config %#v, want nothing more asked, reloaded or saved", len(fake.explained), fake.reloads, after)
 	}
 }

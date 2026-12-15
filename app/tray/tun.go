@@ -53,24 +53,28 @@ func bypassBase(capture []netip.Prefix) permuteproxy.Network {
 	return localBase{Network: localNetwork, dialer: newBypassDialer(capture), packet: newDirectUDP(capture)}
 }
 
-// selectTUN serves the TUN from the named rule, or from none when name is empty, and restarts the rules it moves between.
-func (a *App) selectTUN(name string) { a.selectCapture(&a.tunRule, i18n.TUN(), name) }
+// selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
+func (a *App) selectTUN(name string) { a.selectCapture(&a.tunRule, &a.tproxyRule, i18n.TUN(), name) }
 
 // syncTUNSelection clears a selection whose rule is no longer enabled or TUN-capable, and returns the effective one.
 func (a *App) syncTUNSelection(rules []config.Rule) string {
 	return a.syncCapture(&a.tunRule, "TUN", rules)
 }
 
-// selectCapture makes name the rule of the capture entry and reloads; a selection the config refuses is undone.
-func (a *App) selectCapture(entry *string, label, name string) {
+// selectCapture makes name the rule of the capture entry, turning the other entry off, and reloads; a selection the
+// config refuses is undone.
+func (a *App) selectCapture(entry, other *string, label, name string) {
 	a.proxyMu.Lock()
 	if a.stopped {
 		a.proxyMu.Unlock()
 		return
 	}
 	a.mu.Lock()
-	previous := *entry
+	previous, previousOther := *entry, *other
 	*entry = name
+	if name != "" {
+		*other = ""
+	}
 	a.mu.Unlock()
 	// reload rebuilds the menu, which takes proxyMu again.
 	a.proxyMu.Unlock()
@@ -78,7 +82,7 @@ func (a *App) selectCapture(entry *string, label, name string) {
 	if err := a.reload(); errors.As(err, new(configError)) {
 		// Nothing was applied, so a later reload must not pick up this selection.
 		a.mu.Lock()
-		*entry = previous
+		*entry, *other = previous, previousOther
 		a.mu.Unlock()
 		a.updateStatus()
 	}
@@ -186,100 +190,6 @@ func tunConfig(noProxy []string, settings config.TUN) tun.Config {
 // the set no_proxy that of the IPs and CIDRs of noProxy, see captureRules.
 func tunRules(noProxy []string, settings config.TUN) ([]rule.Rule, rule.Sets) {
 	return captureRules(noProxy, orDefault(settings.Rules, config.DefaultTUNRules), settings.Sets)
-}
-
-// captureRules parses the validated rules of a capture entry, skipping any that does not parse, with the sets they
-// name: those of sets, and the set no_proxy of the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
-func captureRules(noProxy, texts []string, sets map[string][]string) ([]rule.Rule, rule.Sets) {
-	var parsed rule.Sets
-	set := func(name string, prefixes []netip.Prefix) {
-		if parsed == nil {
-			parsed = rule.Sets{}
-		}
-		parsed[name] = prefixes
-	}
-	for name, list := range sets {
-		set(name, networks(list, config.ParseNetwork))
-	}
-	noProxySet := tunproxy.BypassPrefixes(noProxy)
-	if len(noProxySet) != 0 {
-		set(config.NoProxySet, noProxySet)
-	}
-	var rules []rule.Rule
-	for _, text := range texts {
-		r, err := rule.Parse(text)
-		if err != nil {
-			continue
-		}
-		if len(noProxySet) == 0 {
-			var ok bool
-			if r, ok = withoutNoProxy(r); !ok {
-				continue
-			}
-		}
-		rules = append(rules, r)
-	}
-	return rules, parsed
-}
-
-// withoutNoProxy returns rule without the set no_proxy among its destinations and its sources, for want of no_proxy
-// networks; ok is false when the rule named no other destination, or no other source, which it would then match all.
-func withoutNoProxy(r rule.Rule) (_ rule.Rule, ok bool) {
-	isNoProxy := func(name string) bool { return name == config.NoProxySet }
-	if slices.Contains(r.Sets, config.NoProxySet) {
-		r.Sets = slices.DeleteFunc(slices.Clone(r.Sets), isNoProxy)
-		if len(r.Sets) == 0 {
-			if len(r.Destinations) == 0 && len(r.Domains) == 0 && !r.Local {
-				return r, false
-			}
-			r.Sets = nil
-		}
-	}
-	if slices.Contains(r.SourceSets, config.NoProxySet) {
-		r.SourceSets = slices.DeleteFunc(slices.Clone(r.SourceSets), isNoProxy)
-		if len(r.SourceSets) == 0 {
-			if len(r.Sources) == 0 {
-				return r, false
-			}
-			r.SourceSets = nil
-		}
-	}
-	return r, true
-}
-
-// dnsDirect tells the DNS servers the rules let a TCP connection to port 53 of reach, the sets they name those of sets, as
-// those of the reserved blocks, the machine itself and no_proxy by default: the queries captured to them are relayed over
-// TCP from this machine, since the far side of the way cannot reach them, and through the way to every other server.
-func dnsDirect(rules []rule.Rule, sets rule.Sets) func(netip.AddrPort) bool {
-	// The rules that capture port 53 alone are those of the DNS queries themselves, such as tcp->53: they tell
-	// nothing of how the server is reached.
-	rules = slices.DeleteFunc(slices.Clone(rules), func(r rule.Rule) bool {
-		return r.Action == rule.Capture && len(r.Ports) == 1 && r.Ports[0].First == 53 && r.Ports[0].Last == 53
-	})
-	return func(server netip.AddrPort) bool {
-		addr := server.Addr().Unmap()
-		traffic := rule.Traffic{Network: rule.TCP, Dst: netip.AddrPortFrom(addr, server.Port()), Local: localAddr(addr)}
-		return rule.Decide(rules, sets, traffic) == rule.Pass
-	}
-}
-
-// localAddr reports whether addr is an address of this machine.
-func localAddr(addr netip.Addr) bool {
-	if addr.IsLoopback() {
-		return true
-	}
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return false
-	}
-	for _, a := range addrs {
-		if prefix, ok := a.(*net.IPNet); ok {
-			if ip, ok := netip.AddrFromSlice(prefix.IP); ok && ip.Unmap() == addr {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // orDefault is list, or defaults when list is empty.

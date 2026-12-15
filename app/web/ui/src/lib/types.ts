@@ -34,8 +34,8 @@ export interface Listen {
 	protocols?: Nullable<Protocol[]>;
 }
 
-// How UDP is carried through a rule's way, for every rule: the UDP the TUN entry captures
-// and, once mode is set, the SOCKS5 listeners' associations.
+// How UDP is carried through a rule's way, for every rule: the UDP the TUN and TPROXY entries
+// capture and, once mode is set, the SOCKS5 listeners' associations.
 // Every field is optional and absent when unset; an absent field keeps the built-in behaviour.
 export interface UDP {
 	mode?: 'proxy' | 'direct' | 'block';
@@ -44,7 +44,7 @@ export interface UDP {
 	idle?: number;
 }
 
-// How the TUN entry serves the DNS queries it captures, for every rule.
+// How the TUN and TPROXY entries serve the DNS queries they capture, for every rule.
 // Every field is optional and absent when unset; all but mode apply to tcp mode only.
 export interface DNS {
 	mode?: 'tcp' | 'udp';
@@ -67,13 +67,22 @@ export interface TUN {
 	addresses?: Nullable<string[]>;
 	// 1280 to 65535; absent or 0 means 1500.
 	mtu?: number;
-	// Rules in the order they apply, as [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES]; the TUN
-	// routes the destinations they may capture or reject and decides the flows of the routes by them. Absent means the defaults.
+	// Rules in the order they apply, written as those of TPROXY; the TUN routes the destinations they may capture or
+	// reject and decides the flows of the routes by them. Absent means the defaults.
 	rules?: Nullable<string[]>;
 	// Named sets of IPs and CIDRs the rules match by name.
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
 	// Linux: take the routes even where a narrower route of the main table would keep them.
 	strict_routes?: boolean;
+}
+
+// The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.
+export interface TPROXY {
+	backend?: 'pf' | 'iptables' | 'nftables' | 'windivert';
+	// Rules in the order they apply, as [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES]; absent means the defaults.
+	rules?: Nullable<string[]>;
+	// Named sets of IPs and CIDRs the rules match by name.
+	sets?: Nullable<Record<string, Nullable<string[]>>>;
 }
 
 // How a TUN of some settings splits its traffic: the routes its rules generate, which take traffic into
@@ -106,6 +115,21 @@ export interface ProcessRule {
 	sniffs?: boolean;
 }
 
+// How a TPROXY capture of some settings splits its traffic between the packet filter and JumpWay.
+export interface TPROXYExplanation {
+	backend: string;
+	families: TPROXYFamilyExplanation[];
+}
+
+export interface TPROXYFamilyExplanation {
+	family: string;
+	// The listener and the UDP sockets the packet filter redirects to; target is the one port of a socket's datagrams.
+	sockets: { network: string; target?: number; port: number }[];
+	// What the backend installs, in order: text, which command takes.
+	system: { command: string; text: string }[];
+	process: ProcessRules;
+}
+
 // What the absent fields of the global options stand for on the machine JumpWay runs on; a field
 // whose absence means something no value says, as udp.mode or udp.nat, is absent here as well.
 export interface Defaults {
@@ -113,6 +137,7 @@ export interface Defaults {
 	dns: DNS;
 	ip: IP;
 	tun: TUN;
+	tproxy: TPROXY;
 }
 
 // port 0 or absent means proxy mode: clients pick their own target; virtual is always a forward.
@@ -150,6 +175,8 @@ export interface RuleStatus {
 	error?: string;
 	// The tun interface name while it runs.
 	tun?: string;
+	// The packet filter backend while the TPROXY entry runs through the rule.
+	tproxy?: string;
 }
 
 export interface Status {

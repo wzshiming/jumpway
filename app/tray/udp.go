@@ -59,7 +59,7 @@ var newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
 
 // newUDPListenConfig opens the sockets of rule's UDP sessions by policy's udp options: through dialer, its TCP
 // dialer, for mode proxy; from policy's base for mode direct or without a way, accounted by account unless nil; or none.
-// captured tells the sessions the TUN entry captures from those of the rule's SOCKS5 listener.
+// captured tells the sessions a TUN or TPROXY entry captures from those of the rule's SOCKS5 listener.
 func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn, captured bool) netflow.PacketListener {
 	options := policy.udp
 	idle := time.Duration(options.Idle) * time.Second
@@ -85,8 +85,11 @@ func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, acc
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
 }
 
-// directUDP opens the sockets of direct UDP sessions, one per session bound out of the TUN's capture.
+// directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session bound out of the TUN's capture.
 func (policy exit) directUDP() netflow.PacketListener {
+	if policy.packet != nil {
+		return policy.packet
+	}
 	return newDirectUDP(policy.capture)
 }
 

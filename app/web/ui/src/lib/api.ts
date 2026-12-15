@@ -15,6 +15,8 @@ import type {
 	Rule,
 	Snapshot,
 	Status,
+	TPROXY,
+	TPROXYExplanation,
 	TUN,
 	TUNExplanation,
 	UDP
@@ -149,6 +151,15 @@ export const configsApi = {
 		request<null>(CONFIGS + '/tun', { method: 'PUT', body: tun, signal }),
 	explainTUN: (tun: TUN, signal?: AbortSignal) =>
 		request<TUNExplanation>(CONFIGS + '/tun/explain', { method: 'POST', body: tun, signal }),
+	getTPROXY: (signal?: AbortSignal) => request<TPROXY>(CONFIGS + '/tproxy', { signal }),
+	updateTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/tproxy', { method: 'PUT', body: tproxy, signal }),
+	explainTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>
+		request<TPROXYExplanation>(CONFIGS + '/tproxy/explain', {
+			method: 'POST',
+			body: tproxy,
+			signal
+		}),
 	getRaw: (signal?: AbortSignal) => request<RawConfig>(CONFIGS + '/raw', { signal }),
 	updateRaw: (raw: RawConfig, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/raw', { method: 'PUT', body: raw, signal }),

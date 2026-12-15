@@ -137,8 +137,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetDNS returns how the TUN entry serves DNS",
-    "description": "GetDNS returns how the TUN entry serves DNS\n\n\n#route:\"GET /dns\"#",
+    "summary": "GetDNS returns how the TUN and TPROXY entries serve DNS",
+    "description": "GetDNS returns how the TUN and TPROXY entries serve DNS\n\n\n#route:\"GET /dns\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -167,8 +167,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateDNS replaces how the TUN entry serves DNS",
-    "description": "UpdateDNS replaces how the TUN entry serves DNS\n\n\n#route:\"PUT /dns\"#",
+    "summary": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS",
+    "description": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS\n\n\n#route:\"PUT /dns\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/dns_body"
     },
@@ -192,8 +192,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetIP returns the IP families the TUN entry uses",
-    "description": "GetIP returns the IP families the TUN entry uses\n\n\n#route:\"GET /ip\"#",
+    "summary": "GetIP returns the IP families the TUN and TPROXY entries use",
+    "description": "GetIP returns the IP families the TUN and TPROXY entries use\n\n\n#route:\"GET /ip\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -222,8 +222,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateIP replaces the IP families the TUN entry uses",
-    "description": "UpdateIP replaces the IP families the TUN entry uses\n\n\n#route:\"PUT /ip\"#",
+    "summary": "UpdateIP replaces the IP families the TUN and TPROXY entries use",
+    "description": "UpdateIP replaces the IP families the TUN and TPROXY entries use\n\n\n#route:\"PUT /ip\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/ip_body"
     },
@@ -587,6 +587,96 @@
     }
    }
   },
+  "/configs/tproxy": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs",
+    "description": "GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs\n\n\n#route:\"GET /tproxy\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TPROXY"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs",
+    "description": "UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs\n\n\n#route:\"PUT /tproxy\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/tproxy_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/tproxy/explain": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ExplainTPROXY returns what the TPROXY settings install in the packet filter and the rules JumpWay then decides the captured flows by, without saving the settings or installing anything",
+    "description": "ExplainTPROXY returns what the TPROXY settings install in the packet filter and the rules JumpWay then decides the captured flows by, without saving the settings or installing anything\n\n\n#route:\"POST /tproxy/explain\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/tproxy_body"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TPROXYExplanation"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/tun": {
    "get": {
     "tags": [
@@ -682,8 +772,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetUDP returns how the TUN entry and the SOCKS5 listeners carry UDP",
-    "description": "GetUDP returns how the TUN entry and the SOCKS5 listeners carry UDP\n\n\n#route:\"GET /udp\"#",
+    "summary": "GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP",
+    "description": "GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP\n\n\n#route:\"GET /udp\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -712,8 +802,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateUDP replaces how the TUN entry and the SOCKS5 listeners carry UDP",
-    "description": "UpdateUDP replaces how the TUN entry and the SOCKS5 listeners carry UDP\n\n\n#route:\"PUT /udp\"#",
+    "summary": "UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP",
+    "description": "UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP\n\n\n#route:\"PUT /udp\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/udp_body"
     },
@@ -1049,7 +1139,7 @@
         "$ref": "#/components/schemas/DNS.1"
        }
       ],
-      "description": "DNS is how the TUN entry serves UDP port 53; every empty field means the default behaviour.\nDNS is how the TUN entry serves the DNS queries it captures, whichever rule carries it.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
      },
      "ip": {
       "allOf": [
@@ -1057,7 +1147,7 @@
         "$ref": "#/components/schemas/IP.1"
        }
       ],
-      "description": "IP is the IP families the TUN entry uses, as when the way or the network has no IPv6; at most one is disabled.\nIP is the IP families the traffic of the TUN entry uses, whichever rule carries it.\n"
+      "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\nIP is the IP families the traffic of the TUN and TPROXY entries uses, whichever rule carries them.\n"
      },
      "ip_location": {
       "allOf": [
@@ -1080,6 +1170,14 @@
        "$ref": "#/components/schemas/Rule.1"
       }
      },
+     "tproxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/TPROXY.1"
+       }
+      ],
+      "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\nTPROXY is the packet filter capture the TPROXY entry installs.\n"
+     },
      "tun": {
       "allOf": [
        {
@@ -1094,7 +1192,7 @@
         "$ref": "#/components/schemas/UDP.1"
        }
       ],
-      "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\nUDP is how the TUN entry carries the UDP it captures, whichever rule carries them, and, once its\nmode is set, how every rule's SOCKS5 listener carries the UDP of its associations.\n"
+      "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\nUDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its\nmode is set, how every rule's SOCKS5 listener carries the UDP of its associations.\n"
      },
      "web_ui": {
       "allOf": [
@@ -1241,7 +1339,7 @@
       "description": "Server, in tcp mode, is the host:port every query is sent to instead of the addressed server.\n"
      }
     },
-    "description": "DNS is how the TUN entry serves UDP port 53; every empty field means the default behaviour.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
    },
    "DNS.1": {
     "type": "object",
@@ -1260,7 +1358,7 @@
       "description": "Server, in tcp mode, is the host:port every query is sent to instead of the addressed server.\n"
      }
     },
-    "description": "DNS is how the TUN entry serves UDP port 53; every empty field means the default behaviour.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
    },
    "DatabaseStatus": {
     "required": [
@@ -1288,7 +1386,8 @@
      "udp",
      "dns",
      "ip",
-     "tun"
+     "tun",
+     "tproxy"
     ],
     "type": "object",
     "properties": {
@@ -1298,7 +1397,7 @@
         "$ref": "#/components/schemas/DNS"
        }
       ],
-      "description": "DNS is how the TUN entry serves UDP port 53; every empty field means the default behaviour.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
      },
      "ip": {
       "allOf": [
@@ -1306,7 +1405,15 @@
         "$ref": "#/components/schemas/IP"
        }
       ],
-      "description": "IP is the IP families the TUN entry uses, as when the way or the network has no IPv6; at most one is disabled.\n"
+      "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
+     },
+     "tproxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/TPROXY"
+       }
+      ],
+      "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\n"
      },
      "tun": {
       "allOf": [
@@ -1393,7 +1500,7 @@
       "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, in dns mode tcp, are answered\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
-    "description": "IP is the IP families the TUN entry uses, as when the way or the network has no IPv6; at most one is disabled.\n"
+    "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
    },
    "IP.1": {
     "type": "object",
@@ -1407,7 +1514,7 @@
       "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, in dns mode tcp, are answered\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
-    "description": "IP is the IP families the TUN entry uses, as when the way or the network has no IPv6; at most one is disabled.\n"
+    "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
    },
    "IPLocation": {
     "type": "object",
@@ -2099,6 +2206,10 @@
       "type": "string",
       "description": "Target is the fixed destination for port-forward rules; empty for proxy rules.\n"
      },
+     "tproxy": {
+      "type": "string",
+      "description": "TProxy is the packet filter backend capturing for the rule while its TPROXY half is up.\n"
+     },
      "tun": {
       "type": "string",
       "description": "Tun is the TUN's interface name while the rule's TUN half is up.\n"
@@ -2345,6 +2456,161 @@
     "type": "string",
     "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\n"
    },
+   "TPROXY": {
+    "type": "object",
+    "properties": {
+     "backend": {
+      "type": "string",
+      "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:\n[NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][-\u003eDESTS][\u003c-SOURCES], DESTS being IPs, CIDRs, domains and ports, and\nsets after \"@\": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.\n"
+     },
+     "sets": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
+     }
+    },
+    "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\n"
+   },
+   "TPROXY.1": {
+    "type": "object",
+    "properties": {
+     "backend": {
+      "type": "string",
+      "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:\n[NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][-\u003eDESTS][\u003c-SOURCES], DESTS being IPs, CIDRs, domains and ports, and\nsets after \"@\": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.\n"
+     },
+     "sets": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
+     }
+    },
+    "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\n"
+   },
+   "TPROXYExplanation": {
+    "required": [
+     "backend",
+     "families"
+    ],
+    "type": "object",
+    "properties": {
+     "backend": {
+      "type": "string",
+      "description": "Backend is the packet filter that installs the rules.\n"
+     },
+     "families": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYFamily"
+      },
+      "description": "Families are the address families whose traffic a rule captures or rejects, IPv4 first.\n"
+     }
+    },
+    "description": "TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay.\n"
+   },
+   "TPROXYFamily": {
+    "required": [
+     "family",
+     "sockets",
+     "system",
+     "process"
+    ],
+    "type": "object",
+    "properties": {
+     "family": {
+      "type": "string",
+      "description": "Family is IPv4 or IPv6.\n"
+     },
+     "process": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProcessRules"
+       }
+      ],
+      "description": "ProcessRules are the rules JumpWay matches the flows by in its own process, with github.com/wzshiming/netflow/rule, in\norder: the first that matches decides, and a flow none matches is let through.\nProcess are the rules JumpWay decides the captured flows by, in order; none when the system decides alone.\n"
+     },
+     "sockets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYSocket"
+      },
+      "description": "Sockets are those the packet filter redirects the traffic to.\n"
+     },
+     "system": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYPart"
+      },
+      "description": "System is what the backend installs, in order.\n"
+     }
+    },
+    "description": "TPROXYFamily is the part of a TPROXYExplanation of one address family.\n"
+   },
+   "TPROXYPart": {
+    "required": [
+     "command",
+     "text"
+    ],
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "description": "TPROXYPart is one piece of what the backend installs: Text, which Command takes.\n"
+   },
+   "TPROXYSocket": {
+    "required": [
+     "network",
+     "port"
+    ],
+    "type": "object",
+    "properties": {
+     "network": {
+      "type": "string",
+      "description": "Network is tcp or udp.\n"
+     },
+     "port": {
+      "type": "integer",
+      "description": "Port is the socket's port; those the system picks are shown as placeholders from 65001 on.\n",
+      "format": "int64"
+     },
+     "target": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer",
+      "description": "Target is the destination port of the datagrams of a socket of one port; 0 for every port.\n",
+      "format": "uint16"
+     }
+    },
+    "description": "TPROXYSocket is the listener, or a socket of UDP, the captured traffic is redirected to.\n"
+   },
    "TUN": {
     "type": "object",
     "properties": {
@@ -2369,7 +2635,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Rules decide, in their order, what the TUN captures, in the rule syntax of github.com/wzshiming/netflow/rule:\n[NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][-\u003eDESTS][\u003c-SOURCES], DESTS being IPs, CIDRs, domains and ports, and\nsets after \"@\": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides whether a flow is captured, let through or refused, and the flows no rule matches\nare let through. Empty means DefaultTUNRules.\n"
+      "description": "Rules decide, in their order, what the TUN captures, in the syntax of the TPROXY rules: the first rule that matches decides\nwhether a flow is captured, let through or refused, and the flows no rule matches are let through. Empty means DefaultTUNRules.\n"
      },
      "sets": {
       "type": "object",
@@ -2412,7 +2678,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Rules decide, in their order, what the TUN captures, in the rule syntax of github.com/wzshiming/netflow/rule:\n[NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][-\u003eDESTS][\u003c-SOURCES], DESTS being IPs, CIDRs, domains and ports, and\nsets after \"@\": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.\nThe first rule that matches decides whether a flow is captured, let through or refused, and the flows no rule matches\nare let through. Empty means DefaultTUNRules.\n"
+      "description": "Rules decide, in their order, what the TUN captures, in the syntax of the TPROXY rules: the first rule that matches decides\nwhether a flow is captured, let through or refused, and the flows no rule matches are let through. Empty means DefaultTUNRules.\n"
      },
      "sets": {
       "type": "object",
@@ -2641,6 +2907,16 @@
      }
     }
    },
+   "explanation_body.1": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/TPROXYExplanation"
+      }
+     }
+    }
+   },
    "ipLocation_body": {
     "description": "Response code is 200",
     "content": {
@@ -2760,6 +3036,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DatabaseStatus"
+      }
+     }
+    }
+   },
+   "tproxy_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/TPROXY"
       }
      }
     }
@@ -2885,6 +3171,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "tproxy_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/TPROXY"
       }
      }
     }

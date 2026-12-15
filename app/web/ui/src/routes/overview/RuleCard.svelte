@@ -100,13 +100,22 @@
 		</div>
 	</header>
 	<RoutePath {rule} {rules} {address} {target} />
-	{#if runtime?.tun}
+	{#if runtime?.tun || runtime?.tproxy}
 		<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm" data-capture>
-			<dt class="flex items-center gap-1 text-fg-muted">
-				{t('tun')}
-				<HelpTip concept={t('tun')} text={t('help.tun')} />
-			</dt>
-			<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tun}</dd>
+			{#if runtime?.tun}
+				<dt class="flex items-center gap-1 text-fg-muted">
+					{t('tun')}
+					<HelpTip concept={t('tun')} text={t('help.tun')} />
+				</dt>
+				<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tun}</dd>
+			{/if}
+			{#if runtime?.tproxy}
+				<dt class="flex items-center gap-1 text-fg-muted">
+					{t('tproxy')}
+					<HelpTip concept={t('tproxy')} text={t('help.tproxy')} />
+				</dt>
+				<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tproxy}</dd>
+			{/if}
 		</dl>
 	{/if}
 	{#if runtime?.error}

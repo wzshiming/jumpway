@@ -2,9 +2,9 @@ import { changedFields, type Changed } from './defaults';
 import { text } from './format';
 import type { MessageKey } from './i18n/en';
 import { readLines } from './settings';
-import { list, type Nullable, type TUN } from './types';
+import { list, type Nullable, type TPROXY, type TUN } from './types';
 
-// The global TUN settings as the Settings page edits them, unset fields filled with their
+// The global TUN and TPROXY settings as the Settings page edits them, unset fields filled with their
 // defaults. Lists are edited one entry per line; the server checks the addresses, IPs, CIDRs and rules.
 export interface TUNDraft {
 	name: string;
@@ -18,12 +18,25 @@ export interface TUNDraft {
 	strictRoutes: '' | 'on';
 }
 
+export interface TPROXYDraft {
+	backend: NonNullable<TPROXY['backend']> | '';
+	// One rule per line, in the order they apply.
+	rules: string;
+	// One set per line: its name, =, then its IPs and CIDRs separated by commas or spaces.
+	sets: string;
+}
+
 export interface TUNErrors {
 	tunMTU?: MessageKey;
 	tunSets?: MessageKey;
 }
 
+export interface TPROXYErrors {
+	tproxySets?: MessageKey;
+}
+
 export type TUNReadResult = { ok: true; tun: TUN } | { ok: false; errors: TUNErrors };
+export type TPROXYReadResult = { ok: true; tproxy: TPROXY } | { ok: false; errors: TPROXYErrors };
 
 const lines = (values: string[] | null | undefined) => list(values).join('\n');
 const stored = <T>(value: T[] | null | undefined, fallback: T[] | null | undefined) =>
@@ -45,6 +58,15 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
 	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : ''
+});
+
+export const tproxyDraftFrom = (
+	tproxy: TPROXY | null | undefined,
+	defaults: TPROXY = {}
+): TPROXYDraft => ({
+	backend: tproxy?.backend ?? defaults.backend ?? '',
+	rules: lines(stored(tproxy?.rules, defaults.rules)),
+	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets)
 });
 
 // '' is 0, the default; anything else must be a whole number from 1280 to 65535.
@@ -92,10 +114,25 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 	};
 };
 
+const tproxyNormal = (draft: TPROXYDraft, defaults: TPROXY) => {
+	const sets = parseSets(draft.sets);
+	return {
+		backend: draft.backend || text(defaults.backend),
+		rules: orDefault(readLines(draft.rules), defaults.rules),
+		sets: sets ? sortedSets(sets) : readLines(draft.sets)
+	};
+};
+
 export const tunChanged = (draft: TUNDraft, defaults: TUN = {}): Changed<TUNDraft> =>
 	changedFields<TUNDraft>(
 		tunNormal(draft, defaults),
 		tunNormal(tunDraftFrom(null, defaults), defaults)
+	);
+
+export const tproxyChanged = (draft: TPROXYDraft, defaults: TPROXY = {}): Changed<TPROXYDraft> =>
+	changedFields<TPROXYDraft>(
+		tproxyNormal(draft, defaults),
+		tproxyNormal(tproxyDraftFrom(null, defaults), defaults)
 	);
 
 export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
@@ -104,7 +141,7 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (mtu === null || sets === null) {
 		const errors: TUNErrors = {};
 		if (mtu === null) errors.tunMTU = 'tunMTUInvalid';
-		if (sets === null) errors.tunSets = 'setsInvalid';
+		if (sets === null) errors.tunSets = 'tproxySetsInvalid';
 		return { ok: false, errors };
 	}
 	const changed = tunChanged(draft, defaults);
@@ -119,5 +156,20 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	return { ok: true, tun };
 }
 
+export function readTPROXY(draft: TPROXYDraft, defaults: TPROXY = {}): TPROXYReadResult {
+	const sets = parseSets(draft.sets);
+	if (sets === null) return { ok: false, errors: { tproxySets: 'tproxySetsInvalid' } };
+	const changed = tproxyChanged(draft, defaults);
+	const normal = tproxyNormal(draft, defaults);
+	const tproxy: TPROXY = {};
+	if (changed.backend && draft.backend) tproxy.backend = draft.backend;
+	if (changed.rules && normal.rules.length) tproxy.rules = normal.rules;
+	if (Object.keys(sets).length) tproxy.sets = sets;
+	return { ok: true, tproxy };
+}
+
 export const tunSnapshot = (draft: TUNDraft, defaults: TUN = {}): string =>
 	JSON.stringify(tunNormal(draft, defaults));
+
+export const tproxySnapshot = (draft: TPROXYDraft, defaults: TPROXY = {}): string =>
+	JSON.stringify(tproxyNormal(draft, defaults));

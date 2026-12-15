@@ -17,6 +17,8 @@ type menuItems struct {
 	proxies     map[string]*systray.MenuItem
 	tunOff      *systray.MenuItem
 	tun         map[string]*systray.MenuItem
+	tproxyOff   *systray.MenuItem
+	tproxy      map[string]*systray.MenuItem
 	exports     map[string]*systray.MenuItem
 	noLocalRule *systray.MenuItem
 }
@@ -26,6 +28,7 @@ type menuSnapshot struct {
 	rules    []ruleMenuEntry
 	selected string
 	tun      string
+	tproxy   string
 	tunRules []string
 	items    *menuItems
 }
@@ -74,7 +77,7 @@ func (a *App) menuSnapshot() menuSnapshot {
 		rules[index] = *rule
 	}
 	address, webErr, lastErr := a.webAddress, a.webErr, a.lastErr
-	selected, tun, items := a.systemProxyRule, a.tunRule, a.menuItems
+	selected, tun, tproxy, items := a.systemProxyRule, a.tunRule, a.tproxyRule, a.menuItems
 	a.mu.Unlock()
 	if lastErr != nil {
 		address = lastErr.Error()
@@ -96,6 +99,7 @@ func (a *App) menuSnapshot() menuSnapshot {
 		rules:    menuModel(rules),
 		selected: selected,
 		tun:      tun,
+		tproxy:   tproxy,
 		tunRules: tunRules,
 		items:    items,
 	}
@@ -109,6 +113,7 @@ func (a *App) buildMenu() *systray.Menu {
 		rules:   make(map[string]*systray.MenuItem),
 		proxies: make(map[string]*systray.MenuItem),
 		tun:     make(map[string]*systray.MenuItem),
+		tproxy:  make(map[string]*systray.MenuItem),
 		exports: make(map[string]*systray.MenuItem),
 	}
 	items.web.SetDisabled(true)
@@ -147,6 +152,11 @@ func (a *App) buildMenu() *systray.Menu {
 	if tunSupported {
 		items.tunOff = addCaptureMenu(menu, i18n.TUN(), snapshot.listed(snapshot.tun), snapshot.tunRules, items.tun, func(name string) {
 			a.do(func() { a.selectTUN(name) })
+		})
+	}
+	if tproxySupported {
+		items.tproxyOff = addCaptureMenu(menu, i18n.TPROXY(), snapshot.listed(snapshot.tproxy), snapshot.tunRules, items.tproxy, func(name string) {
+			a.do(func() { a.selectTPROXY(name) })
 		})
 	}
 	menu.AddSubmenu(i18n.ExportCommand(), exports)
@@ -224,9 +234,10 @@ func (a *App) updateStatus() {
 		items.manual.SetChecked(selected == "")
 	}
 	checkCapture(items.tunOff, items.tun, snapshot.listed(snapshot.tun))
+	checkCapture(items.tproxyOff, items.tproxy, snapshot.listed(snapshot.tproxy))
 }
 
-// listed is name when it is a rule the capture menus offer, else empty.
+// listed is name when it is a rule the capture entries offer, else empty.
 func (s menuSnapshot) listed(name string) string {
 	if slices.Contains(s.tunRules, name) {
 		return name

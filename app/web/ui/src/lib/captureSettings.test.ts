@@ -2,17 +2,26 @@ import { describe, expect, test } from 'vitest';
 import {
 	parseMTU,
 	parseSets,
+	readTPROXY,
 	readTUN,
+	tproxyChanged,
+	tproxyDraftFrom,
+	tproxySnapshot,
 	tunChanged,
 	tunDraftFrom,
 	tunSnapshot
 } from './captureSettings';
-import type { TUN } from './types';
+import type { TPROXY, TUN } from './types';
 
 const savedTUN = (tun: TUN | null) => {
 	const result = readTUN(tunDraftFrom(tun));
 	if (!result.ok) throw new Error('unexpected errors ' + JSON.stringify(result.errors));
 	return result.tun;
+};
+const savedTPROXY = (tproxy: TPROXY | null) => {
+	const result = readTPROXY(tproxyDraftFrom(tproxy));
+	if (!result.ok) throw new Error('unexpected errors ' + JSON.stringify(result.errors));
+	return result.tproxy;
 };
 
 describe('global TUN settings', () => {
@@ -70,12 +79,35 @@ describe('global TUN settings', () => {
 	test('malformed sets are an error, beside a bad MTU', () => {
 		expect(readTUN({ ...tunDraftFrom(null), sets: 'office' })).toEqual({
 			ok: false,
-			errors: { tunSets: 'setsInvalid' }
+			errors: { tunSets: 'tproxySetsInvalid' }
 		});
 		expect(readTUN({ ...tunDraftFrom(null), sets: 'office', mtu: 'x' })).toEqual({
 			ok: false,
-			errors: { tunMTU: 'tunMTUInvalid', tunSets: 'setsInvalid' }
+			errors: { tunMTU: 'tunMTUInvalid', tunSets: 'tproxySetsInvalid' }
 		});
+	});
+});
+
+describe('global TPROXY settings', () => {
+	test('every stored setting reads back unchanged', () => {
+		for (const tproxy of [
+			{},
+			{ backend: 'iptables' },
+			{
+				backend: 'nftables',
+				rules: ['udp->53', 'pass->@reserved,@local,@office', 'tcp'],
+				sets: { lab: ['198.51.100.0/24'], office: ['10.8.0.0/16', '192.0.2.10'] }
+			},
+			{ backend: 'windivert', rules: ['tcp->443'] }
+		] as TPROXY[]) {
+			expect(savedTPROXY(tproxy), JSON.stringify(tproxy)).toEqual(tproxy);
+		}
+	});
+
+	test('nothing stored drafts empty fields and saves an empty object', () => {
+		const draft = tproxyDraftFrom(null);
+		expect(draft).toEqual({ backend: '', rules: '', sets: '' });
+		expect(readTPROXY(draft)).toEqual({ ok: true, tproxy: {} });
 	});
 
 	test('sets read one per line as name = networks, and reject anything else', () => {
@@ -87,8 +119,12 @@ describe('global TUN settings', () => {
 		for (const sets of ['office', '= 10.0.0.0/8', 'office =', 'a = 1.1.1.1\na = 2.2.2.2']) {
 			expect(parseSets(sets), sets).toBeNull();
 		}
-		expect(tunSnapshot({ ...tunDraftFrom(null), sets: 'b = 2.2.2.2\na = 1.1.1.1' })).toBe(
-			tunSnapshot({ ...tunDraftFrom(null), sets: 'a=1.1.1.1\nb = 2.2.2.2' })
+		expect(readTPROXY({ ...tproxyDraftFrom(null), sets: 'office' })).toEqual({
+			ok: false,
+			errors: { tproxySets: 'tproxySetsInvalid' }
+		});
+		expect(tproxySnapshot({ ...tproxyDraftFrom(null), sets: 'b = 2.2.2.2\na = 1.1.1.1' })).toBe(
+			tproxySnapshot({ ...tproxyDraftFrom(null), sets: 'a=1.1.1.1\nb = 2.2.2.2' })
 		);
 	});
 });
@@ -161,6 +197,34 @@ describe('defaults', () => {
 				sets: { office: ['10.0.0.0/8'] },
 				strict_routes: true
 			}
+		});
+	});
+
+	test('the TPROXY rules show the defaults and are saved only when they differ', () => {
+		const defaults: TPROXY = { backend: 'iptables', rules: ['udp->53', 'tcp', 'udp'] };
+		const draft = tproxyDraftFrom({}, defaults);
+		expect(draft).toEqual({ backend: 'iptables', rules: 'udp->53\ntcp\nudp', sets: '' });
+		expect(readTPROXY({ ...draft, rules: '' }, defaults)).toEqual({ ok: true, tproxy: {} });
+		const rules = 'udp->53\npass->@office\ntcp\nudp';
+		expect(tproxyChanged({ ...draft, rules }, defaults).rules).toBe(true);
+		expect(readTPROXY({ ...draft, rules, sets: 'office = 10.8.0.0/16' }, defaults)).toEqual({
+			ok: true,
+			tproxy: {
+				rules: ['udp->53', 'pass->@office', 'tcp', 'udp'],
+				sets: { office: ['10.8.0.0/16'] }
+			}
+		});
+	});
+
+	test('the TPROXY backend shows the platform default and is saved only when another one is chosen', () => {
+		const defaults: TPROXY = { backend: 'iptables' };
+		const draft = tproxyDraftFrom(null, defaults);
+		expect(draft.backend).toBe('iptables');
+		expect(readTPROXY(draft, defaults)).toEqual({ ok: true, tproxy: {} });
+		expect(tproxyChanged({ ...draft, backend: 'pf' }, defaults).backend).toBe(true);
+		expect(readTPROXY({ ...draft, backend: 'pf' }, defaults)).toEqual({
+			ok: true,
+			tproxy: { backend: 'pf' }
 		});
 	});
 });
