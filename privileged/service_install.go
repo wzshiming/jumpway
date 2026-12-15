@@ -20,6 +20,9 @@ import (
 // serviceName is the name of the OS service, apart from the JumpWay service that `jumpway install` installs.
 const serviceName = jumpway.AppName + "Helper"
 
+// isElevated reports whether the process has administrator privileges; tests replace it.
+var isElevated = elevate.IsElevated
+
 // installedExecutable is the path of the service's copy of jumpway, in a directory of its own.
 func installedExecutable() (string, error) {
 	dir, err := installDir()
@@ -57,7 +60,7 @@ func Remove(ctx context.Context) error {
 // asAdministrator runs `jumpway privileged-service args…` in this process when it has administrator privileges, and
 // otherwise through the session, which puts up the prompt unless it runs already.
 func asAdministrator(ctx context.Context, args []string) error {
-	if elevate.IsElevated() {
+	if isElevated() {
 		if code := Main(args); code != 0 {
 			return fmt.Errorf("%s %s exited %d", Command, args[0], code)
 		}
@@ -100,7 +103,7 @@ func installHere(user string) error {
 	if user == "" {
 		return errors.New("no user to start helpers for")
 	}
-	if !elevate.IsElevated() {
+	if !isElevated() {
 		return errors.New("installing the privileged service needs administrator privileges")
 	}
 	self, err := selfExecutable()
@@ -219,9 +222,9 @@ type State struct {
 func Status() State {
 	socket, err := socketPath()
 	if err != nil {
-		return State{Elevated: elevate.IsElevated()}
+		return State{Elevated: isElevated()}
 	}
-	return State{Supported: true, Elevated: elevate.IsElevated(), Installed: IsInstalled(), Listening: answers(socket), Socket: socket}
+	return State{Supported: true, Elevated: isElevated(), Installed: IsInstalled(), Listening: answers(socket), Socket: socket}
 }
 
 // logStatus logs whether the service is installed and answers, for `jumpway privileged-service status`.

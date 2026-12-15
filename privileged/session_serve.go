@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wzshiming/elevate"
 	"github.com/wzshiming/elevate/connect"
 
 	"github.com/wzshiming/jumpway/log"
@@ -21,9 +20,6 @@ import (
 
 // sessionStderrLimit is how much of the end of a helper's standard error the session reports.
 const sessionStderrLimit = 4 << 10
-
-// isElevated reports whether the process has administrator privileges; tests replace it.
-var isElevated = elevate.IsElevated
 
 // RunSession runs the session JumpWay starts as SessionCommand, with args, its arguments past SessionCommand, and
 // returns its exit code. It connects back to JumpWay and starts its own executable for each request JumpWay sends, as
