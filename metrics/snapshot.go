@@ -1,90 +1,9 @@
 package metrics
 
 import (
-	"context"
-	"net/netip"
 	"sort"
 	"time"
-
-	"github.com/wzshiming/jumpway/sockowner"
 )
-
-type Snapshot struct {
-	Since string      `json:"since"`
-	Rules []RuleStats `json:"rules"`
-}
-
-type Stats struct {
-	Up           int64   `json:"up"`
-	Down         int64   `json:"down"`
-	RateUp       int64   `json:"rate_up"`
-	RateDown     int64   `json:"rate_down"`
-	PeakRateUp   int64   `json:"peak_rate_up"`
-	PeakRateDown int64   `json:"peak_rate_down"`
-	Active       int64   `json:"active"`
-	Total        int64   `json:"total"`
-	Dials        int64   `json:"dials"`
-	DialFailures int64   `json:"dial_failures"`
-	LatencyMs    float64 `json:"latency_ms"`
-	AvgLatencyMs float64 `json:"avg_latency_ms"`
-	LastActive   string  `json:"last_active,omitempty"`
-	LastUp       string  `json:"last_up,omitempty"`
-	LastDown     string  `json:"last_down,omitempty"`
-}
-
-type RuleStats struct {
-	Name           string       `json:"name"`
-	Stats          Stats        `json:"stats"`
-	Listen         []Hop        `json:"listen"`
-	Forward        []Hop        `json:"forward"`
-	Targets        []Target     `json:"targets"`
-	Connections    []Connection `json:"connections"`
-	TargetsEvicted int64        `json:"targets_evicted"`
-}
-
-type Hop struct {
-	Index       int        `json:"index"`
-	ParentIndex int        `json:"parent_index"`
-	Stats       Stats      `json:"stats"`
-	URLs        []URLStats `json:"urls"`
-}
-
-type URLStats struct {
-	URL   string `json:"url"`
-	Stats Stats  `json:"stats"`
-}
-
-type Target struct {
-	// Network is the transport of the traffic to Address: tcp or udp.
-	Network string `json:"network"`
-	Address string `json:"address"`
-	// Host is the name a DNS reply through the TUN last answered with Address's IP.
-	Host  string `json:"host,omitempty"`
-	Via   string `json:"via"`
-	Stats Stats  `json:"stats"`
-}
-
-type Connection struct {
-	ID uint64 `json:"id"`
-	// Network is the transport the connection was dialed over, through the way or directly: tcp or udp.
-	Network string             `json:"network"`
-	Client  string             `json:"client,omitempty"`
-	Process *sockowner.Process `json:"process,omitempty"`
-	Target  string             `json:"target"`
-	// Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.
-	Host    string    `json:"host,omitempty"`
-	Via     string    `json:"via"`
-	Path    []PathHop `json:"path"`
-	Started string    `json:"started"`
-	Stats   Stats     `json:"stats"`
-}
-
-// PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
-type PathHop struct {
-	Index  int    `json:"index"`
-	URL    string `json:"url"`
-	Dialed bool   `json:"dialed"`
-}
 
 type counterSnapshot struct {
 	stats      Stats
@@ -93,38 +12,6 @@ type counterSnapshot struct {
 	lastUp     int64
 	lastDown   int64
 	latencySum int64
-}
-
-func (r *Registry) resolveProcesses() {
-	r.mu.RLock()
-	lookup := r.lookup
-	var pending []*live
-	if lookup != nil {
-		for _, entry := range r.live {
-			if entry.pending.Addr.IsValid() {
-				pending = append(pending, entry)
-			}
-		}
-	}
-	r.mu.RUnlock()
-	if len(pending) == 0 {
-		return
-	}
-	if !r.resolving.TryLock() {
-		return
-	}
-	defer r.resolving.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	owners, _ := lookup(ctx)
-	cancel()
-	r.mu.Lock()
-	for _, entry := range pending {
-		if process, ok := sockowner.Owner(owners, entry.pending); ok {
-			entry.process = process
-		}
-		entry.pending = sockowner.Socket{}
-	}
-	r.mu.Unlock()
 }
 
 func (r *Registry) Snapshot() Snapshot {
@@ -285,37 +172,4 @@ func (c *counterSnapshot) finish() {
 	if c.lastDown != 0 {
 		c.stats.LastDown = time.Unix(0, c.lastDown).UTC().Format(time.RFC3339Nano)
 	}
-}
-
-// LiveClient is a current connection, keyed by the client's address.
-type LiveClient struct {
-	ID   uint64
-	Rule string
-	// Network is the transport the client reached this machine over: tcp or udp.
-	Network string
-	Client  netip.AddrPort
-	Target  string
-}
-
-// LiveClients lists the current connections whose client address is known,
-// without resolving their processes.
-func (r *Registry) LiveClients() []LiveClient {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	clients := make([]LiveClient, 0, len(r.live))
-	for _, entry := range r.live {
-		client, err := netip.ParseAddrPort(entry.client)
-		if err != nil {
-			continue
-		}
-		clients = append(clients, LiveClient{
-			ID:      entry.id,
-			Rule:    entry.rule.name,
-			Network: entry.clientNetwork,
-			Client:  netip.AddrPortFrom(client.Addr().Unmap(), client.Port()),
-			Target:  entry.target,
-		})
-	}
-	sort.Slice(clients, func(i, j int) bool { return clients[i].ID < clients[j].ID })
-	return clients
 }
