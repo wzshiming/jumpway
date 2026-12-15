@@ -1,0 +1,392 @@
+package config
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	bridgeconfig "github.com/wzshiming/bridge/config"
+	"gopkg.in/yaml.v3"
+)
+
+func TestDefaultConfig(t *testing.T) {
+	var conf Config
+	if err := yaml.Unmarshal([]byte(defaultConfig), &conf); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Address{Host: "127.0.0.1", Port: 1088}); conf.WebUI != want {
+		t.Fatalf("embedded web_ui = %#v, want %#v", conf.WebUI, want)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "default" || len(conf.Rules[0].Forward.Way) != 2 {
+		t.Fatalf("embedded default must contain the default rule with two nodes: %#v", conf.Rules)
+	}
+	if conf.Rules[0].Listen.Host != "127.0.0.1" || conf.Rules[0].Listen.Port != 1087 {
+		t.Fatalf("embedded listen = %#v, want 127.0.0.1:1087", conf.Rules[0].Listen)
+	}
+	if err := Validate(&conf); err != nil {
+		t.Fatalf("embedded default is invalid: %v", err)
+	}
+}
+
+func TestDefaultDir(t *testing.T) {
+	homeEnv := "HOME"
+	if runtime.GOOS == "windows" {
+		homeEnv = "USERPROFILE"
+	}
+	home := t.TempDir()
+	t.Setenv(homeEnv, home)
+	dir, err := DefaultDir()
+	if want := filepath.Join(home, ".jumpway"); err != nil || dir != want {
+		t.Fatalf("DefaultDir() = %q, %v; want %q, nil", dir, err, want)
+	}
+	t.Setenv(homeEnv, "")
+	if _, err := DefaultDir(); err == nil {
+		t.Fatal("DefaultDir() succeeded without a home directory")
+	}
+}
+
+func TestStoreIsolation(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	other := NewStore(t.TempDir())
+	if got := store.Dir(); got != dir {
+		t.Fatalf("Dir() = %q, want %q", got, dir)
+	}
+	if got, want := store.Path(), filepath.Join(dir, "config.yaml"); got != want {
+		t.Fatalf("Path() = %q, want %q", got, want)
+	}
+	const content = "web_ui:\n  port: 1088\n"
+	if err := store.SaveRaw([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	const otherContent = "web_ui:\n  port: 1089\n"
+	if err := other.SaveRaw([]byte(otherContent)); err != nil {
+		t.Fatal(err)
+	}
+	for candidate, want := range map[*Store]string{store: content, other: otherContent} {
+		data, err := candidate.LoadRaw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != want {
+			t.Fatalf("LoadRaw() = %q, want %q", data, want)
+		}
+	}
+}
+
+func TestStoreInit(t *testing.T) {
+	for _, name := range []string{"missing", "empty", "existing"} {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(filepath.Join(t.TempDir(), ".jumpway"))
+			want := defaultConfig
+			if name != "missing" {
+				content := ""
+				if name == "existing" {
+					content = "# keep this\nweb_ui:\n  port: 1088\n"
+					want = content
+				}
+				if err := store.SaveRaw([]byte(content)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := store.Init(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != want {
+				t.Fatalf("LoadRaw() after Init() = %q, want %q", data, want)
+			}
+		})
+	}
+}
+
+func TestStoreSaveRawAtomic(t *testing.T) {
+	t.Run("replace", func(t *testing.T) {
+		store := NewStore(t.TempDir())
+		for _, content := range []string{"# first\nweb_ui:\n  port: 1088\n", "# latest\nweb_ui:\n  port: 0\n"} {
+			if err := store.SaveRaw([]byte(content)); err != nil {
+				t.Fatal(err)
+			}
+			data, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != content {
+				t.Fatalf("LoadRaw() = %q, want %q", data, content)
+			}
+		}
+		entries, err := os.ReadDir(store.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "config.yaml" {
+			t.Fatalf("unexpected config directory entries: %v", entries)
+		}
+		info, err := os.Stat(store.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Windows has no Unix permission bits: Chmod(0644) only clears the
+		// read-only attribute, and a writable file reports as 0666.
+		wantMode := os.FileMode(0o644)
+		if runtime.GOOS == "windows" {
+			wantMode = 0o666
+		}
+		if info.Mode().Perm() != wantMode {
+			t.Fatalf("config mode = %04o, want %04o", info.Mode().Perm(), wantMode)
+		}
+	})
+	t.Run("concurrent", func(t *testing.T) {
+		store := NewStore(t.TempDir())
+		const saveCount = 16
+		contents := make([][]byte, saveCount)
+		for index := range contents {
+			contents[index] = bytes.Repeat([]byte{byte('a' + index)}, 64*1024)
+		}
+		if err := store.SaveRaw(contents[0]); err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		var saves sync.WaitGroup
+		for _, content := range contents {
+			saves.Add(1)
+			go func() {
+				defer saves.Done()
+				<-start
+				if err := store.SaveRaw(content); err != nil {
+					t.Errorf("concurrent SaveRaw() failed: %v", err)
+				}
+			}()
+		}
+		close(start)
+		for range saveCount {
+			data, err := store.LoadRaw()
+			if err != nil {
+				t.Errorf("concurrent LoadRaw() failed: %v", err)
+				continue
+			}
+			matched := false
+			for _, content := range contents {
+				if bytes.Equal(data, content) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				t.Errorf("concurrent read returned partial or mixed content (%d bytes)", len(data))
+			}
+		}
+		saves.Wait()
+		entries, err := os.ReadDir(store.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "config.yaml" {
+			t.Fatalf("unexpected config directory entries after concurrent saves: %v", entries)
+		}
+	})
+	t.Run("rename_failure", func(t *testing.T) {
+		store := NewStore(t.TempDir())
+		if err := os.MkdirAll(store.Path(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SaveRaw([]byte("replacement")); err == nil {
+			t.Fatal("SaveRaw() succeeded with a directory as the destination")
+		}
+		entries, err := os.ReadDir(store.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "config.yaml" || !entries[0].IsDir() {
+			t.Fatalf("failed save changed the destination or left temporary files: %v", entries)
+		}
+	})
+}
+
+func TestStoreSaveRoundTrip(t *testing.T) {
+	store := NewStore(t.TempDir())
+	want := &Config{
+		WebUI: Address{Host: "127.0.0.1", Port: 1088},
+		Rules: []Rule{{Name: "a", Disabled: true, Listen: Listen{
+			Host:     "::1",
+			Port:     1087,
+			Way:      []bridgeconfig.Node{{LB: []string{"ssh://user@host:22"}}},
+			Username: "user",
+			Password: "secret",
+		}, Forward: Forward{Way: []bridgeconfig.Node{
+			{LB: []string{"socks5://a:1080"}},
+			{LB: []string{"http://b:8080", "cmd:ssh host nc %h %p"}},
+		}}}},
+		NoProxy: NoProxy{
+			List:     []string{"localhost", "127.0.0.0/8"},
+			FromEnv:  []string{"NO_PROXY"},
+			FromFile: []string{"./no_proxy.txt"},
+		},
+	}
+	if err := store.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Load() = %#v, want %#v", got, want)
+	}
+	if !reflect.DeepEqual(got.Rules[0].Forward.Way[0].LB, want.Rules[0].Forward.Way[0].LB) {
+		t.Fatalf("single-node LB = %v, want %v", got.Rules[0].Forward.Way[0].LB, want.Rules[0].Forward.Way[0].LB)
+	}
+	data, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw struct {
+		Rules []struct {
+			Listen struct {
+				Way []map[string][]string `yaml:"way"`
+			} `yaml:"listen"`
+			Forward struct {
+				Way []map[string][]string `yaml:"way"`
+			} `yaml:"forward"`
+		} `yaml:"rules"`
+	}
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("node did not marshal as a YAML mapping: %v", err)
+	}
+	if len(raw.Rules) == 0 || len(raw.Rules[0].Forward.Way) == 0 || !reflect.DeepEqual(raw.Rules[0].Forward.Way[0]["lb"], want.Rules[0].Forward.Way[0].LB) {
+		t.Fatalf("single-LB node did not marshal as an lb list: %s", data)
+	}
+	if len(raw.Rules[0].Listen.Way) == 0 || !reflect.DeepEqual(raw.Rules[0].Listen.Way[0]["lb"], want.Rules[0].Listen.Way[0].LB) {
+		t.Fatalf("listen node did not marshal as an lb list: %s", data)
+	}
+}
+
+func TestStoreSaveForwardRoundTrip(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		yaml string
+	}{
+		{
+			name: "port_forward",
+			yaml: "rules:\n  - name: db\n    listen: {port: 15432}\n    forward: {host: 10.0.0.5, port: 5432}\n",
+		},
+		{
+			name: "proxy",
+			yaml: "rules:\n  - name: proxy\n    listen: {port: 9000}\n    forward: {way: [{lb: [socks5://host:1080]}]}\n",
+		},
+		{
+			name: "zero_listen_and_forward",
+			yaml: "rules:\n  - name: direct\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			if err := store.SaveRaw([]byte(test.yaml)); err != nil {
+				t.Fatal(err)
+			}
+			conf, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Save(conf); err != nil {
+				t.Fatal(err)
+			}
+			got, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var actual, want struct {
+				Rules []map[string]any `yaml:"rules"`
+			}
+			if err := yaml.Unmarshal(data, &actual); err != nil {
+				t.Fatal(err)
+			}
+			if err := yaml.Unmarshal([]byte(test.yaml), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(actual.Rules, want.Rules) {
+				t.Fatalf("saved rules = %#v, want %#v", actual.Rules, want.Rules)
+			}
+			if !reflect.DeepEqual(got.Rules, conf.Rules) {
+				t.Fatalf("loaded rules = %#v, want %#v", got.Rules, conf.Rules)
+			}
+		})
+	}
+}
+
+func TestStoreSaveCapture(t *testing.T) {
+	store := NewStore(t.TempDir())
+	original := "# my proxies\nweb_ui: {host: 127.0.0.1, port: 1088} # the UI\nrules:\n  - name: home # at home\n    listen: {port: 1080}\n"
+	if err := store.SaveRaw([]byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	load := func() (*Config, string) {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := store.LoadRaw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conf, string(raw)
+	}
+	selected := Capture{Mode: CaptureTUN, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	conf, raw := load()
+	if conf.Capture != selected || conf.WebUI.Port != 1088 || len(conf.Rules) != 1 || conf.Rules[0].Name != "home" {
+		t.Fatalf("config after selecting = %+v", conf)
+	}
+	for _, comment := range []string{"# my proxies", "# the UI", "# at home"} {
+		if !strings.Contains(raw, comment) {
+			t.Fatalf("selecting dropped the comment %q: %q", comment, raw)
+		}
+	}
+	// Selecting again replaces the section rather than adding one.
+	selected = Capture{Mode: CaptureTPROXY, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Capture != selected || strings.Count(raw, "capture:") != 1 {
+		t.Fatalf("config after reselecting = %+v, %q", conf.Capture, raw)
+	}
+	if err := store.SaveCapture(Capture{}); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Capture != (Capture{}) || strings.Contains(raw, "capture") || !strings.Contains(raw, "# at home") {
+		t.Fatalf("config after turning the capture off = %+v, %q", conf.Capture, raw)
+	}
+	// A selection the config refuses is not written.
+	if err := store.SaveCapture(Capture{Mode: CaptureTUN}); err == nil {
+		t.Fatal("saved a capture without a rule")
+	}
+	if _, after := load(); after != raw {
+		t.Fatalf("a refused selection changed the config: %q", after)
+	}
+	// An empty file takes the section too.
+	if err := store.SaveRaw(nil); err != nil {
+		t.Fatal(err)
+	}
+	selected = Capture{Mode: CaptureTUN, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	if conf, _ = load(); conf.Capture != selected {
+		t.Fatalf("capture saved into an empty config = %+v", conf.Capture)
+	}
+}

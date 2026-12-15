@@ -42,15 +42,15 @@ func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, 
 		}
 		proxies = append(proxies, scheme.Type+"://"+proxyAddress)
 	}
-	proxy, err := anyproxy.NewAnyProxy(ctx, proxies, &anyproxy.Config{
+	server, err := anyproxy.NewAnyProxy(ctx, proxies, &anyproxy.Config{
 		Dialer:    dialer,
-		BytesPool: BytesPool,
+		BytesPool: bufferPool,
 	})
 	if err != nil {
 		return err
 	}
 
-	host := proxy.Match(address)
+	host := server.Match(address)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {

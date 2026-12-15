@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 
 	"github.com/wzshiming/jumpway/i18n"
 )
@@ -35,11 +34,11 @@ func CaptureCrashes(dir string) (previous string, err error) {
 		return "", err
 	}
 	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-		previous = filepath.Join(dir, crashPrefix+info.ModTime().Format("2006_01_02_15_04_05")+".log")
+		previous = filepath.Join(dir, crashPrefix+info.ModTime().Format(stampLayout)+".log")
 		if err := os.Rename(path, previous); err != nil {
 			return "", err
 		}
-		pruneCrashes(dir)
+		pruneOldest(dir, crashPrefix+"*.log", keepCrashes)
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -48,18 +47,6 @@ func CaptureCrashes(dir string) (previous string, err error) {
 	// SetCrashOutput keeps a duplicate of the file's descriptor.
 	defer func() { _ = f.Close() }()
 	return previous, debug.SetCrashOutput(f, debug.CrashOptions{})
-}
-
-// pruneCrashes removes the reports of earlier crashes in dir but the latest keepCrashes, which their names sort by.
-func pruneCrashes(dir string) {
-	reports, err := filepath.Glob(filepath.Join(dir, crashPrefix+"*.log"))
-	if err != nil || len(reports) <= keepCrashes {
-		return
-	}
-	slices.Sort(reports)
-	for _, report := range reports[:len(reports)-keepCrashes] {
-		_ = os.Remove(report)
-	}
 }
 
 // KeepCrashes captures the crashes of this run in dir, as CaptureCrashes does, and reports a crash of the run before

@@ -24,9 +24,9 @@ type packetConn struct {
 	closed     bool
 	count      *counter
 	generation uint64
-	// id and live are the session's live connection, absent when the rule was replaced.
-	id   uint64
-	live *counter
+	// id is the session's live connection and liveCount its counter, both absent when the rule was replaced.
+	id        uint64
+	liveCount *counter
 
 	once sync.Once
 	err  error
@@ -35,13 +35,13 @@ type packetConn struct {
 func (c *packetConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	c.open(addr)
 	size, err := c.PacketConn.WriteTo(p, addr)
-	c.record(size, true)
+	c.record(size, false)
 	return size, err
 }
 
 func (c *packetConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	size, addr, err := c.PacketConn.ReadFrom(p)
-	c.record(size, false)
+	c.record(size, true)
 	return size, addr, err
 }
 
@@ -66,42 +66,39 @@ func (c *packetConn) open(addr net.Addr) {
 	}
 	c.count = c.rule.target(targetKey{network: "udp", address: address, via: via})
 	c.generation = c.count.open()
-	if registry.rules[c.rule.name] != c.rule {
-		return
-	}
-	entry := &live{
-		id:            registry.nextID.Add(1),
+	entry := &liveConn{
 		rule:          c.rule,
 		network:       "udp",
 		client:        c.client,
 		clientNetwork: transport(c.network),
-		pending:       c.rule.pending(c.network, c.client),
 		target:        address,
-		host:          registry.hosts.host(address),
 		via:           via,
 		path:          path,
 		started:       time.Now(),
-		count:         newCounter(registry.lastTick),
 		conn:          c,
 	}
-	registry.live[entry.id] = entry
-	c.id, c.live = entry.id, entry.count
+	if !registry.addLive(entry) {
+		return
+	}
+	c.id, c.liveCount = entry.id, entry.count
 }
 
-func (c *packetConn) record(size int, up bool) {
+// record counts size bytes read from or written to the socket; what it writes goes up, to the target.
+func (c *packetConn) record(size int, read bool) {
 	if size <= 0 {
 		return
 	}
+	up := !read
 	c.mu.Lock()
-	count, live := c.count, c.live
+	count, liveCount := c.count, c.liveCount
 	c.mu.Unlock()
 	if count == nil {
 		return
 	}
 	now := time.Now().UnixNano()
 	count.addBytes(up, int64(size), now)
-	if live != nil {
-		live.addBytes(up, int64(size), now)
+	if liveCount != nil {
+		liveCount.addBytes(up, int64(size), now)
 	}
 }
 
@@ -118,7 +115,7 @@ func (c *packetConn) Close() error {
 		registry.mu.Lock()
 		defer registry.mu.Unlock()
 		c.count.close(c.generation)
-		if c.live != nil {
+		if c.liveCount != nil {
 			delete(registry.live, c.id)
 		}
 	})

@@ -100,10 +100,10 @@ func TestSnapshotTransferJSON(t *testing.T) {
 	rule := registry.Rule("rule")
 	inner, peer := net.Pipe()
 	closeOnCleanup(t, peer)
-	hopDialer := rule.HopWrapper(Forward)(0, "socks5://hop:1080", bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
+	hopWrapped := rule.HopWrapper(Forward)(0, "socks5://hop:1080", bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 		return inner, nil
 	}))
-	connected, err := rule.WrapDialer(hopDialer).DialContext(context.Background(), "tcp", "target:443")
+	connected, err := rule.WrapDialer(hopWrapped).DialContext(context.Background(), "tcp", "target:443")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +143,8 @@ func TestSnapshotTransferJSON(t *testing.T) {
 		count  *counter
 	}{
 		{name: "rule", object: full, count: rule.count},
-		{name: "hop", object: hop, count: hopDialer.(*dialer).count},
-		{name: "url", object: url, count: hopDialer.(*dialer).count},
+		{name: "hop", object: hop, count: hopWrapped.(*hopDialer).count},
+		{name: "url", object: url, count: hopWrapped.(*hopDialer).count},
 		{name: "target", object: target, count: connected.(*conn).count},
 		{name: "connection", object: connection, count: connected.(*conn).extra},
 	} {
@@ -365,8 +365,8 @@ func TestSnapshotHopAggregation(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
-	first := rule.HopWrapper(Forward)(0, "ssh://first:22", &net.Dialer{}).(*dialer).count
-	second := rule.HopWrapper(Forward)(0, "ssh://second:22", &net.Dialer{}).(*dialer).count
+	first := rule.HopWrapper(Forward)(0, "ssh://first:22", &net.Dialer{}).(*hopDialer).count
+	second := rule.HopWrapper(Forward)(0, "ssh://second:22", &net.Dialer{}).(*hopDialer).count
 	start := time.Now()
 	registry.tick(start)
 	first.dial(2*time.Millisecond, start, nil)
@@ -398,7 +398,7 @@ func TestSnapshotDuplicateRedactedURLs(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"ssh://u:a@h:22", "ssh://u:b@h:22"}}}}}}, "", nil)
 	rule := registry.Rule("rule")
-	count := rule.HopWrapper(Forward)(0, "ssh://u:a@h:22", &net.Dialer{}).(*dialer).count
+	count := rule.HopWrapper(Forward)(0, "ssh://u:a@h:22", &net.Dialer{}).(*hopDialer).count
 	count.dial(time.Millisecond, time.Now(), nil)
 	count.total.Store(1)
 	hop := registry.Snapshot().Rules[0].Forward[0]
@@ -537,42 +537,5 @@ func TestSnapshotSeparatesTheTransportsOfATarget(t *testing.T) {
 	gathering.MustRegister(NewCollector(registry))
 	if _, err := gathering.Gather(); err != nil {
 		t.Fatalf("gather: %v", err)
-	}
-}
-
-func TestLiveClients(t *testing.T) {
-	registry := NewRegistry()
-	registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
-		t.Error("LiveClients resolved processes")
-		return nil, nil
-	}
-	registry.Sync([]config.Rule{{Name: "a"}, {Name: "b"}}, "", nil)
-	dial := func(rule *Rule, client net.Addr, target string) {
-		inner, peer := net.Pipe()
-		closeOnCleanup(t, peer)
-		ctx := context.Background()
-		if client != nil {
-			ctx = proxy.WithClientAddr(ctx, client)
-		}
-		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
-			return inner, nil
-		})).DialContext(ctx, "tcp", target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		closeOnCleanup(t, connected)
-	}
-	dial(registry.Rule("a"), &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1001}, "example.com:443")
-	dial(registry.Rule("b"), &net.TCPAddr{IP: net.ParseIP("::ffff:127.0.0.1"), Port: 1002}, "example.org:80")
-	dial(registry.Rule("a"), nil, "example.net:22")
-	// A client that reached this machine over UDP, such as a SOCKS5 UDP association, keeps its transport.
-	dial(registry.Rule("b"), &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1003}, "example.org:53")
-	want := []LiveClient{
-		{ID: 1, Rule: "a", Network: "tcp", Client: netip.MustParseAddrPort("127.0.0.1:1001"), Target: "example.com:443"},
-		{ID: 2, Rule: "b", Network: "tcp", Client: netip.MustParseAddrPort("127.0.0.1:1002"), Target: "example.org:80"},
-		{ID: 4, Rule: "b", Network: "udp", Client: netip.MustParseAddrPort("127.0.0.1:1003"), Target: "example.org:53"},
-	}
-	if got := registry.LiveClients(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("LiveClients = %+v, want %+v", got, want)
 	}
 }

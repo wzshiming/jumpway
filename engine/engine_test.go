@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
@@ -10,15 +9,6 @@ import (
 )
 
 func TestStartTurnsTheSystemProxyOffUnlessLeftAlone(test *testing.T) {
-	var mu sync.Mutex
-	var calls []string
-	previous := setSystemProxy
-	setSystemProxy = func(address string) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls = append(calls, address)
-	}
-	test.Cleanup(func() { setSystemProxy = previous })
 	for _, scenario := range []struct {
 		name    string
 		options Options
@@ -28,9 +18,7 @@ func TestStartTurnsTheSystemProxyOffUnlessLeftAlone(test *testing.T) {
 		{name: "headless", options: Options{NoSystemProxy: true}},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
-			mu.Lock()
-			calls = nil
-			mu.Unlock()
+			recorded := ttRecordSystemProxy(test)
 			store := config.NewStore(test.TempDir())
 			if err := store.Save(&config.Config{}); err != nil {
 				test.Fatal(err)
@@ -51,9 +39,7 @@ func TestStartTurnsTheSystemProxyOffUnlessLeftAlone(test *testing.T) {
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			if !slices.Equal(calls, scenario.want) {
+			if calls := recorded(); !slices.Equal(calls, scenario.want) {
 				test.Fatalf("system proxy calls = %q, want %q", calls, scenario.want)
 			}
 		})

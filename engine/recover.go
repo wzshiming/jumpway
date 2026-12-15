@@ -58,16 +58,7 @@ func (e *Engine) retryCaptureAfter(name string, err error, ran time.Duration) (i
 	e.captureFailures[name]++
 	attempt := e.captureFailures[name]
 	delay := retryDelay(attempt, captureRetryFirst, captureRetryMax)
-	if e.captureRetry != nil {
-		e.captureRetry.Stop()
-	}
-	e.captureRetry = time.AfterFunc(delay, func() {
-		e.do(func() {
-			if !e.halted.Load() {
-				_ = e.reload()
-			}
-		})
-	})
+	e.scheduleRetry(&e.captureRetry, delay, func() { _ = e.reload() })
 	return attempt, delay
 }
 
@@ -80,23 +71,31 @@ func (e *Engine) retryWebUI(address string, attempt int) time.Duration {
 	if e.halted.Load() {
 		return delay
 	}
-	if e.webRetry != nil {
-		e.webRetry.Stop()
+	e.scheduleRetry(&e.webRetry, delay, func() {
+		e.mu.Lock()
+		current := e.webListenAddress == address && e.webListener == nil
+		e.mu.Unlock()
+		if current {
+			e.listenWebUI(address)
+		}
+	})
+	return delay
+}
+
+// scheduleRetry has fn run on the actions worker after delay, unless the engine stopped by then, in place of the
+// retry *timer holds; it keeps the new one in *timer for stopRetries. Call it with mu held.
+func (e *Engine) scheduleRetry(timer **time.Timer, delay time.Duration, fn func()) {
+	if *timer != nil {
+		(*timer).Stop()
 	}
-	e.webRetry = time.AfterFunc(delay, func() {
+	*timer = time.AfterFunc(delay, func() {
 		e.do(func() {
 			if e.halted.Load() {
 				return
 			}
-			e.mu.Lock()
-			current := e.webListenAddress == address && e.webListener == nil
-			e.mu.Unlock()
-			if current {
-				e.listenWebUI(address)
-			}
+			fn()
 		})
 	})
-	return delay
 }
 
 // stopRetries stops the starts that are to come.

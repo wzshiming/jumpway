@@ -16,7 +16,9 @@ import (
 
 var (
 	globalDaemon = sync.OnceValues(newDaemon)
-	logDirectory string
+
+	// logDirectory is where the OS service writes JumpWay's output; tests replace it.
+	logDirectory = defaultLogDirectory
 
 	// applyKeepAlive and removeKeepAlive have the OS service restart JumpWay after it fails or crashes.
 	applyKeepAlive  = keepalive.Apply
@@ -30,7 +32,17 @@ var userService = runtime.GOOS == "darwin"
 // on. The service of macOS is a login item of the user's session, which has one.
 func NoDesktop() bool { return runtime.GOOS != "darwin" && !service.Interactive() }
 
-func serviceConfig() *service.Config {
+// defaultLogDirectory is the logs directory of JumpWay's config directory, or empty when there is none.
+func defaultLogDirectory() string {
+	dir, err := config.DefaultDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "logs")
+}
+
+// serviceConfig is the OS service that runs JumpWay, writing its output to logDir unless it is empty.
+func serviceConfig(logDir string) *service.Config {
 	option := service.KeyValue{
 		"UserService": userService,
 		"RunAtLoad":   true,
@@ -38,9 +50,8 @@ func serviceConfig() *service.Config {
 		// that a Quit from the tray stays quit.
 		"KeepAlive": false,
 	}
-	if dir, err := config.DefaultDir(); err == nil {
-		logDirectory = filepath.Join(dir, "logs")
-		option["LogDirectory"] = logDirectory
+	if logDir != "" {
+		option["LogDirectory"] = logDir
 	}
 	return &service.Config{
 		Name:        jumpway.AppName,
@@ -52,7 +63,7 @@ func serviceConfig() *service.Config {
 
 func newDaemon() (service.Service, error) {
 	// nil Interface: this handle only controls the OS service, Run is never called.
-	return service.New(nil, serviceConfig())
+	return service.New(nil, serviceConfig(logDirectory()))
 }
 
 // program runs start and stop as the OS service's program.
@@ -71,7 +82,7 @@ func (p program) Stop(service.Service) error {
 // Run calls start, then stop when the OS service manager stops the service or, run from a terminal, on an interrupt
 // or termination signal. start must not block.
 func Run(start func() error, stop func()) error {
-	svc, err := service.New(program{start: start, stop: stop}, serviceConfig())
+	svc, err := service.New(program{start: start, stop: stop}, serviceConfig(logDirectory()))
 	if err != nil {
 		return err
 	}
@@ -103,24 +114,19 @@ func Exec(command string) {
 	switch command {
 	case "start":
 		Install()
-		Start()
-		return
+		startService()
 	case "stop":
-		Stop()
-		return
+		stopService()
 	case "install":
 		Install()
-		return
 	case "remove":
-		Stop()
+		stopService()
 		Remove()
-		return
 	case "status":
-		Status()
-		return
+		logStatus()
 	default:
-		log.Error(nil, "Command not defined", "command", command)
-		return
+		// A mistyped command is no failure of JumpWay: it is logged without a desktop alert.
+		log.Warn("Command not defined", "command", command)
 	}
 }
 
@@ -136,8 +142,8 @@ func Install() {
 		refresh()
 		return
 	}
-	if logDirectory != "" {
-		err = os.MkdirAll(logDirectory, 0755)
+	if dir := logDirectory(); dir != "" {
+		err = os.MkdirAll(dir, 0755)
 	}
 	if err == nil {
 		err = svc.Install()
@@ -182,8 +188,8 @@ func refresh() {
 	}
 }
 
-// Start starts the installed OS service unless it runs.
-func Start() {
+// startService starts the installed OS service unless it runs already.
+func startService() {
 	svc, status, err := lookup()
 	if err != nil {
 		log.Error(err, "daemon start")
@@ -200,8 +206,8 @@ func Start() {
 	log.Info("daemon start", "status", "started")
 }
 
-// Stop stops the OS service if it runs.
-func Stop() {
+// stopService stops the OS service if it runs.
+func stopService() {
 	svc, status, err := lookup()
 	if err != nil || status != service.StatusRunning {
 		log.Info("daemon stop", "status", "not running", "err", err)
@@ -231,8 +237,8 @@ func Remove() {
 	log.Info("daemon remove", "status", "removed")
 }
 
-// Status logs whether the OS service is installed and runs.
-func Status() {
+// logStatus logs whether the OS service is installed and whether it runs.
+func logStatus() {
 	_, status, err := lookup()
 	if err != nil && !errors.Is(err, service.ErrNotInstalled) {
 		log.Error(err, "daemon status")

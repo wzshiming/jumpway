@@ -6,8 +6,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const executableName = "jumpway.exe"
-
 // installDir is the directory, under Program Files, where only administrators can write, of the service's copy of jumpway.
 func installDir() (string, error) {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)

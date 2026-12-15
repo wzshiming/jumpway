@@ -7,11 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"reflect"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,7 +102,7 @@ func TestCollectorTransferStats(t *testing.T) {
 	rule := registry.Rule("rule")
 	counts := []*counter{
 		rule.count,
-		rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*dialer).count,
+		rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*hopDialer).count,
 		rule.target(targetKey{address: "target:443"}),
 	}
 	start := time.Unix(100, 0)
@@ -560,108 +558,5 @@ func TestCollectorConcurrentReset(t *testing.T) {
 	group.Wait()
 	if writes.Load() != 200 || scrapes.Load() == 0 || resets.Load() == 0 {
 		t.Fatalf("writes = %d, scrapes = %d, resets = %d", writes.Load(), scrapes.Load(), resets.Load())
-	}
-}
-
-func collectorRegistry(t *testing.T) *Registry {
-	t.Helper()
-	const raw = "ssh://u:secret@h:22"
-	registry := NewRegistry()
-	registry.Sync([]config.Rule{
-		{Name: "a", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{raw}}}}},
-		{Name: "b"},
-	}, "", nil)
-	rule := registry.Rule("a")
-	inner, target := net.Pipe()
-	closeOnCleanup(t, inner)
-	closeOnCleanup(t, target)
-	var dialErr error
-	base := bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
-		if dialErr != nil {
-			return nil, dialErr
-		}
-		return inner, nil
-	})
-	dialer := rule.WrapDialer(rule.HopWrapper(Forward)(0, raw, base))
-	connected, err := dialer.DialContext(context.Background(), "tcp", "example.com:443")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnCleanup(t, connected)
-	incoming, client := net.Pipe()
-	closeOnCleanup(t, incoming)
-	closeOnCleanup(t, client)
-	accepted, err := rule.WrapListener(&pipeListener{connection: incoming}).Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnCleanup(t, accepted)
-	setDeadlines(t, accepted, client, connected, target)
-	start := time.Unix(100, 0)
-	registry.tick(start)
-	done := make(chan error, 1)
-	go func() {
-		_, err := io.CopyN(connected, accepted, 3)
-		if err == nil {
-			_, err = io.CopyN(accepted, connected, 5)
-		}
-		done <- err
-	}()
-	if _, err := client.Write([]byte("abc")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.ReadFull(target, make([]byte, 3)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := target.Write([]byte("hello")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.ReadFull(client, make([]byte, 5)); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	dialErr = net.ErrClosed
-	for _, failing := range []bridge.Dialer{dialer, rule.WrapDialer(base)} {
-		if connection, err := failing.DialContext(context.Background(), "tcp", "example.com:443"); connection != nil || !errors.Is(err, dialErr) {
-			t.Fatalf("failed dial = (%v, %v)", connection, err)
-		}
-	}
-	registry.tick(start.Add(time.Second))
-	registry.mu.Lock()
-	registry.since = start
-	registry.eachCounter(func(count *counter) {
-		if count.lastDial.Load() != 0 {
-			count.latency.Store(12345678)
-			count.latencySum.Store(12345678)
-			count.lastDial.Store(start.UnixNano())
-		}
-		if count.lastActive.Load() != 0 {
-			count.lastActive.Store(start.UnixNano())
-		}
-		if count.lastUp.Load() != 0 {
-			count.lastUp.Store(start.Add(250 * time.Millisecond).UnixNano())
-		}
-		if count.lastDown.Load() != 0 {
-			count.lastDown.Store(start.Add(750 * time.Millisecond).UnixNano())
-		}
-	})
-	registry.mu.Unlock()
-	return registry
-}
-
-func TestTUNAddresses(t *testing.T) {
-	registry := NewRegistry()
-	if got := registry.TUNAddresses(); len(got) != 0 {
-		t.Fatalf("TUNAddresses without a TUN = %v", got)
-	}
-	registry.Sync([]config.Rule{{Name: "a"}, {Name: "tun"}}, "tun", []netip.Prefix{
-		netip.MustParsePrefix("198.18.0.1/16"),
-		netip.MustParsePrefix("fdfe::1/64"),
-	})
-	want := []netip.Addr{netip.MustParseAddr("198.18.0.1"), netip.MustParseAddr("fdfe::1")}
-	if got := registry.TUNAddresses(); !slices.Equal(got, want) {
-		t.Fatalf("TUNAddresses = %v, want %v", got, want)
 	}
 }

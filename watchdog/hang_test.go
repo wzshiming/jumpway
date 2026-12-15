@@ -18,8 +18,8 @@ func TestMain(m *testing.M) {
 		if _, err := log.CaptureCrashes(dir); err != nil {
 			os.Exit(3)
 		}
-		w := watchdog{interval: time.Millisecond, timeout: 10 * time.Millisecond, failures: 2, hung: panicHung, alive: func() {}}
-		w.run(context.Background(), []Probe{{Name: "actions worker", Check: func(context.Context) error {
+		m := monitor{interval: time.Millisecond, timeout: 10 * time.Millisecond, failures: 2, hung: panicHung, alive: func() {}}
+		m.run(context.Background(), []Probe{{Name: "actions worker", Check: func(context.Context) error {
 			stuckInADeadlock()
 			return nil
 		}}})

@@ -24,6 +24,9 @@ type Probe struct {
 	Check func(ctx context.Context) error
 }
 
+// The timing of Run. A probe that fails every check ends the process within Interval*Failures+Timeout of the last
+// round that passed; the systemd watchdog that package keepalive sets up waits longer, so that this panic, whose
+// report names what hung, comes first. A test of package keepalive checks it.
 const (
 	// Interval is how often Run checks.
 	Interval = 30 * time.Second
@@ -33,8 +36,8 @@ const (
 	Failures = 4
 )
 
-// watchdog is Run with its timing and its ends replaceable in tests.
-type watchdog struct {
+// monitor is Run with its timing and its ends replaceable in tests.
+type monitor struct {
 	interval, timeout time.Duration
 	failures          int
 	// hung ends the process that a probe found hung, after it failed failures checks in a row.
@@ -46,13 +49,13 @@ type watchdog struct {
 // Run checks the probes every Interval until ctx is done. When a probe fails Failures times in a row, it panics with the
 // stacks of every goroutine. With no probes, it only tells the service manager that the process is alive.
 func Run(ctx context.Context, probes ...Probe) {
-	w := watchdog{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung, alive: notifyAlive}
-	w.run(ctx, probes)
+	m := monitor{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung, alive: notifyAlive}
+	m.run(ctx, probes)
 }
 
-func (w watchdog) run(ctx context.Context, probes []Probe) {
-	w.alive()
-	ticker := time.NewTicker(w.interval)
+func (m monitor) run(ctx context.Context, probes []Probe) {
+	m.alive()
+	ticker := time.NewTicker(m.interval)
 	defer ticker.Stop()
 	failed := make([]int, len(probes))
 	for {
@@ -61,33 +64,45 @@ func (w watchdog) run(ctx context.Context, probes []Probe) {
 			return
 		case <-ticker.C:
 		}
-		results := make([]chan error, len(probes))
-		for i, probe := range probes {
-			results[i] = make(chan error, 1)
-			go func() { results[i] <- check(ctx, probe, w.timeout) }()
-		}
+		errs := m.checkAll(ctx, probes)
 		healthy := true
 		for i, probe := range probes {
-			err := <-results[i]
+			// A check that failed as Run stops is no sign of a hang.
 			if ctx.Err() != nil {
 				return
 			}
+			err := errs[i]
 			if err == nil {
 				failed[i] = 0
 				continue
 			}
 			healthy = false
 			failed[i]++
-			log.Warn("Watchdog check failed", "probe", probe.Name, "failures", failed[i], "of", w.failures, "err", err)
-			if failed[i] >= w.failures {
-				w.hung(probe.Name, failed[i], err)
+			log.Warn("Watchdog check failed", "probe", probe.Name, "failures", failed[i], "of", m.failures, "err", err)
+			if failed[i] >= m.failures {
+				m.hung(probe.Name, failed[i], err)
 				return
 			}
 		}
 		if healthy {
-			w.alive()
+			m.alive()
 		}
 	}
+}
+
+// checkAll checks every probe at once and returns their results in the order of probes. It returns within
+// m.timeout, as each check does.
+func (m monitor) checkAll(ctx context.Context, probes []Probe) []error {
+	results := make([]chan error, len(probes))
+	for i, probe := range probes {
+		results[i] = make(chan error, 1)
+		go func() { results[i] <- check(ctx, probe, m.timeout) }()
+	}
+	errs := make([]error, len(probes))
+	for i := range results {
+		errs[i] = <-results[i]
+	}
+	return errs
 }
 
 // check runs probe for timeout at most; a check that does not return in time fails, and is left to return.

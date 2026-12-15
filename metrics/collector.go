@@ -39,12 +39,12 @@ var (
 	resetTimestamp = prometheus.NewDesc("jumpway_stats_reset_timestamp_seconds", "Unix timestamp of the last statistics reset or registry creation.", nil, nil)
 )
 
-// NewCollector exposes the counters of r to Prometheus.
+// NewCollector exposes the statistics of r as Prometheus metrics.
 func NewCollector(r *Registry) prometheus.Collector {
 	return &collector{registry: r}
 }
 
-// NewHandler serves the counters of r, with those of the Go runtime and the process, in the Prometheus format.
+// NewHandler serves the metrics of r, with the Go runtime and process metrics, in the Prometheus format.
 func NewHandler(r *Registry) http.Handler {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(NewCollector(r), collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
@@ -95,24 +95,8 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 		rule := c.registry.rules[name]
 		ruleDescs.collect(ch, rule.count, name)
 		ch <- prometheus.MustNewConstMetric(targetsEvicted, prometheus.CounterValue, float64(rule.targetsEvicted), name)
-		for role, wayName := range []string{"listen", "forward"} {
-			way := rule.ways[role]
-			for index, hop := range way {
-				parent := "local"
-				if index+1 < len(way) {
-					parent = strconv.Itoa(index + 1)
-				}
-				seen := make(map[string]bool, len(hop.urls))
-				for _, entry := range hop.urls {
-					if seen[entry.url] {
-						continue
-					}
-					seen[entry.url] = true
-					labels := []string{name, wayName, strconv.Itoa(index), entry.url}
-					hopDescs.collect(ch, entry.count, labels...)
-					ch <- prometheus.MustNewConstMetric(hopInfo, prometheus.GaugeValue, 1, append(labels, parent)...)
-				}
-			}
+		for _, role := range []Role{Listen, Forward} {
+			collectWay(ch, name, role, rule.ways[role])
 		}
 		for key, count := range rule.targets {
 			targetDescs.collect(ch, count, name, key.network, key.address, key.via)
@@ -120,10 +104,30 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
+// collectWay sends the series of each hop of way, the role way of the rule named rule, once per redacted URL.
+func collectWay(ch chan<- prometheus.Metric, rule string, role Role, way []hop) {
+	for index, hop := range way {
+		parent := "local"
+		if index+1 < len(way) {
+			parent = strconv.Itoa(index + 1)
+		}
+		seen := make(map[string]bool, len(hop.urls))
+		for _, entry := range hop.urls {
+			if seen[entry.url] {
+				continue
+			}
+			seen[entry.url] = true
+			labels := []string{rule, role.String(), strconv.Itoa(index), entry.url}
+			hopDescs.collect(ch, entry.count, labels...)
+			ch <- prometheus.MustNewConstMetric(hopInfo, prometheus.GaugeValue, 1, append(labels, parent)...)
+		}
+	}
+}
+
 func (d counterDescs) collect(ch chan<- prometheus.Metric, count *counter, labels ...string) {
 	count.mu.Lock()
 	dials, failures := count.dials.Load(), count.dialFailures.Load()
-	latency, latencySum := count.latency.Load(), count.latencySum.Load()
+	latency, latencySum := count.lastLatency.Load(), count.latencySum.Load()
 	lastDial := count.lastDial.Load()
 	count.mu.Unlock()
 	for _, direction := range []struct {

@@ -17,34 +17,8 @@ import (
 	"github.com/wzshiming/jumpway"
 )
 
-// SessionCommand is the subcommand of jumpway that runs the session: `jumpway privileged-session <where to connect>`,
-// which JumpWay starts behind the administrator prompt, once, the first time it needs the privileges.
-const SessionCommand = "privileged-session"
-
-// sessionCommands are what the session starts: the helpers of the TUN and TPROXY entries, and the privileged service's
-// install and remove, so that ticking or unticking Keep Administrator Authorization asks for nothing more either.
-var sessionCommands = append([]string{Command}, helperCommands...)
-
 // errSessionLost reports that the session ended, or its connection broke, before it answered.
 var errSessionLost = errors.New("privileged: lost the privileged session")
-
-// sessionRequest asks the session to start its executable, which has to be Exe, with Args.
-type sessionRequest struct {
-	ID   uint64   `json:"id"`
-	Exe  string   `json:"exe"`
-	Args []string `json:"args"`
-}
-
-// sessionReply answers the sessionRequest of ID: first whether its helper Started, or the Error why not, then, once it
-// started, that it Exited, with its Code and the end of its Stderr.
-type sessionReply struct {
-	ID      uint64 `json:"id"`
-	Started bool   `json:"started,omitempty"`
-	Error   string `json:"error,omitempty"`
-	Exited  bool   `json:"exited,omitempty"`
-	Code    int    `json:"code,omitempty"`
-	Stderr  string `json:"stderr,omitempty"`
-}
 
 // sessionLauncher starts helpers through a session with administrator privileges that it starts, behind the prompt,
 // the first time it is asked to and again only once that session ended: an elevate.Launcher, with Launch.
@@ -242,7 +216,7 @@ func (s *session) launch(ctx context.Context, exe string, args []string) (elevat
 	s.mu.Unlock()
 
 	s.wmu.Lock()
-	_ = s.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	err := s.enc.Encode(sessionRequest{ID: id, Exe: exe, Args: args})
 	_ = s.conn.SetWriteDeadline(time.Time{})
 	s.wmu.Unlock()

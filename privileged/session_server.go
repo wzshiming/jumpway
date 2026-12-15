@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wzshiming/elevate"
 	"github.com/wzshiming/elevate/connect"
 
 	"github.com/wzshiming/jumpway/log"
@@ -21,9 +20,6 @@ import (
 
 // sessionStderrLimit is how much of the end of a helper's standard error the session reports.
 const sessionStderrLimit = 4 << 10
-
-// isElevated reports whether the process has administrator privileges; tests replace it.
-var isElevated = elevate.IsElevated
 
 // RunSession runs the session JumpWay starts as SessionCommand, with args, its arguments past SessionCommand, and
 // returns its exit code. It connects back to JumpWay and starts its own executable for each request JumpWay sends, as
@@ -36,8 +32,7 @@ func RunSession(args []string) int {
 	log.DisableAlerts()
 	exe, err := selfExecutable()
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, SessionCommand+":", err)
-		return 1
+		return sessionFailed(err)
 	}
 	conn, rest, err := connect.Dial(context.Background(), args)
 	if err != nil || len(rest) != 0 {
@@ -45,15 +40,19 @@ func RunSession(args []string) int {
 			_, _ = fmt.Fprintln(os.Stderr, "usage: jumpway "+SessionCommand+" <where to connect>")
 			return 2
 		}
-		_, _ = fmt.Fprintln(os.Stderr, SessionCommand+":", err)
-		return 1
+		return sessionFailed(err)
 	}
 	defer func() { _ = conn.Close() }()
 	if err := serveSession(conn, exe, sessionCommands); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, SessionCommand+":", err)
-		return 1
+		return sessionFailed(err)
 	}
 	return 0
+}
+
+// sessionFailed reports err on standard error and returns the exit code of a failed session, 1.
+func sessionFailed(err error) int {
+	_, _ = fmt.Fprintln(os.Stderr, SessionCommand+":", err)
+	return 1
 }
 
 // serveSession starts exe for each request of conn, with arguments that begin with one of commands, and reports when
@@ -63,18 +62,7 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 	if err != nil {
 		return err
 	}
-	var wmu sync.Mutex
-	enc := json.NewEncoder(conn)
-	send := func(r sessionReply) {
-		wmu.Lock()
-		defer wmu.Unlock()
-		if d, ok := conn.(interface{ SetWriteDeadline(time.Time) error }); ok {
-			_ = d.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			defer func() { _ = d.SetWriteDeadline(time.Time{}) }()
-		}
-		_ = enc.Encode(r)
-	}
-
+	replies := newReplyWriter(conn)
 	dec := json.NewDecoder(conn)
 	for {
 		var req sessionRequest
@@ -85,34 +73,63 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 			return fmt.Errorf("read a request: %w", err)
 		}
 		if len(req.Args) == 0 || !slices.Contains(commands, req.Args[0]) {
-			send(sessionReply{ID: req.ID, Error: "the helper's arguments do not begin with a command the session allows"})
+			replies.send(sessionReply{ID: req.ID, Error: "the helper's arguments do not begin with a command the session allows"})
 			continue
 		}
 		// The session runs nothing but its own executable, the one JumpWay asked for.
 		if info, err := os.Stat(req.Exe); err != nil || !os.SameFile(self, info) {
-			send(sessionReply{ID: req.ID, Error: fmt.Sprintf("%q is not the executable the session runs", req.Exe)})
+			replies.send(sessionReply{ID: req.ID, Error: fmt.Sprintf("%q is not the executable the session runs", req.Exe)})
 			continue
 		}
-		stderr := &tailWriter{limit: sessionStderrLimit}
-		cmd := exec.Command(exe, req.Args...)
-		cmd.Stderr = stderr
-		hideWindow(cmd)
-		if err := cmd.Start(); err != nil {
-			send(sessionReply{ID: req.ID, Error: err.Error()})
-			continue
-		}
-		send(sessionReply{ID: req.ID, Started: true})
-		go func(id uint64) {
-			code := 0
-			if err := cmd.Wait(); err != nil {
-				code = -1
-				if ee, ok := errors.AsType[*exec.ExitError](err); ok {
-					code = ee.ExitCode()
-				}
-			}
-			send(sessionReply{ID: id, Exited: true, Code: code, Stderr: stderr.String()})
-		}(req.ID)
+		startHelper(replies, req.ID, exe, req.Args)
 	}
+}
+
+// startHelper starts exe with args for the request of id, and replies that it started, or why not, and then, from
+// the background, how it exited.
+func startHelper(replies *replyWriter, id uint64, exe string, args []string) {
+	stderr := &tailWriter{limit: sessionStderrLimit}
+	cmd := exec.Command(exe, args...)
+	cmd.Stderr = stderr
+	hideWindow(cmd)
+	if err := cmd.Start(); err != nil {
+		replies.send(sessionReply{ID: id, Error: err.Error()})
+		return
+	}
+	replies.send(sessionReply{ID: id, Started: true})
+	go func() {
+		code := 0
+		if err := cmd.Wait(); err != nil {
+			code = -1
+			if ee, ok := errors.AsType[*exec.ExitError](err); ok {
+				code = ee.ExitCode()
+			}
+		}
+		replies.send(sessionReply{ID: id, Exited: true, Code: code, Stderr: stderr.String()})
+	}()
+}
+
+// replyWriter sends the session's replies on its connection one at a time, as the helpers that exit meanwhile send
+// theirs too, each within writeTimeout when the connection has deadlines.
+type replyWriter struct {
+	mu   sync.Mutex
+	conn io.Writer
+	enc  *json.Encoder
+}
+
+func newReplyWriter(conn io.Writer) *replyWriter {
+	return &replyWriter{conn: conn, enc: json.NewEncoder(conn)}
+}
+
+// send writes r; a reply that cannot be written is dropped.
+func (w *replyWriter) send(r sessionReply) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if d, ok := w.conn.(interface{ SetWriteDeadline(time.Time) error }); ok {
+		_ = d.SetWriteDeadline(time.Now().Add(writeTimeout))
+		defer func() { _ = d.SetWriteDeadline(time.Time{}) }()
+	}
+	_ = w.enc.Encode(r)
 }
 
 // tailWriter keeps the last limit bytes written to it.
