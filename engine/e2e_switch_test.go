@@ -74,8 +74,9 @@ type ttE2ESwitch struct {
 }
 
 // ttE2EStartSwitch starts an app of the rule e2e, whose way is a SOCKS5 proxy that echoes ttE2ETarget4 over TCP and the
-// UDP test targets, with no system proxy nor proxy environment, after checking the host holds no trace of either capture.
-func ttE2EStartSwitch(t *testing.T) *ttE2ESwitch {
+// UDP test targets, and whose TUN takes the settings tunSettings, with no system proxy nor proxy environment, after
+// checking the host holds no trace of either capture.
+func ttE2EStartSwitch(t *testing.T, tunSettings config.TUN) *ttE2ESwitch {
 	t.Helper()
 	previousProxy := setSystemProxy
 	setSystemProxy = func(string) {}
@@ -90,14 +91,14 @@ func ttE2EStartSwitch(t *testing.T) *ttE2ESwitch {
 	if traces := ttE2ETPROXYTraces(t); len(traces) != 0 {
 		t.Fatalf("the host holds traces of TPROXY before the test:\n%s", strings.Join(traces, "\n"))
 	}
-	s := &ttE2ESwitch{source: ttE2ERouteSource(t), tunAddresses: tunAddresses(config.TUN{})}
+	s := &ttE2ESwitch{source: ttE2ERouteSource(t), tunAddresses: tunAddresses(tunSettings)}
 	t.Logf("the host sends to %s from %s", ttE2ETarget4, s.source)
 
-	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}}
+	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}, TUN: tunSettings}
 	noProxy := conf.NoProxy.GetList(t.TempDir())
 	forward := &ttE2ESwitchForward{
 		echo:   ttStartE2ETCPEcho(t),
-		tun:    newBypassDialer(ttRoutes(tunConfig(noProxy, config.TUN{}).Routes)),
+		tun:    newBypassDialer(ttRoutes(tunConfig(noProxy, tunSettings).Routes)),
 		tproxy: bypass.NewDialer(),
 	}
 	s.proxy = ttStartE2ESOCKS5(t, forward, ttE2EUDPTarget4, ttE2EUDPTarget4Other)
@@ -282,7 +283,7 @@ func ttE2ESwitchEcho(t *testing.T, proxy *ttE2ESOCKS5, payload string) {
 
 func TestE2ETraySwitchTUNAndTPROXY(t *testing.T) {
 	ttE2ESwitchGate(t)
-	s := ttE2EStartSwitch(t)
+	s := ttE2EStartSwitch(t, config.TUN{})
 
 	t.Run("S1 nothing captures before a selection", func(t *testing.T) {
 		s.expect(t, ttE2ESwitchOff, false)
@@ -368,7 +369,7 @@ func TestE2ETraySwitchTUNAndTPROXY(t *testing.T) {
 
 func TestE2ETraySwitchQuitMidSwitch(t *testing.T) {
 	ttE2ESwitchGate(t)
-	s := ttE2EStartSwitch(t)
+	s := ttE2EStartSwitch(t, config.TUN{})
 	s.selectSync(ttE2ESwitchTUN, "e2e")
 	s.expect(t, ttE2ESwitchTUN, false)
 	// The TUN is closing and the TPROXY capture coming up when the app stops.
@@ -668,4 +669,34 @@ func (p *ttE2ESOCKS5) connectsTo(address string) int {
 		}
 	}
 	return n
+}
+
+// TestE2ETraySwitchMixedStack switches between the TUN entry, whose TCP the system's TCP terminates, and the TPROXY entry.
+func TestE2ETraySwitchMixedStack(t *testing.T) {
+	ttE2ESwitchGate(t)
+	s := ttE2EStartSwitch(t, config.TUN{Stack: config.TUNStackMixed})
+
+	t.Run("M1 the TUN entry on with the mixed stack", func(t *testing.T) {
+		s.selectSync(ttE2ESwitchTUN, "e2e")
+		s.expect(t, ttE2ESwitchTUN, false)
+	})
+	t.Run("M2 from the TUN to the TPROXY entry", func(t *testing.T) {
+		s.selectSync(ttE2ESwitchTPROXY, "e2e")
+		s.expect(t, ttE2ESwitchTPROXY, false)
+	})
+	t.Run("M3 from the TPROXY to the TUN entry", func(t *testing.T) {
+		s.selectSync(ttE2ESwitchTUN, "e2e")
+		s.expect(t, ttE2ESwitchTUN, false)
+	})
+	t.Run("M4 the TUN entry off", func(t *testing.T) {
+		s.selectSync(ttE2ESwitchTUN, "")
+		s.expect(t, ttE2ESwitchOff, false)
+	})
+	t.Run("M5 quitting while the TUN runs restores the host", func(t *testing.T) {
+		s.selectSync(ttE2ESwitchTUN, "e2e")
+		s.expect(t, ttE2ESwitchTUN, false)
+		s.app.stop()
+		s.app.wg.Wait()
+		ttE2ERequireRestored(t, s)
+	})
 }

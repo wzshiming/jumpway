@@ -74,6 +74,8 @@ export interface TUN {
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
 	// Linux: take the routes even where a narrower route of the main table would keep them.
 	strict_routes?: boolean;
+	// What terminates the captured TCP: gvisor, the netstack in JumpWay, or mixed, the TCP of the system; absent means gvisor.
+	stack?: 'gvisor' | 'mixed';
 }
 
 // The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.

@@ -296,6 +296,19 @@ func validateTUN(prefix string, tun TUN) error {
 	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
 		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
 	}
+	switch tun.Stack {
+	case "", TUNStackGVisor:
+	case TUNStackMixed:
+		// The system's TCP reaches the TUN through a peer, another address of the subnet of one of the TUN's own.
+		if len(tun.Addresses) != 0 && !slices.ContainsFunc(tun.Addresses, func(address string) bool {
+			prefixed, err := netip.ParsePrefix(address)
+			return err == nil && prefixed.Bits() < prefixed.Addr().BitLen()
+		}) {
+			return fmt.Errorf("%s.stack %s needs an address whose subnet holds another address, as 198.18.0.1/30", prefix, TUNStackMixed)
+		}
+	default:
+		return fmt.Errorf("%s.stack %q must be %s or %s", prefix, tun.Stack, TUNStackGVisor, TUNStackMixed)
+	}
 	return validateRules(prefix, tun.Rules, tun.Sets)
 }
 

@@ -46,6 +46,8 @@ type Options struct {
 	Sets rule.Sets
 	// Direct serves the flows the Rules let through, off the device; nil relays them with package bypass, see tun.Options.Direct.
 	Direct netflow.Handler
+	// Stack chooses what terminates the TCP connections of the device, see tun.Options.Stack; empty is the gVisor netstack.
+	Stack tun.Stack
 	// Open opens the device; nil means tun.Open.
 	Open func(context.Context, tun.Config) (*tun.Device, error)
 	// Dialer carries TCP flows, DNS and, without ListenConfig, UDP per destination.
@@ -124,7 +126,12 @@ func Serve(ctx context.Context, opts Options) error {
 	if opts.Up != nil {
 		opts.Up(dev)
 	}
-	return tun.Serve(ctx, dev, handler, tun.Options{MTU: opts.Config.MTU})
+	serve := tun.Options{MTU: opts.Config.MTU, Stack: opts.Stack}
+	if opts.Stack == tun.StackMixed {
+		// The system's TCP listens on the addresses the device was opened with.
+		serve.Addresses = opts.Config.Addresses
+	}
+	return tun.Serve(ctx, dev, handler, serve)
 }
 
 // Capture is the device Serve serves, whose routes and rules change while its flows go on, see Update.

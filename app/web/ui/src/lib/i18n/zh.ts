@@ -106,6 +106,11 @@ export const zh = {
 	'tunStrictRoutes.on': '接管全部路由（严格）',
 	tunStrictRoutesHelp:
 		'仅 Linux。默认情况下，比默认路由更具体的路由（如局域网或 VPN 的路由）所覆盖的目标不进入 TUN；严格模式下规则路由的目标一律进入 TUN。',
+	tunStack: 'TCP 协议栈',
+	'tunStack.gvisor': 'gVisor 协议栈',
+	'tunStack.mixed': '系统 TCP（mixed）',
+	tunStackHelp:
+		'由谁终结 TUN 捕获的 TCP 连接。mixed 交给本系统的 TCP 处理，往返延迟更低，UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址的子网里还有另一个地址，默认地址满足。默认：gVisor 协议栈。',
 	tunRules: '规则',
 	tunRulesHelp:
 		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行叠加网络 100.64.0.0/10、fd7a:115c:a1e0::/48 和 @no_proxy，捕获其余全部 TCP 和 UDP。',

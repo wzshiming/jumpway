@@ -26,8 +26,9 @@ const captureUpdateTimeout = 30 * time.Second
 // routes and the TPROXY backend, are in the fingerprint of the rule carrying the capture, which a change restarts.
 type capturePlan struct {
 	key string
-	// tun, rules and sets are those of the TUN.
+	// tun, rules and sets are those of the TUN, and stack what terminates its TCP.
 	tun   tun.Config
+	stack tun.Stack
 	rules []rule.Rule
 	sets  rule.Sets
 	// tproxy is the TPROXY capture.
@@ -39,7 +40,7 @@ func tunPlan(noProxy []string, settings config.TUN) capturePlan {
 	rules, sets := tunRules(noProxy, settings)
 	return capturePlan{
 		key: planKey(noProxy, orDefault(settings.Rules, config.DefaultTUNRules), settings.Sets),
-		tun: tunConfig(noProxy, settings), rules: rules, sets: sets,
+		tun: tunConfig(noProxy, settings), stack: tun.Stack(settings.Stack), rules: rules, sets: sets,
 	}
 }
 
@@ -71,7 +72,8 @@ func captureSettings(mode string, conf *config.Config) string {
 			Addresses    []string
 			MTU          uint32
 			StrictRoutes bool
-		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes}
+			Stack        string
+		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes, conf.TUN.Stack}
 	case config.CaptureTPROXY:
 		settings = struct{ Backend string }{conf.TPROXY.Backend}
 	default:

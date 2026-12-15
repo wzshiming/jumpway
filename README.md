@@ -118,6 +118,7 @@ The TUN implementation lives in [github.com/wzshiming/tun](https://github.com/wz
         - udp
       sets: {}                      # named sets of IPs and CIDRs for the rules, as office: [10.8.0.0/16]
       strict_routes: false          # Linux: true takes routes even where a narrower route (LAN, VPN) would keep them
+      stack: gvisor                 # TCP stack: gvisor (default) or mixed, the system's TCP with shorter round trips; UDP and ICMP stay in gVisor
     ```
     The Settings page shows, under the form, the routes the rules generate and, in order, the rules JumpWay then matches the routed flows by in its own process with netflow's rule matcher, each with its action, what it matches and whether it reads the first bytes of a flow for its protocol or domain, the sets they name with their networks, and what no rule matches (Explain, `POST /apis/configs/tun/explain` with the settings), for the unsaved edits as well, without applying anything.
     For example, these rules leave the reserved blocks, the LAN and its DNS resolver among them, to the system's routes, refuse QUIC so that browsers fall back to HTTPS over TCP, and send SSH directly on every port:

@@ -16,6 +16,8 @@ export interface TUNDraft {
 	sets: string;
 	// 'on' takes the routes even where a narrower route of the main table, a LAN's or a VPN's, would keep them.
 	strictRoutes: '' | 'on';
+	// 'mixed' hands the captured TCP to the TCP of the system; '' keeps it in the gVisor netstack, the default.
+	stack: '' | 'mixed';
 }
 
 export interface TPROXYDraft {
@@ -57,7 +59,8 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	mtu: text(tun?.mtu || defaults.mtu || ''),
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
-	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : ''
+	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
+	stack: (tun?.stack ?? defaults.stack) === 'mixed' ? 'mixed' : ''
 });
 
 export const tproxyDraftFrom = (
@@ -110,7 +113,8 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		mtu: mtu === null ? draft.mtu.trim() : mtu || (defaults.mtu ?? 0),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
-		strictRoutes: draft.strictRoutes === 'on'
+		strictRoutes: draft.strictRoutes === 'on',
+		stack: draft.stack === 'mixed'
 	};
 };
 
@@ -153,6 +157,7 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (changed.rules && normal.rules.length) tun.rules = normal.rules;
 	if (Object.keys(sets).length) tun.sets = sets;
 	if (normal.strictRoutes) tun.strict_routes = true;
+	if (normal.stack) tun.stack = 'mixed';
 	return { ok: true, tun };
 }
 

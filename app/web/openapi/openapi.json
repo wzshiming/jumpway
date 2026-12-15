@@ -2869,6 +2869,10 @@
       },
       "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
      },
+     "stack": {
+      "type": "string",
+      "description": "Stack is what terminates the TCP connections the TUN captures: gvisor, the gVisor netstack in JumpWay, or mixed, the TCP\nof the system, whose round trips are shorter, with gVisor left the UDP and ICMP; empty means gvisor. mixed needs an\naddress whose subnet holds another address, as the default /30 and /64 do, and serves TCP of the families that have one.\n"
+     },
      "strict_routes": {
       "type": "boolean",
       "description": "StrictRoutes, on Linux, takes the routes of the rules even where a route of the main table narrower than a default, such as a LAN's or a VPN's, would keep them.\n"
@@ -2911,6 +2915,10 @@
        }
       },
       "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
+     },
+     "stack": {
+      "type": "string",
+      "description": "Stack is what terminates the TCP connections the TUN captures: gvisor, the gVisor netstack in JumpWay, or mixed, the TCP\nof the system, whose round trips are shorter, with gVisor left the UDP and ICMP; empty means gvisor. mixed needs an\naddress whose subnet holds another address, as the default /30 and /64 do, and serves TCP of the families that have one.\n"
      },
      "strict_routes": {
       "type": "boolean",

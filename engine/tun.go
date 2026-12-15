@@ -141,6 +141,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 	direct := newLiveDNSDirect(plan.rules, plan.sets)
 	opts := a.flowOptions(rule, dialer, listen, policy, direct.match, policy.base)
 	opts.Config = plan.tun
+	opts.Stack = plan.stack
 	opts.Rules, opts.Sets = plan.rules, plan.sets
 	opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
 	opts.Open = open

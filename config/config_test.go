@@ -625,6 +625,11 @@ func TestValidate(t *testing.T) {
 		{name: "tun_address_without_prefix", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1"}}}, wantError: `tun.addresses[0] "10.0.0.1" must be an address with its prefix length, as 198.18.0.1/30`},
 		{name: "tun_two_ipv4_addresses", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1/24", "fd00::1/64", "10.0.1.1/24"}}}, wantError: `tun.addresses[2] "10.0.1.1/24" is the second address of its family, one per family is allowed`},
 		{name: "tun_mtu_too_small", conf: &Config{TUN: TUN{MTU: 576}}, wantError: `tun.mtu 576 is out of range (1280-65535)`},
+		{name: "tun_stack_gvisor", conf: &Config{TUN: TUN{Stack: TUNStackGVisor}}},
+		{name: "tun_stack_mixed_default_addresses", conf: &Config{TUN: TUN{Stack: TUNStackMixed}}},
+		{name: "tun_stack_mixed_one_family_with_a_peer", conf: &Config{TUN: TUN{Stack: TUNStackMixed, Addresses: []string{"10.0.0.1/32", "fd00::1/127"}}}},
+		{name: "tun_stack_mixed_without_a_peer", conf: &Config{TUN: TUN{Stack: TUNStackMixed, Addresses: []string{"10.0.0.1/32", "fd00::1/128"}}}, wantError: `tun.stack mixed needs an address whose subnet holds another address, as 198.18.0.1/30`},
+		{name: "tun_stack_unknown", conf: &Config{TUN: TUN{Stack: "system"}}, wantError: `tun.stack "system" must be gvisor or mixed`},
 		{name: "tun_bad_rule", conf: &Config{TUN: TUN{Rules: []string{"tcp->example..com"}}}, wantError: `tun.rules[0]: rule "tcp->example..com": destination "example..com" has an empty label`},
 		{name: "tun_unknown_set", conf: &Config{TUN: TUN{Rules: []string{"pass->@office", "tcp"}}}, wantError: `tun.rules[0] "pass->@office" names the set "office", which sets has not`},
 		{name: "tun_bad_set_network", conf: &Config{TUN: TUN{Sets: map[string][]string{"office": {"lan"}}}}, wantError: `tun.sets.office[0] "lan" must be an IP or a CIDR`},
@@ -1496,8 +1501,8 @@ func TestJSONTags(t *testing.T) {
 		},
 		{
 			name:  "tun",
-			value: TUN{Name: "a", Addresses: []string{"x"}, MTU: 1, Rules: []string{"x"}, Sets: map[string][]string{"a": {"x"}}, StrictRoutes: true},
-			keys:  []string{"name", "addresses", "mtu", "rules", "sets", "strict_routes"},
+			value: TUN{Name: "a", Addresses: []string{"x"}, MTU: 1, Rules: []string{"x"}, Sets: map[string][]string{"a": {"x"}}, StrictRoutes: true, Stack: "mixed"},
+			keys:  []string{"name", "addresses", "mtu", "rules", "sets", "strict_routes", "stack"},
 		},
 		{
 			name:  "tproxy",

@@ -234,7 +234,7 @@ jobs:
       run: |
         set -o pipefail
         sudo -n env JUMPWAY_SWITCH_E2E=1 "$RUNNER_TEMP/tray-e2e.test" -test.v -test.timeout 10m -test.run '^TestE2ETraySwitch' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch; do
+        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch TestE2ETraySwitchMixedStack; do
           grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
         done
 
@@ -255,7 +255,7 @@ jobs:
       run: |
         set -o pipefail
         JUMPWAY_SWITCH_E2E=1 "$RUNNER_TEMP/tray-e2e.test.exe" -test.v -test.timeout 10m -test.run '^TestE2ETraySwitch' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch; do
+        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch TestE2ETraySwitchMixedStack; do
           grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
         done
 

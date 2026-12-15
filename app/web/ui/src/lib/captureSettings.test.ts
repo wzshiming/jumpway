@@ -35,11 +35,18 @@ describe('global TUN settings', () => {
 				mtu: 1400,
 				rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
 				sets: { office: ['203.0.113.0/24', '192.0.2.1'] },
-				strict_routes: true
+				strict_routes: true,
+				stack: 'mixed'
 			}
 		] as TUN[]) {
 			expect(savedTUN(tun), JSON.stringify(tun)).toEqual(tun);
 		}
+	});
+
+	test('the gvisor stack is the default, which is not saved', () => {
+		expect(tunDraftFrom({ stack: 'gvisor' }).stack).toBe('');
+		expect(savedTUN({ stack: 'gvisor' })).toEqual({});
+		expect(tunChanged({ ...tunDraftFrom(null), stack: 'mixed' }).stack).toBe(true);
 	});
 
 	test('nothing stored drafts empty fields and saves an empty object', () => {
@@ -51,7 +58,8 @@ describe('global TUN settings', () => {
 				mtu: '',
 				rules: '',
 				sets: '',
-				strictRoutes: ''
+				strictRoutes: '',
+				stack: ''
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
 		}
@@ -145,7 +153,8 @@ describe('defaults', () => {
 			mtu: '1500',
 			rules: 'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp',
 			sets: '',
-			strictRoutes: ''
+			strictRoutes: '',
+			stack: ''
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: {} });
@@ -159,7 +168,8 @@ describe('defaults', () => {
 			mtu: true,
 			rules: false,
 			sets: false,
-			strictRoutes: false
+			strictRoutes: false,
+			stack: false
 		});
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: { name: 'jw', mtu: 1400 } });
 		for (const mtu of ['1500', ' 1500 ', '']) {

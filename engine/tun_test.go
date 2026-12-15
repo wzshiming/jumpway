@@ -773,6 +773,8 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 			conf.TUN.Sets = map[string][]string{"office": {"203.0.113.0/24"}}
 		}},
 		{name: "tun.strict_routes", apply: func() { conf.TUN.StrictRoutes = true }},
+		// The fake device cannot serve the system's TCP of mixed; naming the default stack changes the settings all the same.
+		{name: "tun.stack", apply: func() { conf.TUN.Stack = config.TUNStackGVisor }},
 	}
 	for index, change := range changes {
 		change.apply()
@@ -1537,5 +1539,18 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 	}
 	if len(got.Families) != 2 || !got.Families[0].System[0].Shared || !got.Families[1].System[0].Shared || got.Families[0].System[1].Shared {
 		test.Errorf("families = %+v, want the pf anchors shared and the rest of each family its own", got.Families)
+	}
+}
+
+func TestServeTUNTakesTheStackOfTheSettings(test *testing.T) {
+	ttForceTUNSupported(test)
+	for _, stack := range []string{"", config.TUNStackGVisor, config.TUNStackMixed} {
+		test.Run(cmp.Or(stack, "default"), func(test *testing.T) {
+			conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: config.TUN{Stack: stack}}
+			_, opts := ttSelectTUNOptions(test, conf)
+			if opts.Stack != tun.Stack(stack) {
+				test.Fatalf("served the TUN with stack %q, want %q", opts.Stack, stack)
+			}
+		})
 	}
 }
