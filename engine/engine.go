@@ -283,26 +283,6 @@ func (e *Engine) Snapshot() Snapshot {
 	return snapshot
 }
 
-// primaryAddress is the address of the first running local HTTP proxy rule, or else the dialable listen address of
-// the first one; only the tests call it.
-func (e *Engine) primaryAddress() string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	var fallback string
-	for _, rule := range e.rules {
-		if !rule.localProxy() {
-			continue
-		}
-		if rule.running {
-			return rule.address
-		}
-		if fallback == "" {
-			fallback = formatAddress(rule.listenAddress)
-		}
-	}
-	return fallback
-}
-
 // WebURL is the URL of the web UI.
 func (e *Engine) WebURL() string { return e.webURL() }
 

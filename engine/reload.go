@@ -167,11 +167,6 @@ func (e *Engine) collectReloadFailures(failures []error) error {
 	return errors.Join(failures...)
 }
 
-// configError marks a reload that applied nothing because the stored config failed to load or validate.
-type configError struct{ error }
-
-func (c configError) Unwrap() error { return c.error }
-
 // failReload records a config error and tells the observer while the previous rules keep running.
 func (e *Engine) failReload(err error) error {
 	log.Error(err, i18n.ReloadConfig())
@@ -182,7 +177,7 @@ func (e *Engine) failReload(err error) error {
 		err = errors.Join(err, refreshErr)
 	}
 	e.updateStatus()
-	return configError{err}
+	return err
 }
 
 // ruleInputs are the config settings a reload fingerprints its rules with, see enabled.
@@ -197,20 +192,6 @@ type ruleInputs struct {
 	captureRule     string
 	captureMode     string
 	captureSettings string
-}
-
-// enabledRules is ruleInputs.enabled with the inputs as separate arguments, kept for the tests that call it.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
-	return ruleInputs{
-		rules:           rules,
-		noProxy:         noProxy,
-		udp:             udp,
-		dns:             dns,
-		ip:              ip,
-		captureRule:     captureRule,
-		captureMode:     captureMode,
-		captureSettings: captureSettings,
-	}.enabled()
 }
 
 // enabled drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy list and the udp options

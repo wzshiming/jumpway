@@ -43,7 +43,7 @@ func TestUDPListenConfigPassesClientAddr(test *testing.T) {
 			var got ttDial
 			if scenario.tcp {
 				inner := &ttControlDialer{refuse: errors.New("refused")}
-				(tunDialer{inner: inner}).DialContext(scenario.ctx, "tcp", "192.0.2.1:443")
+				(capturedDialer{inner: inner}).DialContext(scenario.ctx, "tcp", "192.0.2.1:443")
 				got = inner.recorded()[0]
 			} else {
 				listen := udpListenConfig{PacketListener: ttListenPacket(func(ctx context.Context, network, address string) (net.PacketConn, error) {

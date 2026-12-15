@@ -6,13 +6,6 @@ import (
 	"github.com/wzshiming/sysproxy"
 )
 
-// ruleAddress is the address of the named rule when it is a local HTTP proxy, else empty; only the tests call it.
-func (e *Engine) ruleAddress(name string) string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return localProxyAddress(e.rules, name)
-}
-
 // localProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty, as
 // Snapshot.LocalProxyAddress tells it of the rules' views.
 func localProxyAddress(rules []*ruleState, name string) string {
