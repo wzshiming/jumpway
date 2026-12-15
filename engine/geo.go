@@ -23,6 +23,7 @@ type downloadTransport struct {
 	cancel context.CancelFunc
 }
 
+// newDownloadTransport returns a transport that connects directly until use switches it.
 func newDownloadTransport() *downloadTransport {
 	return &downloadTransport{current: directTransport()}
 }
@@ -40,6 +41,7 @@ func dialerTransport(dialer bridge.Dialer) *http.Transport {
 	return t
 }
 
+// RoundTrip sends req over the current transport.
 func (d *downloadTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	d.mu.Lock()
 	t := d.current
@@ -68,11 +70,7 @@ func (d *downloadTransport) use(key string, build func(ctx context.Context) (bri
 		}
 		next = dialerTransport(dialer)
 	}
-	d.current.CloseIdleConnections()
-	if d.cancel != nil {
-		d.cancel()
-	}
-	d.key, d.current, d.cancel = key, next, cancel
+	d.swap(key, next, cancel)
 	return nil
 }
 
@@ -80,11 +78,17 @@ func (d *downloadTransport) use(key string, build func(ctx context.Context) (bri
 func (d *downloadTransport) close() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.swap("", directTransport(), nil)
+}
+
+// swap replaces the current transport with next, which dials what key identifies through the chain that cancel ends,
+// and drops the idle connections and the chain of the one before. Call it with mu held.
+func (d *downloadTransport) swap(key string, next *http.Transport, cancel context.CancelFunc) {
 	d.current.CloseIdleConnections()
 	if d.cancel != nil {
 		d.cancel()
 	}
-	d.key, d.current, d.cancel = "", directTransport(), nil
+	d.key, d.current, d.cancel = key, next, cancel
 }
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
