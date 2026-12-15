@@ -1,0 +1,62 @@
+package engine
+
+// Rule is what a user interface shows of an enabled rule.
+type Rule struct {
+	Name string
+	// ListenAddress is the configured listen address; Address the bound one, or ListenAddress before the first bind.
+	ListenAddress, Address string
+	// Tun is the TUN's interface while the rule's TUN half is up; TProxy the packet filter backend while its TPROXY half is.
+	Tun, TProxy string
+	// Target is the fixed destination of a port-forward rule.
+	Target  string
+	Remote  bool
+	Virtual bool
+	// HTTP tells that the rule serves the HTTP proxy protocol.
+	HTTP    bool
+	Running bool
+	Attempt int
+	Err     error
+}
+
+// LocalProxy reports whether the rule is an HTTP proxy on this machine, usable as the system proxy.
+func (r Rule) LocalProxy() bool {
+	return !r.Remote && !r.Virtual && r.Target == "" && r.HTTP
+}
+
+// TUNCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
+func (r Rule) TUNCapable() bool { return !r.Remote && !r.Virtual }
+
+// DisplayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
+func (r Rule) DisplayAddress() string {
+	address := r.Address
+	if address == "" {
+		address = r.ListenAddress
+	}
+	if !r.Remote {
+		address = formatAddress(address)
+	}
+	return address
+}
+
+// Snapshot is the state a user interface shows.
+type Snapshot struct {
+	// WebAddress is the address the web UI listens on.
+	WebAddress string
+	// WebErr is why the web UI does not listen; LastErr why the last reload applied nothing.
+	WebErr, LastErr error
+	// SystemProxyRule names the rule the system proxy points at; empty in manual mode.
+	SystemProxyRule string
+	// TUNRule and TPROXYRule name the rules the capture entries run from; empty when off.
+	TUNRule, TPROXYRule string
+	Rules               []Rule
+}
+
+// LocalProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty.
+func (s Snapshot) LocalProxyAddress(name string) string {
+	for _, rule := range s.Rules {
+		if rule.Name == name && rule.LocalProxy() {
+			return rule.DisplayAddress()
+		}
+	}
+	return ""
+}
