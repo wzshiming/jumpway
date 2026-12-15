@@ -17,7 +17,8 @@ var (
 	systemdUnitDir = "/etc/systemd/system"
 	// isSystemd tells whether the service manager is systemd; other init systems keep their own restart behaviour.
 	isSystemd = func() bool {
-		return service.ChosenSystem() != nil && service.ChosenSystem().String() == "linux-systemd"
+		system := service.ChosenSystem()
+		return system != nil && system.String() == "linux-systemd"
 	}
 	// daemonReload has systemd read the units again.
 	daemonReload = func() error {
