@@ -6,21 +6,20 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/daemon"
 )
 
 func TestHeadlessMode(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		config string // empty: no config file, which gets the default one
-		args   []string
-		want   bool
+		name      string
+		config    string // empty: no config file, which gets the default one
+		noDesktop bool   // a system service with no desktop
+		want      bool
 	}{
 		{name: "default config", want: false},
 		{name: "tray absent", config: "rules: []\n", want: false},
 		{name: "tray true", config: "tray: true\n", want: false},
 		{name: "tray false", config: "tray: false\n", want: true},
-		{name: "headless command", config: "tray: true\n", args: []string{daemon.HeadlessCommand}, want: true},
+		{name: "no desktop with tray true", config: "tray: true\n", noDesktop: true, want: true},
 		{name: "unreadable config", config: "tray: [\n", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,8 +32,8 @@ func TestHeadlessMode(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := headlessMode(tc.args, store); got != tc.want {
-				t.Fatalf("headlessMode(%q) = %v, want %v", tc.args, got, tc.want)
+			if got := headlessMode(store, tc.noDesktop); got != tc.want {
+				t.Fatalf("headlessMode = %v, want %v", got, tc.want)
 			}
 		})
 	}

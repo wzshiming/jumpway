@@ -33,7 +33,7 @@ func main() {
 		os.Exit(code)
 	}
 	log.Info(i18n.Args(), "list", os.Args)
-	if len(os.Args) == 2 && os.Args[1] != daemon.HeadlessCommand {
+	if len(os.Args) == 2 {
 		daemon.Exec(os.Args[1])
 		return
 	}
@@ -44,8 +44,8 @@ func main() {
 		os.Exit(2)
 	}
 	store := config.NewStore(dir)
-	if headlessMode(os.Args[1:], store) {
-		// The runtime and its web UI without a tray, as the OS service runs them, until the service stops or a signal.
+	if headlessMode(store, daemon.NoDesktop()) {
+		// The runtime and its web UI without a tray, until the OS service stops or a signal.
 		server := headless.New(store)
 		if err := daemon.Run(server.Start, server.Stop); err != nil {
 			log.Error(err, "Run headless")
@@ -57,11 +57,13 @@ func main() {
 	a.Run()
 }
 
-// headlessMode tells whether JumpWay runs without a tray: with the headless command, or without a command when the
-// config's tray is false. A config that cannot be read runs the tray, which reports it.
-func headlessMode(args []string, store *config.Store) bool {
-	if len(args) != 0 {
-		return len(args) == 1 && args[0] == daemon.HeadlessCommand
+// headlessMode tells whether JumpWay runs without a tray, as the config's tray chooses. A config that cannot be read
+// runs the tray, which reports it; a system service with no desktop to show the tray on runs headless whatever the
+// config chooses.
+func headlessMode(store *config.Store, noDesktop bool) bool {
+	if noDesktop {
+		log.Info("Run headless", "reason", "no desktop")
+		return true
 	}
 	if err := store.Init(); err != nil {
 		return false

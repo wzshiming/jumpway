@@ -171,7 +171,6 @@ func TestNewDaemonOnDemand(t *testing.T) {
 		Name:        jumpway.AppName,
 		DisplayName: jumpway.AppName,
 		Description: jumpway.AppDescription,
-		Arguments:   serviceArguments(runtime.GOOS),
 		Option: service.KeyValue{
 			"UserService":  runtime.GOOS == "darwin",
 			"RunAtLoad":    true,
@@ -220,17 +219,5 @@ func TestRunStartsThenStops(t *testing.T) {
 	calls = nil
 	if err := Run(func() error { return failed }, func() { calls = append(calls, "stop") }); !errors.Is(err, failed) || len(calls) != 0 {
 		t.Fatalf("Run with a failing start = %v, calls = %q", err, calls)
-	}
-}
-
-func TestServiceArguments(t *testing.T) {
-	for goos, want := range map[string][]string{
-		"darwin":  nil,
-		"linux":   {HeadlessCommand},
-		"windows": {HeadlessCommand},
-	} {
-		if got := serviceArguments(goos); !reflect.DeepEqual(got, want) {
-			t.Fatalf("service arguments on %s = %q, want %q", goos, got, want)
-		}
 	}
 }

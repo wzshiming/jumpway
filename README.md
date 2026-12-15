@@ -21,7 +21,7 @@ A cross-platform proxy GUI client
         - [x] Cmd git (Git for Windows bundled `ssh` and `connect.exe`)
         - [x] PowerShell
         - [x] PowerShell git (Git for Windows bundled `ssh` and `connect.exe`)
-- [x] Headless: `jumpway headless` runs the rules, the capture entry its config selects and the Web UI without a tray, as the service runs it (see [Headless and service](#headless-and-service))
+- [x] Headless: `tray: false` in the config runs the rules, the capture entry its config selects and the Web UI without a tray (see [Headless and service](#headless-and-service))
 - [x] Configure the proxy with GUI (Web UI, see below)
     - [x] Configure the multi-level proxy
     - [ ] Support to get SSH proxy configuration from `~/.ssh/config`
@@ -166,15 +166,13 @@ The implementation lives in [github.com/wzshiming/tproxy](https://github.com/wzs
 
 ## Headless and service
 
-`jumpway headless` runs JumpWay without the tray: the enabled rules, the TUN or TPROXY entry that `capture` in the config selects (see [TUN entry](#tun-entry)), and the Web UI on `web_ui`, logging to `~/.jumpway/logs` without desktop alerts, until it is interrupted or its service stops. It leaves the system proxy alone. `jumpway install` and `jumpway start` install and start an OS service; on Linux and Windows the service runs `jumpway headless`, as root or LocalSystem with that account's home directory for the config, while on macOS it is a login item of the user's session that runs `jumpway` with the user's config, so with the tray or headless as `tray` below chooses.
-
-`tray: false` in the config has `jumpway`, started without a command, run headless as `jumpway headless` does; absent or `true`, it shows the tray. It takes effect at the next start:
+With `tray: false` in the config JumpWay runs headless: the enabled rules, the TUN or TPROXY entry that `capture` in the config selects (see [TUN entry](#tun-entry)), and the Web UI on `web_ui`, logging to `~/.jumpway/logs` without desktop alerts, until it is interrupted or its service stops, leaving the system proxy alone. Absent or `true`, it shows the tray. It takes effect at the next start:
 
 ```yaml
 tray: false
 ```
 
-A service installed by an earlier version on Linux or Windows runs the tray: `jumpway remove` then `jumpway install` makes it headless. `stop`, `remove` and `status` manage the service. Do not run the tray at the same time as a headless service of the same config, as both would listen on the same ports.
+`jumpway install` and `jumpway start` install and start an OS service that runs `jumpway`. On macOS it is a login item of the user's session with the user's config, so `tray` chooses whether it shows the tray. On Linux and Windows it is a system service, as root or LocalSystem with that account's home directory for the config, with no desktop to show a tray on, so it runs headless whatever `tray` is. `stop`, `remove` and `status` manage the service. Do not run the tray at the same time as a headless service of the same config, as both would listen on the same ports.
 
 ## License
 
