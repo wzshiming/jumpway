@@ -2,17 +2,15 @@
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import IconPlus from '~icons/lucide/plus';
-	import { ApiError, configsApi, errorMessage, isAborted } from '../lib/api';
-	import { busy } from '../lib/busy.svelte';
+	import { configsApi, errorMessage, isAborted } from '../lib/api';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import { confirm } from '../lib/confirm';
 	import { t } from '../lib/i18n.svelte';
 	import { NEW_RULE_ROUTE } from '../lib/routes';
+	import { ruleActions } from '../lib/ruleActions';
 	import { stats } from '../lib/stats.svelte';
 	import { status } from '../lib/status.svelte';
-	import { toasts } from '../lib/toast.svelte';
 	import { list, type Rule } from '../lib/types';
 	import KpiStrip from './overview/KpiStrip.svelte';
 	import RuleCard from './overview/RuleCard.svelte';
@@ -61,96 +59,25 @@
 		};
 	});
 
-	// What the backend now stores replaces the overview's copy; after unmount nothing is touched.
-	function adopt(stored: Rule) {
-		if (scope.signal.aborted || !rules) return;
-		rules = rules.map((rule) => (rule.name === stored.name ? stored : rule));
-		void status.refresh();
-		// A list read still open was asked before this write: its answer may predate it, so ask again.
-		if (controller) load();
-	}
-
-	async function setEnabled(name: string, enabled: boolean) {
-		if (pending.has(name)) return;
-		pending.add(name);
-		try {
-			// Re-read first so fields hidden from this page are written back as they are now.
-			let latest: Rule;
-			try {
-				latest = await configsApi.getRule(name, scope.signal);
-			} catch (reason) {
-				if (!scope.signal.aborted && !isAborted(reason)) toasts.error(errorMessage(reason));
-				return;
-			}
-			// A read that outlived the abort still answers after the page is left: too late to write.
-			if (scope.signal.aborted) return;
-			const { disabled: _, ...rest } = latest;
-			const next: Rule = enabled ? rest : { ...rest, disabled: true };
-			let applied = true;
-			try {
-				await busy.run(() => configsApi.updateRule(name, next));
-			} catch (reason) {
-				if (reason instanceof ApiError && reason.saved) {
-					applied = false;
-					toasts.warning(errorMessage(reason));
-				} else if (reason instanceof ApiError && reason.unreachable) {
-					// The answer was lost: the stored rule, if it can be read, is the only truth.
-					toasts.warning(t('saveUncertain'));
-					if (scope.signal.aborted) return;
-					try {
-						adopt(await configsApi.getRule(name, scope.signal));
-					} catch {
-						// Still unreachable; the switch keeps showing the last known state.
-					}
-					return;
-				} else {
-					toasts.error(errorMessage(reason));
-					return;
-				}
-			}
-			adopt(next);
-			if (applied) toasts.success(t('saved'));
-		} finally {
-			pending.delete(name);
-		}
-	}
-
-	async function remove(name: string) {
-		if (pending.has(name)) return;
-		pending.add(name);
-		try {
-			const ok = await confirm({
-				message: t('confirmDeleteRule', { name }),
-				confirmLabel: t('deleteRule'),
-				danger: true
-			});
-			// The page may have been left while the question was open: then nothing is deleted.
-			if (!ok || scope.signal.aborted) return;
-			let applied = true;
-			try {
-				await busy.run(() => configsApi.deleteRule(name));
-			} catch (reason) {
-				if (reason instanceof ApiError && reason.saved) {
-					applied = false;
-					toasts.warning(errorMessage(reason));
-				} else if (reason instanceof ApiError && reason.unreachable) {
-					toasts.warning(t('saveUncertain'));
-					if (!scope.signal.aborted) load();
-					return;
-				} else {
-					toasts.error(errorMessage(reason));
-					return;
-				}
-			}
-			if (applied) toasts.success(t('deleted'));
+	const { setEnabled, remove } = ruleActions({
+		signal: scope.signal,
+		pending,
+		// What the backend now stores replaces the overview's copy; after unmount nothing is touched.
+		adopt(stored) {
 			if (scope.signal.aborted || !rules) return;
+			rules = rules.map((rule) => (rule.name === stored.name ? stored : rule));
+			void status.refresh();
+			// A list read still open was asked before this write: its answer may predate it, so ask again.
+			if (controller) load();
+		},
+		forget(name) {
+			if (!rules) return;
 			rules = rules.filter((rule) => rule.name !== name);
 			void status.refresh();
 			load();
-		} finally {
-			pending.delete(name);
-		}
-	}
+		},
+		reload: load
+	});
 
 	const runtimeRules = $derived(list(status.data?.rules));
 	const runtimeOf = (name: string) => runtimeRules.find((rule) => rule.name === name) ?? null;
