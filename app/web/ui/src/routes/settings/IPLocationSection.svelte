@@ -1,15 +1,14 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { configsApi, geoApi } from '../../lib/api';
-	import { busy } from '../../lib/busy.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import { sourceGroups, UPDATE_INTERVALS } from '../../lib/geo';
 	import { geo } from '../../lib/geo.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
-	import type { WriteFailure } from '../../lib/settings';
-	import { list, type GeoDatabaseStatus, type GeoSources, type IPLocation } from '../../lib/types';
-	import { writeSection } from './save';
+	import { createPoller } from '../../lib/polling.svelte';
+	import { list, type GeoSources, type IPLocation } from '../../lib/types';
+	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// Where the country and operator of an IP address come from, and which addresses are looked up.
@@ -52,8 +51,9 @@
 	};
 	const snapshot = (draft: IPLocationDraft) => JSON.stringify(read(draft));
 
-	let ipLoc = $state<IPLocationDraft>(
-		untrack(() => ({
+	const form = createSectionForm({
+		section: 'ip-location',
+		draftFrom: (): IPLocationDraft => ({
 			enabled: !stored.disabled,
 			resolveProxyHosts: stored.resolve_proxy_hosts !== false,
 			resolveDomains: stored.resolve_domains !== false,
@@ -61,22 +61,25 @@
 			asn: stored.asn_source || sources.default_asn,
 			interval: stored.update_interval ?? '',
 			downloadRule: stored.download_rule ?? ''
-		}))
-	);
-	let baseline = $state(untrack(() => snapshot(ipLoc)));
-	let saving = $state(false);
-	let failure = $state<WriteFailure | null>(null);
-	let database = $state.raw<GeoDatabaseStatus | null>(null);
-
-	$effect.pre(() => {
-		dirty = snapshot(ipLoc) !== baseline;
+		}),
+		snapshot,
+		read: (draft) => ({ ok: true, body: read(draft) }),
+		put: (body) => configsApi.updateIPLocation(body),
+		ondirty: (value) => (dirty = value),
+		// Answers from the previous databases, or from while it was off, no longer hold.
+		saved: () => geo.reset()
 	});
+
+	// The databases download on the first lookup; their state is polled while the page is open.
+	const databasePoller = createPoller({ load: geoApi.status, intervalMs: DATABASE_POLL_MS });
+	const database = $derived(databasePoller.data);
+	onMount(() => databasePoller.subscribe());
 
 	// A saved interval outside the offered ones stays selectable.
 	const intervals = $derived(
-		UPDATE_INTERVALS.includes(ipLoc.interval as (typeof UPDATE_INTERVALS)[number])
+		UPDATE_INTERVALS.includes(form.draft.interval as (typeof UPDATE_INTERVALS)[number])
 			? [...UPDATE_INTERVALS]
-			: [...UPDATE_INTERVALS, ipLoc.interval]
+			: [...UPDATE_INTERVALS, form.draft.interval]
 	);
 	const intervalLabel = (value: string) =>
 		(UPDATE_INTERVALS as readonly string[]).includes(value)
@@ -85,42 +88,11 @@
 	// A saved source the server no longer lists stays selectable, so it is not silently replaced.
 	const withCurrent = (names: string[], current: string) =>
 		current && !names.includes(current) ? [current, ...names] : names;
-	const countryGroups = $derived(sourceGroups(withCurrent(list(sources.country), ipLoc.country)));
-	const asnGroups = $derived(sourceGroups(withCurrent(list(sources.asn), ipLoc.asn)));
-	const downloadRules = $derived(withCurrent(proxyRules, ipLoc.downloadRule));
-
-	// The databases download on the first lookup; their state is polled while the page is open.
-	onMount(() => {
-		const polling = new AbortController();
-		const poll = () =>
-			geoApi.status(polling.signal).then(
-				(status) => {
-					if (!polling.signal.aborted) database = status;
-				},
-				() => {}
-			);
-		void poll();
-		const timer = setInterval(poll, DATABASE_POLL_MS);
-		return () => {
-			clearInterval(timer);
-			polling.abort();
-		};
-	});
-
-	async function save() {
-		if (busy.value) return;
-		const body = read(ipLoc);
-		await writeSection(
-			() => configsApi.updateIPLocation(body),
-			(value) => (saving = value),
-			(value) => (failure = value),
-			() => {
-				baseline = snapshot(ipLoc);
-				// Answers from the previous databases, or from while it was off, no longer hold.
-				geo.reset();
-			}
-		);
-	}
+	const countryGroups = $derived(
+		sourceGroups(withCurrent(list(sources.country), form.draft.country))
+	);
+	const asnGroups = $derived(sourceGroups(withCurrent(list(sources.asn), form.draft.asn)));
+	const downloadRules = $derived(withCurrent(proxyRules, form.draft.downloadRule));
 </script>
 
 {#snippet sourceOptions(groups: typeof countryGroups, fallback: string)}
@@ -141,10 +113,10 @@
 	title={t('ipLocation')}
 	help={t('ipLocationHint') +
 		(sources.cache_dir ? ' ' + t('ipLocationCacheDir', { dir: sources.cache_dir }) : '')}
-	{failure}
+	failure={form.failure}
 	{dirty}
-	{saving}
-	onsave={() => void save()}
+	saving={form.saving}
+	onsave={() => void form.save()}
 	data-ip-location
 >
 	{#if sources.cache_dir}
@@ -168,7 +140,7 @@
 			type="checkbox"
 			role="switch"
 			class="size-4 accent-accent"
-			bind:checked={ipLoc.enabled}
+			bind:checked={form.draft.enabled}
 		/>
 		{t('ipLocationEnabled')}
 	</label>
@@ -178,8 +150,8 @@
 				type="checkbox"
 				role="switch"
 				class="size-4 accent-accent"
-				bind:checked={ipLoc.resolveDomains}
-				disabled={!ipLoc.enabled}
+				bind:checked={form.draft.resolveDomains}
+				disabled={!form.draft.enabled}
 				aria-describedby="ip-location-resolve-hint"
 			/>
 			{t('resolveDomains')}
@@ -193,34 +165,34 @@
 				type="checkbox"
 				role="switch"
 				class="size-4 accent-accent"
-				checked={ipLoc.resolveDomains || ipLoc.resolveProxyHosts}
-				onchange={(event) => (ipLoc.resolveProxyHosts = event.currentTarget.checked)}
-				disabled={!ipLoc.enabled || ipLoc.resolveDomains}
+				checked={form.draft.resolveDomains || form.draft.resolveProxyHosts}
+				onchange={(event) => (form.draft.resolveProxyHosts = event.currentTarget.checked)}
+				disabled={!form.draft.enabled || form.draft.resolveDomains}
 				aria-describedby="ip-location-proxy-hint"
 			/>
 			{t('resolveProxyHosts')}
 		</label>
 		<HelpTip
 			concept={t('resolveProxyHosts')}
-			text={ipLoc.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
+			text={form.draft.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
 		/>
 		<p id="ip-location-proxy-hint" class="sr-only">
-			{ipLoc.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
+			{form.draft.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
 		</p>
 	</div>
 	<div class="grid gap-4 md:grid-cols-2">
 		<Field
 			id="ip-location-country"
 			label={t('countrySource')}
-			changed={ipLoc.enabled && ipLoc.country !== sources.default_country}
-			onreset={() => (ipLoc.country = sources.default_country)}
+			changed={form.draft.enabled && form.draft.country !== sources.default_country}
+			onreset={() => (form.draft.country = sources.default_country)}
 		>
 			{#snippet children({ describedBy })}
 				<select
 					id="ip-location-country"
 					class="input font-mono text-[13px]"
-					bind:value={ipLoc.country}
-					disabled={!ipLoc.enabled}
+					bind:value={form.draft.country}
+					disabled={!form.draft.enabled}
 					aria-describedby={describedBy}
 				>
 					{@render sourceOptions(countryGroups, sources.default_country)}
@@ -230,15 +202,15 @@
 		<Field
 			id="ip-location-asn"
 			label={t('asnSource')}
-			changed={ipLoc.enabled && ipLoc.asn !== sources.default_asn}
-			onreset={() => (ipLoc.asn = sources.default_asn)}
+			changed={form.draft.enabled && form.draft.asn !== sources.default_asn}
+			onreset={() => (form.draft.asn = sources.default_asn)}
 		>
 			{#snippet children({ describedBy })}
 				<select
 					id="ip-location-asn"
 					class="input font-mono text-[13px]"
-					bind:value={ipLoc.asn}
-					disabled={!ipLoc.enabled}
+					bind:value={form.draft.asn}
+					disabled={!form.draft.enabled}
 					aria-describedby={describedBy}
 				>
 					{@render sourceOptions(asnGroups, sources.default_asn)}
@@ -248,15 +220,15 @@
 		<Field
 			id="ip-location-interval"
 			label={t('updateInterval')}
-			changed={ipLoc.enabled && ipLoc.interval !== ''}
-			onreset={() => (ipLoc.interval = '')}
+			changed={form.draft.enabled && form.draft.interval !== ''}
+			onreset={() => (form.draft.interval = '')}
 		>
 			{#snippet children({ describedBy })}
 				<select
 					id="ip-location-interval"
 					class="input"
-					bind:value={ipLoc.interval}
-					disabled={!ipLoc.enabled}
+					bind:value={form.draft.interval}
+					disabled={!form.draft.enabled}
 					aria-describedby={describedBy}
 				>
 					{#each intervals as value (value)}
@@ -269,15 +241,15 @@
 			id="ip-location-download"
 			label={t('downloadThrough')}
 			hint={t('downloadThroughHint')}
-			changed={ipLoc.enabled && ipLoc.downloadRule !== ''}
-			onreset={() => (ipLoc.downloadRule = '')}
+			changed={form.draft.enabled && form.draft.downloadRule !== ''}
+			onreset={() => (form.draft.downloadRule = '')}
 		>
 			{#snippet children({ describedBy })}
 				<select
 					id="ip-location-download"
 					class="input"
-					bind:value={ipLoc.downloadRule}
-					disabled={!ipLoc.enabled}
+					bind:value={form.draft.downloadRule}
+					disabled={!form.draft.enabled}
 					aria-describedby={describedBy}
 				>
 					<option value="">{t('downloadDirect')}</option>

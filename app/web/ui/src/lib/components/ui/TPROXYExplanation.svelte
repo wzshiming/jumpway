@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { t, type MessageKey } from '../../i18n.svelte';
-	import type { ProcessRule, TPROXYExplanation, TPROXYRule } from '../../types';
-	import { tproxyRows, tproxySets, type TPROXYRow } from '../../explainRules';
+	import { RULE_ACTIONS, tproxyGroups, tproxySets } from '../../explainRules';
+	import { t } from '../../i18n.svelte';
+	import type { TPROXYExplanation } from '../../types';
 	import MatchValue from '../inspect/MatchValue.svelte';
 	import RuleRef from '../inspect/RuleRef.svelte';
 	import NetworkBadge from '../stats/NetworkBadge.svelte';
@@ -14,47 +14,12 @@
 
 	let { explanation }: Props = $props();
 
-	const SYSTEM_ACTIONS: Record<TPROXYRule['action'], { label: MessageKey; tone: string }> = {
-		capture: { label: 'explainAction.redirect', tone: 'bg-accent-soft text-accent' },
-		pass: { label: 'explainAction.pass', tone: 'bg-surface-2 text-fg-muted' },
-		reject: { label: 'explainAction.reject', tone: 'bg-danger-soft text-danger' }
-	};
-	const PROCESS_ACTIONS: Record<ProcessRule['action'], { label: MessageKey; tone: string }> = {
-		capture: { label: 'explainAction.capture', tone: 'bg-accent-soft text-accent' },
-		pass: { label: 'explainAction.pass', tone: 'bg-surface-2 text-fg-muted' },
-		reject: { label: 'explainAction.reject', tone: 'bg-danger-soft text-danger' }
-	};
-
 	// The families the capture installs rules for; a socket or rule of fewer is marked with its own.
 	const families = $derived(explanation.families.map((family) => family.family));
 	const allSets = $derived(tproxySets(explanation));
 	const sets = $derived(new Map(allSets.map((set) => [set.name, [...set.ipv4, ...set.ipv6]])));
-	// One table when JumpWay decides alike for every family, else one for each family it decides
-	// alike, with the filter rules installed for those families. A group JumpWay decides no rule of
-	// has no JumpWay steps.
-	interface Group {
-		families: string[];
-		process: boolean;
-		rows: TPROXYRow[];
-	}
-	const groups = $derived.by((): Group[] => {
-		const entries = explanation.process.length
-			? explanation.process
-			: [{ families, rules: { rules: [], sets: [] } }];
-		return entries.map((entry) => {
-			const system =
-				entries.length > 1
-					? explanation.rules.filter((rule) =>
-							rule.families.some((family) => entry.families.includes(family))
-						)
-					: explanation.rules;
-			return {
-				families: entry.families,
-				process: entry.rules.rules.length > 0,
-				rows: tproxyRows(system, entry.rules.rules)
-			};
-		});
-	});
+	// The rule tables, one for each set of families JumpWay decides alike.
+	const groups = $derived(tproxyGroups(explanation));
 	let shown = $state(0);
 	const tab = $derived(Math.min(shown, Math.max(explanation.families.length - 1, 0)));
 
@@ -135,11 +100,11 @@
 													{network}
 												/>{' '}{/each}
 											<span
-												class="rounded px-1.5 py-0.5 font-medium whitespace-nowrap {SYSTEM_ACTIONS[
+												class="rounded px-1.5 py-0.5 font-medium whitespace-nowrap {RULE_ACTIONS[
 													entry.action
 												].tone}"
 											>
-												{t(SYSTEM_ACTIONS[entry.action].label, { port: entry.port ?? '' })}
+												{t(RULE_ACTIONS[entry.action].filter, { port: entry.port ?? '' })}
 											</span>
 											{#if only(entry.families)}
 												<span class="text-warning" data-family-only>{only(entry.families)}</span>
@@ -152,10 +117,10 @@
 								<td class="px-2 py-1 whitespace-nowrap" data-process-action>
 									{#if row.process}
 										<span
-											class="rounded px-1.5 py-0.5 font-medium {PROCESS_ACTIONS[row.process.action]
+											class="rounded px-1.5 py-0.5 font-medium {RULE_ACTIONS[row.process.action]
 												.tone}"
 										>
-											{t(PROCESS_ACTIONS[row.process.action].label)}
+											{t(RULE_ACTIONS[row.process.action].jumpway)}
 										</span>
 										{#if row.process.name}
 											<span class="ml-1"><RuleRef name={row.process.name} /></span>
@@ -203,14 +168,14 @@
 							<td class="px-2 py-1">–</td>
 							<td class="px-2 py-1">{t('explainOtherwise')}</td>
 							<td class="px-2 py-1 whitespace-nowrap">
-								<span class="rounded px-1.5 py-0.5 font-medium {SYSTEM_ACTIONS.pass.tone}">
-									{t(SYSTEM_ACTIONS.pass.label)}
+								<span class="rounded px-1.5 py-0.5 font-medium {RULE_ACTIONS.pass.tone}">
+									{t(RULE_ACTIONS.pass.filter)}
 								</span>
 							</td>
 							<td class="px-2 py-1 whitespace-nowrap">
 								{#if group.process}
-									<span class="rounded px-1.5 py-0.5 font-medium {PROCESS_ACTIONS.pass.tone}">
-										{t(PROCESS_ACTIONS.pass.label)}
+									<span class="rounded px-1.5 py-0.5 font-medium {RULE_ACTIONS.pass.tone}">
+										{t(RULE_ACTIONS.pass.jumpway)}
 									</span>
 								{:else}
 									–

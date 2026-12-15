@@ -65,6 +65,61 @@ export function tproxyRows(system: readonly TPROXYRule[], process: readonly Proc
 	return rows;
 }
 
+// One table of the TPROXY rules: for the families JumpWay decides alike, with the filter rules
+// installed for those families. process is false where JumpWay decides no rule: it takes no step.
+export interface TPROXYGroup {
+	families: string[];
+	process: boolean;
+	rows: TPROXYRow[];
+}
+
+// One table when JumpWay decides alike for every family, else one for each family it decides alike.
+export function tproxyGroups(explanation: TPROXYExplanation): TPROXYGroup[] {
+	const entries = explanation.process.length
+		? explanation.process
+		: [
+				{
+					families: explanation.families.map((family) => family.family),
+					rules: { rules: [], sets: [] }
+				}
+			];
+	return entries.map((entry) => {
+		const system =
+			entries.length > 1
+				? explanation.rules.filter((rule) =>
+						rule.families.some((family) => entry.families.includes(family))
+					)
+				: explanation.rules;
+		return {
+			families: entry.families,
+			process: entry.rules.rules.length > 0,
+			rows: tproxyRows(system, entry.rules.rules)
+		};
+	});
+}
+
+// How an action is shown: the packet filter redirects to JumpWay what JumpWay then captures.
+export const RULE_ACTIONS: Record<
+	ProcessRule['action'],
+	{ tone: string; filter: MessageKey; jumpway: MessageKey }
+> = {
+	capture: {
+		tone: 'bg-accent-soft text-accent',
+		filter: 'explainAction.redirect',
+		jumpway: 'explainAction.capture'
+	},
+	pass: {
+		tone: 'bg-surface-2 text-fg-muted',
+		filter: 'explainAction.pass',
+		jumpway: 'explainAction.pass'
+	},
+	reject: {
+		tone: 'bg-danger-soft text-danger',
+		filter: 'explainAction.reject',
+		jumpway: 'explainAction.reject'
+	}
+};
+
 // The sets both steps name, by family: the filter's, then any only JumpWay's rules name.
 export function tproxySets(explanation: TPROXYExplanation): TPROXYExplanation['sets'] {
 	const sets = [...explanation.sets];

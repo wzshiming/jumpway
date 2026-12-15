@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { t, type MessageKey } from '../../i18n.svelte';
-	import type { ProcessRule, ProcessRules } from '../../types';
+	import { RULE_ACTIONS } from '../../explainRules';
+	import { t } from '../../i18n.svelte';
+	import type { ProcessRules } from '../../types';
 	import MatchValue from '../inspect/MatchValue.svelte';
 	import RuleRef from '../inspect/RuleRef.svelte';
 	import NetworkBadge from '../stats/NetworkBadge.svelte';
@@ -16,12 +17,6 @@
 	}
 
 	let { process, none, listSets = true }: Props = $props();
-
-	const ACTIONS: Record<ProcessRule['action'], { label: MessageKey; tone: string }> = {
-		capture: { label: 'explainAction.capture', tone: 'bg-accent-soft text-accent' },
-		pass: { label: 'explainAction.pass', tone: 'bg-surface-2 text-fg-muted' },
-		reject: { label: 'explainAction.reject', tone: 'bg-danger-soft text-danger' }
-	};
 
 	const sets = $derived(new Map(process.sets.map((set) => [set.name, set.networks])));
 </script>
@@ -46,8 +41,8 @@
 							<td class="px-2 py-1 text-fg-subtle tabular-nums">{index + 1}</td>
 							<td class="px-2 py-1 font-mono whitespace-nowrap text-fg">{rule.rule}</td>
 							<td class="px-2 py-1 whitespace-nowrap">
-								<span class="rounded px-1.5 py-0.5 font-medium {ACTIONS[rule.action].tone}">
-									{t(ACTIONS[rule.action].label)}
+								<span class="rounded px-1.5 py-0.5 font-medium {RULE_ACTIONS[rule.action].tone}">
+									{t(RULE_ACTIONS[rule.action].jumpway)}
 								</span>
 								{#if rule.name}
 									<span class="ml-1"><RuleRef name={rule.name} /></span>
@@ -72,8 +67,8 @@
 						<td class="px-2 py-1">–</td>
 						<td class="px-2 py-1">{t('explainOtherwise')}</td>
 						<td class="px-2 py-1 whitespace-nowrap">
-							<span class="rounded px-1.5 py-0.5 font-medium {ACTIONS.pass.tone}">
-								{t(ACTIONS.pass.label)}
+							<span class="rounded px-1.5 py-0.5 font-medium {RULE_ACTIONS.pass.tone}">
+								{t(RULE_ACTIONS.pass.jumpway)}
 							</span>
 						</td>
 						<td class="px-2 py-1">{t('explainOtherwiseMatch')}</td>

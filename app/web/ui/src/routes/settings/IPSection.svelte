@@ -1,13 +1,10 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { busy } from '../../lib/busy.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import { configsApi } from '../../lib/api';
 	import { ipChanged, ipDraftFrom, ipSnapshot, readIP, type IPDraft } from '../../lib/ipSettings';
-	import type { WriteFailure } from '../../lib/settings';
 	import type { IP } from '../../lib/types';
-	import { writeSection } from './save';
+	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The IP families JumpWay uses; UDP, DNS, TUN and TPROXY follow the saved choice.
@@ -28,26 +25,19 @@
 		family = $bindable('')
 	}: Props = $props();
 
-	let ip = $state<IPDraft>(untrack(() => ipDraftFrom(stored, defaults)));
-	let baseline = $state(untrack(() => ipSnapshot(ip)));
-	let saving = $state(false);
-	let failure = $state<WriteFailure | null>(null);
-	const mods = $derived(ipChanged(ip, defaults));
+	const form = createSectionForm({
+		section: 'ip',
+		draftFrom: () => ipDraftFrom(stored, defaults),
+		snapshot: (draft: IPDraft) => ipSnapshot(draft),
+		read: (draft) => ({ ok: true, body: readIP(draft, defaults) }),
+		put: (body) => configsApi.updateIP(body),
+		ondirty: (value) => (dirty = value)
+	});
+	const mods = $derived(ipChanged(form.draft, defaults));
 
 	$effect.pre(() => {
-		dirty = ipSnapshot(ip) !== baseline;
-		family = (JSON.parse(baseline) as IPDraft).family;
+		family = (JSON.parse(form.baseline) as IPDraft).family;
 	});
-
-	async function save() {
-		if (busy.value) return;
-		await writeSection(
-			() => configsApi.updateIP(readIP(ip, defaults)),
-			(value) => (saving = value),
-			(value) => (failure = value),
-			() => (baseline = ipSnapshot(ip))
-		);
-	}
 </script>
 
 <SettingsForm
@@ -55,21 +45,26 @@
 	{shown}
 	title={t('ip')}
 	help={t('ipIntro')}
-	{failure}
+	failure={form.failure}
 	{dirty}
-	{saving}
-	onsave={() => void save()}
+	saving={form.saving}
+	onsave={() => void form.save()}
 >
 	<div class="grid items-start gap-4 sm:grid-cols-2">
 		<Field
 			id="ip-family"
 			changed={mods.family}
-			onreset={() => (ip = { ...ip, family: ipDraftFrom(null, defaults).family })}
+			onreset={() => form.reset('family', ipDraftFrom(null, defaults).family)}
 			label={t('ipFamily')}
 			help={t('ipFamilyHelp')}
 		>
 			{#snippet children({ describedBy })}
-				<select id="ip-family" class="input" bind:value={ip.family} aria-describedby={describedBy}>
+				<select
+					id="ip-family"
+					class="input"
+					bind:value={form.draft.family}
+					aria-describedby={describedBy}
+				>
 					<option value="">{t('ipFamily.both')}</option>
 					<option value="ipv4">{t('ipFamily.ipv4')}</option>
 					<option value="ipv6">{t('ipFamily.ipv6')}</option>

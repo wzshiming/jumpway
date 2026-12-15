@@ -11,7 +11,7 @@
 	import { router } from '../lib/router.svelte';
 	import { SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
 	import { isForward } from '../lib/rule';
-	import { SECTION_LABELS, settingsDirty } from '../lib/settingsSections.svelte';
+	import { cleanSections, SECTION_LABELS, settingsDirty } from '../lib/settingsSections.svelte';
 	import {
 		list,
 		type Address,
@@ -31,7 +31,7 @@
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
-	import { showSection } from './settings/save';
+	import { shownSection, showSection } from './settings/save';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
 	import TUNSection from './settings/TUNSection.svelte';
 	import UDPSection from './settings/UDPSection.svelte';
@@ -61,17 +61,12 @@
 	let loadError = $state.raw<unknown>(null);
 	let controller: AbortController | null = null;
 	// Which sections hold unsaved edits, as each section reports them.
-	let dirtyBy = $state(
-		Object.fromEntries(SETTINGS_SECTIONS.map((key) => [key, false])) as Record<
-			SettingsSection,
-			boolean
-		>
-	);
+	let dirtyBy = $state(cleanSections());
 	// The family the saved IP settings keep, which UDP, DNS, TUN and TPROXY follow; '' keeps both.
 	let keptFamily = $state<IPDraft['family']>('');
 	let container = $state<HTMLElement | null>(null);
 
-	const section = $derived<SettingsSection>(router.route.section || 'web-ui');
+	const section = $derived(shownSection());
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
 	const sectionHelp = $derived<Record<SettingsSection, string | null>>({
