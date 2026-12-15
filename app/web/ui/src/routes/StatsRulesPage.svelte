@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { configsApi, errorMessage, isAborted } from '../lib/api';
+	import { errorMessage } from '../lib/api';
 	import ChainFlow, { type HopStage } from '../lib/components/rules/ChainFlow.svelte';
 	import VirtualPeers from '../lib/components/rules/VirtualPeers.svelte';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
@@ -23,6 +23,7 @@
 	import { router } from '../lib/router.svelte';
 	import { statsRoute } from '../lib/routes';
 	import { forwardTarget, isForward, listenAddress } from '../lib/rule';
+	import { RuleList } from '../lib/ruleList.svelte';
 	import { stats } from '../lib/stats.svelte';
 	import {
 		DEFAULT_RULE_SORT,
@@ -38,47 +39,21 @@
 	} from '../lib/statsRows';
 	import { status } from '../lib/status.svelte';
 	import { trend } from '../lib/trend.svelte';
-	import { list, type Rule } from '../lib/types';
+	import { list } from '../lib/types';
 	import { normalizeWay } from '../lib/way';
 
-	let rules = $state.raw<Rule[] | null>(null);
-	let error = $state.raw<unknown>(null);
-	let loading = $state(false);
-	let controller: AbortController | null = null;
-
-	function load() {
-		controller?.abort();
-		const own = new AbortController();
-		controller = own;
-		loading = true;
-		error = null;
-		configsApi
-			.listRules(own.signal)
-			.then(
-				(value) => {
-					if (controller === own) rules = list(value);
-				},
-				(reason: unknown) => {
-					if (controller === own && !isAborted(reason)) error = reason;
-				}
-			)
-			.finally(() => {
-				if (controller !== own) return;
-				controller = null;
-				loading = false;
-			});
-	}
+	const ruleList = new RuleList();
 
 	onMount(() => {
-		load();
+		ruleList.load();
 		const unsubscribe = stats.subscribe();
 		return () => {
-			controller?.abort();
-			controller = null;
+			ruleList.abort();
 			unsubscribe();
 		};
 	});
 
+	const rules = $derived(ruleList.rules);
 	const runtimeRules = $derived(list(status.data?.rules));
 	const snapshotRules = $derived(list(stats.data?.rules));
 	const rows = $derived(buildRows(rules, runtimeRules, snapshotRules));
@@ -133,10 +108,10 @@
 	<StatsToolbar />
 </PageHeader>
 
-<section aria-label={t('stats')} aria-busy={loading}>
-	{#if error}
-		<Banner kind="error" title={errorMessage(error)} message={null}>
-			<Button variant="secondary" onclick={load}>{t('retry')}</Button>
+<section aria-label={t('stats')} aria-busy={ruleList.loading}>
+	{#if ruleList.error}
+		<Banner kind="error" title={errorMessage(ruleList.error)} message={null}>
+			<Button variant="secondary" onclick={ruleList.load}>{t('retry')}</Button>
 		</Banner>
 	{/if}
 	{#if stats.error}
@@ -154,7 +129,7 @@
 		{/snippet}
 	</ListControls>
 	{#if !ready}
-		{#if !error && !stats.error}
+		{#if !ruleList.error && !stats.error}
 			<SkeletonRows />
 		{/if}
 	{:else if shown.length === 0}

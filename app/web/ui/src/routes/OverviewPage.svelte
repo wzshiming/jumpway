@@ -2,59 +2,33 @@
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import IconPlus from '~icons/lucide/plus';
-	import { configsApi, errorMessage, isAborted } from '../lib/api';
+	import { errorMessage } from '../lib/api';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { NEW_RULE_ROUTE } from '../lib/routes';
 	import { ruleActions } from '../lib/ruleActions';
+	import { RuleList } from '../lib/ruleList.svelte';
 	import { stats } from '../lib/stats.svelte';
 	import { status } from '../lib/status.svelte';
-	import { list, type Rule } from '../lib/types';
+	import { list } from '../lib/types';
 	import KpiStrip from './overview/KpiStrip.svelte';
 	import RuleCard from './overview/RuleCard.svelte';
 	import RuleCardSkeleton from './overview/RuleCardSkeleton.svelte';
 
-	let rules = $state.raw<Rule[] | null>(null);
-	let error = $state.raw<unknown>(null);
-	let loading = $state(false);
-	let controller: AbortController | null = null;
+	const ruleList = new RuleList();
 	// Names with a write or a delete question in flight; only their own switch and Delete wait.
 	const pending = new SvelteSet<string>();
 	// Aborted when the page is left: a re-read still in flight then never becomes a write.
 	const scope = new AbortController();
 
-	function load() {
-		controller?.abort();
-		const own = new AbortController();
-		controller = own;
-		loading = true;
-		error = null;
-		configsApi
-			.listRules(own.signal)
-			.then(
-				(value) => {
-					if (controller === own) rules = list(value);
-				},
-				(reason: unknown) => {
-					if (controller === own && !isAborted(reason)) error = reason;
-				}
-			)
-			.finally(() => {
-				if (controller !== own) return;
-				controller = null;
-				loading = false;
-			});
-	}
-
 	onMount(() => {
-		load();
+		ruleList.load();
 		const unsubscribe = stats.subscribe();
 		return () => {
 			scope.abort();
-			controller?.abort();
-			controller = null;
+			ruleList.abort();
 			unsubscribe();
 		};
 	});
@@ -64,21 +38,22 @@
 		pending,
 		// What the backend now stores replaces the overview's copy; after unmount nothing is touched.
 		adopt(stored) {
-			if (scope.signal.aborted || !rules) return;
-			rules = rules.map((rule) => (rule.name === stored.name ? stored : rule));
+			if (scope.signal.aborted || !ruleList.rules) return;
+			ruleList.rules = ruleList.rules.map((rule) => (rule.name === stored.name ? stored : rule));
 			void status.refresh();
 			// A list read still open was asked before this write: its answer may predate it, so ask again.
-			if (controller) load();
+			if (ruleList.reading) ruleList.load();
 		},
 		forget(name) {
-			if (!rules) return;
-			rules = rules.filter((rule) => rule.name !== name);
+			if (!ruleList.rules) return;
+			ruleList.rules = ruleList.rules.filter((rule) => rule.name !== name);
 			void status.refresh();
-			load();
+			ruleList.load();
 		},
-		reload: load
+		reload: ruleList.load
 	});
 
+	const rules = $derived(ruleList.rules);
 	const runtimeRules = $derived(list(status.data?.rules));
 	const runtimeOf = (name: string) => runtimeRules.find((rule) => rule.name === name) ?? null;
 	const statsOf = (name: string) =>
@@ -90,10 +65,10 @@
 <KpiStrip {rules} />
 
 <!-- @container: the grid fills 18rem columns into the width beside the sidebar, not the viewport. -->
-<section class="@container pt-5" aria-label={t('rules')} aria-busy={loading}>
-	{#if error}
-		<Banner kind="error" title={errorMessage(error)} message={null}>
-			<Button variant="secondary" onclick={load}>{t('retry')}</Button>
+<section class="@container pt-5" aria-label={t('rules')} aria-busy={ruleList.loading}>
+	{#if ruleList.error}
+		<Banner kind="error" title={errorMessage(ruleList.error)} message={null}>
+			<Button variant="secondary" onclick={ruleList.load}>{t('retry')}</Button>
 		</Banner>
 	{:else}
 		{#if !rules}
