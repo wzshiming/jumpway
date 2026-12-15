@@ -18,7 +18,7 @@ require (
 	github.com/wzshiming/anyproxy v0.10.0
 	github.com/wzshiming/bridge v0.15.0
 	github.com/wzshiming/cmux v0.6.0
-	github.com/wzshiming/elevate v0.0.0-20261215103124-8d9297eac189
+	github.com/wzshiming/elevate v0.0.0-20261215103614-a60e48989398
 	github.com/wzshiming/hostmatcher v0.0.3
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
