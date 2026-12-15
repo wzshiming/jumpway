@@ -48,10 +48,7 @@ type exit struct {
 // worker calls it, so a.runtimes needs no lock.
 func (a *Engine) reload() error {
 	log.Info(i18n.ReloadConfig())
-	conf, err := a.store.Load()
-	if err == nil {
-		err = config.Validate(conf)
-	}
+	conf, err := a.loadValidConfig()
 	if err != nil {
 		return a.failReload(err)
 	}
@@ -73,30 +70,74 @@ func (a *Engine) reload() error {
 		policy.dnsRule = &rule
 	}
 	tunRule, tproxyRule := a.syncCapture(conf.Capture, conf.Rules)
-	captureRule, captureMode, label := "", "", ""
-	var routes netset.Prefixes
+	capture := a.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	enabled, fingerprints := ruleInputs{
+		rules:           conf.Rules,
+		noProxy:         noProxy,
+		udp:             conf.UDP,
+		dns:             conf.DNS,
+		ip:              conf.IP,
+		captureRule:     capture.rule,
+		captureMode:     capture.mode,
+		captureSettings: captureSettings(capture.mode, conf),
+	}.enabled()
+	if capture.rule != "" {
+		a.updateCapture(fingerprints, capture.rule, capture.label, policy.plan)
+	}
+	a.stopStaleRules(fingerprints)
+	a.tunRoutes.store(capture.routes)
+	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
+
+	failures := a.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
+	if err := a.configureGeo(conf, policy); err != nil {
+		failures = append(failures, err)
+	}
+	err = a.collectReloadFailures(failures)
+	a.updateStatus()
+	return err
+}
+
+// loadValidConfig loads the stored config and validates it.
+func (a *Engine) loadValidConfig() (*config.Config, error) {
+	conf, err := a.store.Load()
+	if err == nil {
+		err = config.Validate(conf)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return conf, nil
+}
+
+// reloadCapture is the capture a reload selected: the rule serving it, its mode and log label, and, for a TUN, the
+// routes it captures.
+type reloadCapture struct {
+	rule, mode, label string
+	routes            netset.Prefixes
+}
+
+// capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
+func (a *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
-		policy.plan = tunPlan(noProxy, conf.TUN)
-		routes = netset.PrefixesOf(policy.plan.tun.Routes...)
+		policy.plan = tunPlan(policy.noProxy, conf.TUN)
+		routes := netset.PrefixesOf(policy.plan.tun.Routes...)
 		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
 		a.tunRoutes.store(a.tunRoutes.load().Union(routes))
 		policy.routes = a.tunRoutes.load
 		policy.base = bypassBase(policy.routes)
-		captureRule, captureMode, label = tunRule, config.CaptureTUN, "TUN"
+		return reloadCapture{rule: tunRule, mode: config.CaptureTUN, label: "TUN", routes: routes}
 	case tproxyRule != "":
-		policy.plan = tproxyPlan(noProxy, conf.TPROXY)
+		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY)
 		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
-		captureRule, captureMode, label = tproxyRule, config.CaptureTPROXY, "TPROXY"
+		return reloadCapture{rule: tproxyRule, mode: config.CaptureTPROXY, label: "TPROXY"}
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf))
-	if captureRule != "" {
-		a.updateCapture(fingerprints, captureRule, label, policy.plan)
-	}
-	a.stopStaleRules(fingerprints)
-	a.tunRoutes.store(routes)
-	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
+	return reloadCapture{}
+}
 
+// startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
+// capture, and returns the first listen errors they report within firstEventTimeout.
+func (a *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy exit, tunRule, tproxyRule string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
@@ -107,13 +148,13 @@ func (a *Engine) reload() error {
 		rulePolicy := policy
 		rulePolicy.tun = rule.Name == tunRule
 		rulePolicy.tproxy = rule.Name == tproxyRule
-		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], rulePolicy)
+		firsts[index] = a.startRule(rule, states[index], fingerprints[rule.Name], rulePolicy)
 	}
-	failures := collectFirstErrors(enabled, firsts, timer.C)
-	if err := a.configureGeo(conf, policy); err != nil {
-		failures = append(failures, err)
-	}
+	return collectFirstErrors(enabled, firsts, timer.C)
+}
 
+// collectReloadFailures joins failures with the web UI's listen error and the observer's rebuild error.
+func (a *Engine) collectReloadFailures(failures []error) error {
 	a.mu.Lock()
 	webErr := a.webErr
 	a.mu.Unlock()
@@ -123,7 +164,6 @@ func (a *Engine) reload() error {
 	if err := a.refresh(); err != nil {
 		failures = append(failures, err)
 	}
-	a.updateStatus()
 	return errors.Join(failures...)
 }
 
@@ -145,21 +185,49 @@ func (a *Engine) failReload(err error) error {
 	return configError{err}
 }
 
-// enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
-// captureMode "tun" or "tproxy") selected every rule also folds in the mode, and the selected rule a marker of its mode
-// with the settings of the capture that it cannot change while it runs, captureSettings. What the capture changes in
-// place, its routes and rules, see capturePlan, restarts no rule: the bypass of every rule follows the routes.
+// ruleInputs are the config settings a reload fingerprints its rules with, see enabled.
+type ruleInputs struct {
+	rules   []config.Rule
+	noProxy []string
+	udp     config.UDP
+	dns     config.DNS
+	ip      config.IP
+	// captureRule, unless empty, is the rule serving the TUN or TPROXY entry, of captureMode "tun" or "tproxy", and
+	// captureSettings the settings of that capture it cannot change while it runs.
+	captureRule     string
+	captureMode     string
+	captureSettings string
+}
+
+// enabledRules is ruleInputs.enabled with the inputs as separate arguments.
 func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
-	capture := captureRule != ""
-	enabled := make([]config.Rule, 0, len(rules))
-	fingerprints := make(map[string]string, len(rules))
-	noProxyJSON, _ := json.Marshal(noProxy)
-	udpJSON, _ := json.Marshal(udp)
+	return ruleInputs{
+		rules:           rules,
+		noProxy:         noProxy,
+		udp:             udp,
+		dns:             dns,
+		ip:              ip,
+		captureRule:     captureRule,
+		captureMode:     captureMode,
+		captureSettings: captureSettings,
+	}.enabled()
+}
+
+// enabled drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy list and the udp options
+// (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule
+// selected every rule also folds in the capture mode, and the selected rule a marker of its mode with the capture
+// settings. What the capture changes in place, its routes and rules, see capturePlan, restarts no rule: the bypass of
+// every rule follows the routes.
+func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
+	capture := in.captureRule != ""
+	enabled := make([]config.Rule, 0, len(in.rules))
+	fingerprints := make(map[string]string, len(in.rules))
+	noProxyJSON, _ := json.Marshal(in.noProxy)
+	udpJSON, _ := json.Marshal(in.udp)
 	// The DNS queries go through the way of the rule dns.rule names, which changes with it.
 	var dnsForward *config.Forward
-	for _, rule := range rules {
-		if dns.Rule != "" && rule.Name == dns.Rule {
+	for _, rule := range in.rules {
+		if in.dns.Rule != "" && rule.Name == in.dns.Rule {
 			dnsForward = &rule.Forward
 		}
 	}
@@ -167,8 +235,8 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 		DNS        config.DNS
 		DNSForward *config.Forward
 		IP         config.IP
-	}{dns, dnsForward, ip})
-	for _, rule := range rules {
+	}{in.dns, dnsForward, in.ip})
+	for _, rule := range in.rules {
 		if rule.Disabled {
 			continue
 		}
@@ -178,15 +246,15 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 		if rule.Forward.IsProxy() {
 			fingerprint += string(noProxyJSON)
 		}
-		if rule.Forward.IsProxy() || rule.Name == captureRule {
+		if rule.Forward.IsProxy() || rule.Name == in.captureRule {
 			fingerprint += string(udpJSON)
 		}
 		if capture {
-			fingerprint += captureMode
+			fingerprint += in.captureMode
 		}
-		if rule.Name == captureRule {
+		if rule.Name == in.captureRule {
 			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries, by the IP families.
-			fingerprint += captureMode + captureSettings + string(dnsJSON)
+			fingerprint += in.captureMode + in.captureSettings + string(dnsJSON)
 		}
 		fingerprints[rule.Name] = fingerprint
 	}
