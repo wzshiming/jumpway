@@ -6,7 +6,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -47,6 +46,7 @@ type Engine struct {
 	// actions is the queue of the actions worker, which serializes every change.
 	actions chan func()
 	store   *config.Store
+	// web is the handler the web UI serves; see webui.go.
 	web     http.Handler
 	metrics *metrics.Registry
 	// geo locates IP addresses for the web UI, and is where geographic routing will look them up.
@@ -83,9 +83,6 @@ type Engine struct {
 
 	// mu guards the fields from here up to halted, which is atomic.
 	mu sync.Mutex
-	// webListener is the web UI's listener while it listens, and webErr why it does not.
-	webListener net.Listener
-	webErr      error
 	webUIState
 	// lastErr is why the last reload applied nothing.
 	lastErr  error
@@ -110,18 +107,6 @@ type Engine struct {
 	// halted is set by Stop before it takes mu, so that a start under mu that comes after it sees it: a retry that
 	// was under way when Stop came then leaves nothing running.
 	halted atomic.Bool
-}
-
-// webUIState is the rest of the web UI listener's state, which no reload or capture code reads; guarded by Engine.mu.
-type webUIState struct {
-	// webListenAddress is the configured address, and webAddress the bound one, or the configured one before it
-	// binds, made dialable.
-	webListenAddress string
-	webAddress       string
-	webServer        *http.Server
-	// webAttempt counts the failures in a row of the web UI, and webRetry is its next listen; see recover.go.
-	webAttempt int
-	webRetry   *time.Timer
 }
 
 var _ api.Runtime = (*Engine)(nil)
@@ -153,9 +138,6 @@ func (e *Engine) Geo() *geoip.Resolver { return e.geo }
 // SetObserver makes o told of every reload and status change; call it before Init.
 func (e *Engine) SetObserver(o Observer) { e.observer = o }
 
-// SetWebHandler makes the web UI listener serve h; call it before Start.
-func (e *Engine) SetWebHandler(h http.Handler) { e.web = h }
-
 // Init creates the config unless it exists and starts the metrics and the actions worker.
 func (e *Engine) Init() error {
 	if err := e.store.Init(); err != nil {
@@ -170,16 +152,6 @@ func (e *Engine) Init() error {
 	return nil
 }
 
-func (e *Engine) startWorker() {
-	e.workerOnce.Do(func() {
-		go func() {
-			for fn := range e.actions {
-				fn()
-			}
-		}()
-	})
-}
-
 // Start turns the system proxy off, unless the engine leaves it alone, and applies the config, on the actions worker.
 func (e *Engine) Start() {
 	e.do(func() {
@@ -188,119 +160,6 @@ func (e *Engine) Start() {
 		}
 		_ = e.reload()
 	})
-}
-
-// Do runs fn on the actions worker, which serializes every change, without waiting for it.
-func (e *Engine) Do(fn func()) { e.do(fn) }
-
-// do runs fn on a dedicated worker so callers, such as menu callbacks, neither block the UI
-// thread nor overlap with each other.
-func (e *Engine) do(fn func()) {
-	go func() {
-		e.actions <- fn
-	}()
-}
-
-// doSync runs fn on the actions worker and waits; never call it from the worker itself.
-func (e *Engine) doSync(fn func() error) error {
-	result := make(chan error, 1)
-	e.actions <- func() {
-		result <- fn()
-	}
-	return <-result
-}
-
-// Reload applies the stored config on the actions worker and waits for it.
-func (e *Engine) Reload() error {
-	return e.doSync(e.reload)
-}
-
-// ReloadAsync applies the stored config on the actions worker without waiting.
-func (e *Engine) ReloadAsync() {
-	e.do(func() { _ = e.reload() })
-}
-
-// SelectSystemProxy points the system proxy at the named local HTTP proxy rule, or turns it off for an empty name, on the actions worker.
-func (e *Engine) SelectSystemProxy(name string) {
-	e.do(func() { e.selectSystemProxy(name) })
-}
-
-// SelectTUN makes the named rule carry the TUN entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (e *Engine) SelectTUN(name string) {
-	e.do(func() { e.selectTUN(name) })
-}
-
-// SelectTPROXY makes the named rule carry the TPROXY entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (e *Engine) SelectTPROXY(name string) {
-	e.do(func() { e.selectTPROXY(name) })
-}
-
-// Status is what the user interfaces show of the runtime: the web UI listener and every enabled rule.
-func (e *Engine) Status() api.Status {
-	e.mu.Lock()
-	snapshot, listening := e.snapshot(), e.webListener != nil
-	e.mu.Unlock()
-	return snapshot.status(listening)
-}
-
-// Snapshot is the state a user interface shows, copied.
-func (e *Engine) Snapshot() Snapshot {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.snapshot()
-}
-
-// snapshot is Snapshot; call it with mu held.
-func (e *Engine) snapshot() Snapshot {
-	snapshot := Snapshot{
-		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
-		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
-		Rules: make([]Rule, 0, len(e.rules)),
-	}
-	for _, rule := range e.rules {
-		snapshot.Rules = append(snapshot.Rules, *rule)
-	}
-	return snapshot
-}
-
-// status is the api.Status of s, whose web UI has a listener when listening is true.
-func (s Snapshot) status(listening bool) api.Status {
-	status := api.Status{
-		Address: s.WebAddress,
-		Running: listening && s.WebErr == nil,
-		Rules:   make([]api.RuleStatus, 0, len(s.Rules)),
-	}
-	if s.LastErr != nil {
-		status.Error = s.LastErr.Error()
-	} else if s.WebErr != nil {
-		status.Error = s.WebErr.Error()
-	}
-	for _, rule := range s.Rules {
-		state := api.RuleStatus{
-			Name:    rule.Name,
-			Address: rule.Address,
-			Tun:     rule.Tun,
-			TProxy:  rule.TProxy,
-			Target:  rule.Target,
-			Remote:  rule.Remote,
-			Running: rule.Running,
-			Attempt: rule.Attempt,
-		}
-		if rule.Err != nil {
-			state.Error = rule.Err.Error()
-		}
-		status.Rules = append(status.Rules, state)
-	}
-	return status
-}
-
-// WebURL is the URL of the web UI.
-func (e *Engine) WebURL() string { return e.webURL() }
-
-func (e *Engine) webURL() string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return "http://" + e.webAddress
 }
 
 // formatAddress replaces an unspecified host with loopback so the address is dialable from this machine.
@@ -313,32 +172,6 @@ func formatAddress(address string) string {
 		host = "127.0.0.1"
 	}
 	return net.JoinHostPort(host, port)
-}
-
-// refresh tells the observer of a reload, after putting the system proxy back on the selected rule's address; an error
-// is recorded with the reload's.
-func (e *Engine) refresh() error {
-	// With no observer it returns before restoring the system proxy: the headless service, which has none, relies on
-	// this to leave the system proxy alone.
-	if e.observer == nil {
-		return nil
-	}
-	e.restoreSystemProxy()
-	err := e.observer.Rebuild()
-	if err == nil {
-		return nil
-	}
-	e.mu.Lock()
-	e.lastErr = errors.Join(e.lastErr, err)
-	e.mu.Unlock()
-	return err
-}
-
-// updateStatus tells the observer the status changed.
-func (e *Engine) updateStatus() {
-	if e.observer != nil {
-		e.observer.Update()
-	}
 }
 
 // Stopped reports whether Stop ran.
