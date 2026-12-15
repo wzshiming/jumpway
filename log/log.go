@@ -81,20 +81,24 @@ func Close() error {
 }
 
 func Error(err error, msg string, keysAndValues ...any) {
+	// The line is logged under the lock, in order with the others; the alert, which can block, is shown after.
 	mu.RLock()
-	defer mu.RUnlock()
-
 	logger.Error(msg, append([]any{"err", err}, keysAndValues...)...)
-	if noAlerts {
+	quiet := noAlerts
+	mu.RUnlock()
+
+	if quiet {
 		return
 	}
 	var detail string
 	if err != nil {
 		detail = err.Error()
 	}
-	e := sysnotify.Alert(jumpway.AppName+" "+msg, detail, "")
-	if e != nil {
+	if e := sysnotify.Alert(jumpway.AppName+" "+msg, detail, ""); e != nil {
+		// Logged to the current logger, as a Redirect while the alert showed closed the one before.
+		mu.RLock()
 		logger.Error(i18n.Alert(msg), "err", e)
+		mu.RUnlock()
 	}
 }
 
