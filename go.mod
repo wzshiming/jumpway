@@ -35,6 +35,7 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
+	github.com/wzshiming/tproxy v0.0.0-20261215035008-effc63c2c95c
 	github.com/wzshiming/tun v0.0.0-20261215034944-f3a93263a15f
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
@@ -75,6 +76,7 @@ require (
 	github.com/wzshiming/netflow/defaultroute v0.0.0-20261214083439-13d5704fccdb // indirect
 	github.com/wzshiming/sni v0.0.10 // indirect
 	github.com/wzshiming/trie v0.4.0 // indirect
+	github.com/wzshiming/windivert v0.0.0-20261209073724-555dcabf92a6 // indirect
 	github.com/wzshiming/wintun v0.0.0-20261106175824-f7950ee936b8 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20250711185948-6ae5c78190dc // indirect

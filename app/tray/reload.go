@@ -27,21 +27,25 @@ import (
 const firstEventTimeout = 2 * time.Second
 
 // exit is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
-// destinations a TUN captures, and whether the rule serves the TUN entry.
+// destinations a TUN captures, how direct UDP leaves while a capture runs, and whether the rule serves the TUN or the TPROXY entry.
 type exit struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
 	base    permuteproxy.Network
 	capture []netip.Prefix
-	// udp is how the TUN entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
+	// packet, unless nil, opens direct UDP sockets in place of Direct(capture).
+	packet netflow.PacketListener
+	// udp is how the TUN or TPROXY entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
 	udp config.UDP
-	// dns is how the TUN entry serves the DNS queries it captures.
+	// dns is how the TUN or TPROXY entry serves the DNS queries it captures.
 	dns config.DNS
-	// ip is the IP families the traffic the TUN entry captures uses.
+	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
 	ip config.IP
-	// tunSettings configure the TUN.
-	tunSettings config.TUN
-	tun         bool
+	// tunSettings and tproxySettings configure the TUN and the TPROXY capture.
+	tunSettings    config.TUN
+	tproxySettings config.TPROXY
+	tun            bool
+	tproxy         bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -69,17 +73,25 @@ func (a *App) reload() error {
 	a.mu.Lock()
 	a.noProxy = noProxy
 	a.mu.Unlock()
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN}
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN, tproxySettings: conf.TPROXY}
 	tunRule := a.syncTUNSelection(conf.Rules)
+	tproxyRule := a.syncTPROXYSelection(conf.Rules)
 	var capture []netip.Prefix
+	captureRule, captureMode := "", ""
 	var captureSettings []byte
-	if tunRule != "" {
+	switch {
+	case tunRule != "":
 		capture = tunConfig(noProxy, conf.TUN).Routes
 		policy.base = bypassBase(capture)
 		policy.capture = capture
+		captureRule, captureMode = tunRule, "tun"
 		captureSettings, _ = json.Marshal(conf.TUN)
+	case tproxyRule != "":
+		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
+		captureRule, captureMode = tproxyRule, "tproxy"
+		captureSettings, _ = json.Marshal(conf.TPROXY)
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, tunRule, string(captureSettings), capture)
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, string(captureSettings), capture)
 	a.stopStaleRules(fingerprints)
 	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
@@ -92,6 +104,7 @@ func (a *App) reload() error {
 		}
 		rulePolicy := policy
 		rulePolicy.tun = rule.Name == tunRule
+		rulePolicy.tproxy = rule.Name == tproxyRule
 		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], rulePolicy)
 	}
 	failures := collectFirstErrors(enabled, firsts, timer.C)
@@ -131,9 +144,10 @@ func (a *App) failReload(err error) error {
 }
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN rule (captureRule)
-// selected every rule also folds in the list and capture, and the selected rule the TUN settings (captureSettings).
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
+// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
+// captureMode "tun" or "tproxy") selected every rule also folds in the list, the mode and capture,
+// and the selected rule a marker of its mode.
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
 	tun := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
@@ -158,11 +172,11 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 			fingerprint += string(udpJSON)
 		}
 		if tun {
-			fingerprint += string(captureJSON)
+			fingerprint += captureMode + string(captureJSON)
 		}
 		if rule.Name == captureRule {
 			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries, by the IP families.
-			fingerprint += captureSettings + string(dnsJSON)
+			fingerprint += captureMode + captureSettings + string(dnsJSON)
 		}
 		fingerprints[rule.Name] = fingerprint
 	}
@@ -235,7 +249,7 @@ func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, 
 	report := a.ruleReporter(ctx, rule, state, first)
 	listen, serve, dialer, err := a.buildRule(ctx, rule, policy)
 	var udpListen netflow.PacketListener
-	if err == nil && policy.tun {
+	if err == nil && (policy.tun || policy.tproxy) {
 		udpListen = newUDPListenConfig(rule, policy, dialer, a.metrics.Rule(rule.Name).WrapPacketConn, true)
 	}
 	if err != nil {
@@ -245,7 +259,7 @@ func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, 
 		return first
 	}
 	// Read on the actions worker so that replacing openTUN between reloads cannot race.
-	open := a.openTUN
+	open, runTPROXY := a.openTUN, a.runTPROXY
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
@@ -253,10 +267,17 @@ func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, 
 		tcpCtx, stopTCP := context.WithCancel(ctx)
 		defer stopTCP()
 		tcpDone := make(chan struct{})
+		var capture func() error
+		switch {
+		case policy.tun:
+			capture = func() error { return a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy) }
+		case policy.tproxy:
+			capture = func() error { return a.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy) }
+		}
 		var tun sync.WaitGroup
-		if policy.tun {
+		if capture != nil {
 			tun.Go(func() {
-				err := a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy)
+				err := capture()
 				if ctx.Err() != nil {
 					return
 				}

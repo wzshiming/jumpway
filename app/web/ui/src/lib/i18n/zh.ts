@@ -51,6 +51,7 @@ export const zh = {
 	cipherRequired: 'Shadowsocks 需要加密方式。',
 	passwordRequired: 'Shadowsocks 需要密码。',
 	tun: 'TUN',
+	tproxy: 'TPROXY',
 	udp: 'UDP',
 	reset: '重置',
 	resetField: '将{field}恢复为默认值',
@@ -62,7 +63,7 @@ export const zh = {
 	'udpMode.direct': '直连',
 	'udpMode.block': '阻止',
 	udpModeHelp:
-		'经由出口链路：通过承载它的规则的出口链路发出。直连：由本机直接发出，绕过 TUN 捕获。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：TUN 的 UDP 经由出口链路，SOCKS5 监听器则从自己的套接字中继 UDP ASSOCIATE，不经出口链路。捕获的 DNS 查询（53 端口）改按 DNS 模式处理。',
+		'经由出口链路：通过承载它的规则的出口链路发出。直连：由本机直接发出，绕过 TUN 和 TPROXY 捕获。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：TUN 和 TPROXY 的 UDP 经由出口链路，SOCKS5 监听器则从自己的套接字中继 UDP ASSOCIATE，不经出口链路。捕获的 DNS 查询（53 端口）改按 DNS 模式处理。',
 	udpNat: 'UDP NAT 类型',
 	'udpNat.auto': '自动',
 	'udpNat.fullCone': '全锥形',
@@ -75,7 +76,7 @@ export const zh = {
 	'dnsMode.tcp': 'DNS over TCP',
 	'dnsMode.udp': 'UDP',
 	dnsModeHelp:
-		'DNS over TCP：TUN 捕获的 DNS 查询（UDP 53 端口）经由承载它的规则的出口链路以 TCP 转发。UDP：与该规则的其他 UDP 一样处理。',
+		'DNS over TCP：TUN 或 TPROXY 捕获的 DNS 查询（UDP 53 端口）经由承载它的规则的出口链路以 TCP 转发。UDP：与该规则的其他 UDP 一样处理。',
 	dnsServer: 'DNS 服务器',
 	dnsServerPlaceholder: '查询原本发往的服务器',
 	dnsServerHelp: '所有查询都发往此主机:端口，而不是原本的服务器。仅用于 DNS over TCP。',
@@ -88,9 +89,9 @@ export const zh = {
 	ipFamilyHelp:
 		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；使用 DNS over TCP 时应答也会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。',
 	udpScope:
-		'用于 TUN 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
-	ipScope: '用于 TUN 捕获的连接，无论由哪条规则承载。',
-	dnsScope: '用于 TUN 捕获的 DNS 查询，无论由哪条规则承载。',
+		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
+	ipScope: '用于 TUN 和 TPROXY 捕获的连接，无论由哪条规则承载。',
+	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
 	tunScope: '用于 TUN 打开的虚拟网卡。保持本机默认值的项不会写入配置。',
 	tunName: '网卡名称',
 	tunNameHelp:
@@ -107,7 +108,7 @@ export const zh = {
 		'仅 Linux。默认情况下，比默认路由更具体的路由（如局域网或 VPN 的路由）所覆盖的目标不进入 TUN；严格模式下规则路由的目标一律进入 TUN。',
 	tunRules: '规则',
 	tunRulesHelp:
-		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和“集合”中定义的集合。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行叠加网络 100.64.0.0/10、fd7a:115c:a1e0::/48 和 @no_proxy，捕获其余全部 TCP 和 UDP。',
+		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行叠加网络 100.64.0.0/10、fd7a:115c:a1e0::/48 和 @no_proxy，捕获其余全部 TCP 和 UDP。',
 	tunSets: '集合',
 	tunSetsHelp:
 		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
@@ -115,6 +116,10 @@ export const zh = {
 	tunExplainHelp:
 		'按当前设置（含未保存的修改）由规则生成的进入 TUN 的路由，以及 JumpWay 对路由进来的连接仍要按顺序判定的规则。不会应用任何改动。',
 	tunExplainProcessNone: '无：路由进来的连接全部经由规则的出口链。',
+	tproxyExplain: '生成的系统规则',
+	tproxyExplainHelp:
+		'按当前设置（含未保存的修改）在所选后端（可以是其他系统的）的包过滤中安装的内容，以及 JumpWay 对捕获的连接仍要按顺序判定的规则。不会安装任何东西。65001 起的端口代表由系统分配的端口。',
+	tproxyExplainProcessNone: '无：包过滤捕获的连接全部经由规则的出口链。',
 	explainRun: '生成',
 	explainAgain: '重新生成',
 	explainStale: '设置已修改，重新生成以查看最新结果。',
@@ -138,6 +143,25 @@ export const zh = {
 	explainOtherwise: '其余',
 	explainOtherwiseMatch: '没有规则匹配',
 	explainSets: '集合',
+	explainBackend: '后端：{backend}',
+	explainSockets: '套接字',
+	explainTCPListener: '端口 {port} 上的 tcp 监听',
+	explainUDPSocket: '端口 {port} 上的 udp 套接字',
+	explainUDPPortSocket: '端口 {port} 上接收发往端口 {target} 的数据报的 udp 套接字',
+	explainSystem: '安装到系统',
+	tproxyScope: '用于 TPROXY 安装的包过滤捕获规则。保持本机默认值的项不会写入配置。',
+	tproxyBackend: '后端',
+	'tproxyBackend.pf': 'pf（macOS）',
+	'tproxyBackend.iptables': 'iptables（Linux）',
+	'tproxyBackend.nftables': 'nftables（Linux）',
+	'tproxyBackend.windivert': 'WinDivert（Windows）',
+	tproxyBackendHelp: '负责重定向流量的包过滤器。默认：本系统所用的那个。',
+	tproxyRules: '规则',
+	tproxyRulesHelp:
+		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和下方定义的集合。默认：捕获发往任何服务器的 DNS，放行保留网段、本机、no_proxy 以及 DHCP、NetBIOS、SSDP、mDNS 的 UDP，捕获其余全部 TCP 和 UDP。',
+	tproxySets: '集合',
+	tproxySetsHelp:
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
 	listenThroughHint:
 		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://（包括叠加了其他层的，例如 ssh+tls://）、cmd:、nc: 和 exec: 节点支持监听。',
 	deleteRule: '删除',
@@ -441,6 +465,8 @@ export const zh = {
 	'help.route.exitChain':
 		'出口链路：连接离开时经过的代理，按经过顺序排列。第一个由本机直接连接，最后一个是连接目标的出口节点。直连表示不经过代理。',
 	'help.tun': 'TUN：虚拟网卡，把本机 TCP 和 UDP 流量经由规则的出口链路发出。',
+	'help.tproxy':
+		'TPROXY：由系统包过滤（pf、iptables 或 WinDivert，此处显示所用的一种）把本机 TCP、UDP 和 DNS 流量经由规则的出口链路发出。',
 	'help.endpoints': '端点：这台主机上不同的代理 URL（scheme://host:port），涵盖所有规则和节点。',
 	'help.path':
 		'路径：此连接实际经过的路线，从本机依次经过各代理 URL 到达目标；“复用连接”表示该节点通过已有的传输通道到达。',
@@ -484,7 +510,7 @@ export const zh = {
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	dnsServerInvalid: '请输入主机:端口，主机不能为空，端口须为 1 到 65535。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
-	setsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
+	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
 	ruleNotFound: '未找到规则“{name}”。',
 	breadcrumb: '面包屑导航',
 	chain: '链路',
@@ -535,7 +561,7 @@ export const zh = {
 	'socketRoute.listen': '监听',
 	'socketRoute.self': 'JumpWay 自身',
 	'help.socketRoute.proxied':
-		'代理：正由某条规则转发的连接，或是连到 JumpWay 监听端口，或是被 TUN 捕获，包括其数据报被捕获的 UDP socket；旁边显示规则和目标。',
+		'代理：正由某条规则转发的连接，或是连到 JumpWay 监听端口，或是被 TUN 或 TPROXY 捕获，包括其数据报被捕获的 UDP socket；旁边显示规则和目标。',
 	'help.socketRoute.jumpway':
 		'连到 JumpWay：连到 JumpWay 监听端口、但没有对应规则连接的连接，例如本页面或刚建立的连接。',
 	'help.socketRoute.direct': '直连：不经过 JumpWay、直接连到其他机器的连接。',

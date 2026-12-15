@@ -14,15 +14,17 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
-	// UDP is how the TUN entry carries the UDP it captures, whichever rule carries them, and, once its
+	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
 	// mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.
 	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`
-	// DNS is how the TUN entry serves the DNS queries it captures, whichever rule carries it.
+	// DNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.
 	DNS DNS `yaml:"dns,omitempty" json:"dns,omitempty,omitzero"`
-	// IP is the IP families the traffic of the TUN entry uses, whichever rule carries it.
+	// IP is the IP families the traffic of the TUN and TPROXY entries uses, whichever rule carries them.
 	IP IP `yaml:"ip,omitempty" json:"ip,omitempty,omitzero"`
 	// TUN is the device the TUN entry opens and what it captures.
 	TUN TUN `yaml:"tun,omitempty" json:"tun,omitempty,omitzero"`
+	// TPROXY is the packet filter capture the TPROXY entry installs.
+	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
 }
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.
@@ -159,7 +161,7 @@ const (
 	NATSymmetric = "symmetric"
 )
 
-// DNS is how the TUN entry serves UDP port 53; every empty field means the default behaviour.
+// DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.
 type DNS struct {
 	// Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).
 	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
@@ -169,7 +171,7 @@ type DNS struct {
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
 }
 
-// IP is the IP families the TUN entry uses, as when the way or the network has no IPv6; at most one is disabled.
+// IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.
 type IP struct {
 	// DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, in dns mode tcp, are answered
 	// without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured
@@ -192,11 +194,8 @@ type TUN struct {
 	Addresses []string `yaml:"addresses,omitempty" json:"addresses,omitempty"`
 	// MTU is the device's MTU, 1280 to 65535; 0 means 1500.
 	MTU uint32 `yaml:"mtu,omitempty" json:"mtu,omitempty"`
-	// Rules decide, in their order, what the TUN captures, in the rule syntax of github.com/wzshiming/netflow/rule:
-	// [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES], DESTS being IPs, CIDRs, domains and ports, and
-	// sets after "@": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.
-	// The first rule that matches decides whether a flow is captured, let through or refused, and the flows no rule matches
-	// are let through. Empty means DefaultTUNRules.
+	// Rules decide, in their order, what the TUN captures, in the syntax of the TPROXY rules: the first rule that matches decides
+	// whether a flow is captured, let through or refused, and the flows no rule matches are let through. Empty means DefaultTUNRules.
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
 	// Sets name sets of IPs and CIDRs the Rules match by name.
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
@@ -217,8 +216,41 @@ var DefaultTUNRules = []string{
 	"udp",
 }
 
-// NoProxySet is the set of the TUN rules that holds the IP and CIDR entries of no_proxy.
+// TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.
+type TPROXY struct {
+	// Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.
+	Backend string `yaml:"backend,omitempty" json:"backend,omitempty"`
+	// Rules decide, in their order, what traffic is captured, in the rule syntax of github.com/wzshiming/tproxy:
+	// [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES], DESTS being IPs, CIDRs, domains and ports, and
+	// sets after "@": those of Sets, @reserved, @local and @no_proxy, the set of the IP and CIDR entries of no_proxy.
+	// The first rule that matches decides; traffic no rule matches is let through. Empty means DefaultTPROXYRules.
+	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
+	// Sets name sets of IPs and CIDRs the Rules match by name.
+	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
+}
+
+// NoProxySet is the set of the TUN and TPROXY rules that holds the IP and CIDR entries of no_proxy.
 const NoProxySet = "no_proxy"
+
+// DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself, no_proxy
+// and the UDP the machine needs on its local network or Tailscale its WireGuard tunnels through, and capture every other
+// TCP connection and UDP datagram.
+var DefaultTPROXYRules = []string{
+	"udp->53",
+	"tcp->53",
+	"pass->@reserved,@local,@" + NoProxySet,
+	"pass:udp->67..68,137..138,1900,5353,41641",
+	"tcp",
+	"udp",
+}
+
+// TPROXY backends.
+const (
+	TPROXYBackendPF        = "pf"
+	TPROXYBackendIPTables  = "iptables"
+	TPROXYBackendNFTables  = "nftables"
+	TPROXYBackendWinDivert = "windivert"
+)
 
 const (
 	DNSModeTCP = "tcp"

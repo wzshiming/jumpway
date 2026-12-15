@@ -5,6 +5,7 @@ import {
 	snapshotFixture,
 	snapshotTotals,
 	statusFixture,
+	tproxyStatusFixture,
 	tunStatusFixture,
 	virtualRulesFixture
 } from '../../e2e/fixtures/api';
@@ -1099,9 +1100,11 @@ test('every card footer carries one hidden rate line after its rates; a rule wit
 	expect(target.querySelectorAll('[data-sparkline]')).toHaveLength(5);
 });
 
-// Only the runtime says whether a rule carries the TUN entry: it names the interface, shown under the route.
+// Only the runtime says whether a rule carries the TUN or TPROXY entry: it names the interface or backend, shown under the route.
 const TUN_HELP =
 	"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.";
+const TPROXY_HELP =
+	"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.";
 const captureRows = (name: string) =>
 	Array.from(card(name).querySelectorAll('[data-capture] dt')).map((term) => [
 		compact(term),
@@ -1109,9 +1112,16 @@ const captureRows = (name: string) =>
 	]);
 
 for (const scenario of [
-	{ entry: 'TUN', fixture: tunStatusFixture, value: 'utun5', field: 'tun', help: TUN_HELP }
+	{ entry: 'TUN', fixture: tunStatusFixture, value: 'utun5', field: 'tun', help: TUN_HELP },
+	{
+		entry: 'TPROXY',
+		fixture: tproxyStatusFixture,
+		value: 'iptables',
+		field: 'tproxy',
+		help: TPROXY_HELP
+	}
 ] as const) {
-	test(`a card whose status names a ${scenario.entry} interface shows it under the route with its help; other cards have none, and the row goes when the status drops it`, async () => {
+	test(`a card whose status names a ${scenario.entry} ${scenario.field === 'tun' ? 'interface' : 'backend'} shows it under the route with its help; other cards have none, and the row goes when the status drops it`, async () => {
 		const index = runtime.rules!.findIndex((entry) => entry.name === scenario.fixture.name);
 		runtime.rules![index] = structuredClone(scenario.fixture);
 		await render();

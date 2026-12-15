@@ -42,6 +42,9 @@ func Validate(conf *Config) error {
 	if err := validateTUN("tun", conf.TUN); err != nil {
 		return err
 	}
+	if err := validateTPROXY("tproxy", conf.TPROXY); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := make(map[string]string, len(conf.Rules))
 	for ruleIndex, rule := range conf.Rules {
@@ -293,11 +296,21 @@ func validateTUN(prefix string, tun TUN) error {
 	return validateRules(prefix, tun.Rules, tun.Sets)
 }
 
+// validateTPROXY checks the global tproxy settings: the backend, the rules as tproxy parses them and the sets they name.
+func validateTPROXY(prefix string, tproxy TPROXY) error {
+	switch tproxy.Backend {
+	case "", TPROXYBackendPF, TPROXYBackendIPTables, TPROXYBackendNFTables, TPROXYBackendWinDivert:
+	default:
+		return fmt.Errorf("%s.backend %q is unknown", prefix, tproxy.Backend)
+	}
+	return validateRules(prefix, tproxy.Rules, tproxy.Sets)
+}
+
 // noProxyPlaceholder stands for the networks of the set no_proxy while the rules are checked, which the config does not know:
 // 100::/64, the discard prefix, which no rule names.
 var noProxyPlaceholder = netip.MustParsePrefix("100::/64")
 
-// validateRules checks the rules of the TUN entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
+// validateRules checks the rules of the TUN or the TPROXY entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
 // sets they name: a rule that does not parse, names a set sets has not, or is never reached, and rules that capture nothing.
 func validateRules(prefix string, rules []string, sets map[string][]string) error {
 	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}

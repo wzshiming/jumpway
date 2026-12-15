@@ -10,6 +10,7 @@ import {
 	rawFixture,
 	snapshotFixture,
 	statusFixture,
+	tproxyFixture,
 	tunFixture,
 	udpFixture,
 	webUIFixture
@@ -27,11 +28,12 @@ import type {
 	IPLocation,
 	NoProxy,
 	RawConfig,
+	TPROXY,
 	TUN,
 	UDP
 } from '../lib/types';
 
-// Settings (web UI address, no-proxy, IP, UDP, DNS and TUN) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy, IP, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -51,6 +53,7 @@ let udp: UDP;
 let dns: DNS;
 let ip: IP;
 let tun: TUN;
+let tproxy: TPROXY;
 let defaults: Defaults;
 let raw: RawConfig;
 let statusAddress: string;
@@ -143,6 +146,26 @@ function respond(method: string, url: string, body: unknown): Response {
 					sets: []
 				}
 			});
+		case '/apis/configs/tproxy/explain':
+			if (injected !== undefined) return text(400, injected);
+			return json({
+				backend: (body as TPROXY).backend ?? 'iptables',
+				families: [
+					{
+						family: 'IPv4',
+						sockets: [
+							{ network: 'tcp', port: 65001 },
+							{ network: 'udp', target: 53, port: 65002 }
+						],
+						system: [{ command: 'iptables-restore', text: '-A PREROUTING -j TPROXY\n' }],
+						process: { rules: [], sets: [] }
+					}
+				]
+			});
+		case '/apis/configs/tproxy':
+			if (method === 'GET') return json(tproxy);
+			tproxy = body as TPROXY;
+			return answer();
 		case '/apis/configs/ip-location':
 			if (method === 'GET') return json(ipLocation);
 			ipLocation = body as IPLocation;
@@ -166,6 +189,7 @@ function stubApi() {
 	dns = structuredClone(dnsFixture);
 	ip = structuredClone(ipFixture);
 	tun = structuredClone(tunFixture);
+	tproxy = structuredClone(tproxyFixture);
 	defaults = structuredClone(defaultsFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
@@ -230,6 +254,7 @@ const ipForm = () => target.querySelector('form[aria-labelledby="ip-heading"]')!
 const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]')!;
 const dnsForm = () => target.querySelector('form[aria-labelledby="dns-heading"]')!;
 const tunForm = () => target.querySelector('form[aria-labelledby="tun-heading"]')!;
+const tproxyForm = () => target.querySelector('form[aria-labelledby="tproxy-heading"]')!;
 const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 const badge = (root: ParentNode) =>
@@ -561,6 +586,7 @@ test('unset fields show the defaults GET /defaults reports; a changed field offe
 	expect(field('tun-mtu').value).toBe('1500');
 	expect(field('udp-idle').value).toBe('60');
 	expect(field('dns-idle').value).toBe('10');
+	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
 	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
 
 	type('tun-mtu', '1400');
@@ -609,7 +635,7 @@ test("TUN: stored settings load into their own form, which validates the MTU and
 
 	type('tun-mtu', '576');
 	expect(badge(tunForm())).toBe('Unsaved changes');
-	expect(badge(dnsForm())).toBeNull();
+	expect(badge(tproxyForm())).toBeNull();
 	expect(unloadArmed()).toBe(true);
 	click(button('Save & Apply', tunForm()));
 	await settle();
@@ -659,6 +685,51 @@ test("TUN: stored settings load into their own form, which validates the MTU and
 		alerts().some((alert) => alert.includes('tun.rules: no rule captures or rejects any traffic'))
 	).toBe(true);
 	expect(badge(tunForm())).toBe('Unsaved changes');
+});
+
+test('TPROXY: stored settings load into their own form, which validates the sets and saves alone', async () => {
+	tproxy = { backend: 'pf', sets: { office: ['10.8.0.0/16'] } };
+	await render('#/settings');
+	const backend = target.querySelector<HTMLSelectElement>('#tproxy-backend')!;
+	expect(backend.value).toBe('pf');
+	// Unset rules show the defaults.
+	expect(field('tproxy-rules').value).toBe(
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
+	);
+	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
+	expect(badge(tproxyForm())).toBeNull();
+	expect(tproxyForm().getAttribute('aria-describedby')).toBe('tproxy-scope');
+
+	type('tproxy-sets', 'office');
+	expect(badge(tproxyForm())).toBe('Unsaved changes');
+	expect(badge(tunForm())).toBeNull();
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tproxy-sets').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('tproxy-sets'));
+
+	type('tproxy-sets', 'office = 10.8.0.0/16, 192.0.2.10');
+	type('tproxy-rules', 'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp');
+	// The backend differs from this machine's, so it can be reset to it, and is then not sent.
+	expect(resetButtons(tproxyForm())).toEqual([
+		'Reset Backend to its default',
+		'Reset Rules to its default',
+		'Reset Sets to its default'
+	]);
+	click(button('Reset Backend to its default', tproxyForm()));
+	await settle();
+	expect(backend.value).toBe('iptables');
+	expect(document.activeElement).toBe(backend);
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	const saved = {
+		rules: ['udp->53', 'pass->@reserved,@local,@no_proxy,@office', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16', '192.0.2.10'] }
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);
+	expect(tproxy).toEqual(saved);
+	expect(badge(tproxyForm())).toBeNull();
 });
 
 test('a changed port shows a persistent moved link keeping ?lang= and the hash; status failures do not replace it', async () => {
@@ -1064,14 +1135,14 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(7);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(8);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(7);
+	expect(target.querySelectorAll('main form')).toHaveLength(8);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {
@@ -1173,7 +1244,7 @@ test('IP location: sources grouped by provider, defaults saved as empty fields, 
 	});
 });
 
-test('TUN: the generated routes of the draft are explained without saving it, and marked stale once it changes', async () => {
+test('TUN and TPROXY: the generated routes and system rules of the draft are explained without saving it, and marked stale once it changes', async () => {
 	await render('#/settings');
 	const tunSection = target.querySelector<HTMLElement>('[data-explain="tun-explain"]')!;
 	type('tun-rules', 'pass->10.0.0.0/8\ntcp');
@@ -1225,4 +1296,17 @@ test('TUN: the generated routes of the draft are explained without saving it, an
 		'no rule captures or rejects any traffic'
 	);
 	expect(tunSection.querySelector('[data-explain-routes]')).toBeNull();
+
+	const tproxySection = target.querySelector<HTMLElement>('[data-explain="tproxy-explain"]')!;
+	click(button('Explain', tproxySection));
+	await settle();
+	expect(tproxySection.textContent).toContain('Backend: iptables');
+	expect(tproxySection.querySelector('[data-explain-family="IPv4"]')!.textContent).toContain(
+		'udp socket of the datagrams to port 53 on port 65002'
+	);
+	expect(tproxySection.querySelector('[data-explain-system]')!.textContent).toBe(
+		'-A PREROUTING -j TPROXY\n'
+	);
+	expect(tproxySection.querySelector('[data-explain-process]')!.textContent).toContain('None');
+	expect(requested('PUT /apis/configs/tproxy')).toBe(0);
 });

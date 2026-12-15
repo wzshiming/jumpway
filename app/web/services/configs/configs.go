@@ -25,6 +25,8 @@ type RuleStatus struct {
 	Address string `json:"address"`
 	// Tun is the TUN's interface name while the rule's TUN half is up.
 	Tun string `json:"tun,omitempty"`
+	// TProxy is the packet filter backend capturing for the rule while its TPROXY half is up.
+	TProxy string `json:"tproxy,omitempty"`
 	// Target is the fixed destination for port-forward rules; empty for proxy rules.
 	Target  string `json:"target,omitempty"`
 	Remote  bool   `json:"remote"`
@@ -36,10 +38,11 @@ type RuleStatus struct {
 // Defaults are the values the absent fields of the global options stand for on this machine.
 // A field whose absence means something no value says, as udp.mode or udp.nat, is left out.
 type Defaults struct {
-	UDP config.UDP `json:"udp"`
-	DNS config.DNS `json:"dns"`
-	IP  config.IP  `json:"ip"`
-	TUN config.TUN `json:"tun"`
+	UDP    config.UDP    `json:"udp"`
+	DNS    config.DNS    `json:"dns"`
+	IP     config.IP     `json:"ip"`
+	TUN    config.TUN    `json:"tun"`
+	TPROXY config.TPROXY `json:"tproxy"`
 }
 
 // Runtime is the running proxy the service reloads and inspects.
@@ -49,6 +52,8 @@ type Runtime interface {
 	Defaults() Defaults
 	// ExplainTUN tells how a TUN of the settings would split its traffic, see TUNExplanation.
 	ExplainTUN(settings config.TUN) (TUNExplanation, error)
+	// ExplainTPROXY tells how a TPROXY capture of the settings would split its traffic, see TPROXYExplanation.
+	ExplainTPROXY(settings config.TPROXY) (TPROXYExplanation, error)
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,
@@ -96,6 +101,42 @@ type ProcessRule struct {
 type ProcessSet struct {
 	Name     string   `json:"name"`
 	Networks []string `json:"networks"`
+}
+
+// TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay.
+type TPROXYExplanation struct {
+	// Backend is the packet filter that installs the rules.
+	Backend string `json:"backend"`
+	// Families are the address families whose traffic a rule captures or rejects, IPv4 first.
+	Families []TPROXYFamily `json:"families"`
+}
+
+// TPROXYFamily is the part of a TPROXYExplanation of one address family.
+type TPROXYFamily struct {
+	// Family is IPv4 or IPv6.
+	Family string `json:"family"`
+	// Sockets are those the packet filter redirects the traffic to.
+	Sockets []TPROXYSocket `json:"sockets"`
+	// System is what the backend installs, in order.
+	System []TPROXYPart `json:"system"`
+	// Process are the rules JumpWay decides the captured flows by, in order; none when the system decides alone.
+	Process ProcessRules `json:"process"`
+}
+
+// TPROXYSocket is the listener, or a socket of UDP, the captured traffic is redirected to.
+type TPROXYSocket struct {
+	// Network is tcp or udp.
+	Network string `json:"network"`
+	// Target is the destination port of the datagrams of a socket of one port; 0 for every port.
+	Target uint16 `json:"target,omitempty"`
+	// Port is the socket's port; those the system picks are shown as placeholders from 65001 on.
+	Port int `json:"port"`
+}
+
+// TPROXYPart is one piece of what the backend installs: Text, which Command takes.
+type TPROXYPart struct {
+	Command string `json:"command"`
+	Text    string `json:"text"`
 }
 
 // ConfigsService
@@ -317,7 +358,7 @@ func (s *ConfigsService) UpdateIPLocation(ipLocation *config.IPLocation) (err er
 	})
 }
 
-// GetUDP returns how the TUN entry and the SOCKS5 listeners carry UDP
+// GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP
 // #route:"GET /udp"#
 func (s *ConfigsService) GetUDP() (udp *config.UDP, err error) {
 	conf, err := s.store.Load()
@@ -327,7 +368,7 @@ func (s *ConfigsService) GetUDP() (udp *config.UDP, err error) {
 	return &conf.UDP, nil
 }
 
-// UpdateUDP replaces how the TUN entry and the SOCKS5 listeners carry UDP
+// UpdateUDP replaces how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP
 // #route:"PUT /udp"#
 func (s *ConfigsService) UpdateUDP(udp *config.UDP) (err error) {
 	if udp == nil {
@@ -384,7 +425,45 @@ func (s *ConfigsService) ExplainTUN(tun *config.TUN) (explanation *TUNExplanatio
 	return &e, nil
 }
 
-// GetDNS returns how the TUN entry serves DNS
+// GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs
+// #route:"GET /tproxy"#
+func (s *ConfigsService) GetTPROXY() (tproxy *config.TPROXY, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.TPROXY, nil
+}
+
+// UpdateTPROXY replaces the settings of the transparent proxy capture the TPROXY entry installs
+// #route:"PUT /tproxy"#
+func (s *ConfigsService) UpdateTPROXY(tproxy *config.TPROXY) (err error) {
+	if tproxy == nil {
+		return errors.New("tproxy is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.TPROXY = *tproxy
+		return nil
+	})
+}
+
+// ExplainTPROXY returns what the TPROXY settings install in the packet filter and the rules JumpWay then decides the captured flows by, without saving the settings or installing anything
+// #route:"POST /tproxy/explain"#
+func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *TPROXYExplanation, err error) {
+	if tproxy == nil {
+		return nil, errors.New("tproxy is nil")
+	}
+	if err := config.Validate(&config.Config{TPROXY: *tproxy}); err != nil {
+		return nil, err
+	}
+	e, err := s.runtime.ExplainTPROXY(*tproxy)
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// GetDNS returns how the TUN and TPROXY entries serve DNS
 // #route:"GET /dns"#
 func (s *ConfigsService) GetDNS() (dns *config.DNS, err error) {
 	conf, err := s.store.Load()
@@ -394,7 +473,7 @@ func (s *ConfigsService) GetDNS() (dns *config.DNS, err error) {
 	return &conf.DNS, nil
 }
 
-// UpdateDNS replaces how the TUN entry serves DNS
+// UpdateDNS replaces how the TUN and TPROXY entries serve DNS
 // #route:"PUT /dns"#
 func (s *ConfigsService) UpdateDNS(dns *config.DNS) (err error) {
 	if dns == nil {
@@ -406,7 +485,7 @@ func (s *ConfigsService) UpdateDNS(dns *config.DNS) (err error) {
 	})
 }
 
-// GetIP returns the IP families the TUN entry uses
+// GetIP returns the IP families the TUN and TPROXY entries use
 // #route:"GET /ip"#
 func (s *ConfigsService) GetIP() (ip *config.IP, err error) {
 	conf, err := s.store.Load()
@@ -416,7 +495,7 @@ func (s *ConfigsService) GetIP() (ip *config.IP, err error) {
 	return &conf.IP, nil
 }
 
-// UpdateIP replaces the IP families the TUN entry uses
+// UpdateIP replaces the IP families the TUN and TPROXY entries use
 // #route:"PUT /ip"#
 func (s *ConfigsService) UpdateIP(ip *config.IP) (err error) {
 	if ip == nil {

@@ -15,6 +15,7 @@ import type {
 	Snapshot,
 	Stats,
 	Status,
+	TPROXY,
 	TUN,
 	UDP
 } from '../src/lib/types.ts';
@@ -31,6 +32,8 @@ import {
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	tproxyFixture,
+	tproxyExplanationFixture,
 	tunExplanationFixture,
 	tunFixture,
 	udpFixture,
@@ -59,6 +62,7 @@ export interface MockApi {
 	dns: DNS;
 	ip: IP;
 	tun: TUN;
+	tproxy: TPROXY;
 	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
@@ -147,6 +151,7 @@ export async function installMockApi(
 		dns: structuredClone(dnsFixture),
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
+		tproxy: structuredClone(tproxyFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
@@ -250,6 +255,10 @@ export async function installMockApi(
 			api.explained.push({ method, path, body: request.postDataJSON() });
 			if (injected !== undefined) return route.fulfill(text(400, injected));
 			if (path === '/apis/configs/tun/explain') return json(tunExplanationFixture);
+			if (path === '/apis/configs/tproxy/explain') {
+				const { backend } = request.postDataJSON() as TPROXY;
+				return json({ ...tproxyExplanationFixture, backend: backend ?? 'iptables' });
+			}
 		}
 		if (method !== 'GET') {
 			api.writes.push({
@@ -281,6 +290,8 @@ export async function installMockApi(
 					return json(api.ip);
 				case '/apis/configs/tun':
 					return json(api.tun);
+				case '/apis/configs/tproxy':
+					return json(api.tproxy);
 				case '/apis/configs/defaults':
 					return json(api.defaults);
 				case '/apis/configs/raw':
@@ -329,6 +340,9 @@ export async function installMockApi(
 			if (!error) api.ip = ip;
 		} else if (method === 'PUT' && path === '/apis/configs/tun') {
 			api.tun = body as TUN;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/tproxy') {
+			api.tproxy = body as TPROXY;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;

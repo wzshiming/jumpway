@@ -102,7 +102,7 @@ func TestUDPListenConfigNAT(test *testing.T) {
 		nat            string
 		envNo, envOnly string
 		noProxy        []string
-		// listener opens the sessions of a SOCKS5 listener, rather than those the TUN entry captures.
+		// listener opens the sessions of a SOCKS5 listener, rather than those a TUN or TPROXY entry captures.
 		listener  bool
 		symmetric bool
 	}{
