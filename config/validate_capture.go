@@ -89,24 +89,19 @@ func validateTUN(prefix string, tun TUN, ip IP) error {
 	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
 		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
 	}
-	switch tun.Stack {
-	case "", TUNStackGVisor:
-	case TUNStackMixed:
-		if !peered {
-			return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
-		}
-	default:
-		return fmt.Errorf("%s.stack %q is unknown (gvisor or mixed)", prefix, tun.Stack)
+	if err := checkEnum(prefix+".stack", tun.Stack, "", TUNStackGVisor, TUNStackMixed); err != nil {
+		return fmt.Errorf("%w (gvisor or mixed)", err)
+	}
+	if tun.Stack == TUNStackMixed && !peered {
+		return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
 	}
 	return validateRules(prefix, tun.Rules, tun.Sets)
 }
 
 // validateTPROXY checks the global tproxy settings: the backend, the rules as tproxy parses them and the sets they name.
 func validateTPROXY(prefix string, tproxy TPROXY) error {
-	switch tproxy.Backend {
-	case "", TPROXYBackendPF, TPROXYBackendIPTables, TPROXYBackendNFTables, TPROXYBackendWinDivert:
-	default:
-		return fmt.Errorf("%s.backend %q is unknown", prefix, tproxy.Backend)
+	if err := checkEnum(prefix+".backend", tproxy.Backend, "", TPROXYBackendPF, TPROXYBackendIPTables, TPROXYBackendNFTables, TPROXYBackendWinDivert); err != nil {
+		return err
 	}
 	return validateRules(prefix, tproxy.Rules, tproxy.Sets)
 }
@@ -174,15 +169,14 @@ func validateNetworks(prefix string, list []string) error {
 
 // validateCapture checks the capture selection; the rule it names need not exist, as one that cannot carry the entry turns it off.
 func validateCapture(prefix string, capture Capture) error {
-	switch capture.Mode {
-	case "":
+	if capture.Mode == "" {
 		if capture.Rule != "" {
 			return fmt.Errorf("%s.rule is set but mode is empty", prefix)
 		}
 		return nil
-	case CaptureTUN, CaptureTPROXY:
-	default:
-		return fmt.Errorf("%s.mode %q is unknown (tun or tproxy)", prefix, capture.Mode)
+	}
+	if err := checkEnum(prefix+".mode", capture.Mode, CaptureTUN, CaptureTPROXY); err != nil {
+		return fmt.Errorf("%w (tun or tproxy)", err)
 	}
 	if strings.TrimSpace(capture.Rule) == "" {
 		return fmt.Errorf("%s.rule is empty", prefix)

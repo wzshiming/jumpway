@@ -8,14 +8,11 @@ import (
 
 // validateDNS checks the global dns settings, whose servers, given as IPs, are of a family ip keeps.
 func validateDNS(prefix string, dns DNS, ip IP) error {
-	switch dns.Mode {
-	case "", DNSModeTCP:
-	case DNSModeUDP:
-		if len(dns.Servers) != 0 || dns.Server != "" || dns.Rule != "" || dns.Direct || dns.Idle != 0 {
-			return fmt.Errorf("%s.mode udp leaves the queries alone and takes no other %s setting: remove it to have JumpWay answer them", prefix, prefix)
-		}
-	default:
-		return fmt.Errorf("%s.mode %q is unknown", prefix, dns.Mode)
+	if err := checkEnum(prefix+".mode", dns.Mode, "", DNSModeTCP, DNSModeUDP); err != nil {
+		return err
+	}
+	if dns.Mode == DNSModeUDP && (len(dns.Servers) != 0 || dns.Server != "" || dns.Rule != "" || dns.Direct || dns.Idle != 0) {
+		return fmt.Errorf("%s.mode udp leaves the queries alone and takes no other %s setting: remove it to have JumpWay answer them", prefix, prefix)
 	}
 	if dns.Rule != "" && dns.Direct {
 		return fmt.Errorf("%s.rule and %s.direct cannot both be set", prefix, prefix)

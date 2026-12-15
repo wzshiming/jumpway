@@ -104,10 +104,8 @@ func validateProtocols(prefix string, listen Listen, proxy bool) error {
 	types := make(map[string]bool, len(listen.Protocols))
 	for index, protocol := range listen.Protocols {
 		field := fmt.Sprintf("%s.protocols[%d]", prefix, index)
-		switch protocol.Type {
-		case ProtocolHTTP, ProtocolSOCKS5, ProtocolSOCKS4, ProtocolSSH, ProtocolShadowsocks:
-		default:
-			return fmt.Errorf("%s.type %q is unknown", field, protocol.Type)
+		if err := checkEnum(field+".type", protocol.Type, ProtocolHTTP, ProtocolSOCKS5, ProtocolSOCKS4, ProtocolSSH, ProtocolShadowsocks); err != nil {
+			return err
 		}
 		if types[protocol.Type] {
 			return fmt.Errorf("%s.type %q is duplicated", field, protocol.Type)

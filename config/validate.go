@@ -1,14 +1,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 )
 
 // Validate checks conf as a whole, returning the first problem found. The messages name the offending field, as
 // rules[0].listen.port, and are shown to the user.
 func Validate(conf *Config) error {
 	if conf == nil {
-		return fmt.Errorf("config is nil")
+		return errors.New("config is nil")
 	}
 	if err := checkPortRange("web_ui.port", conf.WebUI.Port); err != nil {
 		return err
@@ -69,6 +71,14 @@ func checkPortRange(field string, port uint32) error {
 	return nil
 }
 
+// checkEnum fails when value, the value of field, is none of allowed; list "" among them when the field may be unset.
+func checkEnum(field, value string, allowed ...string) error {
+	if slices.Contains(allowed, value) {
+		return nil
+	}
+	return fmt.Errorf("%s %q is unknown", field, value)
+}
+
 // validateProxyRule checks that name, the value of field, is empty or names a proxy rule.
 func (c *Config) validateProxyRule(field, name string) error {
 	if name == "" {
@@ -86,15 +96,8 @@ func (c *Config) validateProxyRule(field, name string) error {
 
 // validateUDP checks the global udp settings.
 func validateUDP(prefix string, udp UDP) error {
-	switch udp.Mode {
-	case "", UDPModeProxy, UDPModeDirect, UDPModeBlock:
-	default:
-		return fmt.Errorf("%s.mode %q is unknown", prefix, udp.Mode)
+	if err := checkEnum(prefix+".mode", udp.Mode, "", UDPModeProxy, UDPModeDirect, UDPModeBlock); err != nil {
+		return err
 	}
-	switch udp.NAT {
-	case "", NATFullCone, NATSymmetric:
-	default:
-		return fmt.Errorf("%s.nat %q is unknown", prefix, udp.NAT)
-	}
-	return nil
+	return checkEnum(prefix+".nat", udp.NAT, "", NATFullCone, NATSymmetric)
 }
