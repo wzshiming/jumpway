@@ -2,7 +2,6 @@
 package tray
 
 import (
-	"context"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -13,14 +12,11 @@ import (
 	"github.com/wzshiming/systheme"
 
 	"github.com/wzshiming/jumpway"
-	"github.com/wzshiming/jumpway/app/web"
+	"github.com/wzshiming/jumpway/app/boot"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
-	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/icon"
-	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
-	"github.com/wzshiming/jumpway/watchdog"
 )
 
 // App is the tray: its menu shows the engine's snapshot and drives the engine.
@@ -54,23 +50,11 @@ func NewApp(store *config.Store, launcher elevate.Launcher) *App {
 // Run shows the tray until Quit. It returns an error when JumpWay could not run, so that it exits with a failure,
 // which the OS service restarts it after, and not with the success of a Quit.
 func (a *App) Run() error {
-	logDir := filepath.Join(a.store.Dir(), "logs")
-	logfile, err := log.RedirectDir(logDir)
+	logPath, stopWatchdog, err := boot.Start(a.store, a.engine, filepath.Join(a.store.Dir(), "logs"))
+	a.logPath = logPath
 	if err != nil {
-		log.Error(err, i18n.RedirectLog())
 		return err
 	}
-	a.logPath = logfile
-	log.KeepCrashes(logDir)
-	err = a.engine.Init()
-	if err != nil {
-		log.Error(err, i18n.InitConfig())
-		return err
-	}
-
-	a.engine.SetWebHandler(web.NewRuntimeHandler(a.store, a.engine, a.engine.Metrics(), a.engine.Geo()))
-	ctx, stopWatchdog := context.WithCancel(context.Background())
-	go watchdog.Run(ctx, a.engine.Probes()...)
 	a.tray = systray.New()
 	a.onReady()
 	err = a.tray.Run()
@@ -80,9 +64,7 @@ func (a *App) Run() error {
 	}
 	a.engine.Stop()
 	if err == nil {
-		if err := keepalive.End(a.store.Dir()); err != nil {
-			log.Warn("Record the clean exit", "err", err)
-		}
+		boot.End(a.store.Dir())
 	}
 	return err
 }
