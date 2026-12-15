@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 
@@ -11,11 +12,33 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
+// webShutdownTimeout is how long a replaced web UI server has to finish the requests in flight before it is closed.
+const webShutdownTimeout = 5 * time.Second
+
+// listenWebUI has the web UI listen on address and serve the handler, unless it already listens there: it first
+// closes the listener of another address, and has a failure to listen retried later. Call it on the actions worker.
 func (a *Engine) listenWebUI(address string) {
+	if !a.replaceWebUI(address) {
+		return
+	}
+	listener, err := chain.Local.Listen(context.Background(), "tcp", address)
+	if err != nil {
+		a.mu.Lock()
+		attempt := a.countWebFailure(err)
+		a.mu.Unlock()
+		a.webFailed(address, err, attempt)
+		return
+	}
+	a.serveWebUI(address, listener)
+}
+
+// replaceWebUI makes address the web UI's, closing the listener and shutting down the server of the one before. It
+// returns false, changing nothing, when the web UI already listens on address.
+func (a *Engine) replaceWebUI(address string) bool {
 	a.mu.Lock()
 	if a.webListener != nil && a.webListenAddress == address {
 		a.mu.Unlock()
-		return
+		return false
 	}
 	previousListener, previousServer := a.webListener, a.webServer
 	a.webListener, a.webServer = nil, nil
@@ -27,22 +50,18 @@ func (a *Engine) listenWebUI(address string) {
 	}
 	if previousServer != nil {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), webShutdownTimeout)
 			defer cancel()
 			previousServer.Shutdown(ctx)
 			previousServer.Close()
 		}()
 	}
-	listener, err := chain.Local.Listen(context.Background(), "tcp", address)
-	if err != nil {
-		a.mu.Lock()
-		a.webErr = err
-		a.webAttempt++
-		attempt := a.webAttempt
-		a.mu.Unlock()
-		a.webFailed(address, err, attempt)
-		return
-	}
+	return true
+}
+
+// serveWebUI serves the handler on listener, which listens on address, unless Stop came first. A server that fails
+// while it is still the web UI's counts as a failure to listen, and is retried.
+func (a *Engine) serveWebUI(address string, listener net.Listener) {
 	server := &http.Server{Handler: a.web}
 	a.mu.Lock()
 	if a.halted.Load() {
@@ -66,9 +85,8 @@ func (a *Engine) listenWebUI(address string) {
 		current := a.webServer == server
 		var attempt int
 		if current {
-			a.webListener, a.webErr = nil, err
-			a.webAttempt++
-			attempt = a.webAttempt
+			a.webListener = nil
+			attempt = a.countWebFailure(err)
 		}
 		a.mu.Unlock()
 		if current {
@@ -76,6 +94,14 @@ func (a *Engine) listenWebUI(address string) {
 			a.updateStatus()
 		}
 	}()
+}
+
+// countWebFailure records err as why the web UI does not listen and counts it, returning the failures in a row. Call
+// it with mu held.
+func (a *Engine) countWebFailure(err error) int {
+	a.webErr = err
+	a.webAttempt++
+	return a.webAttempt
 }
 
 // webFailed logs the attempt-th failure in a row of the web UI on address, alerting at the first only, and has it
