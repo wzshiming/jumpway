@@ -41,7 +41,7 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 		}
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
-			return nil, fmt.Errorf("unexpected status %s for %s", resp.Status, u.String())
+			return nil, fmt.Errorf("unexpected status %s for %s", resp.Status, u)
 		}
 		return resp.Body, nil
 	case "file", "":
@@ -61,7 +61,7 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 		}
 		return body, nil
 	default:
-		return nil, fmt.Errorf("unknown scheme %v", u.Scheme)
+		return nil, fmt.Errorf("unknown scheme %s", u.Scheme)
 	}
 }
 

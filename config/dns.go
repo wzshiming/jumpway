@@ -123,7 +123,7 @@ func ParseDNSServer(server string) (DNSServer, error) {
 			return DNSServer{}, fmt.Errorf("has an unknown parameter %q", key)
 		}
 		if len(value) != 1 || value[0] == "" || strings.TrimSpace(value[0]) != value[0] {
-			return DNSServer{}, fmt.Errorf("must give sni one name")
+			return DNSServer{}, errors.New("must give sni one name")
 		}
 		parsed.ServerName = value[0]
 	}
@@ -134,7 +134,7 @@ func ParseDNSServer(server string) (DNSServer, error) {
 func udpDNSServer(address string) (DNSServer, error) {
 	host, _, _ := net.SplitHostPort(address)
 	if _, err := netip.ParseAddr(host); err != nil {
-		return DNSServer{}, fmt.Errorf("is a UDP server, whose host must be an IP: ask a name over tcp:// or tls://")
+		return DNSServer{}, errors.New("is a UDP server, whose host must be an IP: ask a name over tcp:// or tls://")
 	}
 	return DNSServer{Address: address, Protocol: DNSProtocolUDP}, nil
 }
@@ -182,7 +182,7 @@ func dnsAddress(hostPort, defaultPort string) (string, error) {
 		return "", fmt.Errorf("must be %s", form)
 	}
 	if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
-		return "", fmt.Errorf("port must be a number from 1 to 65535")
+		return "", errors.New("port must be a number from 1 to 65535")
 	}
 	return net.JoinHostPort(host, port), nil
 }
