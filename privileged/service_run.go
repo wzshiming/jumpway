@@ -41,13 +41,11 @@ func (p *program) Start(service.Service) error {
 	// Tells systemd, where it watches the service, that the service is alive, during the wait too.
 	go watchdog.Run(ctx)
 	if wait <= 0 {
-		ln, err := p.listen()
-		if err != nil {
+		if err := p.listenAndServe(ctx); err != nil {
 			cancel()
 			close(p.done)
 			return err
 		}
-		go p.serve(ctx, ln)
 		return nil
 	}
 	// The service reports that it runs at once, as Windows wants within seconds, and listens after the wait; until
@@ -60,13 +58,23 @@ func (p *program) Start(service.Service) error {
 			close(p.done)
 			return
 		}
-		ln, err := p.listen()
-		if err != nil {
+		// Start has returned: the service manager can no longer be told, so a failure to listen ends the process.
+		if err := p.listenAndServe(ctx); err != nil {
 			log.Error(err, "Privileged service")
 			os.Exit(1)
 		}
-		p.serve(ctx, ln)
 	}()
+	return nil
+}
+
+// listenAndServe listens on the socket, then serves the broker on it in the background until ctx is done. It returns
+// a failure to listen, which Start returns to the service manager, or, after a wait, exits on.
+func (p *program) listenAndServe(ctx context.Context) error {
+	ln, err := p.listen()
+	if err != nil {
+		return err
+	}
+	go p.serve(ctx, ln)
 	return nil
 }
 
