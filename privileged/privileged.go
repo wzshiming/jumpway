@@ -1,11 +1,18 @@
-// Package privileged keeps JumpWay's administrator authorization: once installed, behind one administrator prompt, a
-// service that runs with administrator privileges starts the TUN and TPROXY helpers for the user who installed it, so
-// that opening the TUN or TPROXY entry asks for no authorization again, across restarts of JumpWay.
+// Package privileged holds all that JumpWay does with administrator privileges: the subcommands that run with them
+// (Dispatch), and how JumpWay gets them for those subcommands (Launcher).
 //
-// The service runs its own copy of the jumpway executable, in a directory only administrators can write to, and starts
-// it as `tun-helper` or `tproxy-elevated` alone, through package github.com/wzshiming/elevate/broker, for the processes of
-// that user that run the same build of jumpway; a JumpWay of another build, as after an update, or one the service does
-// not answer, prompts as before.
+// The TUN and TPROXY entries open through helpers, the jumpway executable run as `tun-helper` or `tproxy-elevated` with
+// the privileges. Launcher starts them, without the prompt when it can:
+//
+//   - through the privileged service, which Install installs behind one prompt and which then starts them for the user
+//     who installed it, across restarts of JumpWay, for the processes of that user that run the same build of jumpway;
+//     the service runs its own copy of the jumpway executable, in a directory only administrators can write to, and
+//     starts it through package github.com/wzshiming/elevate/broker;
+//   - otherwise through the privileged session, the jumpway executable run as `privileged-session` behind the prompt the
+//     first time JumpWay needs the privileges, which starts them over its connection to JumpWay until JumpWay quits:
+//     turning the TUN and TPROXY entries on and off, or switching between them, asks once per run of JumpWay.
+//
+// Installing and removing the service go through the session as well.
 package privileged
 
 import (
@@ -37,12 +44,12 @@ const serviceName = jumpway.AppName + "Helper"
 // helperCommands are the helpers the service starts.
 var helperCommands = []string{tunelevated.Command, tproxyelevated.Command}
 
-// Launcher starts the TUN and TPROXY helpers through the service, and behind the administrator prompt when the
-// service is not installed or cannot start them.
+// Launcher starts the TUN and TPROXY helpers through the service, and through the session, behind the administrator
+// prompt the first time, when the service is not installed or cannot start them.
 func Launcher() elevate.Launcher {
 	socket, err := socketPath()
 	if err != nil {
-		return elevate.Prompt()
+		return defaultSession.Launch
 	}
 	client := broker.Client{Path: socket}
 	return elevate.Fallback(func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
@@ -51,11 +58,11 @@ func Launcher() elevate.Launcher {
 			if errors.Is(err, broker.ErrMismatch) {
 				log.Warn("The privileged service runs another build of JumpWay; reinstall it to stop the prompts", "err", err)
 			} else {
-				log.Warn("The privileged service did not start the helper; prompting instead", "err", err)
+				log.Warn("The privileged service did not start the helper; starting it through the privileged session instead", "err", err)
 			}
 		}
 		return p, err
-	}, elevate.Prompt())
+	}, defaultSession.Launch)
 }
 
 // installedExecutable is the path of the service's copy of jumpway, in a directory of its own.
@@ -77,8 +84,8 @@ func IsInstalled() bool {
 	return err == nil
 }
 
-// Install installs the service for the user running JumpWay, or reinstalls it with this build, behind the
-// administrator prompt unless JumpWay has administrator privileges.
+// Install installs the service for the user running JumpWay, or reinstalls it with this build, through the session
+// unless JumpWay has administrator privileges.
 func Install(ctx context.Context) error {
 	user, err := currentUser()
 	if err != nil {
@@ -87,13 +94,13 @@ func Install(ctx context.Context) error {
 	return asAdministrator(ctx, []string{"install", "-user", user})
 }
 
-// Remove stops and removes the service, behind the administrator prompt unless JumpWay has administrator privileges.
+// Remove stops and removes the service, through the session unless JumpWay has administrator privileges.
 func Remove(ctx context.Context) error {
 	return asAdministrator(ctx, []string{"remove"})
 }
 
 // asAdministrator runs `jumpway privileged-service args…` in this process when it has administrator privileges, and
-// otherwise in a child behind the prompt.
+// otherwise through the session, which puts up the prompt unless it runs already.
 func asAdministrator(ctx context.Context, args []string) error {
 	if elevate.IsElevated() {
 		if code := Main(args); code != 0 {
@@ -105,7 +112,7 @@ func asAdministrator(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := elevate.Launch(ctx, exe, append([]string{Command}, args...), elevate.WithPrompt(jumpway.AppName+" wants to keep its administrator authorization for the TUN and TPROXY entries."))
+	p, err := defaultSession.Launch(ctx, exe, append([]string{Command}, args...))
 	if err != nil {
 		return err
 	}

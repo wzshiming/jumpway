@@ -34,8 +34,8 @@ type Observer interface {
 type Options struct {
 	// NoSystemProxy leaves the system proxy alone, as a headless service with no desktop must.
 	NoSystemProxy bool
-	// Launcher starts the TUN and TPROXY helpers with administrator privileges when JumpWay has none; nil puts up the
-	// administrator prompt each time.
+	// Launcher starts the TUN and TPROXY helpers with administrator privileges when JumpWay has none, as
+	// privileged.Launcher does; nil puts up the administrator prompt each time.
 	Launcher elevate.Launcher
 }
 

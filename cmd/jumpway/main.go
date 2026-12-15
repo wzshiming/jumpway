@@ -1,10 +1,7 @@
 package main
 
 import (
-	"context"
 	"os"
-	"os/signal"
-	"syscall"
 	_ "time/tzdata"
 
 	// Every network and layer permuteproxy bundles, so a way hop may be any permuteproxy URI:
@@ -18,24 +15,12 @@ import (
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/privileged"
-	tproxyelevated "github.com/wzshiming/tproxy/elevated"
-	"github.com/wzshiming/tun/elevated"
 )
 
 func main() {
-	if len(os.Args) >= 2 && os.Args[1] == elevated.Command {
-		os.Exit(elevated.Helper(os.Args[2:]))
-	}
-	if len(os.Args) >= 2 && os.Args[1] == tproxyelevated.Command {
-		// The TPROXY capture with administrator privileges; a signal stops it as its parent closing does, removing its rules.
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		code := tproxyelevated.Helper(ctx, os.Args[2:], tproxyelevated.RunRelay)
-		stop()
+	// What runs with administrator privileges, the helpers of the TUN and TPROXY entries and what starts them.
+	if code, ok := privileged.Dispatch(os.Args[1:]); ok {
 		os.Exit(code)
-	}
-	if len(os.Args) >= 2 && os.Args[1] == privileged.Command {
-		// Install, remove or run the service that keeps the administrator authorization of the helpers above.
-		os.Exit(privileged.Main(os.Args[2:]))
 	}
 	log.Info(i18n.Args(), "list", os.Args)
 	if len(os.Args) == 2 {
