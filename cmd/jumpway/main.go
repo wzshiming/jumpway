@@ -11,6 +11,7 @@ import (
 	// stacked layers such as socks5+tls or http+zstd+quic, unix sockets, cmd:, nc: and exec:.
 	_ "github.com/wzshiming/permuteproxy/protocols/all"
 
+	"github.com/wzshiming/jumpway/app/headless"
 	"github.com/wzshiming/jumpway/app/tray"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/daemon"
@@ -42,6 +43,34 @@ func main() {
 		log.Error(err, "Get User Home Directory")
 		os.Exit(2)
 	}
-	a := tray.NewApp(config.NewStore(dir))
+	store := config.NewStore(dir)
+	if headlessMode(store, daemon.NoDesktop()) {
+		// The runtime and its web UI without a tray, until the OS service stops or a signal.
+		server := headless.New(store)
+		if err := daemon.Run(server.Start, server.Stop); err != nil {
+			log.Error(err, "Run headless")
+			os.Exit(1)
+		}
+		return
+	}
+	a := tray.NewApp(store)
 	a.Run()
+}
+
+// headlessMode tells whether JumpWay runs without a tray, as the config's tray chooses. A config that cannot be read
+// runs the tray, which reports it; a system service with no desktop to show the tray on runs headless whatever the
+// config chooses.
+func headlessMode(store *config.Store, noDesktop bool) bool {
+	if noDesktop {
+		log.Info("Run headless", "reason", "no desktop")
+		return true
+	}
+	if err := store.Init(); err != nil {
+		return false
+	}
+	conf, err := store.Load()
+	if err != nil {
+		return false
+	}
+	return !conf.ShowTray()
 }

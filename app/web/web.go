@@ -18,8 +18,18 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
+	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/openapiui/v2/swaggerui"
 )
+
+// NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry and
+// locates addresses with resolver.
+func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
+	return NewHandler(configs.NewConfigsService(store, runtime), stats.NewStatsService(registry), processes.NewProcessesService(registry), geo.NewGeoService(resolver), metrics.NewHandler(registry))
+}
 
 func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()

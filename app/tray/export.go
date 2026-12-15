@@ -35,7 +35,7 @@ func (a *App) addExportCommands(menu *systray.Menu, rule ruleMenuEntry) *systray
 }
 
 func (a *App) exportCommand(kind exportKind, name string) {
-	address := a.ruleAddress(name)
+	address := a.snapshot().LocalProxyAddress(name)
 	if address == "" {
 		log.Error(errors.New(i18n.NoLocalRule()), i18n.ExportCommand())
 		return

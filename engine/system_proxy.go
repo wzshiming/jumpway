@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"github.com/wzshiming/jumpway/i18n"
@@ -6,7 +6,7 @@ import (
 	"github.com/wzshiming/sysproxy"
 )
 
-func (a *App) ruleAddress(name string) string {
+func (a *Engine) ruleAddress(name string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return localProxyAddress(a.rules, name)
@@ -21,7 +21,7 @@ func localProxyAddress(rules []*ruleState, name string) string {
 	return ""
 }
 
-func (a *App) syncSystemProxySelection() (address string, changed bool, removed string) {
+func (a *Engine) syncSystemProxySelection() (address string, changed bool, removed string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	address = localProxyAddress(a.rules, a.systemProxyRule)
@@ -34,7 +34,7 @@ func (a *App) syncSystemProxySelection() (address string, changed bool, removed 
 	return
 }
 
-func (a *App) selectSystemProxy(name string) {
+func (a *Engine) selectSystemProxy(name string) {
 	a.proxyMu.Lock()
 	if a.stopped {
 		a.proxyMu.Unlock()
@@ -54,7 +54,7 @@ func (a *App) selectSystemProxy(name string) {
 	a.updateStatus()
 }
 
-func (a *App) restoreSystemProxy() {
+func (a *Engine) restoreSystemProxy() {
 	a.proxyMu.Lock()
 	defer a.proxyMu.Unlock()
 	address, changed, removed := a.syncSystemProxySelection()

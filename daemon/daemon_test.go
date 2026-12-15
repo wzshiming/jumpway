@@ -18,6 +18,7 @@ type fakeService struct {
 	service.Service
 	installed, running bool
 	calls              []string
+	program            service.Interface
 }
 
 func (f *fakeService) Status() (service.Status, error) {
@@ -63,9 +64,18 @@ func (*fakeSystem) String() string    { return "fake" }
 func (*fakeSystem) Detect() bool      { return true }
 func (*fakeSystem) Interactive() bool { return true }
 
-func (s *fakeSystem) New(_ service.Interface, c *service.Config) (service.Service, error) {
+func (s *fakeSystem) New(program service.Interface, c *service.Config) (service.Service, error) {
 	s.configs = append(s.configs, c)
-	return &fakeService{}, nil
+	return &fakeService{program: program}, nil
+}
+
+// Run runs the program as a service manager would: started, then stopped.
+func (f *fakeService) Run() error {
+	f.calls = append(f.calls, "run")
+	if err := f.program.Start(f); err != nil {
+		return err
+	}
+	return f.program.Stop(f)
 }
 
 func useFake(t *testing.T, installed, running bool) *fakeService {
@@ -187,5 +197,27 @@ func TestNoServiceSystem(t *testing.T) {
 	}
 	if _, err := globalDaemon(); !errors.Is(err, service.ErrNoServiceSystemDetected) {
 		t.Fatalf("initialization error = %v", err)
+	}
+}
+
+func TestRunStartsThenStops(t *testing.T) {
+	system := &fakeSystem{}
+	useSystems(t, system)
+	var calls []string
+	err := Run(func() error {
+		calls = append(calls, "start")
+		return nil
+	}, func() { calls = append(calls, "stop") })
+	if err != nil || !reflect.DeepEqual(calls, []string{"start", "stop"}) {
+		t.Fatalf("Run = %v, calls = %q", err, calls)
+	}
+	if len(system.configs) != 1 || system.configs[0].Name != jumpway.AppName {
+		t.Fatalf("service configs = %+v", system.configs)
+	}
+
+	failed := errors.New("tt start failed")
+	calls = nil
+	if err := Run(func() error { return failed }, func() { calls = append(calls, "stop") }); !errors.Is(err, failed) || len(calls) != 0 {
+		t.Fatalf("Run with a failing start = %v, calls = %q", err, calls)
 	}
 }

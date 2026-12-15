@@ -8,147 +8,20 @@ import (
 	"sync"
 
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"gopkg.in/yaml.v3"
 )
-
-// Status is what the web UI shows about the running app: the web UI listener and every enabled rule.
-type Status struct {
-	Address string       `json:"address"`
-	Running bool         `json:"running"`
-	Error   string       `json:"error,omitempty"`
-	Rules   []RuleStatus `json:"rules"`
-}
-
-// RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.
-type RuleStatus struct {
-	Name    string `json:"name"`
-	Address string `json:"address"`
-	// Tun is the TUN's interface name while the rule's TUN half is up.
-	Tun string `json:"tun,omitempty"`
-	// TProxy is the packet filter backend capturing for the rule while its TPROXY half is up.
-	TProxy string `json:"tproxy,omitempty"`
-	// Target is the fixed destination for port-forward rules; empty for proxy rules.
-	Target  string `json:"target,omitempty"`
-	Remote  bool   `json:"remote"`
-	Running bool   `json:"running"`
-	Attempt int    `json:"attempt,omitempty"`
-	Error   string `json:"error,omitempty"`
-}
-
-// Defaults are the values the absent fields of the global options stand for on this machine.
-// A field whose absence means something no value says, as udp.mode or udp.nat, is left out.
-type Defaults struct {
-	UDP    config.UDP    `json:"udp"`
-	DNS    config.DNS    `json:"dns"`
-	IP     config.IP     `json:"ip"`
-	TUN    config.TUN    `json:"tun"`
-	TPROXY config.TPROXY `json:"tproxy"`
-}
-
-// Runtime is the running proxy the service reloads and inspects.
-type Runtime interface {
-	Reload() error
-	Status() Status
-	Defaults() Defaults
-	// ExplainTUN tells how a TUN of the settings would split its traffic, see TUNExplanation.
-	ExplainTUN(settings config.TUN) (TUNExplanation, error)
-	// ExplainTPROXY tells how a TPROXY capture of the settings would split its traffic, see TPROXYExplanation.
-	ExplainTPROXY(settings config.TPROXY) (TPROXYExplanation, error)
-}
-
-// TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,
-// which take the traffic into the TUN by its destination alone, and the rules JumpWay still decides those flows by.
-type TUNExplanation struct {
-	// Routes are the destinations routed into the TUN, merged.
-	Routes []string `json:"routes"`
-	// Process are the rules JumpWay decides the flows of the routes by, in order.
-	Process ProcessRules `json:"process"`
-}
-
-// ProcessRules are the rules JumpWay matches the flows by in its own process, with github.com/wzshiming/netflow/rule, in
-// order: the first that matches decides, and a flow none matches is let through.
-type ProcessRules struct {
-	Rules []ProcessRule `json:"rules"`
-	// Sets are the sets the rules name, in the order they first name them, with their networks.
-	Sets []ProcessSet `json:"sets"`
-}
-
-// ProcessRule is one rule JumpWay matches flows by, as it reads it.
-type ProcessRule struct {
-	// Rule is the rule as it is written.
-	Rule string `json:"rule"`
-	// Action is capture (through the rule's way), pass (directly) or reject.
-	Action string `json:"action"`
-	// Name, of a capture rule, names the flows it captures.
-	Name string `json:"name,omitempty"`
-	// Network is tcp or udp; empty matches both.
-	Network string `json:"network,omitempty"`
-	// Protocol is the protocol the flow is told to be from what its client sends first; empty matches every one.
-	Protocol string `json:"protocol,omitempty"`
-	// Ports are the destination ports and ranges; empty matches every port.
-	Ports []string `json:"ports,omitempty"`
-	// Destinations are the networks, domains and sets, after @, of the destinations; empty matches every one.
-	Destinations []string `json:"destinations,omitempty"`
-	// SourcePorts are the source ports and ranges; empty matches every port.
-	SourcePorts []string `json:"source_ports,omitempty"`
-	// Sources are the networks and sets, after @, of the sources; empty matches every one.
-	Sources []string `json:"sources,omitempty"`
-	// Sniffs tells that the flow is read first, for its protocol or its domain, before the rule can decide.
-	Sniffs bool `json:"sniffs,omitempty"`
-}
-
-// ProcessSet is a set the rules name and its networks.
-type ProcessSet struct {
-	Name     string   `json:"name"`
-	Networks []string `json:"networks"`
-}
-
-// TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay.
-type TPROXYExplanation struct {
-	// Backend is the packet filter that installs the rules.
-	Backend string `json:"backend"`
-	// Families are the address families whose traffic a rule captures or rejects, IPv4 first.
-	Families []TPROXYFamily `json:"families"`
-}
-
-// TPROXYFamily is the part of a TPROXYExplanation of one address family.
-type TPROXYFamily struct {
-	// Family is IPv4 or IPv6.
-	Family string `json:"family"`
-	// Sockets are those the packet filter redirects the traffic to.
-	Sockets []TPROXYSocket `json:"sockets"`
-	// System is what the backend installs, in order.
-	System []TPROXYPart `json:"system"`
-	// Process are the rules JumpWay decides the captured flows by, in order; none when the system decides alone.
-	Process ProcessRules `json:"process"`
-}
-
-// TPROXYSocket is the listener, or a socket of UDP, the captured traffic is redirected to.
-type TPROXYSocket struct {
-	// Network is tcp or udp.
-	Network string `json:"network"`
-	// Target is the destination port of the datagrams of a socket of one port; 0 for every port.
-	Target uint16 `json:"target,omitempty"`
-	// Port is the socket's port; those the system picks are shown as placeholders from 65001 on.
-	Port int `json:"port"`
-}
-
-// TPROXYPart is one piece of what the backend installs: Text, which Command takes.
-type TPROXYPart struct {
-	Command string `json:"command"`
-	Text    string `json:"text"`
-}
 
 // ConfigsService
 // #path:"/configs/"#
 type ConfigsService struct {
 	store   *config.Store
-	runtime Runtime
+	runtime api.Runtime
 	mu      sync.Mutex
 }
 
 // NewConfigsService Create a new ConfigsService
-func NewConfigsService(store *config.Store, runtime Runtime) *ConfigsService {
+func NewConfigsService(store *config.Store, runtime api.Runtime) *ConfigsService {
 	return &ConfigsService{store: store, runtime: runtime}
 }
 
@@ -382,7 +255,7 @@ func (s *ConfigsService) UpdateUDP(udp *config.UDP) (err error) {
 
 // GetDefaults returns the values the absent fields of the global options stand for on this machine
 // #route:"GET /defaults"#
-func (s *ConfigsService) GetDefaults() (defaults *Defaults, err error) {
+func (s *ConfigsService) GetDefaults() (defaults *api.Defaults, err error) {
 	d := s.runtime.Defaults()
 	return &d, nil
 }
@@ -411,7 +284,7 @@ func (s *ConfigsService) UpdateTUN(tun *config.TUN) (err error) {
 
 // ExplainTUN returns the routes the TUN settings generate and the rules JumpWay then decides their flows by, without saving the settings or opening anything
 // #route:"POST /tun/explain"#
-func (s *ConfigsService) ExplainTUN(tun *config.TUN) (explanation *TUNExplanation, err error) {
+func (s *ConfigsService) ExplainTUN(tun *config.TUN) (explanation *api.TUNExplanation, err error) {
 	if tun == nil {
 		return nil, errors.New("tun is nil")
 	}
@@ -449,7 +322,7 @@ func (s *ConfigsService) UpdateTPROXY(tproxy *config.TPROXY) (err error) {
 
 // ExplainTPROXY returns what the TPROXY settings install in the packet filter and the rules JumpWay then decides the captured flows by, without saving the settings or installing anything
 // #route:"POST /tproxy/explain"#
-func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *TPROXYExplanation, err error) {
+func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *api.TPROXYExplanation, err error) {
 	if tproxy == nil {
 		return nil, errors.New("tproxy is nil")
 	}
@@ -461,6 +334,28 @@ func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *TPRO
 		return nil, err
 	}
 	return &e, nil
+}
+
+// GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it
+// #route:"GET /capture"#
+func (s *ConfigsService) GetCapture() (capture *config.Capture, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.Capture, nil
+}
+
+// UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off
+// #route:"PUT /capture"#
+func (s *ConfigsService) UpdateCapture(capture *config.Capture) (err error) {
+	if capture == nil {
+		return errors.New("capture is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.Capture = *capture
+		return nil
+	})
 }
 
 // GetDNS returns how the TUN and TPROXY entries serve DNS
@@ -546,7 +441,7 @@ func (s *ConfigsService) UpdateRaw(raw *RawConfig) (err error) {
 
 // Status of the running proxy
 // #route:"GET /status"#
-func (s *ConfigsService) Status() (status *Status, err error) {
+func (s *ConfigsService) Status() (status *api.Status, err error) {
 	st := s.runtime.Status()
 	return &st, nil
 }

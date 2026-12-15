@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"context"
@@ -51,7 +51,7 @@ type exit struct {
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
 // others running, and reports the first listen error of every started rule. Only the actions
 // worker calls it, so a.runtimes needs no lock.
-func (a *App) reload() error {
+func (a *Engine) reload() error {
 	log.Info(i18n.ReloadConfig())
 	conf, err := a.store.Load()
 	if err == nil {
@@ -74,8 +74,7 @@ func (a *App) reload() error {
 	a.noProxy = noProxy
 	a.mu.Unlock()
 	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN, tproxySettings: conf.TPROXY}
-	tunRule := a.syncTUNSelection(conf.Rules)
-	tproxyRule := a.syncTPROXYSelection(conf.Rules)
+	tunRule, tproxyRule := a.syncCapture(conf.Capture, conf.Rules)
 	var capture []netip.Prefix
 	captureRule, captureMode := "", ""
 	var captureSettings []byte
@@ -118,7 +117,7 @@ func (a *App) reload() error {
 	if webErr != nil {
 		failures = append(failures, fmt.Errorf("web_ui: %w", webErr))
 	}
-	if err := a.rebuildMenu(); err != nil {
+	if err := a.refresh(); err != nil {
 		failures = append(failures, err)
 	}
 	a.updateStatus()
@@ -130,14 +129,14 @@ type configError struct{ error }
 
 func (e configError) Unwrap() error { return e.error }
 
-// failReload records a config error and refreshes the menu while the previous rules keep running.
-func (a *App) failReload(err error) error {
+// failReload records a config error and tells the observer while the previous rules keep running.
+func (a *Engine) failReload(err error) error {
 	log.Error(err, i18n.ReloadConfig())
 	a.mu.Lock()
 	a.lastErr = err
 	a.mu.Unlock()
-	if menuErr := a.rebuildMenu(); menuErr != nil {
-		err = errors.Join(err, menuErr)
+	if refreshErr := a.refresh(); refreshErr != nil {
+		err = errors.Join(err, refreshErr)
 	}
 	a.updateStatus()
 	return configError{err}
@@ -184,7 +183,7 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 }
 
 // stopStaleRules cancels every runtime whose rule vanished, changed or is not running, and waits for it to exit.
-func (a *App) stopStaleRules(fingerprints map[string]string) {
+func (a *Engine) stopStaleRules(fingerprints map[string]string) {
 	var stopped []*ruleRuntime
 	for name, runtime := range a.runtimes {
 		a.mu.Lock()
@@ -203,7 +202,7 @@ func (a *App) stopStaleRules(fingerprints map[string]string) {
 }
 
 // syncRuleStates publishes the state of every enabled rule, reusing the state of runtimes that survived.
-func (a *App) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
+func (a *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
 	rules := make([]*ruleState, 0, len(enabled))
 	for _, rule := range enabled {
 		if runtime, ok := a.runtimes[rule.Name]; ok {
@@ -236,7 +235,7 @@ func newRuleState(rule config.Rule) *ruleState {
 
 // startRule registers the runtime of rule and serves it until the root context is cancelled.
 // The returned channel yields the rule's first listen result; setup errors are delivered there too.
-func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, policy exit) <-chan error {
+func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint string, policy exit) <-chan error {
 	ctx, cancel := context.WithCancel(a.root)
 	done := make(chan struct{})
 	a.runtimes[rule.Name] = &ruleRuntime{
@@ -297,7 +296,7 @@ func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, 
 }
 
 // ruleReporter records each listen event on state, logs it, and delivers the first one to first.
-func (a *App) ruleReporter(ctx context.Context, rule config.Rule, state *ruleState, first chan<- error) func(jumpway.Event) {
+func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *ruleState, first chan<- error) func(jumpway.Event) {
 	target := rule.Forward.Target()
 	var once sync.Once
 	return func(event jumpway.Event) {
@@ -336,7 +335,7 @@ func (a *App) ruleReporter(ctx context.Context, rule config.Rule, state *ruleSta
 var runProxy = jumpway.RunProxy
 
 // buildRule assembles the entry listener, the connection handler and the outermost dialer of one rule.
-func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, dialer bridge.Dialer, err error) {
+func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, dialer bridge.Dialer, err error) {
 	rs := a.metrics.Rule(rule.Name)
 	listenConfig, err := jumpway.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
@@ -373,7 +372,7 @@ func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (lis
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
 // A nil rs, for a rule that is not running, leaves out the metrics.
-func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy exit) (bridge.Dialer, error) {
+func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy exit) (bridge.Dialer, error) {
 	var hops jumpway.HopWrapper
 	if rs != nil {
 		hops = rs.HopWrapper(metrics.Forward)
@@ -459,7 +458,7 @@ func collectFirstErrors(enabled []config.Rule, firsts []<-chan error, deadline <
 // configureGeo points the resolver at the configured databases, cached under the config
 // directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
 // databases; a changed download rule does not reload them either.
-func (a *App) configureGeo(conf *config.Config, policy exit) error {
+func (a *Engine) configureGeo(conf *config.Config, policy exit) error {
 	a.geo.SetProxyHosts(conf.ProxyHosts())
 	settings, err := conf.IPLocation.Settings(a.store.Dir())
 	if err == nil {

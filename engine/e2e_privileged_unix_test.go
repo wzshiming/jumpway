@@ -1,6 +1,6 @@
 //go:build e2e && (darwin || linux)
 
-package tray
+package engine
 
 import "os"
 

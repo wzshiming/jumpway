@@ -102,3 +102,63 @@ func (s *Store) SaveRaw(data []byte) error {
 func (s *Store) Edit() error {
 	return browser.OpenFile(s.path)
 }
+
+// SaveCapture writes capture as the config's capture selection, removing it when empty, and keeps the rest of the
+// file, comments included, as it is. The config must still load and validate.
+func (s *Store) SaveCapture(capture Capture) error {
+	data, err := s.LoadRaw()
+	if err != nil {
+		return err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return err
+	}
+	if document.Kind != yaml.DocumentNode || len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
+		conf, err := s.Load()
+		if err != nil {
+			return err
+		}
+		conf.Capture = capture
+		if err := Validate(conf); err != nil {
+			return err
+		}
+		return s.Save(conf)
+	}
+	root := document.Content[0]
+	index := -1
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "capture" {
+			index = i
+			break
+		}
+	}
+	if capture == (Capture{}) {
+		if index != -1 {
+			root.Content = append(root.Content[:index], root.Content[index+2:]...)
+		}
+	} else {
+		var value yaml.Node
+		if err := value.Encode(capture); err != nil {
+			return err
+		}
+		if index == -1 {
+			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "capture"}, &value)
+		} else {
+			value.HeadComment, value.LineComment, value.FootComment = root.Content[index+1].HeadComment, root.Content[index+1].LineComment, root.Content[index+1].FootComment
+			root.Content[index+1] = &value
+		}
+	}
+	out, err := yaml.Marshal(&document)
+	if err != nil {
+		return err
+	}
+	var conf Config
+	if err := yaml.Unmarshal(out, &conf); err != nil {
+		return err
+	}
+	if err := Validate(&conf); err != nil {
+		return err
+	}
+	return s.SaveRaw(out)
+}

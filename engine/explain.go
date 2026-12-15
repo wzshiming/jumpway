@@ -1,59 +1,59 @@
-package tray
+package engine
 
 import (
 	"net/netip"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/tproxy"
 	"github.com/wzshiming/tun"
 )
 
 // ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list of the last reload, as tun.Explain does.
-func (a *App) ExplainTUN(settings config.TUN) (configs.TUNExplanation, error) {
+func (a *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
 	return explainTUN(a.lastNoProxy(), settings)
 }
 
 // ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list of the last reload, as tproxy.Explain does.
-func (a *App) ExplainTPROXY(settings config.TPROXY) (configs.TPROXYExplanation, error) {
+func (a *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
 	return explainTPROXY(a.lastNoProxy(), settings)
 }
 
 // lastNoProxy is the no_proxy list the last reload applied; a list of files or URLs is read again only on reload.
-func (a *App) lastNoProxy() []string {
+func (a *Engine) lastNoProxy() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.noProxy
 }
 
-func explainTUN(noProxy []string, settings config.TUN) (configs.TUNExplanation, error) {
+func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {
 	rules, sets := tunRules(noProxy, settings)
 	e, err := tun.Explain(tunConfig(noProxy, settings), tun.Options{Rules: rules, Sets: sets})
 	if err != nil {
-		return configs.TUNExplanation{}, err
+		return api.TUNExplanation{}, err
 	}
-	out := configs.TUNExplanation{Routes: make([]string, 0, len(e.Routes)), Process: processRules(e.Process, sets)}
+	out := api.TUNExplanation{Routes: make([]string, 0, len(e.Routes)), Process: processRules(e.Process, sets)}
 	for _, route := range e.Routes {
 		out.Routes = append(out.Routes, route.String())
 	}
 	return out, nil
 }
 
-func explainTPROXY(noProxy []string, settings config.TPROXY) (configs.TPROXYExplanation, error) {
+func explainTPROXY(noProxy []string, settings config.TPROXY) (api.TPROXYExplanation, error) {
 	cfg := tproxyConfig(noProxy, settings)
 	e, err := tproxy.Explain(cfg)
 	if err != nil {
-		return configs.TPROXYExplanation{}, err
+		return api.TPROXYExplanation{}, err
 	}
-	out := configs.TPROXYExplanation{Backend: e.Backend, Families: []configs.TPROXYFamily{}}
+	out := api.TPROXYExplanation{Backend: e.Backend, Families: []api.TPROXYFamily{}}
 	for _, family := range e.Families {
-		f := configs.TPROXYFamily{Family: family.Family, Sockets: []configs.TPROXYSocket{}, System: []configs.TPROXYPart{}, Process: processRules(family.Process, cfg.Sets)}
+		f := api.TPROXYFamily{Family: family.Family, Sockets: []api.TPROXYSocket{}, System: []api.TPROXYPart{}, Process: processRules(family.Process, cfg.Sets)}
 		for _, socket := range family.Sockets {
-			f.Sockets = append(f.Sockets, configs.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
+			f.Sockets = append(f.Sockets, api.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
 		}
 		for _, part := range family.System {
-			f.System = append(f.System, configs.TPROXYPart{Command: part.Command, Text: part.Text})
+			f.System = append(f.System, api.TPROXYPart{Command: part.Command, Text: part.Text})
 		}
 		out.Families = append(out.Families, f)
 	}
@@ -61,8 +61,8 @@ func explainTPROXY(noProxy []string, settings config.TPROXY) (configs.TPROXYExpl
 }
 
 // processRules describes rules as JumpWay matches flows by them, with the sets they name, sets' and @reserved.
-func processRules(rules []rule.Rule, sets rule.Sets) configs.ProcessRules {
-	out := configs.ProcessRules{Rules: make([]configs.ProcessRule, 0, len(rules)), Sets: []configs.ProcessSet{}}
+func processRules(rules []rule.Rule, sets rule.Sets) api.ProcessRules {
+	out := api.ProcessRules{Rules: make([]api.ProcessRule, 0, len(rules)), Sets: []api.ProcessSet{}}
 	named := map[string]bool{}
 	name := func(set string) string {
 		if !named[set] {
@@ -71,12 +71,12 @@ func processRules(rules []rule.Rule, sets rule.Sets) configs.ProcessRules {
 			if set == rule.Reserved {
 				networks = rule.ReservedPrefixes()
 			}
-			out.Sets = append(out.Sets, configs.ProcessSet{Name: set, Networks: prefixTexts(networks)})
+			out.Sets = append(out.Sets, api.ProcessSet{Name: set, Networks: prefixTexts(networks)})
 		}
 		return "@" + set
 	}
 	for _, r := range rules {
-		p := configs.ProcessRule{
+		p := api.ProcessRule{
 			Rule: r.String(), Action: r.Action.String(), Name: r.Name, Network: string(r.Network), Protocol: string(r.Protocol),
 			Ports: portTexts(r.Ports), SourcePorts: portTexts(r.SourcePorts), Sniffs: r.Sniffs(),
 		}

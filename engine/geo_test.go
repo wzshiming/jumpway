@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"io"
@@ -11,8 +11,8 @@ import (
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/hostmatcher"
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/metrics"
 )
 
@@ -34,7 +34,7 @@ func TestGeoDownloadThroughRule(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	exitAddress := ttWaitStatus(test, app, func(status configs.Status) bool {
+	exitAddress := ttWaitStatus(test, app, func(status api.Status) bool {
 		return len(status.Rules) == 1 && status.Rules[0].Running
 	}).Rules[0].Address
 

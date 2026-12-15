@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"cmp"
@@ -54,59 +54,88 @@ func bypassBase(capture []netip.Prefix) permuteproxy.Network {
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
-func (a *App) selectTUN(name string) { a.selectCapture(&a.tunRule, &a.tproxyRule, i18n.TUN(), name) }
+func (a *Engine) selectTUN(name string) { a.selectCapture(config.CaptureTUN, i18n.TUN(), name) }
 
-// syncTUNSelection clears a selection whose rule is no longer enabled or TUN-capable, and returns the effective one.
-func (a *App) syncTUNSelection(rules []config.Rule) string {
-	return a.syncCapture(&a.tunRule, "TUN", rules)
-}
-
-// selectCapture makes name the rule of the capture entry, turning the other entry off, and reloads; a selection the
-// config refuses is undone.
-func (a *App) selectCapture(entry, other *string, label, name string) {
+// selectCapture makes name the rule of the capture entry of mode, turning the other entry off, saves the selection in
+// the config, and reloads; a selection the config refuses is not saved.
+func (a *Engine) selectCapture(mode, label, name string) {
 	a.proxyMu.Lock()
 	if a.stopped {
 		a.proxyMu.Unlock()
 		return
 	}
-	a.mu.Lock()
-	previous, previousOther := *entry, *other
-	*entry = name
-	if name != "" {
-		*other = ""
-	}
-	a.mu.Unlock()
-	// reload rebuilds the menu, which takes proxyMu again.
+	// reload tells the observer, which may take proxyMu again.
 	a.proxyMu.Unlock()
 	log.Info(label, "rule", name)
-	if err := a.reload(); errors.As(err, new(configError)) {
-		// Nothing was applied, so a later reload must not pick up this selection.
-		a.mu.Lock()
-		*entry, *other = previous, previousOther
-		a.mu.Unlock()
-		a.updateStatus()
+	conf, err := a.store.Load()
+	if err == nil {
+		err = config.Validate(conf)
 	}
+	if err != nil {
+		// Nothing is saved or applied, as a reload of this config would apply nothing.
+		_ = a.failReload(err)
+		return
+	}
+	capture := conf.Capture
+	switch {
+	case name != "":
+		capture = config.Capture{Mode: mode, Rule: name}
+	case capture.Mode == mode:
+		capture = config.Capture{}
+	}
+	if capture != conf.Capture {
+		if err := a.store.SaveCapture(capture); err != nil {
+			_ = a.failReload(err)
+			return
+		}
+	}
+	// A selection made again is applied again, even one its rule once could not carry.
+	a.mu.Lock()
+	a.dropped = config.Capture{}
+	a.mu.Unlock()
+	_ = a.reload()
 }
 
-// syncCapture clears the rule of a capture entry once it is no longer enabled or local, and returns the effective one.
-func (a *App) syncCapture(entry *string, label string, rules []config.Rule) string {
+// syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, and returns them. A
+// selection whose rule is not enabled or runs elsewhere selects neither; once it served its entry, it stays off until
+// the config's capture changes or it is selected again.
+func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if *entry == "" {
-		return ""
+	previous := map[string]string{config.CaptureTUN: a.tunRule, config.CaptureTPROXY: a.tproxyRule}[capture.Mode]
+	a.tunRule, a.tproxyRule = "", ""
+	if capture != a.dropped {
+		a.dropped = config.Capture{}
 	}
-	if slices.ContainsFunc(rules, func(rule config.Rule) bool {
-		return rule.Name == *entry && !rule.Disabled && newRuleState(rule).tunCapable()
+	if capture.Mode == "" || capture == a.dropped {
+		return "", ""
+	}
+	label := "TUN"
+	if capture.Mode == config.CaptureTPROXY {
+		label = "TPROXY"
+	}
+	if !slices.ContainsFunc(rules, func(rule config.Rule) bool {
+		return rule.Name == capture.Rule && !rule.Disabled && newRuleState(rule).tunCapable()
 	}) {
-		return *entry
+		if previous == capture.Rule {
+			log.Info(label+" rule removed", "rule", capture.Rule)
+			a.dropped = capture
+		} else {
+			log.Info(label+" rule cannot carry the entry", "rule", capture.Rule)
+		}
+		return "", ""
 	}
-	log.Info(label+" rule removed", "rule", *entry)
-	*entry = ""
-	return ""
+	switch capture.Mode {
+	case config.CaptureTUN:
+		a.tunRule = capture.Rule
+	case config.CaptureTPROXY:
+		a.tproxyRule = capture.Rule
+	}
+	return a.tunRule, a.tproxyRule
 }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
-func (a *App) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
+func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
 	up := false
 	rules, sets := tunRules(policy.noProxy, policy.tunSettings)
 	opts := a.flowOptions(rule, dialer, listen, policy, dnsDirect(rules, sets), policy.base)
@@ -135,7 +164,7 @@ func (a *App) serveTUN(ctx context.Context, open func(context.Context, tun.Confi
 
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, and counted in its metrics; direct tells the DNS servers queried from this machine with directDialer.
-func (a *App) flowOptions(rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) tunproxy.Options {
+func (a *Engine) flowOptions(rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) tunproxy.Options {
 	udp, dns := policy.udp, policy.dns
 	return tunproxy.Options{
 		Dialer:       tunDialer{inner: dialer},
@@ -215,3 +244,6 @@ func networks(list []string, parse func(string) (netip.Prefix, error)) []netip.P
 	}
 	return prefixes
 }
+
+// TUNSupported reports whether this platform can open the TUN of the TUN entry.
+func TUNSupported() bool { return tunSupported }
