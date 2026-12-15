@@ -18,6 +18,12 @@ export const trend = {
 	ofEndpoint(host: string, endpoint: string): readonly RateSample[] {
 		return state.hosts.get(host)?.endpoints.get(endpoint) ?? EMPTY_SAMPLES;
 	},
+	ofTarget(host: string): readonly RateSample[] {
+		return state.targets.get(host)?.samples ?? EMPTY_SAMPLES;
+	},
+	ofTargetEndpoint(host: string, key: string): readonly RateSample[] {
+		return state.targets.get(host)?.endpoints.get(key) ?? EMPTY_SAMPLES;
+	},
 	ofConnection(id: number): readonly RateSample[] {
 		return state.connections.get(id) ?? EMPTY_SAMPLES;
 	},

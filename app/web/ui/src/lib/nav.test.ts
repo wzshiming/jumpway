@@ -10,6 +10,7 @@ const KINDS = Object.keys({
 	rule: true,
 	stats: true,
 	hosts: true,
+	targets: true,
 	connections: true,
 	processes: true,
 	settings: true,
@@ -37,7 +38,7 @@ test('every page kind belongs to exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(7);
+	expect(NAV_ITEMS).toHaveLength(8);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
@@ -50,6 +51,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 		'Overview',
 		'Rule Traffic',
 		'Proxy Hosts',
+		'Target Hosts',
 		'Live Connections',
 		'Process Network',
 		'Global Settings',

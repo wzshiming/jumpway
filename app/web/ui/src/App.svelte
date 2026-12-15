@@ -23,6 +23,7 @@
 	import { theme } from './lib/theme.svelte';
 	import ConnectionsPage from './routes/ConnectionsPage.svelte';
 	import HostsPage from './routes/HostsPage.svelte';
+	import TargetsPage from './routes/TargetsPage.svelte';
 	import OverviewPage from './routes/OverviewPage.svelte';
 	import ProcessesPage from './routes/ProcessesPage.svelte';
 	import RuleEditorPage from './routes/RuleEditorPage.svelte';
@@ -166,6 +167,8 @@
 						<StatsRulesPage />
 					{:else if route.kind === 'hosts'}
 						<HostsPage />
+					{:else if route.kind === 'targets'}
+						<TargetsPage />
 					{:else if route.kind === 'connections'}
 						<ConnectionsPage />
 					{:else if route.kind === 'processes'}

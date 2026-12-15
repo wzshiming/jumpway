@@ -190,7 +190,13 @@ export function filterHosts(
 	);
 }
 
-const hostValue = (host: HostAggregate, key: Exclude<HostSortKey, 'host'>): number => {
+// What sorting reads of a host; target hosts sort the same way.
+interface Sortable {
+	host: string;
+	stats: Stats;
+}
+
+const hostValue = (host: Sortable, key: Exclude<HostSortKey, 'host'>): number => {
 	switch (key) {
 		case 'traffic':
 			return host.stats.up + host.stats.down;
@@ -206,17 +212,16 @@ const hostValue = (host: HostAggregate, key: Exclude<HostSortKey, 'host'>): numb
 };
 
 // Ties keep the aggregate order (traffic, then host name) in either direction.
-export function sortHosts(
-	hosts: readonly HostAggregate[],
+export function sortHosts<T extends Sortable>(
+	hosts: readonly T[],
 	sort: HostSort,
 	language: string
-): HostAggregate[] {
+): T[] {
 	const direction = sort.direction === 'ascending' ? 1 : -1;
 	const key = sort.key;
 	const compare =
 		key === 'host'
-			? (left: HostAggregate, right: HostAggregate) =>
-					left.host.localeCompare(right.host, language, { numeric: true })
-			: (left: HostAggregate, right: HostAggregate) => hostValue(left, key) - hostValue(right, key);
+			? (left: T, right: T) => left.host.localeCompare(right.host, language, { numeric: true })
+			: (left: T, right: T) => hostValue(left, key) - hostValue(right, key);
 	return hosts.slice().sort((left, right) => compare(left, right) * direction);
 }

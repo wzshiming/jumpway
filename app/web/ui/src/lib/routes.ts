@@ -4,6 +4,7 @@ export type PageKind =
 	| 'rule'
 	| 'stats'
 	| 'hosts'
+	| 'targets'
 	| 'connections'
 	| 'processes'
 	| 'settings'
@@ -24,6 +25,7 @@ const PAGES: Record<string, PageKind> = {
 	'#/new': 'new',
 	'#/stats': 'stats',
 	'#/hosts': 'hosts',
+	'#/targets': 'targets',
 	'#/connections': 'connections',
 	'#/processes': 'processes',
 	'#/settings': 'settings',

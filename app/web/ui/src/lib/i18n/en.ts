@@ -416,6 +416,7 @@ export const en = {
 	'page.overview': 'Overview',
 	'page.stats': 'Rule Traffic',
 	'page.hosts': 'Proxy Hosts',
+	'page.targets': 'Target Hosts',
 	'page.connections': 'Live Connections',
 	'page.processes': 'Process Network',
 	'page.settings': 'Global Settings',
@@ -436,6 +437,9 @@ export const en = {
 	noMatches: 'No matches',
 	filteredRules: '{count} of {total} rules',
 	filteredHosts: '{count} of {total} hosts',
+	targetHosts: 'Target hosts',
+	noTargetHosts: 'No targets yet. Hosts appear here once a rule connects to them.',
+	addresses: 'Addresses',
 
 	// Concept definitions behind the circled question marks
 	'help.now': 'Current rate: bytes per second over the last completed one-second window.',
@@ -463,6 +467,10 @@ export const en = {
 		'One item per rule with the counters of its listener. Expand a rule for its chain: each hop and proxy URL with its own counters, and the targets.',
 	'help.page.hosts':
 		'Every proxy host named by a listen or exit hop, added up over all its URLs and rules. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
+	'help.page.targets':
+		'Every target host reached through any rule, added up over all its addresses and rules. A name learned from a DNS reply through the TUN groups the addresses it answered with. Each rule remembers at most 1000 targets, so older idle ones may be missing. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
+	'help.targetAddresses':
+		'Addresses: the distinct addresses of this host, as host:port with TCP or UDP, across all rules and exits.',
 	'help.page.connections':
 		'Connections open right now, one per client connection or UDP session, marked TCP or UDP, with the rule it uses and the route it took; at most 200 are listed.',
 	'help.kpi.rules':
