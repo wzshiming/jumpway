@@ -102,6 +102,7 @@ func (s *Server) Stop() {
 	}
 	if s.logDir != "" {
 		if err := log.Close(); err != nil {
+			// The log writes to stderr once closed.
 			log.Warn("Close the log file", "err", err)
 		}
 	}
