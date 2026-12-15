@@ -20,9 +20,9 @@ import (
 // firstEventTimeout bounds how long reload waits for new rules to report their first listen result.
 const firstEventTimeout = 2 * time.Second
 
-// exit is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
+// rulePolicy is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
 // destinations a TUN captures, how direct UDP leaves while a capture runs, and whether the rule serves the TUN or the TPROXY entry.
-type exit struct {
+type rulePolicy struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
 	base    permuteproxy.Network
@@ -65,7 +65,7 @@ func (e *Engine) reload() error {
 	e.mu.Lock()
 	e.noProxy = noProxy
 	e.mu.Unlock()
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
+	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
@@ -117,7 +117,7 @@ type reloadCapture struct {
 }
 
 // capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
-func (e *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
+func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
 		policy.plan = tunPlan(policy.noProxy, conf.TUN)
@@ -137,7 +137,7 @@ func (e *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tprox
 
 // startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
 // capture, and returns the first listen errors they report within firstEventTimeout.
-func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy exit, tunRule, tproxyRule string) []error {
+func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy rulePolicy, tunRule, tproxyRule string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
@@ -145,10 +145,10 @@ func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, finge
 		if _, ok := e.runtimes[rule.Name]; ok {
 			continue
 		}
-		rulePolicy := policy
-		rulePolicy.tun = rule.Name == tunRule
-		rulePolicy.tproxy = rule.Name == tproxyRule
-		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], rulePolicy)
+		forRule := policy
+		forRule.tun = rule.Name == tunRule
+		forRule.tproxy = rule.Name == tproxyRule
+		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], forRule)
 	}
 	return collectFirstErrors(enabled, firsts, timer.C)
 }

@@ -153,7 +153,7 @@ type captureRun struct {
 	// dialer and listen carry the captured TCP and UDP flows through the rule.
 	dialer bridge.Dialer
 	listen netflow.PacketListener
-	policy exit
+	policy rulePolicy
 	// live has the capture take the plans of the reloads to come.
 	live *liveCapture
 }

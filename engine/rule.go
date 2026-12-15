@@ -76,7 +76,7 @@ func newRuleState(rule config.Rule) *ruleState {
 
 // startRule registers the runtime of rule and serves it until the root context is cancelled.
 // The returned channel yields the rule's first listen result; setup errors are delivered there too.
-func (e *Engine) startRule(rule config.Rule, state *ruleState, fingerprint string, policy exit) <-chan error {
+func (e *Engine) startRule(rule config.Rule, state *ruleState, fingerprint string, policy rulePolicy) <-chan error {
 	ctx, cancel := context.WithCancel(e.root)
 	done := make(chan struct{})
 	var live *liveCapture
@@ -121,7 +121,7 @@ func (e *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 
 // ruleCapture is the TUN or TPROXY capture rule serves, by policy, or nil if it serves neither. It runs on the actions
 // worker so that replacing openTUN or runTPROXY between reloads cannot race.
-func (e *Engine) ruleCapture(rule config.Rule, state *ruleState, dialer bridge.Dialer, policy exit, live *liveCapture) func(context.Context) error {
+func (e *Engine) ruleCapture(rule config.Rule, state *ruleState, dialer bridge.Dialer, policy rulePolicy, live *liveCapture) func(context.Context) error {
 	if !policy.tun && !policy.tproxy {
 		return nil
 	}
@@ -209,7 +209,7 @@ type builtRule struct {
 }
 
 // buildRule assembles the entry listener, the connection handler and the outermost dialer of one rule.
-func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (builtRule, error) {
+func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy rulePolicy) (builtRule, error) {
 	rs := e.metrics.Rule(rule.Name)
 	listenConfig, err := proxy.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
@@ -246,7 +246,7 @@ func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
 // A nil rs, for a rule that is not running, leaves out the metrics.
-func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy exit) (bridge.Dialer, error) {
+func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy rulePolicy) (bridge.Dialer, error) {
 	var hops proxy.HopWrapper
 	if rs != nil {
 		hops = rs.HopWrapper(metrics.Forward)

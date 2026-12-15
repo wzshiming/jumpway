@@ -49,7 +49,7 @@ func (e *Engine) selectTUN(name string) { e.selectCapture(tunKind, name) }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the routes and rules of a reload in place.
-func (e *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
+func (e *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, live *liveCapture) error {
 	run := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
 	return e.serveCapture(ctx, tunKind, run, policy.base, func(opts tunproxy.Options, hooks captureHooks) error {
 		plan := policy.plan
