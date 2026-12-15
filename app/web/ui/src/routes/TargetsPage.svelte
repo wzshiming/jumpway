@@ -1,21 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { tooltip } from '../lib/actions/tooltip.svelte';
 	import { errorMessage } from '../lib/api';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
+	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import NetworkBadge from '../lib/components/stats/NetworkBadge.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
-	import GeoTag from '../lib/components/ui/GeoTag.svelte';
+	import Address from '../lib/components/inspect/Address.svelte';
+	import ProxyRef from '../lib/components/inspect/ProxyRef.svelte';
+	import RuleRef from '../lib/components/inspect/RuleRef.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
+	import Time from '../lib/components/ui/Time.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
-	import { displayURL, formatAgo, formatCount, formatDateTime, redactURL } from '../lib/format';
+	import { formatCount } from '../lib/format';
 	import {
 		DEFAULT_HOST_SORT,
 		HOST_SORT_KEYS,
@@ -23,18 +26,15 @@
 		sortHosts,
 		type HostSort
 	} from '../lib/hosts';
-	import { i18n, t } from '../lib/i18n.svelte';
+	import { around, i18n, t } from '../lib/i18n.svelte';
 	import { observedTargets } from '../lib/processes.svelte';
-	import { statsRoute } from '../lib/routes';
 	import { stats } from '../lib/stats.svelte';
 	import {
 		aggregateTargetHosts,
 		filterTargetHosts,
 		TARGET_FILTERS,
-		targetHostname,
 		type ObservedUse,
-		type TargetFilter,
-		type TargetUse
+		type TargetFilter
 	} from '../lib/targets';
 	import { trend } from '../lib/trend.svelte';
 
@@ -59,11 +59,6 @@
 	const peakHint = $derived(t('peakUpperBound'));
 
 	const expanded = new SvelteSet<string>();
-
-	const useLabel = (use: TargetUse) =>
-		[use.rule, use.via ? t('viaEndpoint', { endpoint: displayURL(use.via) }) : t('direct')].join(
-			' · '
-		);
 
 	const FILTER_LABELS = {
 		'': 'allTargetHosts',
@@ -109,12 +104,16 @@
 		</div>
 		<div class="min-w-0">
 			<dt class="mb-0.5 font-sans text-[11px] text-fg-subtle">{t('observedLastSeen')}</dt>
-			<dd use:tooltip={formatDateTime(observed.lastSeen)}>{formatAgo(observed.lastSeen)}</dd>
+			<dd><Time value={observed.lastSeen} mode="ago" /></dd>
 		</div>
 	</dl>
 {/snippet}
 
-<PageHeader title={t('page.targets')} description={null} help={t('help.page.targets')}>
+<PageHeader
+	title={t('page.targets')}
+	description={t('desc.page.targets')}
+	help={t('help.page.targets')}
+>
 	<StatsToolbar />
 </PageHeader>
 
@@ -156,10 +155,16 @@
 		{#if !stats.error}
 			<SkeletonRows />
 		{/if}
-	{:else if hosts.length === 0}
-		<p class="text-sm text-fg-muted">{t('noTargetHosts')}</p>
 	{:else if shown.length === 0}
-		<p class="text-sm text-fg-muted">{t('noMatches')}</p>
+		<EmptyState
+			message={t('noTargetHosts')}
+			onclear={hosts.length
+				? () => {
+						query = '';
+						filter = '';
+					}
+				: undefined}
+		/>
 	{:else}
 		<div class="space-y-3">
 			{#each shown as host (host.host)}
@@ -172,13 +177,11 @@
 				>
 					{#snippet identity()}
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<p
-								class="font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+							<Address
+								address={host.host}
+								class="text-[15px] font-semibold text-fg"
 								data-host-name
-							>
-								{host.host}
-							</p>
-							<GeoTag address={host.host} />
+							/>
 						</div>
 					{/snippet}
 					{#snippet detail()}
@@ -186,12 +189,7 @@
 							<div class="flex flex-wrap items-center gap-1.5 text-xs" data-usage>
 								<span class="text-fg-subtle">{t('usedBy')}</span>
 								{#each host.rules as rule (rule)}
-									<a
-										href={statsRoute('stats', rule)}
-										class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 [overflow-wrap:anywhere] text-fg hover:text-accent"
-									>
-										{rule}
-									</a>
+									<RuleRef name={rule} />
 								{/each}
 							</div>
 						{/if}
@@ -231,23 +229,18 @@
 								<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
 									<span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
 										<NetworkBadge network={endpoint.network} />
-										<span
-											class="max-w-full min-w-0 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
-											data-address
-										>
-											{endpoint.address}
-										</span>
-										{#if targetHostname(endpoint.address) !== host.host}
-											<GeoTag address={endpoint.address} />
-										{/if}
+										<Address address={endpoint.address} class="text-[13px] text-fg" data-address />
 									</span>
 									{#each endpoint.uses as use (use.rule + '\n' + use.via)}
-										<span
-											class="max-w-full min-w-0 rounded-md border border-line px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg-muted"
-											data-use
-											use:tooltip={use.via ? redactURL(use.via) : null}
-										>
-											{useLabel(use)}
+										{@const [before, after] = around('viaEndpoint', 'endpoint')}
+										<span class="max-w-full min-w-0 text-xs text-fg-muted" data-use>
+											<RuleRef name={use.rule} />
+											&middot;
+											{#if use.via}
+												{before}<ProxyRef url={use.via} />{after}
+											{:else}
+												{t('direct')}
+											{/if}
 										</span>
 									{/each}
 									{#if endpoint.observed}

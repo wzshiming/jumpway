@@ -1,6 +1,7 @@
 <script lang="ts" generics="T">
 	import { onDestroy, type Snippet } from 'svelte';
 	import IconLoader from '~icons/lucide/loader-circle';
+	import HelpTip from './HelpTip.svelte';
 	import { errorMessage, isAborted } from '../../api';
 	import { t } from '../../i18n.svelte';
 	import Button from './Button.svelte';
@@ -52,7 +53,10 @@
 
 <section class="mt-5 border-t border-line pt-4" aria-labelledby="{id}-heading" data-explain={id}>
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-		<h3 id="{id}-heading" class="text-sm font-medium text-fg">{title}</h3>
+		<h3 class="flex items-center gap-1.5 text-sm font-medium text-fg">
+			<span id="{id}-heading">{title}</span>
+			<HelpTip concept={title} text={help} />
+		</h3>
 		<Button variant="secondary" disabled={disabled || pending} onclick={() => void explain()}>
 			{#if pending}
 				<IconLoader class="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -60,7 +64,6 @@
 			{result ? t('explainAgain') : t('explainRun')}
 		</Button>
 	</div>
-	<p class="mt-1 text-xs text-fg-muted">{help}</p>
 	<div aria-live="polite">
 		{#if failure}
 			<p role="alert" class="mt-3 text-sm text-danger">{failure}</p>

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { t } from '../../i18n.svelte';
-	import { ruleRoute } from '../../routes';
 	import { isVirtualChannel, virtualPeers, type VirtualSide } from '../../rule';
 	import type { Rule } from '../../types';
+	import RuleRef from '../inspect/RuleRef.svelte';
 
 	// Peer links describe configuration, not runtime health.
 	interface Props {
@@ -27,10 +27,7 @@
 	>
 		{t(side === 'listen' ? 'virtualIncoming' : 'virtualOutgoing')}
 		{#each peers as peer, index (peer.name)}
-			{index ? ', ' : ''}<a
-				href={ruleRoute(peer.name)}
-				class="relative z-10 font-mono text-fg hover:text-accent">{peer.name}</a
-			>
+			{index ? ' ' : ''}<RuleRef name={peer.name} />
 		{/each}
 	</p>
 {:else if peers && side === 'forward'}

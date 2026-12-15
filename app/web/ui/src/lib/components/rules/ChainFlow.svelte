@@ -15,9 +15,9 @@
 	import IconMoveRight from '~icons/lucide/move-right';
 	import IconServer from '~icons/lucide/server';
 	import IconUsers from '~icons/lucide/users';
-	import { tooltip } from '../../actions/tooltip.svelte';
-	import { displayURL, redactURL } from '../../format';
 	import { t } from '../../i18n.svelte';
+	import Address from '../inspect/Address.svelte';
+	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import { stageTitle } from '../../rule';
 	import type { WayHop } from '../../types';
 
@@ -35,6 +35,9 @@
 		// Replaces the target address line.
 		targetDetail?: Snippet;
 		targetTitle?: string;
+		// For a draft being edited: how long its addresses must stay unchanged before their tags
+		// look them up.
+		lookupDelay?: number;
 	}
 
 	let {
@@ -45,7 +48,8 @@
 		layout = 'flow',
 		hop,
 		targetDetail,
-		targetTitle
+		targetTitle,
+		lookupDelay = 0
 	}: Props = $props();
 
 	interface Stage {
@@ -54,6 +58,8 @@
 		detail: string | null;
 		urls: readonly string[];
 		hop: HopStage | null;
+		// The detail is a word standing in for a missing address, not one to look up.
+		placeholder?: boolean;
 	}
 
 	const stages = $derived.by((): Stage[] => {
@@ -91,6 +97,7 @@
 				key: 'target',
 				title: targetTitle ?? t('target'),
 				detail: target || t('chainTarget'),
+				placeholder: !target,
 				urls: [],
 				hop: null
 			}
@@ -102,17 +109,17 @@
 	<p class="text-xs text-fg-muted">{stage.title}</p>
 	{#if stage.key === 'target' && targetDetail}
 		{@render targetDetail()}
-	{:else if stage.detail}
+	{:else if stage.detail && stage.placeholder}
 		<p class="font-mono text-[13px] break-all text-fg">{stage.detail}</p>
+	{:else if stage.detail}
+		<p class="text-[13px] text-fg"><Address address={stage.detail} delay={lookupDelay} /></p>
 	{/if}
 	{#if stage.hop && hop}
 		{@render hop(stage.hop)}
 	{:else if stage.urls.length}
 		<ul class="space-y-0.5">
 			{#each stage.urls as url, position (position)}
-				<li class="font-mono text-[13px] break-all text-fg" use:tooltip={redactURL(url)}>
-					{displayURL(url)}
-				</li>
+				<li class="text-[13px] text-fg"><ProxyRef {url} delay={lookupDelay} /></li>
 			{/each}
 		</ul>
 	{/if}

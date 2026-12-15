@@ -4,11 +4,11 @@
 	import IconGlobe from '~icons/lucide/globe';
 	import IconLaptop from '~icons/lucide/laptop';
 	import IconServer from '~icons/lucide/server';
-	import { tooltip } from '../../actions/tooltip.svelte';
-	import { redactURL } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { hopHost, routeSummary, type RouteHop } from '../../rule';
 	import type { Rule } from '../../types';
+	import Address from '../inspect/Address.svelte';
+	import HopRef from '../inspect/HopRef.svelte';
 	import HelpTip from '../ui/HelpTip.svelte';
 	import VirtualPeers from './VirtualPeers.svelte';
 
@@ -43,7 +43,6 @@
 	);
 	const count = (hops: readonly RouteHop[]) =>
 		hops.length === 1 ? t('hopCountOne') : t('hopCount', { count: hops.length });
-	const hopTip = (hop: RouteHop) => [hop.title, ...hop.urls.map(redactURL)].join('\n');
 </script>
 
 <!-- One rail: node markers on it, a link segment between them; a dashed rail is a listen chain, which carries connections back in from a remote entry. -->
@@ -96,8 +95,8 @@
 				<HelpTip concept={label} text={help} />
 			</p>
 			{#if hops.length}
-				<!-- Chips in the order connections pass them; the tooltip names the hop's role and every URL. -->
-				<ol class="mt-1 flex flex-wrap items-center gap-y-1" aria-label={label}>
+				<!-- Chips in the order connections pass them; each opens a card with the hop's role and every proxy. -->
+				<ol class="mt-1 flex min-w-0 items-center" aria-label={label}>
 					{#each hops as hop, index (index)}
 						<li class="flex min-w-0 items-center" data-route-hop>
 							{#if index > 0}
@@ -106,10 +105,7 @@
 									aria-hidden="true"
 								/>
 							{/if}
-							<span
-								class="max-w-[12rem] truncate rounded border border-line bg-surface-2 px-1.5 py-px font-mono text-[12px] text-fg"
-								use:tooltip={hopTip(hop)}>{hop.label}</span
-							>
+							<HopRef title={hop.title} urls={hop.urls} />
 						</li>
 					{/each}
 				</ol>
@@ -127,7 +123,7 @@
 				<HelpTip concept={t('listen')} text={t('help.route.entry')} />
 			</p>
 			<p class="font-mono text-[13px] [overflow-wrap:anywhere]" data-route-address>
-				{address}
+				<Address {address} />
 			</p>
 			{#if rule.listen.virtual}
 				<VirtualPeers side="listen" channel={rule.listen.virtual} {rules} self={rule.name} />
@@ -158,7 +154,7 @@
 				<p class="text-[13px] text-fg-muted" data-route-address>{t('routeAnyTarget')}</p>
 			{:else}
 				<p class="font-mono text-[13px] [overflow-wrap:anywhere]" data-route-address>
-					{target}
+					<Address address={target} />
 				</p>
 			{/if}
 			{#if rule.forward.virtual}

@@ -1,6 +1,6 @@
 import { t, type MessageKey } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
-import { list, type ProcessEntry, type ProcessSocket, type SocketRoute } from './types';
+import { list, type ProcessEntry, type SocketRoute } from './types';
 
 // In the order a process's sockets are listed.
 export const SOCKET_ROUTES: readonly SocketRoute[] = [
@@ -139,10 +139,6 @@ export function sortProcesses(
 // The routes a process has sockets on, in listing order.
 export function processRoutes(process: ProcessEntry): SocketRoute[] {
 	return SOCKET_ROUTES.filter((route) => routed(process, route) > 0);
-}
-
-export function socketProtocol(socket: ProcessSocket): string {
-	return socket.proto.toUpperCase() + (socket.family === 6 ? 'v6' : '');
 }
 
 // The file name of an executable path, after its last "/" or "\\".

@@ -118,7 +118,7 @@ async function expectMetricsFit(page: Page, name: string) {
 			'article[data-rule], article[data-host]'
 		)) {
 			const id = item.dataset.rule ?? item.dataset.host;
-			const controls = item.querySelector('button[aria-controls]')?.getAttribute('aria-controls');
+			const controls = item.querySelector('[data-header-toggle]')?.getAttribute('aria-controls');
 			const details = controls ? document.getElementById(controls) : null;
 			const own = (selector: string) =>
 				Array.from(item.querySelectorAll<HTMLElement>(selector)).filter(
@@ -334,8 +334,8 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 }) => {
 	await page.clock.setFixedTime(FIXED_NOW);
 	await page.goto('/#/stats');
-	await expect(heading(page)).toHaveText('Rule Traffic');
-	await expect(page).toHaveTitle('Rule Traffic · JumpWay');
+	await expect(heading(page)).toHaveText('Traffic by Rule');
+	await expect(page).toHaveTitle('Traffic by Rule · JumpWay');
 	await expect(ruleRows(page)).toHaveCount(4);
 	await expect(page.getByRole('main').locator('table')).toHaveCount(0);
 	await expect(page.getByRole('main')).toContainText('Since');
@@ -398,7 +398,7 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 
 	// The toggle renames itself on expansion, so it is located by its aria-controls. It holds
 	// no link: the rule name stays a link beside it.
-	const toggle = office.locator('button[aria-controls]');
+	const toggle = office.locator('[data-header-toggle]');
 	await expect(toggle).toHaveAccessibleName('Expand: office');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await expect(toggle.locator('a')).toHaveCount(0);
@@ -473,7 +473,7 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 		'via ssh://bastion.example:22'
 	]);
 	await expect(targets.nth(2).locator('[data-via]')).toHaveCount(0);
-	await hover(page, targets.nth(1).locator('[data-via]'));
+	await hover(page, targets.nth(1).locator('[data-via] [data-proxy-ref]'));
 	await expect(tooltip(page)).toHaveText('ssh://xxxxx@bastion.example:22');
 	await expect(targets.nth(1).locator('[data-metric="down"]')).toHaveText('57.2 MB');
 	await expect(targets.nth(1).locator('[data-failures] dd')).toHaveText('2 / 80');
@@ -503,13 +503,13 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 	await expect(details).toHaveCount(0);
 	await page.keyboard.press('Enter');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-	await mirror.locator('button[aria-controls]').click();
-	await expect(mirror.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'true');
+	await mirror.locator('[data-header-toggle]').click();
+	await expect(mirror.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'true');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 	// Clicking the header surface (not the chevron) toggles too: the button stretches over it.
-	const surface = (await mirror.locator('[data-address]').boundingBox())!;
+	const surface = (await mirror.locator('[data-mode]').boundingBox())!;
 	await page.mouse.click(surface.x + surface.width / 2, surface.y + surface.height / 2);
-	await expect(mirror.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'false');
+	await expect(mirror.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'false');
 
 	// The rule links stay inside statistics: only the query changes, nothing remounts.
 	await mirror.getByRole('link', { name: 'mirror' }).click();
@@ -564,7 +564,7 @@ test('#/stats search narrows the rules by name, address or target and clearing r
 	api.snapshot.rules![1].stats.down = 500_000_000;
 	await expect.poll(names).toEqual(['mirror', 'office', 'db-tunnel', 'lab']);
 	await expect(mirror).toHaveAttribute('data-marker', 'kept');
-	await expect(mirror.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'true');
+	await expect(mirror.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'true');
 	await sortBy.selectOption('dial_failures');
 	await expect.poll(names).toEqual(['db-tunnel', 'office', 'mirror', 'lab']);
 	await sortBy.selectOption('configured');
@@ -624,7 +624,7 @@ test("#/targets groups every rule's targets by host with their addresses, transp
 	page
 }) => {
 	await page.goto('/#/targets');
-	await expect(heading(page)).toHaveText('Target Hosts');
+	await expect(heading(page)).toHaveText('Destinations');
 	const rows = page.locator('article[data-target-host-row]');
 	const names = () =>
 		rows.evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.targetHostRow));
@@ -633,10 +633,7 @@ test("#/targets groups every rule's targets by host with their addresses, transp
 	const example = rows.filter({
 		has: page.locator('[data-host-name]', { hasText: /^example\.com$/ })
 	});
-	await example
-		.getByRole('button', { name: /example\.com/ })
-		.first()
-		.click();
+	await example.getByRole('button', { name: 'Expand: example.com' }).click();
 	const address = example.locator('[data-address-row]').first();
 	await expect(address.locator('[data-address]')).toHaveText('example.com:443');
 	await expect(address.locator('[data-network]')).toHaveText(/tcp/i);
@@ -649,7 +646,7 @@ test("#/targets groups every rule's targets by host with their addresses, transp
 	await expect(rows).toHaveCount(0);
 	await expect(page.getByRole('main')).toContainText('No matches');
 	await page.goto('/?lang=zh#/targets');
-	await expect(heading(page)).toHaveText('目标主机');
+	await expect(heading(page)).toHaveText('访问目标');
 });
 
 test('#/targets adds the addresses local processes reach directly, with their processes and a filter', async ({
@@ -713,10 +710,7 @@ test('#/targets adds the addresses local processes reach directly, with their pr
 	});
 	await expect(example.locator('[data-usage]')).toBeVisible();
 	await expect(example.locator('[data-observed] [data-observed-process]')).toHaveText(['curl']);
-	await example
-		.getByRole('button', { name: /example\.com/ })
-		.first()
-		.click();
+	await example.getByRole('button', { name: 'Expand: example.com' }).click();
 	const observedAddress = example
 		.locator('[data-address-row]')
 		.filter({ has: page.locator('[data-address]', { hasText: '93.184.216.35:443' }) });
@@ -728,10 +722,7 @@ test('#/targets adds the addresses local processes reach directly, with their pr
 	await expect(both.locator('[data-usage]')).toContainText('mirror');
 	await expect(both.locator('[data-observed] [data-observed-process]')).toHaveText(['psql']);
 	await expect(both.locator('[data-stats]').first()).toBeVisible();
-	await both
-		.getByRole('button', { name: /10\.0\.0\.5/ })
-		.first()
-		.click();
+	await both.getByRole('button', { name: 'Expand: 10.0.0.5' }).click();
 	const bothAddress = both.locator('[data-address-row]');
 	await expect(bothAddress).toHaveCount(1);
 	await expect(bothAddress.locator('[data-use]')).toContainText('mirror');
@@ -744,8 +735,16 @@ test('#/targets adds the addresses local processes reach directly, with their pr
 	await expect.poll(names).not.toContain('198.51.100.53');
 	await expect.poll(names).toContain('10.0.0.5');
 	await filter.selectOption('');
-	await page.getByRole('searchbox', { name: 'Search' }).fill('systemd');
+	const search = page.getByRole('searchbox', { name: 'Search' });
+	await search.fill('systemd');
 	await expect.poll(names).toEqual(['198.51.100.53']);
+	// Clearing the filters puts back the route filter and the search together.
+	await filter.selectOption('rules');
+	await expect(page.locator('main [data-empty="filtered"]')).toContainText('No matches');
+	await page.getByRole('button', { name: 'Clear filters' }).click();
+	await expect(filter).toHaveValue('');
+	await expect(search).toHaveValue('');
+	await expect.poll(names).toContain('198.51.100.53');
 });
 
 test('#/targets keeps the rule targets behind a warning when the sockets cannot be read', async ({
@@ -857,15 +856,15 @@ test('reset asks first; accepting DELETEs /apis/stats and the pages show the zer
 
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Rule Traffic' })
+		.getByRole('link', { name: 'Traffic by Rule' })
 		.click();
 	// Every level of the rule shows the zeroed counters: its own band and, expanded, the chain's.
 	const office = ruleRows(page).nth(0);
 	const block = office.locator('[data-stats]').first();
 	await expect(block.locator('[data-metric="down"]')).toHaveText('0 B');
 	await expect(block.locator('[data-connections] dd')).toHaveText('0 / 0');
-	await office.locator('button[aria-controls]').click();
-	const details = await detailsOf(page, office.locator('button[aria-controls]'));
+	await office.locator('[data-header-toggle]').click();
+	const details = await detailsOf(page, office.locator('[data-header-toggle]'));
 	await expect(details.locator('[data-hop-stats] [data-metric="down"]')).toHaveText(['0 B', '0 B']);
 	await expect(details.locator('[data-url] [data-metric="down"]')).toHaveText([
 		'0 B',
@@ -897,9 +896,9 @@ test('a failing poll keeps the items behind a retry banner; polling stops off th
 
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Global Settings' })
+		.getByRole('link', { name: 'Web UI' })
 		.click();
-	await expect(heading(page)).toHaveText('Global Settings');
+	await expect(heading(page)).toHaveText('Web UI');
 	const settled = count(api, 'GET /apis/stats');
 	await page.waitForTimeout(2_500);
 	expect(count(api, 'GET /apis/stats')).toBe(settled);
@@ -911,7 +910,7 @@ test('#/hosts aggregates by hostname: weighted latency, upper-bound peaks, stats
 }) => {
 	await page.clock.setFixedTime(FIXED_NOW);
 	await page.goto('/#/hosts');
-	await expect(heading(page)).toHaveText('Proxy Hosts');
+	await expect(heading(page)).toHaveText('Proxy Servers');
 	await expect(hostRows(page)).toHaveCount(4);
 	await expect(page.getByRole('main').locator('table')).toHaveCount(0);
 	await expect(hostRows(page).locator('[data-host-name]')).toHaveText(hostsTotals.order);
@@ -1002,7 +1001,7 @@ test('a focused host toggle keeps focus, state and tooltip when a poll re-sorts 
 	await heading(page).hover();
 	const nav = page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Proxy Hosts' });
+		.getByRole('link', { name: 'Proxy Servers' });
 	// The click left the toggle focused; refocusing it from elsewhere shows its tooltip.
 	await nav.focus();
 	const toggle = row.getByRole('button', { name: 'Collapse: bastion-2.example' });
@@ -1133,7 +1132,7 @@ test('long rule names wrap inside the usage and endpoint chips at 375px; the chi
 	}
 
 	// The header surface beside the chips still toggles; a wrapped chip still navigates.
-	const toggle = bastion.locator('button[aria-controls]');
+	const toggle = bastion.locator('[data-header-toggle]');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 	await bastion.locator('[data-host-name]').scrollIntoViewIfNeeded();
 	const surface = (await bastion.locator('[data-host-name]').boundingBox())!;
@@ -1144,13 +1143,13 @@ test('long rule names wrap inside the usage and endpoint chips at 375px; the chi
 	await expect(page.getByRole('button', { name: `收起: ${longer}` })).toBeFocused();
 });
 
-test('#/connections: filters, ?rule= preselection, sorting from the toolbar, expansion and path tooltips', async ({
+test('#/connections: filters, ?rule= preselection, sorting from the toolbar, expansion and path cards', async ({
 	page
 }) => {
 	await page.clock.setFixedTime(FIXED_NOW);
 	await page.goto('/#/connections?rule=mirror');
 	await expect(page).toHaveURL(/#\/connections\?rule=mirror$/);
-	await expect(heading(page)).toHaveText('Live Connections');
+	await expect(heading(page)).toHaveText('Connections');
 	const select = page.getByRole('combobox', { name: 'Rule' });
 	await expect(select).toHaveValue('mirror');
 	await expect(connectionRows(page)).toHaveCount(1);
@@ -1172,13 +1171,15 @@ test('#/connections: filters, ?rule= preselection, sorting from the toolbar, exp
 
 	const curl = connectionRows(page).nth(2);
 	// The client keeps its port beside the process; nothing about it is left for the expansion.
-	await expect(curl.locator('[data-client]')).toHaveText(/127\.0\.0\.1:18094\s+curl \(4242\)/);
+	await expect(curl.locator('[data-client]')).toHaveText(/127\.0\.0\.1:18094\s+curl\s+4242/);
+	// The path button opens the path as a card: each proxy and the target with its own tag.
+	const pathCard = page.locator('#inspect[data-inspect="path"] [data-inspect-path]');
 	await hover(page, curl.getByRole('button', { name: 'Path' }));
-	await expect(tooltip(page)).toHaveText(
+	await expect(pathCard).toHaveText(
 		'this machine → ssh://bastion.example:22 → socks5://hop-a.example:1080 → example.com:443'
 	);
 	await hover(page, connectionRows(page).nth(1).getByRole('button', { name: 'Path' }));
-	await expect(tooltip(page)).toHaveText(
+	await expect(pathCard).toHaveText(
 		'this machine → ssh://bastion-2.example:22 (reused) → Hop 1 (reused) → cdn.example.net:443'
 	);
 	await expect(curl.locator('[data-duration]')).toHaveText('1 min 30 s');
@@ -1202,7 +1203,7 @@ test('#/connections: filters, ?rule= preselection, sorting from the toolbar, exp
 	// Enter work on it too, and several items stay open together. It renames itself on
 	// expansion, so it is re-located by its aria-controls.
 	await curl.getByRole('button', { name: 'Expand: example.com:443' }).click();
-	const toggle = curl.locator('button[aria-controls]');
+	const toggle = curl.locator('[data-header-toggle]');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 	await expect(toggle).toHaveAccessibleName('Collapse: example.com:443');
 	const details = await detailsOf(page, toggle);
@@ -1243,7 +1244,7 @@ test('#/connections: filters, ?rule= preselection, sorting from the toolbar, exp
 	await expect(connectionRows(page).locator('[data-target]')).toHaveText('cdn.example.net:443');
 	await search.fill('zzz');
 	await expect(connectionRows(page)).toHaveCount(0);
-	await expect(page.getByRole('main')).toContainText('No current connections');
+	await expect(page.locator('main [data-empty="filtered"]')).toContainText('No matches');
 	await page.getByRole('button', { name: 'Clear search' }).click();
 	await expect(search).toHaveValue('');
 	await expect(connectionRows(page)).toHaveCount(4);
@@ -1297,7 +1298,7 @@ test('#/connections: filters, ?rule= preselection, sorting from the toolbar, exp
 	// entries through in-app links first, since the select itself replaces the current entry.
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Rule Traffic' })
+		.getByRole('link', { name: 'Traffic by Rule' })
 		.click();
 	// The connections link sits in the collapsed band, outside the toggle's surface.
 	await ruleRows(page).nth(0).locator('[data-connections] a').click();
@@ -1306,7 +1307,7 @@ test('#/connections: filters, ?rule= preselection, sorting from the toolbar, exp
 	await expect(connectionRows(page)).toHaveCount(3);
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Live Connections' })
+		.getByRole('link', { name: 'Connections' })
 		.click();
 	await expect(page).toHaveURL(/#\/connections$/);
 	await expect(connectionRows(page)).toHaveCount(4);
@@ -1364,7 +1365,7 @@ test('disconnect DELETEs that id only, the row leaves on the next poll and its t
 	).toBeEnabled();
 });
 
-test('a focused row control keeps focus and its tooltip when a poll moves its row; a removed row gives focus up', async ({
+test('a focused row control keeps focus and its card when a poll moves its row; a removed row gives focus up', async ({
 	page,
 	api
 }) => {
@@ -1380,7 +1381,8 @@ test('a focused row control keeps focus and its tooltip when a poll moves its ro
 	await expect(path).toBeFocused();
 	const pathText =
 		'this machine → ssh://bastion-2.example:22 (reused) → Hop 1 (reused) → cdn.example.net:443';
-	await expect(tooltip(page)).toHaveText(pathText);
+	const pathCard = page.locator('#inspect[data-inspect="path"]');
+	await expect(pathCard.locator('[data-inspect-path]')).toHaveText(pathText);
 	await path.evaluate((element) => ((element as HTMLElement).dataset.marker = 'kept'));
 
 	// Its download total grows past every other row: the next poll moves the row to the end.
@@ -1388,21 +1390,24 @@ test('a focused row control keeps focus and its tooltip when a poll moves its ro
 	await expect.poll(order).toEqual(['103', '101', '201', '102']);
 	await expect(path).toBeFocused();
 	await expect(path).toHaveAttribute('data-marker', 'kept');
-	await expect(tooltip(page)).toHaveText(pathText);
-	// The tooltip followed the button to its new row instead of floating over the old one.
-	const gap = await page.evaluate(() => {
-		const button = document.activeElement!.getBoundingClientRect();
-		const tip = document.getElementById('tooltip')!.getBoundingClientRect();
-		return tip.top - button.bottom;
-	});
-	expect(gap).toBeGreaterThanOrEqual(0);
-	expect(gap).toBeLessThan(12);
+	await expect(pathCard.locator('[data-inspect-path]')).toHaveText(pathText);
+	// The card followed the button to its new row (below it, or above near the bottom) instead
+	// of floating over the old one.
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const button = document.activeElement!.getBoundingClientRect();
+				const card = document.getElementById('inspect')!.getBoundingClientRect();
+				return card.top >= button.bottom ? card.top - button.bottom : button.top - card.bottom;
+			})
+		)
+		.toBeLessThan(12);
 
 	// The connection closes: focus is not sent back to the detached button, nothing is thrown.
 	api.snapshot.rules![0].connections!.splice(1, 1);
 	await expect(page.locator('[data-connection="102"]')).toHaveCount(0);
 	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-	await expect(tooltip(page)).toHaveCount(0);
+	await expect(pathCard).toHaveCount(0);
 
 	// Filtering the focused row away is what the user asked for.
 	await connectionRows(page).first().getByRole('button', { name: 'Disconnect' }).focus();
@@ -1515,14 +1520,14 @@ test('connections are the same items at every width; an expanded item stays expa
 	const card = page.locator('article[data-connection="101"]');
 	const surface = (await card.locator('[data-client]').boundingBox())!;
 	await page.mouse.click(surface.x + surface.width / 2, surface.y + surface.height / 2);
-	await expect(card.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'false');
+	await expect(card.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'false');
 	await page
 		.locator('article[data-connection="103"]')
 		.getByRole('button', { name: 'Disconnect' })
 		.click();
 	await expect(page.locator('[data-connection="103"]')).toHaveCount(0);
 	expect(writes(api)).toEqual(['DELETE /apis/stats/connections/103']);
-	await expect(card.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'false');
+	await expect(card.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'false');
 	await card.locator('[data-rule-link]').click();
 	await expect(page).toHaveURL(/#\/stats\?rule=office$/);
 	await expect(page.getByRole('button', { name: 'Collapse: office' })).toBeFocused();
@@ -1581,7 +1586,7 @@ test('the header columns hold still too: names, clients, durations and actions o
 			await expectHeadersAligned(page, `${route}-${width}`);
 			await expectNoDocumentOverflow(page, `${route}-${width}`);
 		}
-		await expect(page.locator('[data-connection="201"] [data-duration]')).toHaveText('125 h 4 min');
+		await expect(page.locator('[data-connection="201"] [data-duration]')).toHaveText('5 d 5 h');
 		// Desktop: identity, client, summary and chevron in one row; tablet: the summary takes a
 		// second row under identity and client; phone: identity beside the chevron, the rest below.
 		const rowsOf = await page.evaluate(() => {
@@ -1623,7 +1628,7 @@ test('circled question marks explain the concepts: hover and focus show the defi
 	await page.goto('/#/stats');
 	await expect(ruleRows(page)).toHaveCount(4);
 	const office = ruleRows(page).nth(0);
-	const toggle = office.locator('button[aria-controls]');
+	const toggle = office.locator('[data-header-toggle]');
 	const help = office.getByRole('button', { name: 'About peak' });
 	await expect(help).toHaveCount(1);
 	// Hover shows the definition; leaving hides it.
@@ -1660,7 +1665,7 @@ test('circled question marks explain the concepts: hover and focus show the defi
 	await expect(tooltip(page)).toHaveCount(0);
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	// The heading and the other concepts are explained too, in the current language.
-	await hover(page, page.getByRole('button', { name: 'About Rule Traffic' }));
+	await hover(page, page.getByRole('button', { name: 'About Traffic by Rule' }));
 	await expect(tooltip(page)).toContainText('One item per rule');
 	await hover(page, office.getByRole('button', { name: 'About Latency' }));
 	await expect(tooltip(page)).toContainText('not a ping');
@@ -1683,11 +1688,11 @@ test.describe('touch', () => {
 		await help.scrollIntoViewIfNeeded();
 		await help.tap();
 		await expect(tooltip(page)).toContainText('Total:');
-		await expect(item.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'false');
+		await expect(item.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'false');
 		// A tap elsewhere (the heading, not the item's toggling surface) hides it.
 		await heading(page).tap();
 		await expect(tooltip(page)).toHaveCount(0);
-		await expect(item.locator('button[aria-controls]')).toHaveAttribute('aria-expanded', 'false');
+		await expect(item.locator('[data-header-toggle]')).toHaveAttribute('aria-expanded', 'false');
 	});
 });
 
@@ -1974,8 +1979,8 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await expect(officeLine).toBeVisible();
 
-	await ruleRows(page).nth(0).locator('button[aria-controls]').click();
-	const details = await detailsOf(page, ruleRows(page).nth(0).locator('button[aria-controls]'));
+	await ruleRows(page).nth(0).locator('[data-header-toggle]').click();
+	const details = await detailsOf(page, ruleRows(page).nth(0).locator('[data-header-toggle]'));
 	await expect(details.locator('[data-url]')).toHaveCount(3);
 	expect(await details.locator('[data-traffic]').count()).toBeGreaterThanOrEqual(8);
 	await expect(details.locator('svg[data-sparkline]')).toHaveCount(0);
@@ -1984,7 +1989,7 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	// Hosts and connections draw the same line in the same place with the same help.
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Proxy Hosts' })
+		.getByRole('link', { name: 'Proxy Servers' })
 		.click();
 	await expect(hostRows(page)).toHaveCount(4);
 	await expect(lines).toHaveCount(4);
@@ -1996,7 +2001,7 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	// endpoint moves no bytes, so the hosts keep their order.
 	const bastion = hostRows(page).nth(1);
 	await bastion.getByRole('button', { name: 'Expand: bastion.example' }).click();
-	const endpoints = (await detailsOf(page, bastion.locator('button[aria-controls]'))).locator(
+	const endpoints = (await detailsOf(page, bastion.locator('[data-header-toggle]'))).locator(
 		'[data-endpoint-row]'
 	);
 	await expect(endpoints).toHaveCount(1);
@@ -2014,7 +2019,7 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	await expect(lines).toHaveCount(6);
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Live Connections' })
+		.getByRole('link', { name: 'Connections' })
 		.click();
 	await expect(connectionRows(page)).toHaveCount(4);
 	await expect(lines).toHaveCount(4);

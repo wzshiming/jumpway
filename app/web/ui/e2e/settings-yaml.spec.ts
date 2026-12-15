@@ -8,13 +8,22 @@ import type { MockApi } from './mockApi.ts';
 // address is not a move while any other port is.
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const addressForm = (page: Page) => page.getByRole('form', { name: /Web UI|网页配置/ });
+const addressForm = (page: Page) => page.getByRole('form', { name: /Web UI|网页界面/ });
 const bypassForm = (page: Page) => page.getByRole('form', { name: /No proxy|不走代理/ });
 const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exact: true });
 const ipForm = (page: Page) => page.getByRole('form', { name: 'IP', exact: true });
 const dnsForm = (page: Page) => page.getByRole('form', { name: 'DNS', exact: true });
 const tunForm = (page: Page) => page.getByRole('form', { name: 'TUN', exact: true });
 const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exact: true });
+// Each settings form is a section with an address of its own; a form is reachable once its
+// section is shown. Moving between sections keeps every draft, so this asks nothing.
+const showSection = async (
+	page: Page,
+	section: 'web-ui' | 'ip' | 'no-proxy' | 'udp' | 'dns' | 'tun' | 'tproxy' | 'ip-location'
+) => {
+	await page.evaluate((hash) => (location.hash = hash), '#/settings/' + section);
+	await expect(page.locator(`[data-settings-panel="${section}"]`)).toBeVisible();
+};
 const yamlForm = (page: Page) => page.getByRole('form', { name: 'Advanced YAML' });
 const unsaved = (root: ReturnType<Page['getByRole']>) =>
 	root.getByRole('status').filter({ hasText: /Unsaved changes|未保存的修改/ });
@@ -50,6 +59,11 @@ test('save areas share their button style and only the writing form shows a spin
 			const bars = page.locator('main [data-form-actions]');
 			await expect(bars).toHaveCount(count);
 			for (const bar of await bars.all()) {
+				const tab = await bar.evaluate(
+					(element) =>
+						element.closest('[data-settings-panel]')?.getAttribute('data-settings-panel') ?? null
+				);
+				if (tab) await page.evaluate((hash) => (location.hash = hash), '#/settings/' + tab);
 				const save = bar.getByRole('button', { name: 'Save & Apply', exact: true });
 				await save.scrollIntoViewIfNeeded();
 				await expect(save).toBeVisible();
@@ -86,7 +100,8 @@ test('save areas share their button style and only the writing form shows a spin
 		}
 	}
 
-	await bypassForm(page).getByLabel('Hosts / CIDRs').fill('example.test');
+	await showSection(page, 'no-proxy');
+	await bypassForm(page).getByLabel('Hosts / CIDRs', { exact: true }).fill('example.test');
 	let release!: () => void;
 	api.delay.set(
 		'PUT /apis/configs/no-proxy',
@@ -100,10 +115,10 @@ test('save areas share their button style and only the writing form shows a spin
 	await expect(save).toBeDisabled();
 	await expect(save).toHaveAttribute('aria-busy', 'true');
 	await expect(save.locator('[data-spinner]')).toHaveCount(1);
-	await expect(
-		addressForm(page).getByRole('button', { name: 'Save & Apply', exact: true })
-	).toBeDisabled();
-	await expect(addressForm(page).locator('[data-spinner]')).toHaveCount(0);
+	// The forms of the other tabs wait too, without a spinner of their own.
+	const hiddenAddress = page.locator('form[aria-labelledby="web-ui-heading"]');
+	await expect(hiddenAddress.locator('button[type="submit"]')).toBeDisabled();
+	await expect(hiddenAddress.locator('[data-spinner]')).toHaveCount(0);
 	expect((await save.boundingBox())!.width).toBe(before);
 	release();
 	await expect(save).toBeEnabled();
@@ -225,18 +240,20 @@ test('#/settings: each form keeps its own draft; no-proxy lines are cleaned; a b
 	api
 }) => {
 	await page.goto('/#/settings');
-	await expect(heading(page)).toHaveText('Global Settings');
-	await expect(page).toHaveTitle('Global Settings · JumpWay');
-	const host = addressForm(page).getByLabel('Host');
-	const port = addressForm(page).getByLabel('Port');
-	const list = bypassForm(page).getByLabel('Hosts / CIDRs');
+	await expect(heading(page)).toHaveText('Web UI');
+	await expect(page).toHaveTitle('Web UI · JumpWay');
+	const host = addressForm(page).getByLabel('Host', { exact: true });
+	const port = addressForm(page).getByLabel('Port', { exact: true });
+	const list = bypassForm(page).getByLabel('Hosts / CIDRs', { exact: true });
 	await expect(host).toHaveValue('127.0.0.1');
 	await expect(port).toHaveValue('1088');
+	await showSection(page, 'no-proxy');
 	await expect(list).toHaveValue(noProxyFixture.list!.join('\n'));
-	await expect(bypassForm(page).getByLabel('From environment variables')).toHaveValue(
-		'NO_PROXY\nno_proxy'
-	);
-	await expect(bypassForm(page).getByLabel('From files or URLs')).toHaveValue('');
+	await expect(
+		bypassForm(page).getByLabel('From environment variables', { exact: true })
+	).toHaveValue('NO_PROXY\nno_proxy');
+	await expect(bypassForm(page).getByLabel('From files or URLs', { exact: true })).toHaveValue('');
+	await showSection(page, 'web-ui');
 	await expect(unsaved(addressForm(page))).toHaveCount(0);
 	await expect(unsaved(bypassForm(page))).toHaveCount(0);
 
@@ -252,6 +269,7 @@ test('#/settings: each form keeps its own draft; no-proxy lines are cleaned; a b
 	await port.fill('4173');
 	await expect(unsaved(addressForm(page))).toBeVisible();
 	await expect(unsaved(bypassForm(page))).toHaveCount(0);
+	await showSection(page, 'no-proxy');
 	await list.fill(' example.test \n\n10.0.0.0/8\n');
 	await expect(unsaved(bypassForm(page))).toBeVisible();
 
@@ -269,9 +287,10 @@ test('#/settings: each form keeps its own draft; no-proxy lines are cleaned; a b
 		}
 	]);
 	await expect(toast(page, 'Saved and applied.')).toBeVisible();
+	await expect(list).toHaveValue(' example.test \n\n10.0.0.0/8\n');
+	await showSection(page, 'web-ui');
 	await expect(unsaved(addressForm(page))).toBeVisible();
 	await expect(port).toHaveValue('4173');
-	await expect(list).toHaveValue(' example.test \n\n10.0.0.0/8\n');
 
 	await port.focus();
 	await page.keyboard.press('ControlOrMeta+s');
@@ -282,16 +301,20 @@ test('#/settings: each form keeps its own draft; no-proxy lines are cleaned; a b
 	expect(api.requests.filter((entry) => entry === 'GET /apis/configs/web-ui')).toHaveLength(1);
 });
 
-test('#/settings: IP location picks databases and an update interval, and the choice is saved', async ({
+test('#/settings/ip-location: IP location picks databases and an update interval, and the choice is saved', async ({
 	page,
 	api
 }) => {
-	await page.goto('/#/settings');
+	await page.goto('/#/settings/ip-location');
 	const form = page.getByRole('form', { name: 'IP location' });
-	await expect(form.getByLabel('Country database')).toHaveValue('sapics-geolite2-country');
-	await expect(form.getByLabel('AS database')).toHaveValue('sapics-origin-asn');
-	await expect(form.getByLabel('Update interval')).toHaveValue('');
-	await expect(form.getByText('Stored in /home/alice/.jumpway/cache/iplocation')).toBeVisible();
+	await expect(form.getByLabel('Country database', { exact: true })).toHaveValue(
+		'sapics-geolite2-country'
+	);
+	await expect(form.getByLabel('AS database', { exact: true })).toHaveValue('sapics-origin-asn');
+	await expect(form.getByLabel('Update interval', { exact: true })).toHaveValue('');
+	await expect(form.locator('[data-cache-dir]')).toHaveText(
+		'Stored in /home/alice/.jumpway/cache/iplocation'
+	);
 
 	await expect(form.getByRole('status')).toHaveText('Databases ready');
 	api.geoDatabase = { state: 'failed', error: 'Get "https://github.com/…": connection reset' };
@@ -313,10 +336,10 @@ test('#/settings: IP location picks databases and an update interval, and the ch
 	await expect(proxies).toBeEnabled();
 	await expect(proxies).toBeChecked();
 	await proxies.uncheck();
-	await form.getByLabel('AS database').selectOption('iptoasn-ip2asn-asn');
-	await form.getByLabel('Update interval').selectOption({ label: 'Weekly' });
+	await form.getByLabel('AS database', { exact: true }).selectOption('iptoasn-ip2asn-asn');
+	await form.getByLabel('Update interval', { exact: true }).selectOption({ label: 'Weekly' });
 	// Only proxy rules can carry the download; fixed-target forwards are not offered.
-	const download = form.getByLabel('Download databases through');
+	const download = form.getByLabel('Download databases through', { exact: true });
 	await expect(download).toHaveValue('');
 	await expect(download).toHaveAccessibleDescription(/forward way carries the download/);
 	const offered = await download.locator('option').allTextContents();
@@ -337,7 +360,7 @@ test('#/settings: IP location picks databases and an update interval, and the ch
 	});
 
 	await form.getByRole('switch', { name: 'Show where public IP addresses are' }).uncheck();
-	await expect(form.getByLabel('Country database')).toBeDisabled();
+	await expect(form.getByLabel('Country database', { exact: true })).toBeDisabled();
 	await expect(resolve).toBeDisabled();
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
@@ -360,10 +383,10 @@ test('a new port shows a persistent moved link with ?lang= and the hash; the clo
 	failures.allow = expectedFailure;
 	api.stopOnMove = true;
 	await page.goto('/?lang=zh#/settings');
-	await expect(heading(page)).toHaveText('全局设置');
-	await addressForm(page).getByLabel('端口').fill('1099');
+	await expect(heading(page)).toHaveText('Web UI');
+	await addressForm(page).getByLabel('端口', { exact: true }).fill('1099');
 	await addressForm(page).getByRole('button', { name: '保存并应用' }).click();
-	await expect(notice(page)).toContainText('网页配置已移至');
+	await expect(notice(page)).toContainText('网页界面已移至');
 	const link = notice(page).getByRole('link', { name: '127.0.0.1:1099' });
 	await expect(link).toHaveAttribute('href', 'http://127.0.0.1:1099/?lang=zh#/settings');
 	await expect(unsaved(addressForm(page))).toHaveCount(0);
@@ -388,7 +411,7 @@ test('a new port shows a persistent moved link with ?lang= and the hash; the clo
 
 test('port 0 links to the address the status reports', async ({ page, api }) => {
 	await page.goto('/#/settings');
-	await addressForm(page).getByLabel('Port').fill('0');
+	await addressForm(page).getByLabel('Port', { exact: true }).fill('0');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(notice(page)).toContainText('The web UI has moved to');
 	await expect(notice(page).getByRole('link', { name: '127.0.0.1:43210' })).toHaveAttribute(
@@ -406,7 +429,7 @@ test('port 0 with the old listener gone says only that the address changed', asy
 	failures.allow = expectedFailure;
 	api.stopOnMove = true;
 	await page.goto('/#/settings');
-	await addressForm(page).getByLabel('Port').fill('0');
+	await addressForm(page).getByLabel('Port', { exact: true }).fill('0');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(toast(page, 'Saved and applied.')).toBeVisible();
 	await expect(notice(page)).toHaveText(
@@ -424,7 +447,7 @@ test('a port whose bind fails is saved but not moved: the candidate stays unconf
 	failures.allow = expectedFailure;
 	api.bindFails = true;
 	await page.goto('/#/settings');
-	await addressForm(page).getByLabel('Port').fill('1099');
+	await addressForm(page).getByLabel('Port', { exact: true }).fill('1099');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(
 		warning(page, 'saved, but web_ui: listen tcp 127.0.0.1:1099: bind: address already in use')
@@ -458,7 +481,8 @@ test('no-proxy: a 400 keeps the draft; "saved, but" persists with a warning; a r
 }) => {
 	failures.allow = expectedFailure;
 	await page.goto('/#/settings');
-	const list = bypassForm(page).getByLabel('Hosts / CIDRs');
+	await showSection(page, 'no-proxy');
+	const list = bypassForm(page).getByLabel('Hosts / CIDRs', { exact: true });
 	await expect(list).toHaveValue(noProxyFixture.list!.join('\n'));
 	api.fail.set('PUT /apis/configs/no-proxy', 'no_proxy.list[0] "bad host" is not a host or CIDR');
 	await list.fill('bad host');
@@ -479,7 +503,9 @@ test('no-proxy: a 400 keeps the draft; "saved, but" persists with a warning; a r
 
 	api.fail.clear();
 	api.down.add('/apis/configs/no-proxy');
-	await bypassForm(page).getByLabel('From files or URLs').fill('/etc/no_proxy.txt');
+	await bypassForm(page)
+		.getByLabel('From files or URLs', { exact: true })
+		.fill('/etc/no_proxy.txt');
 	await bypassForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(bypassForm(page).getByRole('alert')).toContainText(
 		'The request did not complete. The change may or may not have been applied.'
@@ -496,6 +522,7 @@ test('UDP: the defaults load filled in and are explained; edits are tracked and 
 	api
 }) => {
 	await page.goto('/#/settings');
+	await showSection(page, 'udp');
 	const form = udpForm(page);
 	const mode = form.getByLabel('UDP mode', { exact: true });
 	const nat = form.getByLabel('UDP NAT', { exact: true });
@@ -574,6 +601,7 @@ test('UDP: stored settings load and resetting them sends an empty object; the fo
 }) => {
 	api.udp = { mode: 'direct', nat: 'symmetric', idle: 120 };
 	await page.goto('/#/settings');
+	await showSection(page, 'udp');
 	const form = udpForm(page);
 	await expect(form.getByLabel('UDP mode', { exact: true })).toHaveValue('direct');
 	await expect(form.getByLabel('UDP NAT', { exact: true })).toHaveValue('symmetric');
@@ -589,6 +617,7 @@ test('UDP: stored settings load and resetting them sends an empty object; the fo
 	expect(api.udp).toEqual({});
 
 	await page.goto('/?lang=zh#/settings');
+	await showSection(page, 'udp');
 	const zh = page.getByRole('form', { name: 'UDP', exact: true });
 	await expect(zh.getByLabel('UDP 模式', { exact: true }).locator('option:checked')).toHaveText(
 		'默认'
@@ -608,6 +637,7 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	api
 }) => {
 	await page.goto('/#/settings');
+	await showSection(page, 'dns');
 	const form = dnsForm(page);
 	const mode = form.getByLabel('DNS mode', { exact: true });
 	const server = form.getByLabel('DNS server', { exact: true });
@@ -680,6 +710,7 @@ test('IP: the IP families select keeps one family by disabling the other, loads 
 	failures.allow = expectedFailure;
 	api.ip = { disable_ipv6: true };
 	await page.goto('/#/settings');
+	await showSection(page, 'ip');
 	const form = ipForm(page);
 	const family = form.getByLabel('IP families', { exact: true });
 	await expect(family.locator('option')).toHaveText([
@@ -698,21 +729,28 @@ test('IP: the IP families select keeps one family by disabling the other, loads 
 	expect(api.ip).toEqual({ disable_ipv4: true });
 	expect(writes(api)).toEqual(['PUT /apis/configs/ip']);
 
-	// DNS mode UDP leaves the IP families alone: they apply to every captured connection.
+	// DNS says it follows the saved IP families, linking back to them; its mode UDP leaves them
+	// alone: they apply to every captured connection.
+	await showSection(page, 'dns');
+	const note = page.locator('[data-settings-panel="dns"] [data-family-note]');
+	await expect(note).toHaveText('Only IPv6 is used here, following the IP settings.');
 	const dns = dnsForm(page);
 	await dns.getByLabel('DNS mode', { exact: true }).selectOption('udp');
-	await expect(family).toBeEnabled();
 	await dns.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(dns)).toHaveCount(0);
 	expect(api.dns).toEqual({ mode: 'udp' });
 	expect(api.ip).toEqual({ disable_ipv4: true });
 
+	await note.getByRole('link', { name: 'IP settings' }).click();
+	await expect(page).toHaveURL(/#\/settings\/ip$/);
+	await expect(family).toBeEnabled();
 	await family.selectOption('');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.ip).toEqual({});
 
 	await page.goto('/?lang=zh#/settings');
+	await showSection(page, 'ip');
 	const zh = ipForm(page).getByLabel('IP 协议', { exact: true });
 	await expect(zh.locator('option')).toHaveText([
 		'IPv4 和 IPv6',
@@ -729,6 +767,7 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	failures.allow = expectedFailure;
 	api.dns = { server: '1.1.1.1:53', idle: 30 };
 	await page.goto('/#/settings');
+	await showSection(page, 'dns');
 	const form = dnsForm(page);
 	await expect(form.getByLabel('DNS mode', { exact: true })).toHaveValue('tcp');
 	await expect(form.getByLabel('DNS server', { exact: true })).toHaveValue('1.1.1.1:53');
@@ -748,6 +787,7 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	expect(api.dns).toEqual({});
 
 	await page.goto('/?lang=zh#/settings');
+	await showSection(page, 'dns');
 	const zh = dnsForm(page);
 	await expect(zh.getByLabel('DNS 模式', { exact: true }).locator('option:checked')).toHaveText(
 		'DNS over TCP'
@@ -766,6 +806,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	api
 }) => {
 	await page.goto('/#/settings');
+	await showSection(page, 'tun');
 	const form = tunForm(page);
 	await expect(form).toHaveAccessibleDescription(/virtual network interface the TUN entry opens/);
 	const mtu = form.getByLabel('MTU', { exact: true });
@@ -827,6 +868,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 }) => {
 	api.tproxy = { backend: 'pf', sets: { office: ['10.8.0.0/16'] } };
 	await page.goto('/#/settings');
+	await showSection(page, 'tproxy');
 	const form = tproxyForm(page);
 	const rules = form.getByLabel('Rules', { exact: true });
 	const sets = form.getByLabel('Sets', { exact: true });
@@ -855,6 +897,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	});
 
 	await page.goto('/?lang=zh#/settings');
+	await showSection(page, 'tproxy');
 	const zh = tproxyForm(page);
 	await expect(zh.getByLabel('后端', { exact: true }).locator('option:checked')).toHaveText(
 		'iptables（Linux）'
@@ -862,6 +905,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	await expect(zh.getByLabel('规则', { exact: true })).toHaveValue(
 		'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp'
 	);
+	await showSection(page, 'tun');
 	await expect(tunForm(page).getByLabel('网卡名称', { exact: true })).toHaveValue('jumpway');
 });
 
@@ -872,7 +916,7 @@ test('a refused address write keeps the draft and offers the candidate link; the
 }) => {
 	failures.allow = expectedFailure;
 	await page.goto('/#/settings');
-	const port = addressForm(page).getByLabel('Port');
+	const port = addressForm(page).getByLabel('Port', { exact: true });
 	await expect(port).toHaveValue('1088');
 	api.down.add('/apis/configs/web-ui');
 	await port.fill('1099');
@@ -907,7 +951,7 @@ test('a status answer requested before the write cannot dismiss the candidate li
 	let release!: () => void;
 	api.delay.set('GET /apis/configs/status', new Promise<void>((resolve) => (release = resolve)));
 	await page.goto('/#/settings');
-	const port = addressForm(page).getByLabel('Port');
+	const port = addressForm(page).getByLabel('Port', { exact: true });
 	await expect(port).toHaveValue('1088');
 	await expect(page.locator('aside [data-state="unknown"]')).toBeVisible();
 	expect(api.requests.filter((entry) => entry === 'GET /apis/configs/status')).toHaveLength(1);
@@ -941,7 +985,7 @@ test('port 0 whose bind fails is saved but unconfirmed and never linked as :0', 
 	failures.allow = expectedFailure;
 	api.bindFails = true;
 	await page.goto('/#/settings');
-	await addressForm(page).getByLabel('Port').fill('0');
+	await addressForm(page).getByLabel('Port', { exact: true }).fill('0');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(
 		warning(page, 'saved, but web_ui: listen tcp 127.0.0.1:0: bind: address already in use')
@@ -1000,8 +1044,8 @@ test('from a LAN browser, a wildcard bind follows the name in the location bar t
 	failures.allow = expectedFailure;
 	await serveFromLAN(page, api);
 	await page.goto(LAN + '/#/settings');
-	await expect(addressForm(page).getByLabel('Host')).toHaveValue('0.0.0.0');
-	await addressForm(page).getByLabel('Port').fill('1099');
+	await expect(addressForm(page).getByLabel('Host', { exact: true })).toHaveValue('0.0.0.0');
+	await addressForm(page).getByLabel('Port', { exact: true }).fill('1099');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(notice(page)).toContainText('The web UI has moved to');
 	await expect(notice(page).getByRole('link', { name: '192.0.2.20:1099' })).toHaveAttribute(
@@ -1019,7 +1063,7 @@ test('from a LAN browser, an empty host binds loopback on the same port: a move 
 	failures.allow = expectedFailure;
 	await serveFromLAN(page, api);
 	await page.goto(LAN + '/#/settings');
-	const host = addressForm(page).getByLabel('Host');
+	const host = addressForm(page).getByLabel('Host', { exact: true });
 	await expect(host).toHaveValue('0.0.0.0');
 	await host.fill('');
 	await addressForm(page).getByRole('button', { name: 'Save & Apply' }).click();
@@ -1046,8 +1090,8 @@ test('#/yaml shows the file verbatim; Ctrl+S saves it and re-reads the stored te
 }) => {
 	servedFromHere(api);
 	await page.goto('/#/yaml');
-	await expect(heading(page)).toHaveText('Configuration File');
-	await expect(page).toHaveTitle('Configuration File · JumpWay');
+	await expect(heading(page)).toHaveText('Config File');
+	await expect(page).toHaveTitle('Config File · JumpWay');
 	const source = page.getByLabel('Configuration YAML', { exact: true });
 	await expect(source).toHaveValue(rawFixture.yaml);
 	await expect(source).toHaveAttribute('spellcheck', 'false');
@@ -1159,7 +1203,7 @@ test.describe('screenshots', { tag: '@screenshots' }, () => {
 	test('desktop settings in en and YAML in zh', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto('/#/settings');
-		await expect(addressForm(page).getByLabel('Port')).toHaveValue('1088');
+		await expect(addressForm(page).getByLabel('Port', { exact: true })).toHaveValue('1088');
 		await shoot(page, 'desktop-settings-en');
 		await page.goto('/?lang=zh#/yaml');
 		await expect(page.getByLabel('YAML 配置', { exact: true })).toHaveValue(rawFixture.yaml);
@@ -1169,7 +1213,7 @@ test.describe('screenshots', { tag: '@screenshots' }, () => {
 	test('mobile settings in zh and YAML in en', async ({ page }) => {
 		await page.setViewportSize({ width: 375, height: 812 });
 		await page.goto('/?lang=zh#/settings');
-		await expect(addressForm(page).getByLabel('端口')).toHaveValue('1088');
+		await expect(addressForm(page).getByLabel('端口', { exact: true })).toHaveValue('1088');
 		await shoot(page, 'mobile-settings-zh');
 		await page.goto('/#/yaml');
 		await expect(page.getByLabel('Configuration YAML', { exact: true })).toHaveValue(
@@ -1187,6 +1231,7 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	failures.allow = (entry) =>
 		/http 400: .*\/apis\/configs\/tun\/explain$|status of 400/.test(entry);
 	await page.goto('/#/settings');
+	await showSection(page, 'tun');
 	const tun = page.getByRole('region', { name: 'Generated routes' });
 	await tunForm(page).getByLabel('Rules', { exact: true }).fill('pass->@reserved\ntcp\nudp');
 	await tun.getByRole('button', { name: 'Explain' }).click();
@@ -1204,7 +1249,12 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await expect(rows.last()).toHaveText(/Anything else\s*Direct\s*No rule matches/);
 	const sets = tun.locator('[data-process-sets]');
 	await expect(sets).toContainText('@office');
-	await expect(sets).toContainText('10.8.0.0/16, 192.0.2.10/32');
+	// Each network is an address with its tag, listed with commas.
+	await expect(sets.locator('dd').first().locator('[data-match-value]')).toHaveText([
+		'10.8.0.0/16',
+		'192.0.2.10/32'
+	]);
+	await expect(sets.locator('dd').first()).toContainText(', ');
 	await expect(sets).toContainText('@no_proxy');
 	expect(api.explained).toEqual([
 		{
@@ -1217,6 +1267,7 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await tunForm(page).getByLabel('Rules', { exact: true }).fill('tcp');
 	await expect(tun.getByRole('status')).toHaveText(/The settings changed since/);
 
+	await showSection(page, 'tproxy');
 	const tproxy = page.getByRole('region', { name: 'Generated system rules' });
 	await tproxyForm(page).getByLabel('Backend', { exact: true }).selectOption('nftables');
 	await tproxy.getByRole('button', { name: 'Explain' }).click();
@@ -1225,33 +1276,50 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await expect(tproxy.locator('[data-explain-sockets]')).toContainText(
 		'udp socket of the datagrams to port 53 on port 65003'
 	);
-	// One table of what the packet filter installs for both families: a rule it does alike for TCP and
-	// UDP is one row, and the rules that sniff are matched there by address and port alone.
-	const systemRules = tproxy.locator('[data-system-rule]');
-	await expect(systemRules).toHaveCount(7);
-	await expect(systemRules.nth(0)).toContainText('udp->53');
-	await expect(systemRules.nth(0)).toContainText('To JumpWay :65003');
-	await expect(systemRules.nth(2)).toContainText('pass->@reserved,@no_proxy,@local');
-	await expect(systemRules.nth(2)).toContainText('TCP, UDP');
+	// One table, each rule once, the packet filter's step beside JumpWay's, alike for both families:
+	// a rule the filter does alike for TCP and UDP is one entry, a rule by domain is JumpWay's alone.
+	const rules = tproxy.locator('[data-explain-rule]');
+	await expect(rules).toHaveCount(8);
+	await expect(tproxy.locator('[data-explain-rules-families]')).toHaveCount(1);
+	await expect(tproxy.locator('[data-explain-process]')).toHaveCount(0);
+	const ruleNames = await rules.evaluateAll((rows) =>
+		rows.map((row) => row.getAttribute('data-explain-rule'))
+	);
+	expect(ruleNames).toEqual([
+		'udp->53',
+		'tcp->53',
+		'pass->@reserved,@no_proxy,@local',
+		'reject:quic',
+		'pass:tls->*.example.com',
+		'tcp',
+		'udp',
+		''
+	]);
+	await expect(rules.nth(0).locator('[data-filter-action]')).toContainText('To JumpWay :65003');
+	await expect(rules.nth(0).locator('[data-process-action]')).toHaveText('Through the way');
+	await expect(rules.nth(2).locator('[data-filter-action]')).toContainText(/TCP\s+UDP\s+Direct/);
+	await expect(rules.nth(2).locator('[data-process-action]')).toHaveText('Direct');
+	await expect(rules.nth(4).locator('[data-filter-none]')).toHaveText('Not in the filter');
+	await expect(rules.nth(4).locator('[data-process-action]')).toHaveText('Direct');
 	// Its narrow networks, single no_proxy addresses and the small reserved blocks, are JumpWay's to pass.
-	const narrow = systemRules.nth(2).locator('[data-system-narrow]');
+	const narrow = rules.nth(2).locator('[data-system-narrow]');
 	await expect(narrow).toContainText('6 narrower networks are passed by JumpWay');
 	await expect(narrow.getByText('203.0.113.0/24', { exact: false })).toBeHidden();
 	await narrow.locator('summary').click();
 	await expect(narrow).toContainText('203.0.113.0/24');
-	await expect(systemRules.nth(3)).toContainText('reject:quic');
-	await expect(systemRules.nth(3)).toContainText('Matched here by address and port alone');
+	await expect(rules.nth(3)).toContainText('Matched here by address and port alone');
 	await expect(tproxy.locator('[data-family-only]')).toHaveCount(0);
+	// The sets are listed once, by family; a set chip shows its networks.
 	const systemSets = tproxy.locator('[data-system-sets]');
+	await expect(systemSets).toHaveCount(1);
+	await expect(tproxy.locator('[data-process-sets]')).toHaveCount(0);
 	await expect(systemSets.locator('[data-set-family="IPv4"]').first()).toContainText('10.0.0.0/8');
 	await expect(systemSets.locator('[data-set-family="IPv6"]').first()).toContainText('fc00::/7');
-	// JumpWay matches the rules from the pass rule of narrow networks on, the same for both families: told once.
-	await expect(tproxy.locator('[data-explain-process]')).toHaveCount(1);
-	await expect(tproxy.locator('[data-process-rule]').first()).toContainText('udp->53');
-	await expect(tproxy.locator('[data-process-rule]')).toHaveCount(8);
-	await expect(tproxy.locator('[data-process-rule]').nth(2)).toContainText(
-		'pass->@reserved,@no_proxy,@local'
-	);
+	const setChip = rules.nth(2).locator('[data-match-set]').first();
+	await setChip.scrollIntoViewIfNeeded();
+	await page.waitForTimeout(100);
+	await setChip.hover();
+	await expect(page.locator('#tooltip')).toContainText('/');
 	// The commands are folded, and shown one family at a time.
 	const commands = tproxy.locator('[data-explain-commands]');
 	await expect(commands.locator('[data-explain-system]').first()).toBeHidden();
@@ -1271,6 +1339,7 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 		'POST /apis/configs/tun/explain',
 		'tun.rules: no rule captures or rejects any traffic'
 	);
+	await showSection(page, 'tun');
 	await tun.getByRole('button', { name: 'Explain again' }).click();
 	await expect(tun.getByRole('alert')).toHaveText(
 		'tun.rules: no rule captures or rejects any traffic'

@@ -7,7 +7,6 @@ import {
 	filterProcesses,
 	processFilterLabel,
 	processRoutes,
-	socketProtocol,
 	sortProcesses
 } from './processes';
 import { list, type ProcessEntry } from './types';
@@ -69,7 +68,6 @@ test('routes, protocols and filter labels', () => {
 	expect(processRoutes(jumpway)).toEqual(['listen', 'self']);
 	expect(processRoutes(curl)).toEqual(['proxied']);
 	expect(processRoutes(app)).toEqual(['direct', 'listen']);
-	expect(list(app.sockets).map(socketProtocol)).toEqual(['TCPv6', 'UDP', 'UDP']);
 	expect(processFilterLabel('')).toBe('All processes');
 	expect(processFilterLabel('direct')).toBe('Bypassing JumpWay');
 });

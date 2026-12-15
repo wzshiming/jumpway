@@ -58,6 +58,23 @@ export function hostOf(address: string | undefined | null): string | null {
 	return host.replace(/\.$/, '').toLowerCase();
 }
 
+// The port in "host:443", "1.2.3.4:443" or "[2001:db8::1]:443"; '' without one (a bare IPv6
+// address has none).
+export function portOf(address: string | undefined | null): string {
+	if (!address) return '';
+	const value = address.trim();
+	const bracket = /^\[[^\]]+\]:(\d+)$/.exec(value);
+	if (bracket) return bracket[1];
+	if ((value.match(/:/g) ?? []).length !== 1) return '';
+	return /:(\d+)$/.exec(value)?.[1] ?? '';
+}
+
+// The operator of a located address: its AS number and organisation; '' when unknown.
+export const operatorOf = (location: GeoLocation | undefined): string =>
+	location?.status === 'found' && location.asn
+		? ['AS' + location.asn, location.org].filter(Boolean).join(' ')
+		: '';
+
 // What a tag says about a location: a non-public scope, a country and AS, and for a domain name the
 // addresses it resolved to; '' when nothing is known.
 export function describeLocation(location: GeoLocation | undefined, language: string): string {

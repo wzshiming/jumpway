@@ -1,16 +1,19 @@
 <script lang="ts">
-	import IconInfo from '~icons/lucide/info';
+	import IconRoute from '~icons/lucide/route';
 	import IconUnplug from '~icons/lucide/unplug';
-	import { tooltip } from '../../lib/actions/tooltip.svelte';
+	import { inspect } from '../../lib/actions/inspect.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
 	import NetworkBadge from '../../lib/components/stats/NetworkBadge.svelte';
 	import TrafficMetrics from '../../lib/components/stats/TrafficMetrics.svelte';
-	import GeoTag from '../../lib/components/ui/GeoTag.svelte';
+	import Address from '../../lib/components/inspect/Address.svelte';
+	import ProcessRef from '../../lib/components/inspect/ProcessRef.svelte';
+	import RuleRef from '../../lib/components/inspect/RuleRef.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
-	import { formatConnectionPath, type RuleConnection } from '../../lib/connections';
-	import { DASH, formatDuration } from '../../lib/format';
+	import Time from '../../lib/components/ui/Time.svelte';
+	import type { RuleConnection } from '../../lib/connections';
+	import { list } from '../../lib/types';
+	import { DASH } from '../../lib/format';
 	import { t } from '../../lib/i18n.svelte';
-	import { statsRoute } from '../../lib/routes';
 	import { trend } from '../../lib/trend.svelte';
 	import ConnectionDetails from './ConnectionDetails.svelte';
 
@@ -40,53 +43,48 @@
 	{#snippet identity()}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<NetworkBadge network={connection.network} />
-			<span
-				class="min-w-0 font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+			<Address
+				address={connection.target}
+				label={name}
+				class="text-[15px] font-semibold text-fg"
 				data-target
-			>
-				{name}
-			</span>
-			<GeoTag address={connection.target} />
+			/>
 			{#if connection.host}
-				<span class="min-w-0 text-[13px] [overflow-wrap:anywhere] text-fg-muted" data-host>
-					{connection.host}
-				</span>
+				<Address address={connection.host} class="text-[13px] text-fg-muted" data-host />
 			{/if}
-			<a
-				href={statsRoute('stats', connection.rule)}
-				class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg hover:text-accent"
-				data-rule-link
-			>
-				{connection.rule}
-			</a>
+			<RuleRef name={connection.rule} data-rule-link />
 			<button
 				type="button"
 				class="icon-btn relative z-10 size-6"
 				aria-label={t('path')}
-				use:tooltip={formatConnectionPath(connection)}
+				data-path-button
+				use:inspect={{ kind: 'path', path: list(connection.path), target: connection.target }}
 			>
-				<IconInfo class="size-3.5" aria-hidden="true" />
+				<IconRoute class="size-3.5" aria-hidden="true" />
 			</button>
 		</div>
 	{/snippet}
 	{#snippet detail()}
 		<span class="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5" data-client>
-			<span class="max-w-full min-w-0 font-mono text-[13px] [overflow-wrap:anywhere]">
-				{connection.client || DASH}
-			</span>
-			<GeoTag address={connection.client} />
+			<Address address={connection.client} label={connection.client || DASH} class="text-[13px]" />
 			{#if connection.process}
-				<span class="text-xs [overflow-wrap:anywhere] text-fg-muted">
-					{connection.process.name} ({connection.process.pid})
-				</span>
+				<ProcessRef
+					pid={connection.process.pid}
+					name={connection.process.name}
+					class="text-xs text-fg-muted"
+					data-process-link
+				/>
 			{/if}
 		</span>
 	{/snippet}
 	{#snippet summary()}
 		<div class="flex items-center justify-between gap-2 @3xl:justify-end">
-			<span class="text-[13px] whitespace-nowrap text-fg-muted tabular-nums" data-duration>
-				{formatDuration(connection.started)}
-			</span>
+			<Time
+				value={connection.started}
+				mode="duration"
+				class="text-[13px] whitespace-nowrap text-fg-muted tabular-nums"
+				data-duration
+			/>
 			<span class="relative z-10">
 				<IconButton
 					label={t('disconnect')}

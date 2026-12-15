@@ -3,6 +3,7 @@
 	import IconMenu from '~icons/lucide/menu';
 	import { hashLinks } from './lib/actions/links';
 	import { ApiError } from './lib/api';
+	import InspectHost from './lib/components/inspect/InspectHost.svelte';
 	import Brand from './lib/components/shell/Brand.svelte';
 	import MobileDrawer from './lib/components/shell/MobileDrawer.svelte';
 	import Sidebar from './lib/components/shell/Sidebar.svelte';
@@ -69,6 +70,7 @@
 	$effect(() => {
 		void route.kind;
 		void route.name;
+		void route.section;
 		if (main) main.scrollTop = 0;
 	});
 </script>
@@ -184,5 +186,6 @@
 	</main>
 </div>
 <TooltipHost />
+<InspectHost />
 <ToastHost />
 <ConfirmDialog />

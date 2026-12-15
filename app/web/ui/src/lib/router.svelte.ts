@@ -3,7 +3,8 @@ import { confirm } from './confirm';
 import { t } from './i18n.svelte';
 import { routeFor, type Route } from './routes';
 
-export type DirtyPredicate = () => boolean;
+// Asked with the route about to be shown: a page can let its own sections through.
+export type DirtyPredicate = (to: Route) => boolean;
 
 // Each entry carries its position so a refused Back/Forward is undone with history.go()
 // instead of overwriting the destination entry.
@@ -49,7 +50,7 @@ function canonicalise(idx: number, hash: string) {
 	history.replaceState(stateWith(idx), '', hash);
 }
 
-const dirty = () => Array.from(guards).some((isDirty) => isDirty());
+const dirty = (to: Route) => Array.from(guards).some((isDirty) => isDirty(to));
 
 // One history write back to the accepted entry; a stamp collision can only rewrite the current entry.
 function restore(idx: number) {
@@ -72,7 +73,7 @@ function onPopstate() {
 		canonicalise(idx, route.hash);
 		return;
 	}
-	if (busy.value || prompting || (dirty() && !window.confirm(t('discardChanges')))) {
+	if (busy.value || prompting || (dirty(to) && !window.confirm(t('discardChanges')))) {
 		restore(idx);
 		return;
 	}
@@ -106,7 +107,7 @@ export const router = {
 			return true;
 		}
 		if (busy.value || prompting || expectedIdx !== null) return false;
-		if (dirty()) {
+		if (dirty(to)) {
 			const started = epoch;
 			prompting = true;
 			let ok = false;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tooltip } from '../../actions/tooltip.svelte';
-	import { DASH, formatAgo, formatBytes, formatDateTime, formatRate } from '../../format';
+	import { DASH, formatAgo, formatBytes, formatRate } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import {
 		DIRECTIONS,
@@ -13,6 +13,7 @@
 	import type { Stats } from '../../types';
 	import type { RateSample } from '../../trend';
 	import HelpTip from '../ui/HelpTip.svelte';
+	import Time from '../ui/Time.svelte';
 	import DirectionArrow from './DirectionArrow.svelte';
 	import Sparkline from './Sparkline.svelte';
 
@@ -52,13 +53,6 @@
 			case 'last':
 				return formatAgo(stats[direction.last]);
 		}
-	}
-
-	function hintOf(direction: Direction, metric: TrafficMetric): string | null {
-		if (metric === 'peak') return peakHint;
-		if (metric === 'last')
-			return stats?.[direction.last] ? formatDateTime(stats[direction.last]) : null;
-		return null;
 	}
 </script>
 
@@ -100,13 +94,22 @@
 							<DirectionArrow {direction} />
 							<span class="sr-only">{t(direction.label)}</span>
 						</span>
-						<span
-							data-metric={direction[metric]}
-							class={lined ? 'min-w-[11ch]' : ''}
-							use:tooltip={hintOf(direction, metric)}
-						>
-							{valueOf(direction, metric)}
-						</span>
+						{#if metric === 'last'}
+							<Time
+								value={stats?.[direction.last]}
+								mode="ago"
+								data-metric={direction[metric]}
+								class={lined ? 'min-w-[11ch]' : ''}
+							/>
+						{:else}
+							<span
+								data-metric={direction[metric]}
+								class={lined ? 'min-w-[11ch]' : ''}
+								use:tooltip={metric === 'peak' ? peakHint : null}
+							>
+								{valueOf(direction, metric)}
+							</span>
+						{/if}
 					</dd>
 				{/each}
 				{#if metric === 'rate' && trend}

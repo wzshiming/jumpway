@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Address from '../inspect/Address.svelte';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
@@ -59,7 +60,7 @@
 			{label}
 		</p>
 		{#if address}
-			<p class="mt-1 font-mono text-xs break-all text-fg-muted">{address}</p>
+			<p class="mt-1 text-xs text-fg-muted"><Address {address} data-runtime-address /></p>
 		{/if}
 		{#if error}
 			<button
@@ -68,6 +69,7 @@
 					? 'block'
 					: 'line-clamp-3'}"
 				aria-expanded={expanded}
+				data-runtime-error
 				use:tooltip={t(expanded ? 'collapse' : 'expand')}
 				onclick={() => (expanded = !expanded)}
 			>

@@ -109,26 +109,42 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	const links = Array.from(target.querySelectorAll('nav a')).map((a) => a.getAttribute('href'));
 	expect(links).toEqual([
 		'#/',
+		'#/connections',
 		'#/stats',
 		'#/hosts',
 		'#/targets',
-		'#/connections',
 		'#/processes',
-		'#/settings',
+		'#/settings/web-ui',
+		'#/settings/ip',
+		'#/settings/no-proxy',
+		'#/settings/udp',
+		'#/settings/dns',
+		'#/settings/tun',
+		'#/settings/tproxy',
+		'#/settings/ip-location',
 		'#/yaml'
 	]);
 	// The labels say what each page is for, not what it is made of.
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
-		'Overview',
-		'Rule Traffic',
-		'Proxy Hosts',
-		'Target Hosts',
-		'Live Connections',
-		'Process Network',
-		'Global Settings',
-		'Configuration File'
+		'Rules',
+		'Connections',
+		'Traffic by Rule',
+		'Proxy Servers',
+		'Destinations',
+		'Processes',
+		'Web UI',
+		'IP',
+		'No proxy',
+		'UDP',
+		'DNS',
+		'TUN',
+		'TPROXY',
+		'IP location',
+		'Config File'
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
+	// Every settings section is an entry of its own, marked as one with data-nav-section.
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(8);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -218,7 +234,7 @@ test('the sidebar clamps a long runtime error to three lines until it is clicked
 	render();
 	await settle();
 	const runtime = target.querySelector('aside [data-state]')!.parentElement!;
-	const error = runtime.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+	const error = runtime.querySelector<HTMLButtonElement>('[data-runtime-error]')!;
 	expect(error.tagName).toBe('BUTTON');
 	expect(error.getAttribute('aria-expanded')).toBe('false');
 	expect(error.classList.contains('line-clamp-3')).toBe(true);
@@ -283,11 +299,13 @@ test('settings does not poll stats; a retired address such as #/web-ui is an unk
 	render();
 	await settle();
 	expect(location.hash).toBe('#/settings');
-	expect(target.querySelector('h1')?.textContent).toBe('Global Settings');
-	expect(document.title).toBe('Global Settings \u00b7 JumpWay');
+	expect(target.querySelector('h1')?.textContent).toBe('Web UI');
+	// #/settings opens its first section, which the sidebar marks as current.
+	expect(document.title).toBe('Web UI \u00b7 JumpWay');
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe(
-		'#/settings'
+		'#/settings/web-ui'
 	);
+	expect(target.querySelectorAll('nav a[aria-current="page"]')).toHaveLength(1);
 	expect(requests).not.toContain('/apis/stats');
 	expect(stats.active).toBe(false);
 	teardown();
@@ -295,7 +313,7 @@ test('settings does not poll stats; a retired address such as #/web-ui is an unk
 	render();
 	await settle();
 	expect(location.hash).toBe('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 });
 
 test('sidebar links navigate in place and stats polling follows the overview', async () => {
@@ -305,11 +323,11 @@ test('sidebar links navigate in place and stats polling follows the overview', a
 	click(target.querySelector('nav a[href="#/yaml"]')!);
 	await settle();
 	expect(location.hash).toBe('#/yaml');
-	expect(target.querySelector('h1')?.textContent).toBe('Configuration File');
+	expect(target.querySelector('h1')?.textContent).toBe('Config File');
 	expect(stats.active).toBe(false);
 	click(target.querySelector('nav a[href="#/"]')!);
 	await settle();
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(stats.active).toBe(true);
 });
 
@@ -317,15 +335,22 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 	history.replaceState(null, '', '/?lang=zh#/');
 	render();
 	expect(document.documentElement.lang).toBe('zh-CN');
-	expect(target.querySelector('h1')?.textContent).toBe('\u6982\u89c8');
+	expect(target.querySelector('h1')?.textContent).toBe('\u89c4\u5219');
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
-		'\u6982\u89c8',
-		'\u89c4\u5219\u6d41\u91cf',
-		'\u8df3\u677f\u4e3b\u673a',
-		'\u76ee\u6807\u4e3b\u673a',
+		'\u89c4\u5219',
 		'\u6d3b\u52a8\u8fde\u63a5',
-		'\u8fdb\u7a0b\u7f51\u7edc',
-		'\u5168\u5c40\u8bbe\u7f6e',
+		'\u89c4\u5219\u6d41\u91cf',
+		'\u4ee3\u7406\u670d\u52a1\u5668',
+		'\u8bbf\u95ee\u76ee\u6807',
+		'\u672c\u673a\u8fdb\u7a0b',
+		'Web UI',
+		'IP',
+		'\u4e0d\u8d70\u4ee3\u7406',
+		'UDP',
+		'DNS',
+		'TUN',
+		'TPROXY',
+		'IP \u5f52\u5c5e\u5730',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
 	const english = target.querySelector<HTMLButtonElement>('[aria-label="English"]')!;
@@ -333,7 +358,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 	click(english);
 	flushSync();
 	expect(english.getAttribute('aria-pressed')).toBe('true');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(localStorage.getItem('jumpway.lang')).toBe('en');
 	expect(location.search).toBe('?lang=en');
 });
@@ -349,14 +374,21 @@ test('the theme switch stamps data-theme and persists', () => {
 });
 
 const NAV_LABELS = [
-	'Overview',
-	'Rule Traffic',
-	'Proxy Hosts',
-	'Target Hosts',
-	'Live Connections',
-	'Process Network',
-	'Global Settings',
-	'Configuration File'
+	'Rules',
+	'Connections',
+	'Traffic by Rule',
+	'Proxy Servers',
+	'Destinations',
+	'Processes',
+	'Web UI',
+	'IP',
+	'No proxy',
+	'UDP',
+	'DNS',
+	'TUN',
+	'TPROXY',
+	'IP location',
+	'Config File'
 ];
 const navLinks = () => Array.from(target.querySelectorAll('aside nav a'));
 const sidebarToggle = () =>
@@ -381,7 +413,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	expect(localStorage.getItem('jumpway.sidebarCollapsed')).toBe('true');
 	// Icon links: the name moves into aria-label, nothing visible is left to clip.
 	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(NAV_LABELS);
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(NAV_LABELS.map(() => ''));
 	expect(navLinks().every((a) => a.querySelector('svg') !== null)).toBe(true);
 	expect(target.querySelector('aside nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// The brand keeps its bitmap and its name, not a cropped word.
@@ -423,13 +455,20 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	click(menu.querySelector('[aria-label="中文"]')!);
 	flushSync();
 	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual([
-		'\u6982\u89c8',
-		'\u89c4\u5219\u6d41\u91cf',
-		'\u8df3\u677f\u4e3b\u673a',
-		'\u76ee\u6807\u4e3b\u673a',
+		'\u89c4\u5219',
 		'\u6d3b\u52a8\u8fde\u63a5',
-		'\u8fdb\u7a0b\u7f51\u7edc',
-		'\u5168\u5c40\u8bbe\u7f6e',
+		'\u89c4\u5219\u6d41\u91cf',
+		'\u4ee3\u7406\u670d\u52a1\u5668',
+		'\u8bbf\u95ee\u76ee\u6807',
+		'\u672c\u673a\u8fdb\u7a0b',
+		'Web UI',
+		'IP',
+		'\u4e0d\u8d70\u4ee3\u7406',
+		'UDP',
+		'DNS',
+		'TUN',
+		'TPROXY',
+		'IP \u5f52\u5c5e\u5730',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
 	expect(toggle.getAttribute('aria-label')).toBe('\u5c55\u5f00\u4fa7\u8fb9\u680f');
@@ -443,12 +482,12 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	render();
 	await settle();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('false');
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(NAV_LABELS.map(() => ''));
 	click(target.querySelector('aside [data-state]')!);
 	flushSync();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('true');
 	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(NAV_LABELS);
-	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(Array(8).fill(null));
+	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual(NAV_LABELS.map(() => null));
 	expect(target.querySelector('aside [data-state]')?.tagName).toBe('P');
 	expect(target.querySelector('aside button[aria-label="Preferences"]')).toBeNull();
 	expect(localStorage.getItem('jumpway.sidebarCollapsed')).toBe('false');
@@ -490,7 +529,7 @@ test('a denied storage neither blocks collapsing nor breaks the start-up read; t
 	click(sidebarToggle());
 	flushSync();
 	expect(sidebarToggle().getAttribute('aria-expanded')).toBe('false');
-	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(['', '', '', '', '', '', '', '']);
+	expect(navLinks().map((a) => a.textContent?.trim())).toEqual(NAV_LABELS.map(() => ''));
 	teardown();
 	vi.restoreAllMocks();
 
@@ -700,7 +739,7 @@ test('below the desktop breakpoint the drawer opens from the header, navigates, 
 	click(dialog.querySelector('nav a[href="#/hosts"]')!);
 	await settle();
 	expect(location.hash).toBe('#/hosts');
-	expect(target.querySelector('h1')?.textContent).toBe('Proxy Hosts');
+	expect(target.querySelector('h1')?.textContent).toBe('Proxy Servers');
 	expect(dialog.open).toBe(false);
 	expect(document.activeElement).toBe(menu);
 
@@ -752,7 +791,7 @@ test('a dirty navigation from the drawer is owned once: cancel keeps it open, co
 	click(question.querySelectorAll('button')[1]);
 	await settle();
 	expect(location.hash).toBe('#/hosts');
-	expect(target.querySelector('h1')?.textContent).toBe('Proxy Hosts');
+	expect(target.querySelector('h1')?.textContent).toBe('Proxy Servers');
 	expect(drawer.open).toBe(false);
 	expect(document.activeElement).toBe(menu);
 	expect(navigate).toHaveBeenCalledTimes(2);

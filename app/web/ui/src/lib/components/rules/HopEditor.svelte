@@ -80,7 +80,8 @@
 </script>
 
 <div class="space-y-3">
-	<p id={hintId} class="text-xs text-fg-muted">{t(hint)}</p>
+	<!-- Shown by the section's question mark; kept here to describe the list. -->
+	<p id={hintId} class="sr-only">{t(hint)}</p>
 	{#if hops.length}
 		<ol class="space-y-3" aria-describedby={hintId}>
 			{#each hops as hop, index (hop.id)}

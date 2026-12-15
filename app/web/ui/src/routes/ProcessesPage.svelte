@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { errorMessage } from '../lib/api';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
+	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
@@ -46,7 +47,11 @@
 	}
 </script>
 
-<PageHeader title={t('page.processes')} description={null} help={t('help.page.processes')} />
+<PageHeader
+	title={t('page.processes')}
+	description={t('desc.page.processes')}
+	help={t('help.page.processes')}
+/>
 
 <section aria-label={t('processes')} aria-busy={!processes.data && !processes.error}>
 	{#if processes.error}
@@ -86,10 +91,16 @@
 		{#if !processes.error}
 			<SkeletonRows />
 		{/if}
-	{:else if all.length === 0}
-		<p class="text-sm text-fg-muted" data-processes-empty>{t('noProcesses')}</p>
 	{:else if shown.length === 0}
-		<p class="text-sm text-fg-muted" data-processes-empty>{t('noMatches')}</p>
+		<EmptyState
+			message={t('noProcesses')}
+			onclear={all.length
+				? () => {
+						query = '';
+						filter = '';
+					}
+				: undefined}
+		/>
 	{:else}
 		<div class="space-y-3">
 			{#each shown as process (process.pid)}

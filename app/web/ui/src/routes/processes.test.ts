@@ -83,7 +83,7 @@ async function render() {
 
 test('lists each process with its identity, route counts and the hidden-socket notice', async () => {
 	await render();
-	expect(target.querySelector('h1')?.textContent).toBe('Process Network');
+	expect(target.querySelector('h1')?.textContent).toBe('Processes');
 	expect(itemNames()).toEqual(['jumpway', 'curl', 'electron-app', 'nginx']);
 	expect(count()).toBe('4 processes');
 
@@ -147,9 +147,19 @@ test('the route filter and the search narrow the list and say so', async () => {
 	const search = target.querySelector<HTMLInputElement>('main input[type="search"]')!;
 	change(search, 'example.com');
 	expect(itemNames()).toEqual(['curl']);
+	change(select, 'direct');
 	change(search, 'nothing matches this');
 	expect(items()).toHaveLength(0);
-	expect(compact(target.querySelector('[data-processes-empty]'))).toBe('No matches');
+	// Only the filters hide everything: one button clears the search and the route filter alike.
+	const empty = target.querySelector<HTMLElement>('main [data-empty]')!;
+	expect(empty.dataset.empty).toBe('filtered');
+	expect(compact(empty)).toBe('No matches Clear filters');
+	empty.querySelector('button')!.click();
+	flushSync();
+	expect(items()).toHaveLength(4);
+	expect(search.value).toBe('');
+	expect(select.value).toBe('');
+	expect(target.querySelector('main [data-empty]')).toBeNull();
 });
 
 test('expanding a process lists its sockets, linking a proxied one to its rule; expansion survives polls', async () => {
@@ -168,11 +178,15 @@ test('expanding a process lists its sockets, linking a proxied one to its rule; 
 	expect(compact(socket.querySelector('[data-socket-addresses]'))).toBe(
 		'127.0.0.1:50001 → 127.0.0.1:18097'
 	);
-	const rule = socket.querySelector<HTMLAnchorElement>('[data-socket-rule]')!;
+	const rule = socket.querySelector<HTMLElement>('[data-socket-rule]')!;
 	expect(rule.textContent?.trim()).toBe('via office');
-	expect(rule.getAttribute('href')).toBe('#/connections?rule=office');
+	// The rule is the same chip as everywhere else: it opens the rule's card.
+	const ref = rule.querySelector<HTMLAnchorElement>('a[data-rule-ref="office"]')!;
+	expect(ref.getAttribute('href')).toBe('#/stats?rule=office');
+	expect(ref.getAttribute('aria-haspopup')).toBe('dialog');
 	expect(compact(socket.querySelector('[data-socket-target]'))).toBe('example.com:443');
-	expect(compact(socket)).toContain('TCP · ESTABLISHED');
+	expect(compact(socket.querySelector('[data-socket-protocol]'))).toBe('TCP ESTABLISHED');
+	expect(socket.querySelector('[data-socket-protocol] [data-network="tcp"]')).not.toBeNull();
 
 	// A new socket arrives with the next scan; the item stays open and shows it.
 	const curl = report.processes!.find((process) => process.pid === 4242)!;
@@ -188,7 +202,7 @@ test('expanding a process lists its sockets, linking a proxied one to its rule; 
 	await vi.advanceTimersByTimeAsync(PROCESSES_INTERVAL_MS);
 	expect(toggle.getAttribute('aria-expanded')).toBe('true');
 	expect(sockets().map((element) => element.dataset.socket)).toEqual(['proxied', 'direct']);
-	expect(compact(sockets()[1])).toContain('TCPv6 · SYN_SENT');
+	expect(compact(sockets()[1].querySelector('[data-socket-protocol]'))).toBe('TCP IPv6 SYN_SENT');
 	expect(sockets()[1].querySelector('[data-socket-rule]')).toBeNull();
 });
 

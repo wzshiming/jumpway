@@ -172,14 +172,14 @@ describe('routeSummary', () => {
 		);
 		expect(route.entry).toBe('remote');
 		expect(route.exit).toBe('target');
-		expect(route.listenHops.map((hop) => [hop.label, hop.title])).toEqual([
+		expect(route.listenHops.map((hop) => [hopHost(hop.urls[0]), hop.title])).toEqual([
 			['edge.example', 'Hop 1 \u00b7 binds the port'],
 			['nc: inner 22', 'Hop 2 \u00b7 dialed from this machine']
 		]);
 		// The hop dialed first leads; the exit node next to the target closes the chain.
-		expect(route.exitHops.map((hop) => [hop.label, hop.title, hop.urls])).toEqual([
+		expect(route.exitHops.map((hop) => [hopHost(hop.urls[0]), hop.title, hop.urls])).toEqual([
 			[
-				'a.example +1',
+				'a.example',
 				'Hop 2 \u00b7 entry node \u00b7 dialed from this machine',
 				['ssh://a.example', 'ssh://b.example']
 			],

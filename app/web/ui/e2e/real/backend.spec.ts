@@ -252,8 +252,8 @@ test('overview, sidebar status and resource links reflect the live backend', asy
 	const status = await statusOf(request);
 	const rules = await rulesOf(request);
 	await page.goto('/');
-	await expect(heading(page)).toHaveText('Overview');
-	await expect(page).toHaveTitle('Overview · JumpWay');
+	await expect(heading(page)).toHaveText('Rules');
+	await expect(page).toHaveTitle('Rules · JumpWay');
 	const aside = page.locator('aside');
 	await expect(aside.locator('[data-state]').first()).toHaveText('Running');
 	await expect(aside).toContainText(status.address);
@@ -352,10 +352,10 @@ test('#/new creates a rule the runtime binds; renaming follows the encoded route
 		// The collapsed item carries the counters; the expansion holds the chain.
 		await expect(row.locator('[data-connections] dd')).toHaveText('0 / 0');
 		await expect(row.locator('[data-metric="down"]')).toHaveText('0 B');
-		await row.locator('button[aria-controls]').click();
+		await row.locator('[data-header-toggle]').click();
 		await expect(
 			page
-				.locator('#' + (await row.locator('button[aria-controls]').getAttribute('aria-controls')))
+				.locator('#' + (await row.locator('[data-header-toggle]').getAttribute('aria-controls')))
 				.getByRole('list', { name: 'Chain' })
 		).toBeVisible();
 	} finally {
@@ -458,7 +458,7 @@ test('live traffic through a proxy rule reaches the API and the connections page
 
 		await page.setViewportSize({ width: 375, height: 812 });
 		await page.goto('/#/connections?rule=' + encodeURIComponent(name));
-		await expect(heading(page)).toHaveText('Live Connections');
+		await expect(heading(page)).toHaveText('Connections');
 		await expect(page.getByRole('combobox', { name: 'Rule' })).toHaveValue(name);
 		// A card at this width; the same data attributes name the table row from 1100px.
 		const rows = page.locator('[data-connection]');

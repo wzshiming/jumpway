@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import IconPlus from '~icons/lucide/plus';
-	import { tooltip } from '../lib/actions/tooltip.svelte';
 	import { ApiError, configsApi, errorMessage, isAborted } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import DirectionArrow from '../lib/components/stats/DirectionArrow.svelte';
@@ -12,18 +11,12 @@
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
+	import Time from '../lib/components/ui/Time.svelte';
 	import { TEXT_CLASSES } from '../lib/components/ui/StatusChip.svelte';
 	import { confirm } from '../lib/confirm';
-	import {
-		DASH,
-		formatBytes,
-		formatCount,
-		formatDateTime,
-		formatRate,
-		formatShortTime
-	} from '../lib/format';
+	import { DASH, formatBytes, formatCount, formatRate } from '../lib/format';
 	import { sumStats } from '../lib/hosts';
-	import { t, type MessageKey } from '../lib/i18n.svelte';
+	import { around, t, type MessageKey } from '../lib/i18n.svelte';
 	import { NEW_RULE_ROUTE } from '../lib/routes';
 	import { stats } from '../lib/stats.svelte';
 	import { countRuleStates, status, type RuleCardState } from '../lib/status.svelte';
@@ -186,13 +179,13 @@
 		stats.data ? sumStats(list(stats.data.rules).map((rule) => rule.stats)) : null
 	);
 	// The time sits mid-sentence: the words around it are rendered apart so only it carries the tooltip.
-	const sinceWords = $derived(t('sinceTime', { time: '\0' }).split('\0'));
+	const sinceWords = $derived(around('sinceTime', 'time'));
 	const runtimeOf = (name: string) => runtimeRules.find((rule) => rule.name === name) ?? null;
 	const statsOf = (name: string) =>
 		list(stats.data?.rules).find((rule) => rule.name === name)?.stats ?? null;
 </script>
 
-<PageHeader title={t('page.overview')} description={null} />
+<PageHeader title={t('page.overview')} description={t('desc.page.overview')} />
 
 {#snippet kpiLabel(label: string, help: string)}
 	<p class="flex items-center gap-1 text-xs text-fg-muted">
@@ -264,9 +257,7 @@
 			<p class="mt-1.5 text-xs text-fg-muted" data-kpi="connections-total">
 				{#if totals}
 					{t('connectionsTotal', { total: formatCount(totals.total) })}&nbsp;&middot;
-					{sinceWords[0]}<span use:tooltip={formatDateTime(stats.data?.since)}
-						>{formatShortTime(stats.data?.since)}</span
-					>{sinceWords[1] ?? ''}
+					{sinceWords[0]}<Time value={stats.data?.since} mode="short" />{sinceWords[1]}
 				{:else}
 					{DASH}
 				{/if}

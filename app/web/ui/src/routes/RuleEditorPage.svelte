@@ -5,28 +5,18 @@
 	import { ApiError, configsApi, errorMessage, isAborted } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import ChainFlow from '../lib/components/rules/ChainFlow.svelte';
-	import HopEditor from '../lib/components/rules/HopEditor.svelte';
-	import ListenProtocols from '../lib/components/rules/ListenProtocols.svelte';
 	import UrlBuilderDialog from '../lib/components/rules/UrlBuilderDialog.svelte';
-	import VirtualPeers from '../lib/components/rules/VirtualPeers.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
-	import Field from '../lib/components/ui/Field.svelte';
 	import FormActions from '../lib/components/ui/FormActions.svelte';
+	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { confirm } from '../lib/confirm';
+	import { GEO_TYPING_DELAY_MS } from '../lib/geo.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
 	import { duplicateRoute, HOME_ROUTE, ruleRoute } from '../lib/routes';
-	import {
-		chainSummary,
-		EXIT_ROLES,
-		hostPort,
-		LISTEN_ROLES,
-		virtualAddress,
-		virtualChannels
-	} from '../lib/rule';
+	import { chainSummary, hostPort, virtualAddress, virtualChannels } from '../lib/rule';
 	import {
 		draftFrom,
 		duplicateName,
@@ -40,6 +30,16 @@
 	import { status } from '../lib/status.svelte';
 	import { toasts } from '../lib/toast.svelte';
 	import { list, type Address, type Rule } from '../lib/types';
+	import EntryStep from './ruleEditor/EntryStep.svelte';
+	import ExitStep from './ruleEditor/ExitStep.svelte';
+	import GeneralStep from './ruleEditor/GeneralStep.svelte';
+	import RuleEditorSkeleton from './ruleEditor/RuleEditorSkeleton.svelte';
+	import TargetStep from './ruleEditor/TargetStep.svelte';
+
+	// The editor reads in the order a connection travels: what the rule is (General), a preview of
+	// its route, where connections come in (Entry), where a forward delivers (Forward target) and
+	// the proxies they pass on the way out (Exit chain). Each step is a component bound to its part
+	// of one draft; this page loads, checks and saves the draft as a whole.
 
 	// null edits a new rule at #/new.
 	interface Props {
@@ -223,7 +223,11 @@
 		if (!result.ok) {
 			errors = result.errors;
 			await tick();
-			form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+			const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+			// A folded section opens to show the field it holds.
+			const folded = invalid?.closest('details');
+			if (folded) folded.open = true;
+			invalid?.focus();
 			return;
 		}
 		errors = {};
@@ -333,279 +337,50 @@
 			<Banner kind="error" title={t('requestFailed')} message={saveError} />
 		{/if}
 
-		<fieldset class="band pt-0" disabled={busy.value}>
-			<legend class="band-title">{t('general')}</legend>
-			<div class="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-				<Field id="rule-name" label={t('rule')} error={errors.name ? t(errors.name) : null}>
-					{#snippet children({ describedBy, invalid })}
-						<input
-							id="rule-name"
-							class="input"
-							type="text"
-							bind:value={draft.name}
-							oninput={() => (errors.name = undefined)}
-							required
-							aria-invalid={invalid || undefined}
-							aria-describedby={describedBy}
-							spellcheck="false"
-						/>
-					{/snippet}
-				</Field>
-				<label class="inline-flex h-8 items-center gap-2 text-sm">
-					<input
-						type="checkbox"
-						role="switch"
-						class="size-4 accent-accent"
-						bind:checked={draft.enabled}
-					/>
-					{t('enabled')}
-				</label>
-				<fieldset>
-					<legend class="field-label">{t('mode')}</legend>
-					<div class="segment">
-						<label>
-							<input type="radio" name="mode" value="proxy" bind:group={draft.mode} />
-							{t('proxy')}
-						</label>
-						<label>
-							<input type="radio" name="mode" value="forward" bind:group={draft.mode} />
-							{t('portForward')}
-						</label>
-					</div>
-				</fieldset>
-				<fieldset>
-					<legend class="field-label">{t('endpointKind')}</legend>
-					<div class="segment">
-						<label>
-							<input
-								type="radio"
-								name="listen-kind"
-								value="address"
-								bind:group={draft.listen.kind}
-							/>
-							{t('address')}
-						</label>
-						<label>
-							<input
-								type="radio"
-								name="listen-kind"
-								value="virtual"
-								bind:group={draft.listen.kind}
-							/>
-							{t('virtual')}
-						</label>
-					</div>
-				</fieldset>
-			</div>
-		</fieldset>
+		<GeneralStep bind:draft bind:errors />
 
 		<section class="band" aria-labelledby="chain-heading">
-			<h2 id="chain-heading" class="band-title">{t('chain')}</h2>
-			<ChainFlow {listenWay} {forwardWay} target={targetLabel} address={listenLabel} />
+			<h2 class="band-title flex items-center gap-1.5">
+				<span id="chain-heading">{t('routePreview')}</span>
+				<HelpTip concept={t('routePreview')} text={t('chainHint')} />
+			</h2>
+			<ChainFlow
+				{listenWay}
+				{forwardWay}
+				target={targetLabel || (forwarding ? '' : t('routeAnyTarget'))}
+				address={listenLabel}
+				lookupDelay={GEO_TYPING_DELAY_MS}
+			/>
 		</section>
 
-		<fieldset class="band mt-5" disabled={busy.value}>
-			<legend class="band-title">{t('listen')}</legend>
-			{#if listenVirtual}
-				<div>
-					<Field
-						id="listen-virtual"
-						label={t('virtualChannel')}
-						error={errors.listenVirtual
-							? t(errors.listenVirtual, { name: errors.listenAddressOwner ?? '' })
-							: null}
-					>
-						{#snippet children({ describedBy, invalid })}
-							<input
-								id="listen-virtual"
-								class="input font-mono text-[13px]"
-								type="text"
-								list="listen-virtual-list"
-								bind:value={draft.listen.virtual}
-								oninput={() => (errors.listenVirtual = undefined)}
-								required
-								aria-invalid={invalid || undefined}
-								aria-describedby={describedBy}
-								autocapitalize="off"
-								spellcheck="false"
-							/>
-							<datalist id="listen-virtual-list">
-								{#each listenChannels as channel (channel)}
-									<option value={channel}></option>
-								{/each}
-							</datalist>
-						{/snippet}
-					</Field>
-					<VirtualPeers side="listen" channel={draft.listen.virtual} rules={peerRules} {self} />
-				</div>
-			{:else}
-				<div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-					<Field id="listen-host" label={t('host')}>
-						{#snippet children({ describedBy })}
-							<input
-								id="listen-host"
-								class="input font-mono text-[13px]"
-								type="text"
-								bind:value={draft.listen.host}
-								placeholder="127.0.0.1"
-								aria-describedby={describedBy}
-								spellcheck="false"
-							/>
-						{/snippet}
-					</Field>
-					<Field
-						id="listen-port"
-						label={t('port')}
-						error={errors.listenPort
-							? t(errors.listenPort, { name: errors.listenAddressOwner ?? '' })
-							: null}
-					>
-						{#snippet children({ describedBy, invalid })}
-							<input
-								id="listen-port"
-								class="input font-mono text-[13px]"
-								type="text"
-								inputmode="numeric"
-								bind:value={draft.listen.port}
-								oninput={() => (errors.listenPort = undefined)}
-								required
-								aria-invalid={invalid || undefined}
-								aria-describedby={describedBy}
-							/>
-						{/snippet}
-					</Field>
-				</div>
-			{/if}
-			{#if forwarding}
-				<p class="mt-3 text-xs text-fg-muted">{t('credentialsProxyOnly')}</p>
-			{:else}
-				<ListenProtocols bind:listen={draft.listen} bind:errors />
-			{/if}
-			{#if !listenVirtual}
-				<div class="mt-5">
-					<h3 class="mb-2 text-sm font-medium">{t('listenThrough')}</h3>
-					<HopEditor
-						bind:hops={draft.listen.way}
-						bind:errors
-						idPrefix="listen"
-						roles={LISTEN_ROLES}
-						hint="listenThroughHint"
-						build={openBuilder}
-					/>
-				</div>
-			{/if}
-		</fieldset>
+		<EntryStep
+			bind:listen={draft.listen}
+			bind:errors
+			{forwarding}
+			rules={peerRules}
+			{self}
+			channels={listenChannels}
+			build={openBuilder}
+		/>
 
-		<fieldset class="band mt-5" disabled={busy.value}>
-			<legend class="band-title">{t('exit')}</legend>
-			{#if forwarding}
-				<fieldset>
-					<legend class="field-label">{t('endpointKind')}</legend>
-					<div class="segment">
-						<label>
-							<input
-								type="radio"
-								name="target-kind"
-								value="address"
-								bind:group={draft.target.kind}
-							/>
-							{t('address')}
-						</label>
-						<label>
-							<input
-								type="radio"
-								name="target-kind"
-								value="virtual"
-								bind:group={draft.target.kind}
-							/>
-							{t('virtual')}
-						</label>
-					</div>
-				</fieldset>
-			{/if}
-			{#if targetVirtual}
-				<div class="mt-4">
-					<Field
-						id="target-virtual"
-						label={t('virtualChannel')}
-						error={errors.targetVirtual ? t(errors.targetVirtual) : null}
-					>
-						{#snippet children({ describedBy, invalid })}
-							<input
-								id="target-virtual"
-								class="input font-mono text-[13px]"
-								type="text"
-								list="target-virtual-list"
-								bind:value={draft.target.virtual}
-								oninput={() => (errors.targetVirtual = undefined)}
-								required
-								aria-invalid={invalid || undefined}
-								aria-describedby={describedBy}
-								autocapitalize="off"
-								spellcheck="false"
-							/>
-							<datalist id="target-virtual-list">
-								{#each targetChannels as channel (channel)}
-									<option value={channel}></option>
-								{/each}
-							</datalist>
-						{/snippet}
-					</Field>
-					<VirtualPeers side="forward" channel={draft.target.virtual} rules={peerRules} {self} />
-				</div>
-			{:else if forwarding}
-				<div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-					<Field id="target-host" label={t('targetHost')} hint={t('onExitNode')}>
-						{#snippet children({ describedBy })}
-							<input
-								id="target-host"
-								class="input font-mono text-[13px]"
-								type="text"
-								bind:value={draft.target.host}
-								placeholder="127.0.0.1"
-								aria-describedby={describedBy}
-								spellcheck="false"
-							/>
-						{/snippet}
-					</Field>
-					<Field
-						id="target-port"
-						label={t('targetPort')}
-						error={errors.targetPort ? t(errors.targetPort) : null}
-					>
-						{#snippet children({ describedBy, invalid })}
-							<input
-								id="target-port"
-								class="input font-mono text-[13px]"
-								type="text"
-								inputmode="numeric"
-								bind:value={draft.target.port}
-								oninput={() => (errors.targetPort = undefined)}
-								required
-								aria-invalid={invalid || undefined}
-								aria-describedby={describedBy}
-							/>
-						{/snippet}
-					</Field>
-				</div>
-			{/if}
-			{#if !targetVirtual}
-				<div class:mt-5={forwarding}>
-					<h3 class="mb-1 text-sm font-medium">{t('exitChain')}</h3>
-					<p class="mb-2 text-xs text-fg-muted" data-chain-summary>
-						{chainSummary(forwardWay.length, targetLabel)}
-					</p>
-					<HopEditor
-						bind:hops={draft.forward.way}
-						bind:errors
-						idPrefix="exit"
-						roles={EXIT_ROLES}
-						hint="hopsHint"
-						build={openBuilder}
-					/>
-				</div>
-			{/if}
-		</fieldset>
+		{#if forwarding}
+			<TargetStep
+				bind:target={draft.target}
+				bind:errors
+				rules={peerRules}
+				{self}
+				channels={targetChannels}
+			/>
+		{/if}
+
+		{#if !targetVirtual}
+			<ExitStep
+				bind:way={draft.forward.way}
+				bind:errors
+				summary={chainSummary(forwardWay.length, targetLabel)}
+				build={openBuilder}
+			/>
+		{/if}
 
 		<FormActions {dirty} disabled={busy.value || loading} {saving} sticky>
 			{#snippet secondary()}
@@ -629,36 +404,5 @@
 	</form>
 	<UrlBuilderDialog bind:this={builder} />
 {:else}
-	{#snippet fieldSkeleton(width = 'w-full')}
-		<div class="min-w-0">
-			<Skeleton class="mb-1.5 h-3 w-20" />
-			<Skeleton class="h-8 rounded-md {width}" />
-		</div>
-	{/snippet}
-	<div aria-busy="true">
-		<span class="sr-only">{t('loading')}</span>
-		<div class="band pt-0">
-			<Skeleton class="mb-3 h-5 w-24" />
-			<div class="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-				{@render fieldSkeleton()}
-				<Skeleton class="my-1.5 h-5 w-20 rounded-full" />
-				{@render fieldSkeleton('w-40')}
-				{@render fieldSkeleton('w-40')}
-			</div>
-		</div>
-		<div class="band mt-5">
-			<Skeleton class="mb-3 h-5 w-24" />
-			<div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-				{@render fieldSkeleton()}
-				{@render fieldSkeleton()}
-			</div>
-		</div>
-		<div class="band mt-5">
-			<Skeleton class="mb-3 h-5 w-24" />
-			<div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-				{@render fieldSkeleton()}
-				{@render fieldSkeleton()}
-			</div>
-		</div>
-	</div>
+	<RuleEditorSkeleton />
 {/if}

@@ -3,13 +3,21 @@ import { busy } from './busy.svelte';
 import { confirmService } from './confirm';
 import { i18n } from './i18n.svelte';
 import { HISTORY_INDEX_KEY, router } from './router.svelte';
-import { NEW_RULE_ROUTE, routeFor, ruleRoute, statsRoute, type Route } from './routes';
+import {
+	NEW_RULE_ROUTE,
+	routeFor,
+	ruleRoute,
+	settingsRoute,
+	statsRoute,
+	type Route
+} from './routes';
 
 const route = (kind: Route['kind'], hash: string, extra: Partial<Route> = {}): Route => ({
 	kind,
 	hash,
 	name: null,
 	rule: '',
+	section: kind === 'settings' ? 'web-ui' : '',
 	...extra
 });
 
@@ -36,6 +44,19 @@ describe('routeFor', () => {
 		['#/connections?rule=r&x=1', route('connections', '#/connections?rule=r&x=1', { rule: 'r' })],
 		['#/hosts', route('hosts', '#/hosts')],
 		['#/settings', route('settings', '#/settings')],
+		// Each settings section has an address of its own; an unknown one is no page.
+		['#/settings/web-ui', route('settings', '#/settings/web-ui')],
+		['#/settings/no-proxy', route('settings', '#/settings/no-proxy', { section: 'no-proxy' })],
+		['#/settings/udp', route('settings', '#/settings/udp', { section: 'udp' })],
+		[
+			'#/settings/ip-location',
+			route('settings', '#/settings/ip-location', { section: 'ip-location' })
+		],
+		// Retired: the four tabs' groups.
+		['#/settings/general', route('overview', '#/')],
+		['#/settings/traffic', route('overview', '#/')],
+		['#/settings/nope', route('overview', '#/')],
+		['#/settings/', route('overview', '#/')],
 		['#/yaml', route('yaml', '#/yaml')],
 		['#/nope', route('overview', '#/')],
 		['garbage', route('overview', '#/')],
@@ -55,6 +76,7 @@ describe('routeFor', () => {
 		expect(statsRoute('connections', 'r 1')).toBe('#/connections?rule=r+1');
 		expect(routeFor(statsRoute('connections', 'r 1')).rule).toBe('r 1');
 		expect(routeFor(NEW_RULE_ROUTE).kind).toBe('new');
+		expect(routeFor(settingsRoute('tproxy')).section).toBe('tproxy');
 	});
 });
 

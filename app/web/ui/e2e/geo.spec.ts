@@ -59,23 +59,35 @@ for (const [width, label] of [
 
 		const lan = connection(page, '10.1.2.3:8080');
 		await expect(lan.locator('[data-geo-scope="private"]')).toHaveText('LAN');
-		// Hovering scrolls the tag into view, and the scroll event hides tooltips: under load it
-		// can land after pointerenter, so hover again until the tooltip stays.
+		// Hovering scrolls the tag into view, and the scroll event hides hover cards: under load it
+		// can land after pointerenter, so hover again until the card stays.
 		await expect(async () => {
 			await page.mouse.move(0, 0);
 			await lan.locator('[data-geo-scope="private"]').hover();
-			await expect(page.locator('#tooltip')).toHaveText(
+			await expect(page.locator('#inspect [data-inspect-scope]')).toHaveText(
 				'Private network address (10/8, 172.16/12, 192.168/16, fc00::/7)',
 				{ timeout: 1000 }
 			);
 		}).toPass();
+
+		// A click on a domain name's tag pins its card: every address it resolves to, with their place.
+		await page.mouse.move(0, 0);
+		await resolved.click();
+		const card = page.getByRole('dialog', { name: 'Details: example.com:443' });
+		await expect(card.locator('[data-inspect-ip]')).toHaveText([
+			'93.184.215.14',
+			'2606:2800:21f:cb07:6820:80da:af6b:8b2c'
+		]);
+		await expect(card).toBeInViewport({ ratio: 1 });
+		await page.keyboard.press('Escape');
+		await expect(card).toBeHidden();
 
 		const overflow = await page.evaluate(() => {
 			const main = document.getElementById('main')!;
 			return main.scrollWidth - main.clientWidth;
 		});
 		expect(overflow).toBeLessThanOrEqual(0);
-		for (const tag of await page.locator('[data-geo-scope]').all()) {
+		for (const tag of await page.locator('main [data-geo-scope]').all()) {
 			const [tagBox, itemBox] = await Promise.all([
 				tag.boundingBox(),
 				tag.locator('xpath=ancestor::article[1]').boundingBox()
@@ -155,9 +167,17 @@ for (const [width, label] of [
 		await expect(failed.locator('[data-geo-failed]')).toBeVisible();
 		await failed.scrollIntoViewIfNeeded();
 		await failed.hover();
-		await expect(page.locator('#tooltip')).toHaveText(
+		await expect(page.locator('#inspect [data-inspect-status="failed"]')).toHaveText(
 			'IP location failed: download: connection reset'
 		);
+		// The card of an IP address lists the domain names seen resolving to it.
+		await page.mouse.move(0, 0);
+		await named.click();
+		await expect(page.locator('#inspect [data-inspect-names] li')).toHaveText([
+			'resolver.example.net',
+			'ns1.example.net'
+		]);
+		await expect(page.locator('#inspect [data-inspect-as]')).toHaveText('AS64500 Example Net');
 
 		const overflow = await page.evaluate(() => {
 			const main = document.getElementById('main')!;

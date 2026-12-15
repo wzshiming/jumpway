@@ -101,9 +101,8 @@ export function stageTitle(index: number, count: number, role: 'listen' | 'forwa
 	return labels.join(SEPARATOR);
 }
 
-// A hop as the overview's route shows it: a short host label, every URL for the tooltip.
+// A hop as the overview's route shows it: its role and every server balancing it.
 export interface RouteHop {
-	label: string;
 	title: string;
 	urls: readonly string[];
 }
@@ -132,7 +131,6 @@ export function hopHost(url: string): string {
 
 const routeHops = (way: readonly WayHop[], role: 'listen' | 'forward'): RouteHop[] =>
 	way.map((hop, index) => ({
-		label: hopHost(hop.lb[0] ?? '') + (hop.lb.length > 1 ? ' +' + (hop.lb.length - 1) : ''),
 		title: stageTitle(index, way.length, role),
 		urls: hop.lb
 	}));

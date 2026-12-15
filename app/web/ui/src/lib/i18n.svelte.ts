@@ -65,6 +65,17 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
 	);
 }
 
+// A message cut around one placeholder, for text that wraps an element: [before, after].
+export function around(
+	key: MessageKey,
+	name: string,
+	values: Record<string, string | number> = {}
+): [string, string] {
+	const SLOT = '\u0000';
+	const [before, after = ''] = t(key, { ...values, [name]: SLOT }).split(SLOT);
+	return [before, after];
+}
+
 export const i18n = {
 	get language() {
 		return language;

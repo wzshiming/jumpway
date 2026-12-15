@@ -29,6 +29,7 @@
 	} from '../../urlBuilder';
 	import Button from '../ui/Button.svelte';
 	import Field from '../ui/Field.svelte';
+	import HelpTip from '../ui/HelpTip.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 
 	const TITLE_ID = 'url-builder-title';
@@ -232,7 +233,12 @@
 				aria-describedby={built.stack ? STACK_ERROR_ID : undefined}
 				data-builder-stack
 			>
-				<legend class="field-label px-1">{t('builderStack')}</legend>
+				<legend class="field-label flex items-center gap-1 px-1">
+					{t('builderStack')}
+					{#if layout.scheme}
+						<HelpTip concept={t('builderStack')} text={t('builderStackHint')} />
+					{/if}
+				</legend>
 				<Field id="url-builder-protocol" label={t('protocol')}>
 					{#snippet children()}
 						<select
@@ -256,7 +262,6 @@
 				</Field>
 				{@render optionFields(options[0])}
 				{#if layout.scheme}
-					<p class="text-xs text-fg-muted">{t('builderStackHint')}</p>
 					{#each layers as layer, index (index)}
 						<div class="flex items-end gap-1">
 							<div class="min-w-0 flex-1">

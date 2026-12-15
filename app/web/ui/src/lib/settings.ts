@@ -108,3 +108,12 @@ export const writeFailure = (reason: unknown): WriteFailure =>
 	reason instanceof ApiError && reason.unreachable
 		? { title: t('saveUncertain'), message: t('recoveryHint') }
 		: { title: t('requestFailed'), message: errorMessage(reason) };
+
+// The web UI address and no-proxy lists of the configuration JumpWay writes on its first start
+// (config/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
+export const DEFAULT_WEB_UI = { host: '127.0.0.1', port: '1088' } as const;
+export const DEFAULT_NO_PROXY = {
+	list: ['127.0.0.1', 'localhost', '192.168.0.0/16', '10.0.0.0/8', 'FE80::/64', '::1', 'FD00::/8'],
+	from_env: ['NO_PROXY', 'no_proxy'],
+	from_file: []
+} as const;

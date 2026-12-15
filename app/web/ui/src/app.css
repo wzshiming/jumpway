@@ -185,6 +185,13 @@
 	.band-title {
 		@apply mb-3 text-sm font-semibold text-fg;
 	}
+	/* A legend floated into the flow sits like a heading instead of on the fieldset's border. */
+	legend.band-title {
+		@apply float-left w-full;
+	}
+	legend.band-title ~ * {
+		@apply clear-left;
+	}
 	.segment {
 		@apply inline-flex h-8 items-center rounded-md border border-line bg-surface p-0.5;
 	}
@@ -193,6 +200,27 @@
 	}
 	.segment input {
 		@apply absolute inset-0 m-0 appearance-none opacity-0;
+	}
+	/* A radio option with a title and a sentence describing it. */
+	.choice-card {
+		@apply flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-accent;
+	}
+	.choice-card input {
+		@apply mt-0.5 size-4 shrink-0 accent-accent;
+	}
+	/* Options most rules never need, folded under a summary line. */
+	.advanced > summary {
+		@apply inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-fg-muted select-none hover:text-fg;
+	}
+	.advanced > summary::-webkit-details-marker {
+		display: none;
+	}
+	.advanced > summary::before {
+		content: '';
+		@apply size-2 -rotate-45 border-r-[1.5px] border-b-[1.5px] border-current transition-transform;
+	}
+	.advanced[open] > summary::before {
+		@apply rotate-45;
 	}
 	/* A native checkbox drawn as a switch; `checked` drives the track, the knob is ::before. */
 	.switch {

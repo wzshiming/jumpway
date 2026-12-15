@@ -9,6 +9,8 @@ const BATCH = 256;
 export const GEO_PENDING_RETRY_MS = 1_500;
 // After a failed download or request, wait longer.
 export const GEO_FAILED_RETRY_MS = 60_000;
+// How long an address being typed must stay unchanged before it is looked up.
+export const GEO_TYPING_DELAY_MS = 600;
 // Answers are kept this long; the databases change at most daily.
 const FOUND_TTL_MS = 60 * 60_000;
 

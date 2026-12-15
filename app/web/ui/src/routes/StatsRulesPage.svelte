@@ -1,25 +1,26 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { tooltip } from '../lib/actions/tooltip.svelte';
 	import { configsApi, errorMessage, isAborted } from '../lib/api';
 	import ChainFlow, { type HopStage } from '../lib/components/rules/ChainFlow.svelte';
 	import VirtualPeers from '../lib/components/rules/VirtualPeers.svelte';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
 	import NetworkBadge from '../lib/components/stats/NetworkBadge.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
+	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
-	import GeoTag from '../lib/components/ui/GeoTag.svelte';
+	import Address from '../lib/components/inspect/Address.svelte';
+	import ProxyRef from '../lib/components/inspect/ProxyRef.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import StatusChip, { type ChipState } from '../lib/components/ui/StatusChip.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
-	import { DASH, displayURL, redactURL } from '../lib/format';
-	import { i18n, t } from '../lib/i18n.svelte';
+	import { DASH } from '../lib/format';
+	import { around, i18n, t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
 	import { networkCounts } from '../lib/connections';
 	import { statsRoute } from '../lib/routes';
@@ -162,7 +163,7 @@
 	}
 </script>
 
-<PageHeader title={t('page.stats')} description={null} help={t('help.page.stats')}>
+<PageHeader title={t('page.stats')} description={t('desc.page.stats')} help={t('help.page.stats')}>
 	<StatsToolbar />
 </PageHeader>
 
@@ -190,10 +191,8 @@
 		{#if !error && !stats.error}
 			<SkeletonRows />
 		{/if}
-	{:else if rows.length === 0}
-		<p class="text-sm text-fg-muted">{t('noRules')}</p>
 	{:else if shown.length === 0}
-		<p class="text-sm text-fg-muted">{t('noMatches')}</p>
+		<EmptyState message={t('noRules')} onclear={rows.length ? () => (query = '') : undefined} />
 	{:else}
 		<div class="space-y-3">
 			{#each shown as row (row.name)}
@@ -211,12 +210,8 @@
 						<ul class="mt-3 divide-y divide-line border-l-2 border-line pl-3">
 							{#each list(hop.urls) as url (url.url)}
 								<li class="py-2.5 first:pt-0 last:pb-0" data-url>
-									<p
-										class="mb-1.5 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
-										data-endpoint
-										use:tooltip={redactURL(url.url)}
-									>
-										{displayURL(url.url)}
+									<p class="mb-1.5 text-[13px] text-fg">
+										<ProxyRef url={url.url} data-endpoint />
 									</p>
 									<TrafficDetail stats={url.stats} compact />
 								</li>
@@ -225,13 +220,7 @@
 					{:else}
 						<ul class="space-y-0.5">
 							{#each stage.urls as url, position (position)}
-								<li
-									class="font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
-									data-endpoint
-									use:tooltip={redactURL(url)}
-								>
-									{displayURL(url)}
-								</li>
+								<li class="text-[13px] text-fg"><ProxyRef {url} data-endpoint /></li>
 							{/each}
 						</ul>
 					{/if}
@@ -243,7 +232,7 @@
 					{@const evicted = entry?.targets_evicted ?? 0}
 					{@const visible = visibleTargets(entry?.targets)}
 					{#if target}
-						<p class="font-mono text-[13px] [overflow-wrap:anywhere] text-fg">{target}</p>
+						<p class="text-[13px] text-fg"><Address address={target} /></p>
 					{/if}
 					{#if distinct === 0 && live === 0}
 						<p class="text-[13px] text-fg-muted">{t('noTargets')}</p>
@@ -273,26 +262,21 @@
 								<li class="py-2.5 first:pt-0 last:pb-0" data-target>
 									<p class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
 										<NetworkBadge network={item.network} />
-										<span
-											class="min-w-0 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
+										<Address
+											address={item.address}
+											class="text-[13px] text-fg"
 											data-target-address
-										>
-											{item.address}
-										</span>
-										<GeoTag address={item.address} />
+										/>
 									</p>
 									{#if item.host}
-										<p class="text-xs [overflow-wrap:anywhere] text-fg-muted" data-target-host>
-											{item.host}
+										<p class="text-xs text-fg-muted">
+											<Address address={item.host} data-target-host />
 										</p>
 									{/if}
 									{#if item.via}
-										<p
-											class="text-xs [overflow-wrap:anywhere] text-fg-muted"
-											data-via
-											use:tooltip={redactURL(item.via)}
-										>
-											{t('viaEndpoint', { endpoint: displayURL(item.via) })}
+										{@const [before, after] = around('viaEndpoint', 'endpoint')}
+										<p class="text-xs text-fg-muted" data-via>
+											{before}<ProxyRef url={item.via} />{after}
 										</p>
 									{/if}
 									<div class="mt-1.5">
@@ -337,12 +321,12 @@
 						{/if}
 					{/snippet}
 					{#snippet detail()}
-						<p class="font-mono text-[13px] [overflow-wrap:anywhere] text-fg" data-address>
-							{address || DASH}
+						<div class="text-[13px] text-fg" data-address>
+							<p><Address address={address || DASH} /></p>
 							{#if target}
-								<span class="block text-xs text-fg-muted">&rarr; {target}</span>
+								<p class="text-xs text-fg-muted">&rarr; <Address address={target} /></p>
 							{/if}
-						</p>
+						</div>
 						{#if row.rule?.listen.virtual}
 							<VirtualPeers
 								side="listen"

@@ -202,7 +202,7 @@ const pageHeader = () => target.querySelector('main h1')!.closest('header')!;
 const breadcrumb = () => target.querySelector('main nav[aria-label="Breadcrumb"] a');
 const grid = () => target.querySelector<HTMLElement>('main section[aria-label="Rules"] > div')!;
 
-test('the overview manages the rules: a New rule card closes the grid and Edit, Duplicate, Rule Traffic, Delete sit on every card', async () => {
+test('the overview manages the rules: a New rule card closes the grid and Edit, Duplicate, Traffic by Rule, Delete sit on every card', async () => {
 	await render();
 	expect(pageHeader().querySelector('a[href="#/new"]')).toBeNull();
 	const create = grid().lastElementChild!;
@@ -220,7 +220,7 @@ test('the overview manages the rules: a New rule card closes the grid and Edit, 
 		expect(controls).toEqual([
 			['A', 'Edit'],
 			['A', 'Duplicate rule'],
-			['A', 'Rule Traffic'],
+			['A', 'Traffic by Rule'],
 			['BUTTON', 'Delete']
 		]);
 	}
@@ -230,13 +230,13 @@ test('the overview manages the rules: a New rule card closes the grid and Edit, 
 	await settle();
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	expect(breadcrumb()?.getAttribute('href')).toBe('#/');
-	expect(breadcrumb()?.textContent?.trim()).toBe('Overview');
+	expect(breadcrumb()?.textContent?.trim()).toBe('Rules');
 });
 
 test('an empty list shows only the New rule card', async () => {
 	rules = [];
 	await render('/#/');
-	expect(target.querySelector('main h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('main h1')?.textContent).toBe('Rules');
 	expect(cards()).toEqual([]);
 	expect(target.querySelector('main section[aria-label="Rules"]')?.textContent).not.toContain(
 		'No rules yet.'
@@ -309,7 +309,7 @@ test('switching a rule off re-reads it, PUTs it back with only `disabled` added,
 		Array.from(
 			card('office').querySelectorAll('[data-route-segment="forward"] [data-route-hop]')
 		).map((hop) => hop.textContent?.trim())
-	).toEqual(['third.example', 'bastion.example +1', 'hop-a.example']);
+	).toEqual(['third.example ssh', 'bastion.example ssh +1', 'hop-a.example socks5']);
 });
 
 test('switching a disabled rule on drops `disabled` and keeps its credentials and every other field', async () => {
@@ -610,7 +610,7 @@ test('leaving the overview while the delete question is open: a late "Delete" an
 	await router.navigate('#/hosts');
 	await settle();
 	expect(location.hash).toBe('#/hosts');
-	expect(target.querySelector('main h1')?.textContent).toBe('Proxy Hosts');
+	expect(target.querySelector('main h1')?.textContent).toBe('Proxy Servers');
 	expect(question.open).toBe(true);
 	click(question.querySelectorAll('button')[1]);
 	await settle();
@@ -753,11 +753,11 @@ test('virtual cards label channels as virtual:// and link peers by channel; a da
 	expect(compact(node('shared-exit', 'entry').querySelector('[data-virtual-peers]'))).toBe(
 		'Incoming rules lan-entry'
 	);
-	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/rules/lan-entry']]);
+	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 	expect(compact(card('lan-entry').querySelector('header p'))).toBe('Port forward');
 	expect(node('lan-entry', 'target').textContent).toContain('Into a virtual channel');
 	expect(node('lan-entry', 'target').textContent).toContain('virtual://exit');
-	expect(peersOf('lan-entry')).toEqual([['shared-exit', '#/rules/shared-exit']]);
+	expect(peersOf('lan-entry')).toEqual([['shared-exit', '#/stats?rule=shared-exit']]);
 	expect(peersOf('orphan')).toEqual([]);
 	expect(compact(card('orphan').querySelector('[data-virtual-peers]'))).toBe(
 		'No enabled rule listens on this channel.'
@@ -773,13 +773,13 @@ test('virtual cards label channels as virtual:// and link peers by channel; a da
 		'No enabled rule listens on this channel.'
 	);
 	// The incoming side lists enabled entries whatever the listener's own state.
-	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/rules/lan-entry']]);
+	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 });
 
 const ruleStates = () => compact(target.querySelector('[data-kpi="rule-states"]'));
 const connectionsTotal = () => compact(target.querySelector('[data-kpi="connections-total"]'));
 const sinceSpans = () =>
-	Array.from(target.querySelectorAll<HTMLElement>('[data-kpi="connections-total"] span'));
+	Array.from(target.querySelectorAll<HTMLElement>('[data-kpi="connections-total"] time'));
 const tooltipText = () => target.querySelector('#tooltip')?.textContent ?? null;
 const aggregateTotal = () => sumStats(list(snapshotFixture.rules).map((rule) => rule.stats)).total;
 
@@ -845,13 +845,13 @@ test('a card draws its route: a multi-hop listen chain carries a remote entry ba
 	expect(compact(card('deep-listen').querySelector('[data-route-node="entry"]'))).toBe(
 		'Listens on public.example 0.0.0.0:8443'
 	);
-	expect(hops('deep-listen', 'listen')).toEqual(['public.example', 'dmz.example']);
+	expect(hops('deep-listen', 'listen')).toEqual(['public.example ssh', 'dmz.example ssh']);
 	expect(hops('deep-listen', 'forward')).toEqual([]);
 	expect(compact(card('deep-listen').querySelector('[data-route-segment="forward"]'))).toBe(
 		'Exit chain \u00b7 direct'
 	);
-	expect(hops('both-ways', 'listen')).toEqual(['edge.example']);
-	expect(hops('both-ways', 'forward')).toEqual(['mid.example', 'exit-us.example']);
+	expect(hops('both-ways', 'listen')).toEqual(['edge.example ssh']);
+	expect(hops('both-ways', 'forward')).toEqual(['mid.example socks5', 'exit-us.example ssh']);
 	expect(compact(card('both-ways').querySelector('[data-route-segment="listen"] p'))).toBe(
 		'Listen chain \u00b7 1 hop'
 	);
@@ -864,12 +864,19 @@ test('a card draws its route: a multi-hop listen chain carries a remote entry ba
 	expect(rail('both-ways', 'listen').classList.contains('border-dashed')).toBe(true);
 	expect(rail('both-ways', 'forward').classList.contains('border-dashed')).toBe(false);
 
+	// A hop chip names its role and masked URLs, and opens a card with each proxy server.
 	const chip = card('deep-listen').querySelector<HTMLElement>(
-		'[data-route-segment="listen"] [data-route-hop] span'
+		'[data-route-segment="listen"] [data-route-hop] button'
 	)!;
-	chip.dispatchEvent(new Event('pointerenter'));
+	expect(chip.getAttribute('aria-label')).toBe(
+		'Hop 1 \u00b7 binds the port\nssh://xxxxx@public.example:22'
+	);
+	chip.click();
 	flushSync();
-	expect(tooltipText()).toBe('Hop 1 \u00b7 binds the port\nssh://xxxxx@public.example:22');
+	const proxy = target.querySelector<HTMLElement>('#inspect')!;
+	expect(proxy.dataset.inspect).toBe('proxy');
+	expect(compact(proxy.querySelector('[data-inspect-value]'))).toBe('Hop 1 \u00b7 binds the port');
+	expect(compact(proxy.querySelector('[data-inspect-server]'))).toBe('ssh public.example:22');
 	expect(target.innerHTML).not.toContain('secret');
 });
 

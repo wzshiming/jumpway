@@ -54,8 +54,8 @@ for (const [viewport, label] of [
 	test(`${label}: processes and their sockets fit in en light and zh dark`, async ({ page }) => {
 		await page.setViewportSize(viewport);
 		for (const [lang, theme, heading, expand] of [
-			['en', 'light', 'Process Network', 'Expand: '],
-			['zh', 'dark', '进程网络', '展开: ']
+			['en', 'light', 'Processes', 'Expand: '],
+			['zh', 'dark', '本机进程', '展开: ']
 		] as const) {
 			await page.goto(`/?lang=${lang}#/processes`);
 			await page.evaluate((value) => localStorage.setItem('jumpway.theme', value), theme);
@@ -105,9 +105,13 @@ test('filters, search and the proxied socket link to its rule’s connections', 
 		.first();
 	await route.hover();
 	await expect(page.locator('#tooltip')).toContainText('a rule is carrying right now');
-	await page.locator('[data-socket-rule]').click();
+	// The socket's rule is the usual rule chip: its card leads on to the rule's connections.
+	await page.locator('[data-socket-rule] [data-rule-ref="office"]').hover();
+	const card = page.locator('#inspect[data-inspect="rule"]');
+	await expect(card).toBeVisible();
+	await card.getByRole('link', { name: 'Connections' }).click();
 	await expect(page).toHaveURL(/#\/connections\?rule=office$/);
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Live Connections');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connections');
 });
 
 test('the page polls every two seconds only while it is shown', async ({ page, api }) => {
@@ -118,7 +122,7 @@ test('the page polls every two seconds only while it is shown', async ({ page, a
 	await page.clock.runFor(2_000);
 	await expect.poll(() => count(api, 'GET /apis/processes')).toBe(first + 1);
 	await page.goto('/#/');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rules');
 	const left = count(api, 'GET /apis/processes');
 	await page.clock.runFor(10_000);
 	expect(count(api, 'GET /apis/processes')).toBe(left);
@@ -139,7 +143,9 @@ test('public peers carry their country, with the autonomous system in a tooltip'
 	await expect(tag).toHaveText('\u{1F1EF}\u{1F1F5} JP');
 	await expect(tag).toHaveAccessibleName('Japan · AS64500 Example Net');
 	await tag.hover();
-	await expect(page.locator('#tooltip')).toHaveText('Japan · AS64500 Example Net');
+	await expect(page.locator('#inspect [data-inspect-country]')).toHaveText('🇯🇵 Japan (JP)');
+	await expect(page.locator('#inspect [data-inspect-as]')).toHaveText('AS64500 Example Net');
+	await page.mouse.move(0, 0);
 	await page.getByRole('button', { name: 'Expand: electron-app (5100)' }).click();
 	await expect(page.locator('[data-geo=""]')).toHaveText('AS64501');
 	await expectFits(page, 'geo');

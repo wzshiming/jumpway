@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { countryName, describeLocation, flagOf, hostOf, ipOf, sourceGroups } from './geo';
+import { countryName, describeLocation, flagOf, hostOf, ipOf, portOf, sourceGroups } from './geo';
 import { GEO_FAILED_RETRY_MS, GEO_PENDING_RETRY_MS, geo } from './geo.svelte';
 import type { GeoLocation } from './types';
 
@@ -90,6 +90,15 @@ test('describeLocation names the domains of an IP and says why a lookup failed',
 	expect(describeLocation({ status: 'failed', scope: 'public', ip: '1.1.1.1' }, 'en')).toBe(
 		'IP location failed'
 	);
+});
+
+test('portOf finds the port of host, IPv4 and bracketed IPv6 addresses, and none in a bare IPv6 one', () => {
+	expect(portOf('example.com:443')).toBe('443');
+	expect(portOf('1.2.3.4:80')).toBe('80');
+	expect(portOf('[2001:db8::1]:53')).toBe('53');
+	expect(portOf('2001:db8::1')).toBe('');
+	expect(portOf('example.com')).toBe('');
+	expect(portOf(null)).toBe('');
 });
 
 test('flagOf builds regional indicators and rejects anything but two capitals', () => {

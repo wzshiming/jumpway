@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
-	import GeoTag from '../../lib/components/ui/GeoTag.svelte';
+	import NetworkBadge from '../../lib/components/stats/NetworkBadge.svelte';
+	import Address from '../../lib/components/inspect/Address.svelte';
+	import RuleRef from '../../lib/components/inspect/RuleRef.svelte';
 	import { DASH, formatCount } from '../../lib/format';
-	import { t } from '../../lib/i18n.svelte';
+	import { around, t } from '../../lib/i18n.svelte';
 	import {
 		ROUTE_CLASSES,
 		ROUTE_HELP,
 		ROUTE_LABELS,
 		binaryName,
-		processRoutes,
-		socketProtocol
+		processRoutes
 	} from '../../lib/processes';
-	import { statsRoute } from '../../lib/routes';
 	import { list, type ProcessEntry } from '../../lib/types';
 
 	// One process: its identity and how many of its sockets take each route stay visible; the
@@ -46,7 +46,8 @@
 	{#snippet identity()}
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<span
-				class="min-w-0 font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+				class="line-clamp-2 min-w-0 font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+				title={name}
 				data-process-name
 			>
 				{name}
@@ -115,31 +116,37 @@
 						{t(ROUTE_LABELS[socket.route])}
 					</span>
 				</span>
-				<span class="text-xs text-fg-muted @max-2xl:col-start-2 @max-2xl:row-start-1">
-					{socketProtocol(socket)}{socket.state ? ' · ' + socket.state : ''}
+				<span
+					class="flex flex-wrap items-center gap-1 text-xs text-fg-muted @max-2xl:col-start-2 @max-2xl:row-start-1"
+					data-socket-protocol
+				>
+					<NetworkBadge network={socket.proto} />
+					{#if socket.family === 6}<span>IPv6</span>{/if}
+					{#if socket.state}<span>{socket.state}</span>{/if}
 				</span>
 				<span
 					class="col-span-2 font-mono [overflow-wrap:anywhere] text-fg @2xl:col-span-1"
 					data-socket-addresses
 				>
-					{socket.local}{#if socket.remote}<span class="text-fg-subtle">{' \u2192 '}</span
-						>{socket.remote}
-						<GeoTag address={socket.remote} />{/if}
+					<Address address={socket.local} />{#if socket.remote}{' '}<span
+							class="inline-flex max-w-full min-w-0 items-center gap-1"
+							><span class="text-fg-subtle">{'\u2192'}</span>{' '}<Address
+								address={socket.remote}
+							/></span
+						>{/if}
 				</span>
 				<span class="col-span-2 min-w-0 @2xl:col-span-1">
 					{#if socket.connection}
+						{@const [before, after] = around('viaRule', 'rule')}
 						<span class="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1.5">
-							<a
-								href={statsRoute('connections', socket.connection.rule)}
-								class="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg hover:text-accent"
-								data-socket-rule
+							<span class="text-xs text-fg-muted" data-socket-rule
+								>{before}<RuleRef name={socket.connection.rule} />{after}</span
 							>
-								{t('viaRule', { rule: socket.connection.rule })}
-							</a>
-							<span class="font-mono [overflow-wrap:anywhere] text-fg-muted" data-socket-target>
-								{socket.connection.target}
-							</span>
-							<GeoTag address={socket.connection.target} />
+							<Address
+								address={socket.connection.target}
+								class="text-fg-muted"
+								data-socket-target
+							/>
 						</span>
 					{/if}
 				</span>
