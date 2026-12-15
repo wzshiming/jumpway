@@ -24,6 +24,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/sockowner"
@@ -47,25 +48,25 @@ const testConfigYAML = "web_ui:\n" +
 type fakeRuntime struct {
 	reloads int
 	err     error
-	status  configs.Status
+	status  api.Status
 	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
 	explained []any
 }
 
-func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (configs.TUNExplanation, error) {
+func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
 	fake.explained = append(fake.explained, settings)
-	return configs.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: configs.ProcessRules{Rules: []configs.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []configs.ProcessSet{}}}, nil
+	return api.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: api.ProcessRules{Rules: []api.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []api.ProcessSet{}}}, nil
 }
 
-func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (configs.TPROXYExplanation, error) {
+func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
 	fake.explained = append(fake.explained, settings)
-	return configs.TPROXYExplanation{
+	return api.TPROXYExplanation{
 		Backend:  "pf",
-		Sockets:  []configs.TPROXYSocket{{Network: "tcp", Port: 65001, Families: []string{"IPv4"}}},
-		Rules:    []configs.TPROXYRule{{Rule: configs.ProcessRule{Rule: "tcp", Action: "capture", Network: "tcp"}, Networks: []string{"tcp"}, Action: "capture", Port: 65001, Families: []string{"IPv4"}}},
-		Sets:     []configs.TPROXYSet{},
-		Process:  []configs.TPROXYProcess{{Families: []string{"IPv4"}, Rules: configs.ProcessRules{Rules: []configs.ProcessRule{}, Sets: []configs.ProcessSet{}}}},
-		Families: []configs.TPROXYFamily{{Family: "IPv4", System: []configs.TPROXYPart{{Command: "pfctl", Text: "rdr"}}}},
+		Sockets:  []api.TPROXYSocket{{Network: "tcp", Port: 65001, Families: []string{"IPv4"}}},
+		Rules:    []api.TPROXYRule{{Rule: api.ProcessRule{Rule: "tcp", Action: "capture", Network: "tcp"}, Networks: []string{"tcp"}, Action: "capture", Port: 65001, Families: []string{"IPv4"}}},
+		Sets:     []api.TPROXYSet{},
+		Process:  []api.TPROXYProcess{{Families: []string{"IPv4"}, Rules: api.ProcessRules{Rules: []api.ProcessRule{}, Sets: []api.ProcessSet{}}}},
+		Families: []api.TPROXYFamily{{Family: "IPv4", System: []api.TPROXYPart{{Command: "pfctl", Text: "rdr"}}}},
 	}, nil
 }
 
@@ -74,12 +75,12 @@ func (fake *fakeRuntime) Reload() error {
 	return fake.err
 }
 
-func (fake *fakeRuntime) Status() configs.Status {
+func (fake *fakeRuntime) Status() api.Status {
 	return fake.status
 }
 
-func (fake *fakeRuntime) Defaults() configs.Defaults {
-	return configs.Defaults{
+func (fake *fakeRuntime) Defaults() api.Defaults {
+	return api.Defaults{
 		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
 		DNS:    config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
 		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
@@ -1299,6 +1300,11 @@ func TestTopLevelSections(t *testing.T) {
 			invalid: `{"mode":"auto"}`, invalidError: `udp.mode "auto" is unknown`,
 			saved: func(conf config.Config) any { return conf.UDP },
 		},
+		{
+			key: "capture", seed: "mode: tun\n  rule: a", get: `{"mode":"tun","rule":"a"}`, put: `{"mode":"tproxy","rule":"a"}`,
+			invalid: `{"mode":"tproxy"}`, invalidError: "capture.rule is empty",
+			saved: func(conf config.Config) any { return conf.Capture },
+		},
 	} {
 		t.Run(testCase.key, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
@@ -1464,6 +1470,7 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "/udp", wantError: "udp is nil"},
 		{target: "/tun", wantError: "tun is nil"},
 		{target: "/tproxy", wantError: "tproxy is nil"},
+		{target: "/capture", wantError: "capture is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
@@ -1636,11 +1643,11 @@ func TestConfigStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler, fake, _, _ := setupConfigAPI(t)
-			fake.status = configs.Status{
+			fake.status = api.Status{
 				Address: "127.0.0.1:1088",
 				Running: true,
 				Error:   test.err,
-				Rules: []configs.RuleStatus{{
+				Rules: []api.RuleStatus{{
 					Name:    "a",
 					Address: "127.0.0.1:1087",
 					Target:  test.target,
@@ -1706,8 +1713,8 @@ func TestUnknownAPIRoute(t *testing.T) {
 func TestConfigAPIIsolation(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	otherHandler, otherFake, otherStore, _ := setupConfigAPI(t)
-	fake.status = configs.Status{Address: "127.0.0.1:1088", Running: true}
-	otherFake.status = configs.Status{Address: "127.0.0.1:1089", Error: "not running"}
+	fake.status = api.Status{Address: "127.0.0.1:1088", Running: true}
+	otherFake.status = api.Status{Address: "127.0.0.1:1089", Error: "not running"}
 	requestAPI(t, handler, http.MethodPut, "/apis/configs", `{"web_ui":{"port":1098}}`, http.StatusOK)
 	if fake.reloads != 1 || otherFake.reloads != 0 {
 		t.Fatalf("reloads = %d, %d; want 1, 0", fake.reloads, otherFake.reloads)
@@ -1720,9 +1727,9 @@ func TestConfigAPIIsolation(t *testing.T) {
 		t.Fatalf("saved web_ui.port = %d, want 1098", conf.WebUI.Port)
 	}
 	assertConfigYAML(t, otherStore, testConfigYAML)
-	for candidate, want := range map[http.Handler]configs.Status{handler: fake.status, otherHandler: otherFake.status} {
+	for candidate, want := range map[http.Handler]api.Status{handler: fake.status, otherHandler: otherFake.status} {
 		response := requestAPI(t, candidate, http.MethodGet, "/apis/configs/status", "", http.StatusOK)
-		var got configs.Status
+		var got api.Status
 		if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}

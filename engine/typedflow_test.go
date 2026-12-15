@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"net"

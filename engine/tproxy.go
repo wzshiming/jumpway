@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"context"
@@ -96,17 +96,12 @@ func withoutNoProxy(r rule.Rule) (_ rule.Rule, ok bool) {
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (a *App) selectTPROXY(name string) {
-	a.selectCapture(&a.tproxyRule, &a.tunRule, i18n.TPROXY(), name)
-}
-
-// syncTPROXYSelection clears a selection whose rule is no longer enabled or local, and returns the effective one.
-func (a *App) syncTPROXYSelection(rules []config.Rule) string {
-	return a.syncCapture(&a.tproxyRule, "TPROXY", rules)
+func (a *Engine) selectTPROXY(name string) {
+	a.selectCapture(config.CaptureTPROXY, i18n.TPROXY(), name)
 }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
-func (a *App) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
+func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
 	up := false
 	cfg := tproxyConfig(policy.noProxy, policy.tproxySettings)
 	err := serveTPROXYCapture(ctx, tunproxy.TProxyOptions{
@@ -165,3 +160,6 @@ func localAddr(addr netip.Addr) bool {
 	}
 	return false
 }
+
+// TPROXYSupported reports whether this platform has a packet filter backend for the TPROXY entry.
+func TPROXYSupported() bool { return tproxySupported }

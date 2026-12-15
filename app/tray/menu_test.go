@@ -3,29 +3,57 @@ package tray
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"reflect"
 	"runtime"
-	"strings"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/gogpu/systray"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
+// ttState is the state a test tray shows, as its engine would report it.
+type ttState struct {
+	mu sync.Mutex
+	engine.Snapshot
+}
+
+func (s *ttState) get() engine.Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snapshot := s.Snapshot
+	snapshot.Rules = slices.Clone(snapshot.Rules)
+	return snapshot
+}
+
+func (s *ttState) set(fn func(*engine.Snapshot)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.Snapshot)
+}
+
+// ttMenuApp is a tray, without a system tray, showing state.
+func ttMenuApp(state *ttState) *App {
+	return &App{snapshot: state.get}
+}
+
 func TestMenuModelRules(test *testing.T) {
-	rules := []ruleState{
-		{name: "alpha", address: "127.0.0.1:1097", http: true, running: true},
-		{name: "beta", address: "127.0.0.1:1099", http: true, attempt: 3},
-		{name: "remote", address: "0.0.0.0:2097", remote: true, http: true, running: true},
-		{name: "database", address: "127.0.0.1:15432", target: "10.0.0.5:5432"},
-		{name: "wildcard", listenAddress: "0.0.0.0:1197", http: true},
-		{name: "socks", address: "127.0.0.1:1081", running: true},
+	rules := []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+		{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Attempt: 3},
+		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true, Running: true},
+		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
+		{Name: "wildcard", ListenAddress: "0.0.0.0:1197", HTTP: true},
+		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 	}
 	want := []ruleMenuEntry{
 		{
@@ -59,16 +87,17 @@ func TestMenuModelRules(test *testing.T) {
 }
 
 func TestBuildMenuRuleItems(test *testing.T) {
-	app := &App{
-		webAddress: "127.0.0.1:1098",
-		rules: []*ruleState{
-			{name: "alpha", address: "127.0.0.1:1097", http: true, running: true},
-			{name: "beta", address: "127.0.0.1:1099", http: true, running: true},
-			{name: "remote", address: "127.0.0.1:2097", remote: true, http: true},
-			{name: "database", address: "127.0.0.1:15432", target: "10.0.0.5:5432"},
-			{name: "socks", address: "127.0.0.1:1081", running: true},
+	state := &ttState{Snapshot: engine.Snapshot{
+		WebAddress: "127.0.0.1:1098",
+		Rules: []engine.Rule{
+			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+			{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
+			{Name: "remote", Address: "127.0.0.1:2097", Remote: true, HTTP: true},
+			{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
+			{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 		},
-	}
+	}}
+	app := ttMenuApp(state)
 	if app.buildMenu() == nil {
 		test.Fatal("missing menu")
 	}
@@ -89,31 +118,33 @@ func TestBuildMenuRuleItems(test *testing.T) {
 			test.Fatalf("missing or selected local proxy %q", name)
 		}
 	}
-	app.systemProxyRule = "beta"
+	state.set(func(s *engine.Snapshot) { s.SystemProxyRule = "beta" })
 	app.buildMenu()
 	if app.menuItems == items || app.menuItems.manual.IsChecked() || !app.menuItems.proxies["beta"].IsChecked() || app.menuItems.proxies["alpha"].IsChecked() {
 		test.Fatal("rebuild lost the exclusive proxy selection")
 	}
-	if address := app.ruleAddress("beta"); address != "127.0.0.1:1099" {
+	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1099" {
 		test.Fatalf("rule address = %q", address)
 	}
-	app.rules[1].address = "127.0.0.1:1199"
-	if address := app.ruleAddress("beta"); address != "127.0.0.1:1199" {
+	state.set(func(s *engine.Snapshot) { s.Rules[1].Address = "127.0.0.1:1199" })
+	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1199" {
 		test.Fatalf("export retained a stale address: %q", address)
 	}
-	if app.ruleAddress("remote") != "" || app.ruleAddress("database") != "" || app.ruleAddress("socks") != "" || app.ruleAddress("missing") != "" {
-		test.Fatal("non-local proxy address was exported")
+	for _, name := range []string{"remote", "database", "socks", "missing"} {
+		if address := app.snapshot().LocalProxyAddress(name); address != "" {
+			test.Fatalf("non-local proxy address of %q was exported: %q", name, address)
+		}
 	}
 }
 
 func TestBuildMenuNoLocalProxy(test *testing.T) {
-	for _, rules := range [][]*ruleState{nil, {
-		{name: "remote", remote: true, http: true},
-		{name: "forward", target: "127.0.0.1:5432"},
-		{name: "virtual", address: "virtual://x", virtual: true, http: true, running: true},
-		{name: "socks", address: "127.0.0.1:1081", running: true},
+	for _, rules := range [][]engine.Rule{nil, {
+		{Name: "remote", Remote: true, HTTP: true},
+		{Name: "forward", Target: "127.0.0.1:5432"},
+		{Name: "virtual", Address: "virtual://x", Virtual: true, HTTP: true, Running: true},
+		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 	}} {
-		app := &App{rules: rules}
+		app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: rules}})
 		app.buildMenu()
 		items := app.menuItems
 		if !items.manual.IsChecked() || len(items.proxies) != 0 || len(items.exports) != 0 || items.noLocalRule == nil || !items.noLocalRule.IsDisabled() {
@@ -123,13 +154,16 @@ func TestBuildMenuNoLocalProxy(test *testing.T) {
 }
 
 func TestMenuSnapshotStatus(test *testing.T) {
-	app := &App{
-		webAddress: "127.0.0.1:1098",
-		rules:      []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true, running: true}},
-	}
+	state := &ttState{Snapshot: engine.Snapshot{
+		WebAddress: "127.0.0.1:1098",
+		Rules:      []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}},
+	}}
+	app := ttMenuApp(state)
 	before := app.menuSnapshot()
-	app.rules[0].running, app.rules[0].attempt = false, 4
-	app.webErr = errors.New("bind failed")
+	state.set(func(s *engine.Snapshot) {
+		s.Rules[0].Running, s.Rules[0].Attempt = false, 4
+		s.WebErr = errors.New("bind failed")
+	})
 	after := app.menuSnapshot()
 	if before.web != i18n.WebUI()+" \u00b7 127.0.0.1:1098 \u00b7 "+i18n.ManualProxy() || after.web != i18n.WebUI()+" \u00b7 bind failed \u00b7 "+i18n.ManualProxy() {
 		test.Fatalf("web status = %q / %q", before.web, after.web)
@@ -137,10 +171,18 @@ func TestMenuSnapshotStatus(test *testing.T) {
 	if before.rules[0].status != "alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Running() || after.rules[0].status != "alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Retrying(4) {
 		test.Fatalf("rule status = %q / %q", before.rules[0].status, after.rules[0].status)
 	}
+	state.set(func(s *engine.Snapshot) {
+		s.LastErr = errors.New("config broken")
+		s.SystemProxyRule = "alpha"
+	})
+	if web := app.menuSnapshot().web; web != i18n.WebUI()+" \u00b7 config broken \u00b7 "+i18n.SystemProxy() {
+		test.Fatalf("web status with a config error and the system proxy = %q", web)
+	}
 }
 
 func TestUpdateStatusConcurrentRebuild(test *testing.T) {
-	app := &App{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
+	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}}}}
+	app := ttMenuApp(state)
 	app.updateStatus()
 	app.buildMenu()
 	var workers sync.WaitGroup
@@ -148,9 +190,7 @@ func TestUpdateStatusConcurrentRebuild(test *testing.T) {
 	go func() {
 		defer workers.Done()
 		for attempt := 1; attempt <= 20; attempt++ {
-			app.mu.Lock()
-			app.rules[0].attempt = attempt
-			app.mu.Unlock()
+			state.set(func(s *engine.Snapshot) { s.Rules[0].Attempt = attempt })
 			app.updateStatus()
 		}
 	}()
@@ -164,170 +204,121 @@ func TestUpdateStatusConcurrentRebuild(test *testing.T) {
 }
 
 func TestUpdateStatusRemovedSelection(test *testing.T) {
-	app := &App{
-		systemProxyRule: "alpha",
-		rules:           []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}},
-	}
+	state := &ttState{Snapshot: engine.Snapshot{
+		SystemProxyRule: "alpha",
+		Rules:           []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}},
+	}}
+	app := ttMenuApp(state)
 	app.buildMenu()
 	if !app.menuItems.proxies["alpha"].IsChecked() || app.menuItems.manual.IsChecked() {
 		test.Fatal("initial selection missing")
 	}
-	app.rules = nil
+	state.set(func(s *engine.Snapshot) { s.Rules = nil })
 	app.updateStatus()
 	if app.menuItems.proxies["alpha"].IsChecked() || !app.menuItems.manual.IsChecked() {
 		test.Fatal("removed selection left two checked items before rebuild")
 	}
 }
 
-func TestSystemProxySelectionReload(test *testing.T) {
-	app := &App{
-		systemProxyRule: "alpha",
-		rules: []*ruleState{
-			{name: "alpha", address: "127.0.0.1:1097", http: true},
-			{name: "beta", address: "127.0.0.1:1099", http: true},
-		},
+func TestBuildMenuTUNItems(test *testing.T) {
+	ttForceCaptureSupported(test)
+	tunSupported = func() bool { return false }
+	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
+		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
+		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true},
+		{Name: "virtual", Address: "virtual://x", Virtual: true, HTTP: true, Running: true},
+	}, TUNRule: "database"}}
+	app := ttMenuApp(state)
+	app.buildMenu()
+	if items := app.menuItems; items.tunOff != nil || len(items.tun) != 0 {
+		test.Fatalf("unsupported platform: TUN Off = %v, TUN items = %v; want none", items.tunOff, items.tun)
 	}
-	address, changed, removed := app.syncSystemProxySelection()
-	if address != "127.0.0.1:1097" || !changed || removed != "" || !strings.HasSuffix(app.menuSnapshot().web, i18n.SystemProxy()) {
-		test.Fatalf("initial selection = %q, %v, %q", address, changed, removed)
-	}
-	if _, changed, _ := app.syncSystemProxySelection(); changed {
-		test.Fatal("unchanged address reapplied")
-	}
-	app.rules[0].address = "127.0.0.1:1197"
-	if address, changed, _ := app.syncSystemProxySelection(); address != "127.0.0.1:1197" || !changed || app.systemProxyRule != "alpha" {
-		test.Fatalf("moved selection = %q, %v", address, changed)
-	}
-	app.rules = app.rules[1:]
-	address, changed, removed = app.syncSystemProxySelection()
-	if address != "" || !changed || removed != "alpha" || app.systemProxyRule != "" || !strings.HasSuffix(app.menuSnapshot().web, i18n.ManualProxy()) {
-		test.Fatalf("removed selection = %q, %v, %q", address, changed, removed)
-	}
-	for _, rule := range []*ruleState{{name: "beta", remote: true, http: true}, {name: "beta", target: "127.0.0.1:5432"}, {name: "beta", address: "virtual://x", virtual: true, http: true, running: true}, {name: "beta", address: "127.0.0.1:1081", running: true}} {
-		app.rules, app.systemProxyRule = []*ruleState{rule}, "beta"
-		if address, _, removed := app.syncSystemProxySelection(); address != "" || removed != "beta" || app.systemProxyRule != "" {
-			test.Fatalf("non-local or non-HTTP proxy %+v remained selected", rule)
-		}
-	}
+	tunSupported = func() bool { return true }
+	app.buildMenu()
+	// Remote and virtual rules cannot carry the TUN.
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "database", "alpha", "database", "socks")
+	state.set(func(s *engine.Snapshot) { s.TUNRule = "" })
+	app.updateStatus()
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
+	// A selection the menu does not list checks Off.
+	state.set(func(s *engine.Snapshot) { s.TUNRule = "remote" })
+	app.updateStatus()
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
 }
 
-func TestQuitDisablesSystemProxy(test *testing.T) {
-	var mu sync.Mutex
-	var calls []string
-	previous := setSystemProxy
-	setSystemProxy = func(address string) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls = append(calls, address)
+func TestBuildMenuTPROXYItems(test *testing.T) {
+	ttForceCaptureSupported(test)
+	tproxySupported = func() bool { return false }
+	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+		{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
+		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true},
+	}, TPROXYRule: "beta"}}
+	app := ttMenuApp(state)
+	app.buildMenu()
+	if items := app.menuItems; items.tproxyOff != nil || len(items.tproxy) != 0 {
+		test.Fatalf("unsupported platform: TPROXY Off = %v, TPROXY items = %v; want none", items.tproxyOff, items.tproxy)
 	}
-	test.Cleanup(func() { setSystemProxy = previous })
-
-	app := &App{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
-	app.selectSystemProxy("alpha")
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097"}) {
-		test.Fatalf("selection calls = %q", calls)
-	}
-	app.Quit()
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", ""}) || app.systemProxyRule != "" || app.systemProxyAddress != "" {
-		test.Fatalf("quit left the system proxy on: calls = %q, selection = %q/%q", calls, app.systemProxyRule, app.systemProxyAddress)
-	}
-	app.Quit()
-	app.stop()
-	app.selectSystemProxy("alpha")
-	(&App{}).Quit()
-	if len(calls) != 2 {
-		test.Fatalf("repeated quit, manual-mode quit or a late selection changed the system proxy: calls = %q", calls)
-	}
-
-	app = &App{systemProxyRule: "alpha", systemProxyAddress: "127.0.0.1:1097"}
-	var stops sync.WaitGroup
-	for worker := 0; worker < 8; worker++ {
-		stops.Add(1)
-		go func() {
-			defer stops.Done()
-			app.stop()
-		}()
-	}
-	stops.Wait()
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", "", ""}) {
-		test.Fatalf("concurrent stops changed the system proxy more than once: calls = %q", calls)
-	}
+	tproxySupported = func() bool { return true }
+	app.buildMenu()
+	ttAssertCaptureMenu(test, "TPROXY", app.menuItems.tproxyOff, app.menuItems.tproxy, "beta", "alpha", "beta")
+	// The TUN entry's selection leaves the TPROXY entry's alone.
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "beta")
+	state.set(func(s *engine.Snapshot) { s.TPROXYRule, s.TUNRule = "", "alpha" })
+	app.updateStatus()
+	ttAssertCaptureMenu(test, "TPROXY", app.menuItems.tproxyOff, app.menuItems.tproxy, "", "alpha", "beta")
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "alpha", "alpha", "beta")
 }
 
-func TestQuitWaitsForPendingSystemProxy(test *testing.T) {
-	var mu sync.Mutex
-	var calls []string
-	entered, release := make(chan struct{}, 1), make(chan struct{})
-	previous := setSystemProxy
-	setSystemProxy = func(address string) {
-		if address != "" {
-			entered <- struct{}{}
-			<-release
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		calls = append(calls, address)
+func TestQuitStopsTheEngine(test *testing.T) {
+	app := NewApp(config.NewStore(test.TempDir()))
+	app.Quit()
+	if !app.engine.Stopped() {
+		test.Fatal("Quit left the engine running")
 	}
-	test.Cleanup(func() { setSystemProxy = previous })
-	var pending sync.WaitGroup
-	var released sync.Once
-	test.Cleanup(func() {
-		released.Do(func() { close(release) })
-		pending.Wait()
-	})
+	app.Quit()
+}
 
-	app := &App{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
-	pending.Add(1)
-	go func() {
-		defer pending.Done()
-		app.selectSystemProxy("alpha")
-	}()
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		test.Fatal("selection never turned the system proxy on")
+// ttForceCaptureSupported makes both capture entries supported until the test ends.
+func ttForceCaptureSupported(test *testing.T) {
+	previousTUN, previousTPROXY := tunSupported, tproxySupported
+	tunSupported = func() bool { return true }
+	tproxySupported = func() bool { return true }
+	test.Cleanup(func() { tunSupported, tproxySupported = previousTUN, previousTPROXY })
+}
+
+// ttAssertCaptureMenu fails unless the submenu of a capture entry holds exactly an item per name, with only selected
+// checked, or Off when selected is empty.
+func ttAssertCaptureMenu(test *testing.T, label string, off *systray.MenuItem, items map[string]*systray.MenuItem, selected string, names ...string) {
+	test.Helper()
+	if off == nil {
+		test.Fatalf("menu has no %s Off item", label)
 	}
-	stopped := make(chan struct{})
-	pending.Add(1)
-	go func() {
-		defer pending.Done()
-		defer close(stopped)
-		app.stop()
-	}()
-	select {
-	case <-stopped:
-		test.Fatal("stop finished while the system proxy was still being turned on")
-	case <-time.After(200 * time.Millisecond):
+	if checked := off.IsChecked(); checked != (selected == "") {
+		test.Fatalf("%s Off checked = %v with %q selected", label, checked, selected)
 	}
-	released.Do(func() { close(release) })
-	select {
-	case <-stopped:
-	case <-time.After(5 * time.Second):
-		test.Fatal("stop did not finish once the system proxy was on")
+	if got := slices.Sorted(maps.Keys(items)); !slices.Equal(got, slices.Sorted(slices.Values(names))) {
+		test.Fatalf("%s items = %v, want %v", label, got, names)
 	}
-	pending.Wait()
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", ""}) || app.systemProxyRule != "" || app.systemProxyAddress != "" {
-		test.Fatalf("quit raced the pending selection: calls = %q, selection = %q/%q", calls, app.systemProxyRule, app.systemProxyAddress)
+	for _, name := range names {
+		if checked := items[name].IsChecked(); checked != (name == selected) {
+			test.Fatalf("%s item %q checked = %v with %q selected", label, name, checked, selected)
+		}
 	}
 }
 
 func TestSIGTERMQueuesQuit(test *testing.T) {
 	if os.Getenv("JUMPWAY_TEST_SIGTERM_CHILD") != "" {
 		app := NewApp(config.NewStore(test.TempDir()))
-		finished := make(chan bool)
-		go func() {
-			for fn := range app.actions {
-				fn()
-				app.proxyMu.Lock()
-				stopped := app.stopped
-				app.proxyMu.Unlock()
-				finished <- stopped
-			}
-		}()
+		app.engine.Init()
 		entered, release := make(chan struct{}), make(chan struct{})
+		finished := make(chan bool)
 		app.do(func() {
 			close(entered)
 			<-release
+			finished <- app.engine.Stopped()
 		})
 		<-entered
 		delivered := make(chan os.Signal, 1)
@@ -344,13 +335,12 @@ func TestSIGTERMQueuesQuit(test *testing.T) {
 		if <-finished {
 			test.Fatal("Quit ran while another action was in flight")
 		}
-		select {
-		case stopped := <-finished:
-			if !stopped {
-				test.Fatal("SIGTERM queued an action other than Quit")
+		deadline := time.Now().Add(5 * time.Second)
+		for !app.engine.Stopped() {
+			if time.Now().After(deadline) {
+				test.Fatal("SIGTERM did not queue Quit behind the in-flight action")
 			}
-		case <-time.After(5 * time.Second):
-			test.Fatal("SIGTERM did not queue Quit behind the in-flight action")
+			time.Sleep(10 * time.Millisecond)
 		}
 		return
 	}

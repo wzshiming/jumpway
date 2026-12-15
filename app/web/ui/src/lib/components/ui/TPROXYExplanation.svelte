@@ -95,6 +95,14 @@
 							{#each ruleConditions(rule.rule) as line (line)}
 								<div class="break-words">{line}</div>
 							{/each}
+							{#if rule.narrow?.length}
+								<details class="text-fg-muted" data-system-narrow>
+									<summary class="cursor-pointer select-none">
+										{t('explainNarrow', { count: rule.narrow.length })}
+									</summary>
+									<div class="font-mono break-words">{rule.narrow.join(', ')}</div>
+								</details>
+							{/if}
 							{#if rule.rule.sniffs}
 								<div class="text-fg-muted">{t('explainSystemSniffs')}</div>
 							{/if}

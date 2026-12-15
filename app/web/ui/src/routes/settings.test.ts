@@ -166,7 +166,8 @@ function respond(method: string, url: string, body: unknown): Response {
 						rule: { rule: 'pass->@office', action: 'pass', destinations: ['@office'] },
 						networks: ['tcp', 'udp'],
 						action: 'pass',
-						families: ['IPv4', 'IPv6']
+						families: ['IPv4', 'IPv6'],
+						narrow: ['10.1.2.3/32']
 					},
 					{
 						rule: { rule: 'tcp', action: 'capture', network: 'tcp' },
@@ -1346,7 +1347,7 @@ test('TUN and TPROXY: the generated routes and system rules of the draft are exp
 	);
 	expect(systemRows).toEqual([
 		'1 | udp->53 | To JumpWay :65002 | UDP IPv4 only Ports 53',
-		'2 | pass->@office | Direct | TCP, UDP To @office',
+		'2 | pass->@office | Direct | TCP, UDP To @office 1 narrower networks are passed by JumpWay, not the packet filter 10.1.2.3/32',
 		'3 | tcp | To JumpWay :65001 | TCP',
 		'– | Anything else | Direct | No rule matches'
 	]);

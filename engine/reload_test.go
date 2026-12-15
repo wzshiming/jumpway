@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"bufio"
@@ -34,8 +34,8 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
-	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
@@ -64,7 +64,7 @@ func TestReloadWebUIWithoutRules(test *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		test.Fatalf("status response: %s", response.Status)
 	}
-	var reported configs.Status
+	var reported api.Status
 	if err := json.NewDecoder(response.Body).Decode(&reported); err != nil {
 		test.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestReloadAllRulesAndAuth(test *testing.T) {
 		}
 	}
 	if app.primaryAddress() != status.Rules[0].Address || app.webURL() != "http://"+status.Address {
-		test.Fatal("menu helpers did not use their respective listeners")
+		test.Fatal("the address helpers did not use their respective listeners")
 	}
 	target := ttHTTPTarget(test)
 	for _, scenario := range []struct {
@@ -846,9 +846,9 @@ func TestReloadBindFailuresRetryIndependently(test *testing.T) {
 	if app.primaryAddress() != status.Rules[1].Address {
 		test.Fatal("failed first rule masked a running local rule")
 	}
-	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 2 })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Attempt >= 2 })
 	occupied.Close()
-	status = ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+	status = ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running })
 	if status.Rules[0].Attempt != 0 || status.Rules[0].Error != "" || app.primaryAddress() != occupied.Addr().String() {
 		test.Fatalf("retry did not recover: %+v", status)
 	}
@@ -863,9 +863,9 @@ func TestReloadAlertsOnceOnBindFailure(test *testing.T) {
 		if err := app.Reload(); err == nil {
 			test.Fatal("reload bound an occupied port")
 		}
-		ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 3 })
+		ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Attempt >= 3 })
 		occupied.Close()
-		ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+		ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running })
 		return
 	}
 	// The logger writes to the process's stderr, so the episode runs in a child test binary.
@@ -1009,7 +1009,7 @@ func TestReloadReusesRemoteListenConfig(test *testing.T) {
 	if err := app.Reload(); err == nil || err.Error() != `rule "remote": temporary bind failure` {
 		test.Fatalf("initial remote failure = %v", err)
 	}
-	status := ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+	status := ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running })
 	if attempts.Load() != 2 || bridger.builds.Load() != 1 || !status.Rules[0].Remote || app.primaryAddress() != "" {
 		test.Fatalf("remote listener was not reused: attempts=%d, builds=%d, status=%+v", attempts.Load(), bridger.builds.Load(), status)
 	}
@@ -1059,7 +1059,7 @@ func TestReloadWebUIMovePreservesResponse(test *testing.T) {
 func TestStopCancelsMetrics(test *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	app := &App{metrics: metrics.NewRegistry(), metricsCancel: cancel}
+	app := &Engine{metrics: metrics.NewRegistry(), metricsCancel: cancel}
 	done := make(chan struct{})
 	go func() {
 		app.metrics.Run(ctx)
@@ -1074,7 +1074,7 @@ func TestStopCancelsMetrics(test *testing.T) {
 }
 
 func TestPrimaryAddressFallback(test *testing.T) {
-	app := &App{rules: []*ruleState{
+	app := &Engine{rules: []*ruleState{
 		{name: "remote", listenAddress: "0.0.0.0:10000", address: "0.0.0.0:10000", remote: true, http: true, running: true},
 		{name: "forward", listenAddress: "0.0.0.0:10002", address: "127.0.0.1:20002", target: "127.0.0.1:5432", running: true},
 		{name: "virtual", listenAddress: "virtual://x", address: "virtual://x", virtual: true, http: true, running: true},
@@ -1190,8 +1190,8 @@ func TestReloadVirtualProxyExit(test *testing.T) {
 	if address := app.ruleAddress("exit"); address != "" {
 		test.Fatalf("virtual proxy listener exported: %q", address)
 	}
-	if entries := menuModel([]ruleState{*app.rules[1]}); entries[0].localProxy {
-		test.Fatalf("virtual proxy listener listed as local proxy: %+v", entries[0])
+	if rules := app.Snapshot().Rules; rules[1].LocalProxy() {
+		test.Fatalf("virtual proxy listener listed as local proxy: %+v", rules[1])
 	}
 	app.mu.Lock()
 	app.systemProxyRule = "exit"
@@ -1304,8 +1304,8 @@ func TestReloadProtocolSelection(test *testing.T) {
 	if app.ruleAddress("multi") != multi || app.ruleAddress("socks") != "" {
 		test.Fatalf("export addresses = %q / %q, want %q and none", app.ruleAddress("multi"), app.ruleAddress("socks"), multi)
 	}
-	if entries := menuModel([]ruleState{*app.rules[0], *app.rules[1]}); !entries[0].localProxy || entries[1].localProxy {
-		test.Fatalf("SOCKS5-only rule offered as system proxy: %+v", entries)
+	if rules := app.Snapshot().Rules; !rules[0].LocalProxy() || rules[1].LocalProxy() {
+		test.Fatalf("SOCKS5-only rule offered as system proxy: %+v", rules)
 	}
 	app.selectSystemProxy("socks")
 	app.selectSystemProxy("multi")
@@ -1320,7 +1320,7 @@ func TestReloadProtocolSelection(test *testing.T) {
 		test.Fatal(err)
 	}
 	app.restoreSystemProxy()
-	if !reflect.DeepEqual(calls, []string{"", multi, ""}) || app.systemProxyRule != "" || !strings.HasSuffix(app.menuSnapshot().web, i18n.ManualProxy()) {
+	if !reflect.DeepEqual(calls, []string{"", multi, ""}) || app.systemProxyRule != "" || app.Snapshot().SystemProxyRule != "" {
 		test.Fatalf("dropping HTTP kept the system proxy: calls = %q, rule = %q", calls, app.systemProxyRule)
 	}
 	if app.ruleAddress("multi") != "" || app.primaryAddress() != "" {
@@ -1377,14 +1377,14 @@ func requestThrough(test *testing.T, proxyURL *url.URL, target string) (int, err
 	return response.StatusCode, nil
 }
 
-func newTestApp(test *testing.T, conf *config.Config) *App {
+func newTestApp(test *testing.T, conf *config.Config) *Engine {
 	test.Helper()
 	store := config.NewStore(test.TempDir())
 	if err := store.Save(conf); err != nil {
 		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &App{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
+	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
 	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), metrics.NewHandler(app.metrics))
 	go func() {
@@ -1393,7 +1393,7 @@ func newTestApp(test *testing.T, conf *config.Config) *App {
 		}
 	}()
 	test.Cleanup(func() {
-		app.Quit()
+		app.stop()
 		app.wg.Wait()
 		close(app.actions)
 	})
@@ -1492,7 +1492,7 @@ func assertListenerClosed(test *testing.T, address string) {
 	}
 }
 
-func waitForSnapshot(test *testing.T, app *App, ready func(metrics.Snapshot) bool) metrics.Snapshot {
+func waitForSnapshot(test *testing.T, app *Engine, ready func(metrics.Snapshot) bool) metrics.Snapshot {
 	test.Helper()
 	deadline := time.NewTimer(2 * time.Second)
 	defer deadline.Stop()

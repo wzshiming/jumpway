@@ -25,7 +25,15 @@ type Config struct {
 	TUN TUN `yaml:"tun,omitempty" json:"tun,omitempty,omitzero"`
 	// TPROXY is the packet filter capture the TPROXY entry installs.
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
+	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
+	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
+	// Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture
+	// and the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no desktop, runs headless whatever it is.
+	Tray *bool `yaml:"tray,omitempty" json:"tray,omitempty"`
 }
+
+// ShowTray tells whether JumpWay shows its tray, see Tray.
+func (c *Config) ShowTray() bool { return c.Tray == nil || *c.Tray }
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.
 type Address struct {
@@ -228,6 +236,21 @@ type TPROXY struct {
 	// Sets name sets of IPs and CIDRs the Rules match by name.
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
 }
+
+// Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual
+// carries none: the entry stays off until the rule can carry it again or another is selected.
+type Capture struct {
+	// Mode is tun or tproxy; empty turns both entries off.
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// Rule names the rule that carries the entry; it is set exactly when Mode is.
+	Rule string `yaml:"rule,omitempty" json:"rule,omitempty"`
+}
+
+// Capture modes.
+const (
+	CaptureTUN    = "tun"
+	CaptureTPROXY = "tproxy"
+)
 
 // NoProxySet is the set of the TUN and TPROXY rules that holds the IP and CIDR entries of no_proxy.
 const NoProxySet = "no_proxy"

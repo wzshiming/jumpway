@@ -1233,16 +1233,25 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await expect(systemRules.nth(0)).toContainText('To JumpWay :65003');
 	await expect(systemRules.nth(2)).toContainText('pass->@reserved,@no_proxy,@local');
 	await expect(systemRules.nth(2)).toContainText('TCP, UDP');
+	// Its narrow networks, single no_proxy addresses and the small reserved blocks, are JumpWay's to pass.
+	const narrow = systemRules.nth(2).locator('[data-system-narrow]');
+	await expect(narrow).toContainText('6 narrower networks are passed by JumpWay');
+	await expect(narrow.getByText('203.0.113.0/24', { exact: false })).toBeHidden();
+	await narrow.locator('summary').click();
+	await expect(narrow).toContainText('203.0.113.0/24');
 	await expect(systemRules.nth(3)).toContainText('reject:quic');
 	await expect(systemRules.nth(3)).toContainText('Matched here by address and port alone');
 	await expect(tproxy.locator('[data-family-only]')).toHaveCount(0);
 	const systemSets = tproxy.locator('[data-system-sets]');
 	await expect(systemSets.locator('[data-set-family="IPv4"]').first()).toContainText('10.0.0.0/8');
 	await expect(systemSets.locator('[data-set-family="IPv6"]').first()).toContainText('fc00::/7');
-	// JumpWay matches the rules from the first that sniffs on, the same for both families: told once.
+	// JumpWay matches the rules from the pass rule of narrow networks on, the same for both families: told once.
 	await expect(tproxy.locator('[data-explain-process]')).toHaveCount(1);
 	await expect(tproxy.locator('[data-process-rule]').first()).toContainText('udp->53');
-	await expect(tproxy.locator('[data-process-rule]')).toHaveCount(7);
+	await expect(tproxy.locator('[data-process-rule]')).toHaveCount(8);
+	await expect(tproxy.locator('[data-process-rule]').nth(2)).toContainText(
+		'pass->@reserved,@no_proxy,@local'
+	);
 	// The commands are folded, and shown one family at a time.
 	const commands = tproxy.locator('[data-explain-commands]');
 	await expect(commands.locator('[data-explain-system]').first()).toBeHidden();

@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"cmp"
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -26,8 +25,8 @@ import (
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
@@ -53,29 +52,6 @@ func ttTUNName() string {
 		return "JumpWay"
 	}
 	return "jumpway"
-}
-
-func TestBuildMenuTUNItems(test *testing.T) {
-	ttForceTUNSupported(test)
-	tunSupported = false
-	app := &App{rules: []*ruleState{
-		{name: "alpha", address: "127.0.0.1:1097", http: true, running: true},
-		{name: "database", address: "127.0.0.1:15432", target: "10.0.0.5:5432"},
-		{name: "socks", address: "127.0.0.1:1081", running: true},
-		{name: "remote", address: "0.0.0.0:2097", remote: true, http: true},
-		{name: "virtual", address: "virtual://x", virtual: true, http: true, running: true},
-	}, tunRule: "database"}
-	app.buildMenu()
-	if items := app.menuItems; items.tunOff != nil || len(items.tun) != 0 {
-		test.Fatalf("unsupported platform: TUN Off = %v, TUN items = %v; want none", items.tunOff, items.tun)
-	}
-	tunSupported = true
-	app.buildMenu()
-	// Remote and virtual rules cannot carry the TUN.
-	ttAssertTUNMenu(test, app, "database", "alpha", "database", "socks")
-	app.tunRule = ""
-	app.updateStatus()
-	ttAssertTUNMenu(test, app, "", "alpha", "database", "socks")
 }
 
 func TestEnabledRulesFingerprints(test *testing.T) {
@@ -209,16 +185,16 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 					test.Fatalf("rule %q runs on TUN %q at launch, want none", rule.Name, rule.Tun)
 				}
 			}
-			ttAssertTUNMenu(test, app, "", "alpha", "beta")
+			ttAssertTUNChoices(test, app, "", "alpha", "beta")
 			if captures, _ := recorder.recorded(); ttSelectedTUN(app) != "" || opener.calls.Load() != 0 || len(captures) != 0 {
 				test.Fatalf("launch selected TUN %q, opened %d TUNs and built %d bypass dialers, want none", ttSelectedTUN(app), opener.calls.Load(), len(captures))
 			}
 			app.selectTUN("alpha")
-			ttAssertTUNMenu(test, app, "alpha", "alpha", "beta")
+			ttAssertTUNChoices(test, app, "alpha", "alpha", "beta")
 			if selected := ttSelectedTUN(app); selected != "alpha" {
 				test.Fatalf("TUN selection = %q, want alpha", selected)
 			}
-			status := ttWaitStatus(test, app, func(status configs.Status) bool {
+			status := ttWaitStatus(test, app, func(status api.Status) bool {
 				return status.Rules[0].Running && status.Rules[0].Tun == "utun9" && status.Rules[1].Running
 			})
 			if _, _, err := net.SplitHostPort(status.Rules[0].Address); err != nil || status.Rules[0].Error != "" || status.Rules[1].Tun != "" {
@@ -271,14 +247,14 @@ func TestSelectTUNMovesOrTurnsOff(test *testing.T) {
 			app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}}, opener)
 			ttStart(test, app)
 			app.selectTUN("alpha")
-			ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running && status.Rules[0].Tun == "utun9" })
+			ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].Tun == "utun9" })
 			app.selectTUN(next)
-			ttAssertTUNMenu(test, app, next, "alpha", "beta")
+			ttAssertTUNChoices(test, app, next, "alpha", "beta")
 			if selected := ttSelectedTUN(app); selected != next {
 				test.Fatalf("TUN selection = %q, want %q", selected, next)
 			}
 			ttWaitUntil(test, "alpha's device to close", opener.device(0).isClosed)
-			ttWaitStatus(test, app, func(status configs.Status) bool {
+			ttWaitStatus(test, app, func(status api.Status) bool {
 				return status.Rules[0].Running && status.Rules[0].Tun == "" && status.Rules[0].Error == "" &&
 					status.Rules[1].Running && (status.Rules[1].Tun == "utun9") == (next != "")
 			})
@@ -295,13 +271,13 @@ func TestSelectTUNOpenFailureStopsRule(test *testing.T) {
 		err            error
 		want, unwanted string
 		// recover selects Off, alpha again or reloads; selected is then the selection and calls the opens.
-		recover  func(*App)
+		recover  func(*Engine)
 		selected string
 		calls    int32
 	}{
-		{name: "denied, then off", err: fmt.Errorf("tt helper: %w", tunelevated.ErrDenied), want: i18n.TUNDenied(), unwanted: i18n.TUNUnavailable(), recover: func(app *App) { app.selectTUN("") }, calls: 1},
-		{name: "unsupported, then reselected", err: errors.ErrUnsupported, want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *App) { app.selectTUN("alpha") }, selected: "alpha", calls: 2},
-		{name: "failed, then reloaded", err: errors.New("tt open failed"), want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *App) { _ = app.Reload() }, selected: "alpha", calls: 2},
+		{name: "denied, then off", err: fmt.Errorf("tt helper: %w", tunelevated.ErrDenied), want: i18n.TUNDenied(), unwanted: i18n.TUNUnavailable(), recover: func(app *Engine) { app.selectTUN("") }, calls: 1},
+		{name: "unsupported, then reselected", err: errors.ErrUnsupported, want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *Engine) { app.selectTUN("alpha") }, selected: "alpha", calls: 2},
+		{name: "failed, then reloaded", err: errors.New("tt open failed"), want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *Engine) { _ = app.Reload() }, selected: "alpha", calls: 2},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			port, address := ttFreePort(test)
@@ -309,7 +285,7 @@ func TestSelectTUNOpenFailureStopsRule(test *testing.T) {
 			app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", port)}}, opener)
 			ttStart(test, app)
 			app.selectTUN("alpha")
-			rule := ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Error != "" }).Rules[0]
+			rule := ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Error != "" }).Rules[0]
 			if rule.Running || rule.Attempt != 0 || rule.Tun != "" || !strings.HasPrefix(rule.Error, scenario.want+": ") ||
 				strings.Contains(rule.Error, scenario.unwanted) || !strings.Contains(rule.Error, scenario.err.Error()) {
 				test.Fatalf("status = %+v, want stopped at attempt 0 with %q and the cause %q", rule, scenario.want+": ", scenario.err)
@@ -324,22 +300,22 @@ func TestSelectTUNOpenFailureStopsRule(test *testing.T) {
 			if rule := app.Status().Rules[0]; rule.Running || rule.Attempt != 0 {
 				test.Fatalf("status after the retry window = %+v, want still stopped at attempt 0", rule)
 			}
-			if status := app.menuSnapshot().rules[0].status; !strings.HasSuffix(status, " \u00b7 "+i18n.Stopped()) {
-				test.Fatalf("menu status = %q, want it to end in %q", status, i18n.Stopped())
+			if rule := app.Snapshot().Rules[0]; rule.Running || rule.Attempt != 0 {
+				test.Fatalf("snapshot = %+v, want the rule shown stopped", rule)
 			}
 			if selected := ttSelectedTUN(app); selected != "alpha" {
 				test.Fatalf("TUN selection after the failure = %q, want alpha kept", selected)
 			}
-			ttAssertTUNMenu(test, app, "alpha", "alpha")
+			ttAssertTUNChoices(test, app, "alpha", "alpha")
 
 			scenario.recover(app)
 			if scenario.selected == "" {
-				ttWaitStatus(test, app, func(status configs.Status) bool {
+				ttWaitStatus(test, app, func(status api.Status) bool {
 					return status.Rules[0].Running && status.Rules[0].Tun == "" && status.Rules[0].Error == ""
 				})
 			} else {
 				ttWaitUntil(test, "the TUN to be opened again", func() bool { return opener.calls.Load() >= scenario.calls })
-				rule := ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Error != "" }).Rules[0]
+				rule := ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Error != "" }).Rules[0]
 				if rule.Running || rule.Attempt != 0 || !strings.HasPrefix(rule.Error, scenario.want+": ") {
 					test.Fatalf("status after the retry = %+v, want stopped at attempt 0 with the TUN error", rule)
 				}
@@ -351,7 +327,7 @@ func TestSelectTUNOpenFailureStopsRule(test *testing.T) {
 			if selected := ttSelectedTUN(app); selected != scenario.selected {
 				test.Fatalf("TUN selection = %q, want %q", selected, scenario.selected)
 			}
-			ttAssertTUNMenu(test, app, scenario.selected, "alpha")
+			ttAssertTUNChoices(test, app, scenario.selected, "alpha")
 		})
 	}
 }
@@ -370,8 +346,10 @@ func TestSelectTUNWithInvalidConfigKeepsTheSelection(test *testing.T) {
 			tun := ""
 			if scenario.selected != "" {
 				app.selectTUN(scenario.selected)
-				ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Tun == "utun9" })
+				ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
 				calls, tun = 1, "utun9"
+				// The config holds the selection, so the config saved whole after the fix keeps it.
+				conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: scenario.selected}
 			}
 			kept := func(when string) {
 				test.Helper()
@@ -385,7 +363,7 @@ func TestSelectTUNWithInvalidConfigKeepsTheSelection(test *testing.T) {
 			app.selectTUN(scenario.next)
 			kept("selecting with an invalid config")
 			app.updateStatus()
-			ttAssertTUNMenu(test, app, scenario.selected, "alpha", "beta")
+			ttAssertTUNChoices(test, app, scenario.selected, "alpha", "beta")
 
 			if err := app.store.Save(conf); err != nil {
 				test.Fatal(err)
@@ -670,7 +648,7 @@ func TestSelectTUNCountsAUDPSessionOnceOnTheRule(test *testing.T) {
 }
 
 // ttSelectTUNOptions starts an app of conf, selects alpha's TUN and returns the options serveTUN served it with.
-func ttSelectTUNOptions(test *testing.T, conf *config.Config) (*App, tunproxy.Options) {
+func ttSelectTUNOptions(test *testing.T, conf *config.Config) (*Engine, tunproxy.Options) {
 	test.Helper()
 	served := make(chan tunproxy.Options, 1)
 	previous := serveTUNDevice
@@ -756,7 +734,7 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 	conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}}
 	opener := &ttTUNOpener{}
 	app, _ := ttNewTUNApp(test, conf, opener)
-	running := func(status configs.Status) bool { return status.Rules[0].Running && status.Rules[0].Tun == "utun9" }
+	running := func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].Tun == "utun9" }
 	ttStart(test, app)
 	app.selectTUN("alpha")
 	ttWaitStatus(test, app, running)
@@ -766,7 +744,9 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 	if calls, closed := opener.calls.Load(), opener.device(0).isClosed(); calls != 1 || closed {
 		test.Fatalf("unchanged reload: open calls = %d, first device closed = %v; want the device kept", calls, closed)
 	}
-	ttAssertTUNMenu(test, app, "alpha", "alpha")
+	ttAssertTUNChoices(test, app, "alpha", "alpha")
+	// The config holds the selection, so each config saved whole keeps it.
+	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "alpha"}
 	changes := []struct {
 		name  string
 		apply func()
@@ -825,7 +805,7 @@ func TestReloadClearsIneligibleTUNRule(test *testing.T) {
 			app, _ := ttNewTUNApp(test, original, opener)
 			ttStart(test, app)
 			app.selectTUN("alpha")
-			ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Tun == "utun9" })
+			ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
 			changed := &config.Config{Rules: []config.Rule{ttTUNRule("beta", 0)}}
 			if scenario.change != nil {
 				changed.Rules = []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}
@@ -839,8 +819,7 @@ func TestReloadClearsIneligibleTUNRule(test *testing.T) {
 			if selected := ttSelectedTUN(app); selected != "" {
 				test.Fatalf("TUN selection after alpha became ineligible = %q, want none", selected)
 			}
-			app.buildMenu()
-			ttAssertTUNMenu(test, app, "", "beta")
+			ttAssertTUNChoices(test, app, "", "beta")
 			ttWaitUntil(test, "alpha's device to close", opener.device(0).isClosed)
 
 			if err := app.store.Save(original); err != nil {
@@ -849,7 +828,7 @@ func TestReloadClearsIneligibleTUNRule(test *testing.T) {
 			if err := app.Reload(); err != nil {
 				test.Fatal(err)
 			}
-			status := ttWaitStatus(test, app, func(status configs.Status) bool {
+			status := ttWaitStatus(test, app, func(status api.Status) bool {
 				return len(status.Rules) == 2 && status.Rules[0].Running && status.Rules[1].Running
 			})
 			time.Sleep(300 * time.Millisecond)
@@ -865,7 +844,7 @@ func TestStopClearsTUNSelection(test *testing.T) {
 	app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}}, opener)
 	ttStart(test, app)
 	app.selectTUN("alpha")
-	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Tun == "utun9" })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
 	app.stop()
 	if selected := ttSelectedTUN(app); selected != "" {
 		test.Fatalf("TUN selection after stop = %q, want none", selected)
@@ -875,6 +854,108 @@ func TestStopClearsTUNSelection(test *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if selected, calls := ttSelectedTUN(app), opener.calls.Load(); selected != "" || calls != 1 {
 		test.Fatalf("selecting after stop: selection = %q, open calls = %d; want none and 1", selected, calls)
+	}
+}
+
+func TestSelectTUNSavesTheSelection(test *testing.T) {
+	opener := &ttTUNOpener{}
+	app, _ := ttNewTUNApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)}}, opener)
+	ttStart(test, app)
+	stored := func() config.Capture {
+		test.Helper()
+		conf, err := app.store.Load()
+		if err != nil {
+			test.Fatal(err)
+		}
+		return conf.Capture
+	}
+	app.selectTUN("alpha")
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
+	if capture := stored(); capture != (config.Capture{Mode: config.CaptureTUN, Rule: "alpha"}) {
+		test.Fatalf("stored capture = %+v, want the TUN of alpha", capture)
+	}
+	// Turning the TPROXY entry off leaves the TUN's selection alone.
+	app.selectTPROXY("")
+	if capture, selected := stored(), ttSelectedTUN(app); capture.Rule != "alpha" || selected != "alpha" {
+		test.Fatalf("after turning TPROXY off: stored capture = %+v, selection = %q; want alpha kept", capture, selected)
+	}
+	app.selectTUN("")
+	if capture, selected := stored(), ttSelectedTUN(app); capture != (config.Capture{}) || selected != "" {
+		test.Fatalf("after turning the TUN off: stored capture = %+v, selection = %q; want none", capture, selected)
+	}
+	ttWaitUntil(test, "alpha's device to close", opener.device(0).isClosed)
+}
+
+func TestConfigCaptureOpensTheTUN(test *testing.T) {
+	conf := &config.Config{
+		Rules:   []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)},
+		Capture: config.Capture{Mode: config.CaptureTUN, Rule: "beta"},
+	}
+	opener := &ttTUNOpener{}
+	app, _ := ttNewTUNApp(test, conf, opener)
+	// No selection is made: the config alone carries it, as a headless run takes it.
+	ttStart(test, app)
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[1].Tun == "utun9" })
+	if selected := ttSelectedTUN(app); selected != "beta" {
+		test.Fatalf("TUN selection = %q, want beta from the config", selected)
+	}
+	ttAssertTUNChoices(test, app, "beta", "alpha", "beta")
+
+	// A config whose capture names a rule that cannot carry it yet opens nothing, and opens the TUN once it can.
+	conf.Capture.Rule = "gamma"
+	if err := app.store.Save(conf); err != nil {
+		test.Fatal(err)
+	}
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	ttWaitUntil(test, "beta's device to close", opener.device(0).isClosed)
+	if selected := ttSelectedTUN(app); selected != "" {
+		test.Fatalf("TUN selection of a missing rule = %q, want none", selected)
+	}
+	conf.Rules = append(conf.Rules, ttTUNRule("gamma", 0))
+	if err := app.store.Save(conf); err != nil {
+		test.Fatal(err)
+	}
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	ttWaitStatus(test, app, func(status api.Status) bool { return len(status.Rules) == 3 && status.Rules[2].Tun == "utun9" })
+}
+
+func TestReloadKeepsARemovedTUNRuleOff(test *testing.T) {
+	conf := &config.Config{
+		Rules:   []config.Rule{ttTUNRule("alpha", 0)},
+		Capture: config.Capture{Mode: config.CaptureTUN, Rule: "alpha"},
+	}
+	opener := &ttTUNOpener{}
+	app, _ := ttNewTUNApp(test, conf, opener)
+	ttStart(test, app)
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
+	conf.Rules[0].Disabled = true
+	if err := app.store.Save(conf); err != nil {
+		test.Fatal(err)
+	}
+	_ = app.Reload()
+	ttWaitUntil(test, "alpha's device to close", opener.device(0).isClosed)
+	// Enabling the rule again leaves the TUN off while the config's capture is unchanged, as a cleared selection would.
+	conf.Rules[0].Disabled = false
+	if err := app.store.Save(conf); err != nil {
+		test.Fatal(err)
+	}
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	ttWaitStatus(test, app, func(status api.Status) bool { return len(status.Rules) == 1 && status.Rules[0].Running })
+	time.Sleep(300 * time.Millisecond)
+	if selected, calls := ttSelectedTUN(app), opener.calls.Load(); selected != "" || calls != 1 {
+		test.Fatalf("re-enabling alpha: selection = %q, open calls = %d; want the TUN still off", selected, calls)
+	}
+	// Selecting it again opens the TUN.
+	app.selectTUN("alpha")
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" })
+	if calls := opener.calls.Load(); calls != 2 {
+		test.Fatalf("open calls after reselecting = %d, want 2", calls)
 	}
 }
 
@@ -1027,7 +1108,7 @@ func (recorder *ttBypassRecorder) recorded() ([][]netip.Prefix, []string) {
 
 // ttNewTUNApp is newTestApp with opener as its TUN and a ttBypassRecorder as newBypassDialer,
 // so no test opens a real TUN or binds to an interface.
-func ttNewTUNApp(test *testing.T, conf *config.Config, opener *ttTUNOpener) (*App, *ttBypassRecorder) {
+func ttNewTUNApp(test *testing.T, conf *config.Config, opener *ttTUNOpener) (*Engine, *ttBypassRecorder) {
 	test.Helper()
 	ttForceTUNSupported(test)
 	recorder := &ttBypassRecorder{}
@@ -1040,7 +1121,7 @@ func ttNewTUNApp(test *testing.T, conf *config.Config, opener *ttTUNOpener) (*Ap
 	return app, recorder
 }
 
-// ttForceTUNSupported builds the TUN submenu for the rest of test, even where this platform cannot open a TUN.
+// ttForceTUNSupported makes the TUN entry supported for the rest of test, even where this platform cannot open a TUN.
 func ttForceTUNSupported(test *testing.T) {
 	previous := tunSupported
 	tunSupported = true
@@ -1052,13 +1133,13 @@ func ttTUNRule(name string, port uint32) config.Rule {
 	return config.Rule{Name: name, Listen: config.Listen{Host: "127.0.0.1", Port: port, Protocols: []config.Protocol{{Type: config.ProtocolHTTP}}}}
 }
 
-// ttStart reloads app, waits for every rule to run, and builds the menu a tray would show.
-func ttStart(test *testing.T, app *App) configs.Status {
+// ttStart reloads app and waits for every rule to run.
+func ttStart(test *testing.T, app *Engine) api.Status {
 	test.Helper()
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	status := ttWaitStatus(test, app, func(status configs.Status) bool {
+	status := ttWaitStatus(test, app, func(status api.Status) bool {
 		for _, rule := range status.Rules {
 			if !rule.Running {
 				return false
@@ -1066,36 +1147,41 @@ func ttStart(test *testing.T, app *App) configs.Status {
 		}
 		return len(status.Rules) != 0
 	})
-	app.buildMenu()
 	return status
 }
 
-func ttSelectedTUN(app *App) string {
+func ttSelectedTUN(app *Engine) string {
 	app.mu.Lock()
 	defer app.mu.Unlock()
 	return app.tunRule
 }
 
-// ttAssertTUNMenu fails unless the TUN submenu holds exactly an item per name, with only selected checked, or Off when selected is empty.
-func ttAssertTUNMenu(test *testing.T, app *App, selected string, names ...string) {
+// ttAssertTUNChoices fails unless exactly the named rules can carry the TUN entry, as a tray offers them, with only selected
+// selected, or none when selected is empty.
+func ttAssertTUNChoices(test *testing.T, app *Engine, selected string, names ...string) {
 	test.Helper()
-	app.mu.Lock()
-	items := app.menuItems
-	app.mu.Unlock()
-	if items == nil || items.tunOff == nil {
-		test.Fatalf("menu has no TUN Off item: %+v", items)
-	}
-	if checked := items.tunOff.IsChecked(); checked != (selected == "") {
-		test.Fatalf("TUN Off checked = %v with %q selected", checked, selected)
-	}
-	got := slices.Sorted(maps.Keys(items.tun))
-	if !slices.Equal(got, slices.Sorted(slices.Values(names))) {
-		test.Fatalf("TUN items = %v, want %v", got, names)
-	}
-	for _, name := range names {
-		if checked := items.tun[name].IsChecked(); checked != (name == selected) {
-			test.Fatalf("TUN item %q checked = %v with %q selected", name, checked, selected)
+	snapshot := app.Snapshot()
+	ttAssertCaptureChoices(test, "TUN", snapshot, snapshot.TUNRule, selected, names)
+}
+
+// ttAssertCaptureChoices fails unless the rules of snapshot that can carry a capture entry are names, and the entry's
+// rule among them, current, is selected.
+func ttAssertCaptureChoices(test *testing.T, label string, snapshot Snapshot, current, selected string, names []string) {
+	test.Helper()
+	var capable []string
+	for _, rule := range snapshot.Rules {
+		if rule.TUNCapable() {
+			capable = append(capable, rule.Name)
 		}
+	}
+	if got := slices.Sorted(slices.Values(capable)); !slices.Equal(got, slices.Sorted(slices.Values(names))) {
+		test.Fatalf("%s rules = %v, want %v", label, got, names)
+	}
+	if !slices.Contains(capable, current) {
+		current = ""
+	}
+	if current != selected {
+		test.Fatalf("%s selection = %q, want %q", label, current, selected)
 	}
 }
 
@@ -1128,7 +1214,7 @@ func ttAssertRefused(test *testing.T, address string) {
 	}
 }
 
-func ttWaitStatus(test *testing.T, app *App, ready func(configs.Status) bool) configs.Status {
+func ttWaitStatus(test *testing.T, app *Engine, ready func(api.Status) bool) api.Status {
 	test.Helper()
 	deadline := time.Now().Add(ttWait)
 	for {
@@ -1316,11 +1402,11 @@ func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T
 		test.Fatalf("explainTUN routes %v, want %v", got.Routes, want)
 	}
 	// The pass rule before the first capture is the routes' to decide; JumpWay decides the rest, sniffing for QUIC.
-	wantProcess := configs.ProcessRules{Rules: []configs.ProcessRule{
+	wantProcess := api.ProcessRules{Rules: []api.ProcessRule{
 		{Rule: "reject:quic", Action: "reject", Network: "udp", Protocol: "quic", Destinations: []string{}, Sources: []string{}, Sniffs: true},
 		{Rule: "tcp", Action: "capture", Network: "tcp", Destinations: []string{}, Sources: []string{}},
 		{Rule: "udp", Action: "capture", Network: "udp", Destinations: []string{}, Sources: []string{}},
-	}, Sets: []configs.ProcessSet{}}
+	}, Sets: []api.ProcessSet{}}
 	if !reflect.DeepEqual(got.Process, wantProcess) {
 		test.Fatalf("explainTUN process %+v, want %+v", got.Process, wantProcess)
 	}
@@ -1364,23 +1450,27 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 		for _, part := range got.Families[0].System {
 			text += part.Text
 		}
+		// The wide reserved blocks are the packet filter's; no_proxy's /24 is too narrow for it, JumpWay lets it through.
 		// WinDivert writes a network as the range of its addresses.
-		if !strings.Contains(text, "203.0.113.0") {
-			test.Errorf("%s: the IPv4 system rules leave no_proxy out:\n%s", backend, text)
+		if !strings.Contains(text, "10.0.0.0") || strings.Contains(text, "203.0.113.0") {
+			test.Errorf("%s: the IPv4 system rules want 10.0.0.0/8 and not no_proxy:\n%s", backend, text)
+		}
+		if pass := got.Rules[2]; pass.Action != "pass" || !slices.Contains(pass.Narrow, "203.0.113.0/24") {
+			test.Errorf("%s: the pass rule %+v, want no_proxy among its narrow destinations", backend, pass)
 		}
 	}
 }
 
 // TestExplainTPROXYTellsBothFamiliesOnce checks that the explanation tells what the two families share once: the sockets, the
 // rules the packet filter installs, those a rule does alike for TCP and UDP in one row, the sets with their networks split by
-// family, the process rules when they are the same, and the parts of the commands every family runs alike.
+// family, the narrow destinations JumpWay lets through, the process rules once when they are the same, and the parts of the commands every family runs alike.
 func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 	got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: map[string][]string{"office": {"93.184.216.34"}}})
 	if err != nil {
 		test.Fatal(err)
 	}
 	both := []string{"IPv4", "IPv6"}
-	if want := []configs.TPROXYSocket{{Network: "tcp", Port: 65001, Families: both}, {Network: "udp", Port: 65002, Families: both}, {Network: "udp", Target: 53, Port: 65003, Families: both}}; !reflect.DeepEqual(got.Sockets, want) {
+	if want := []api.TPROXYSocket{{Network: "tcp", Port: 65001, Families: both}, {Network: "udp", Port: 65002, Families: both}, {Network: "udp", Target: 53, Port: 65003, Families: both}}; !reflect.DeepEqual(got.Sockets, want) {
 		test.Errorf("sockets = %+v, want %+v", got.Sockets, want)
 	}
 	type row struct {
@@ -1403,12 +1493,24 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 		test.Errorf("rules =\n%v\nwant\n%v", rows, want)
 	}
 	if len(got.Sets) != 3 || got.Sets[0].Name != "reserved" || len(got.Sets[0].IPv4) == 0 || len(got.Sets[0].IPv6) == 0 ||
-		!reflect.DeepEqual(got.Sets[1], configs.TPROXYSet{Name: "no_proxy", IPv4: []string{"203.0.113.0/24"}, IPv6: []string{}}) ||
-		!reflect.DeepEqual(got.Sets[2], configs.TPROXYSet{Name: "office", IPv4: []string{"93.184.216.34/32"}, IPv6: []string{}}) {
+		!reflect.DeepEqual(got.Sets[1], api.TPROXYSet{Name: "no_proxy", IPv4: []string{"203.0.113.0/24"}, IPv6: []string{}}) ||
+		!reflect.DeepEqual(got.Sets[2], api.TPROXYSet{Name: "office", IPv4: []string{"93.184.216.34/32"}, IPv6: []string{}}) {
 		test.Errorf("sets = %+v, want reserved, no_proxy and office split by family", got.Sets)
 	}
-	if len(got.Process) != 1 || !reflect.DeepEqual(got.Process[0].Families, both) {
-		test.Errorf("process = %+v, want one entry for both families", got.Process)
+	// JumpWay lets the narrow destinations of the pass rule through, so it decides from that rule on; the rule of the
+	// office is IPv4's alone, so each family has rules of its own.
+	if len(got.Process) != 2 || !reflect.DeepEqual(got.Process[0].Families, []string{"IPv4"}) || len(got.Process[0].Rules.Rules) != 5 || len(got.Process[1].Rules.Rules) != 4 {
+		test.Errorf("process = %+v, want one entry for each family", got.Process)
+	}
+	if narrow := got.Rules[1].Narrow; !slices.Contains(narrow, "203.0.113.0/24") || !slices.Contains(narrow, "192.0.2.0/24") || slices.Contains(narrow, "10.0.0.0/8") {
+		test.Errorf("the narrow destinations of the pass rule are %v, want no_proxy and the narrow reserved blocks", narrow)
+	}
+	same, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"pass->10.0.0.0/8", "tcp"}})
+	if err != nil {
+		test.Fatal(err)
+	}
+	if len(same.Process) != 1 || !reflect.DeepEqual(same.Process[0].Families, both) {
+		test.Errorf("process = %+v, want one entry for both families", same.Process)
 	}
 	if len(got.Families) != 2 || !got.Families[0].System[0].Shared || !got.Families[1].System[0].Shared || got.Families[0].System[1].Shared {
 		test.Errorf("families = %+v, want the pf anchors shared and the rest of each family its own", got.Families)

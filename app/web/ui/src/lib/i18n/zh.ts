@@ -150,8 +150,9 @@ export const zh = {
 	explainUDPPortSocket: '端口 {port} 上接收发往端口 {target} 的数据报的 udp 套接字',
 	explainSystem: '安装到包过滤',
 	explainSystemHint:
-		'由包过滤按顺序匹配，除非规则另有标注，均对上面列出的每个协议族生效；第一条匹配的规则生效。JumpWay 自身发出的流量总是先放行。',
+		'由包过滤按顺序匹配，除非规则另有标注，均对上面列出的每个协议族生效；第一条匹配的规则生效。JumpWay 自身发出的流量总是先放行。放行规则只把大网段（IPv4 不长于 /16、IPv6 不长于 /48）装进包过滤，让规则保持精简；更小的网段（如 no_proxy 里的单个地址）由 JumpWay 放行。',
 	'explainAction.redirect': '交给 JumpWay :{port}',
+	explainNarrow: '另有 {count} 个较小网段不进包过滤，由 JumpWay 放行',
 	explainSystemSniffs: '此处只按地址和端口匹配，协议或域名随后由 JumpWay 判定',
 	explainFamilies: '协议族：{list}',
 	explainFamilyOnly: '仅 {family}',

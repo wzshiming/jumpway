@@ -898,7 +898,15 @@ export const tproxyExplanationFixture: TPROXYExplanation = {
 			},
 			networks: ['tcp', 'udp'],
 			action: 'pass',
-			families: ['IPv4', 'IPv6']
+			families: ['IPv4', 'IPv6'],
+			narrow: [
+				'192.0.2.0/24',
+				'192.88.99.0/24',
+				'198.51.100.0/24',
+				'203.0.113.0/24',
+				'::/127',
+				'100::/64'
+			]
 		},
 		{
 			rule: {
@@ -959,6 +967,11 @@ export const tproxyExplanationFixture: TPROXYExplanation = {
 				rules: [
 					{ rule: 'udp->53', action: 'capture', network: 'udp', ports: ['53'] },
 					{ rule: 'tcp->53', action: 'capture', network: 'tcp', ports: ['53'] },
+					{
+						rule: 'pass->@reserved,@no_proxy,@local',
+						action: 'pass',
+						destinations: ['@reserved', '@no_proxy', '@local']
+					},
 					{ rule: 'reject:quic', action: 'reject', network: 'udp', protocol: 'quic', sniffs: true },
 					{
 						rule: 'pass:tls->*.example.com',
@@ -971,7 +984,36 @@ export const tproxyExplanationFixture: TPROXYExplanation = {
 					{ rule: 'tcp', action: 'capture', network: 'tcp' },
 					{ rule: 'udp', action: 'capture', network: 'udp' }
 				],
-				sets: []
+				sets: [
+					{
+						name: 'reserved',
+						networks: [
+							'0.0.0.0/8',
+							'10.0.0.0/8',
+							'100.64.0.0/10',
+							'127.0.0.0/8',
+							'169.254.0.0/16',
+							'172.16.0.0/12',
+							'192.0.2.0/24',
+							'192.88.99.0/24',
+							'192.168.0.0/16',
+							'198.18.0.0/15',
+							'198.51.100.0/24',
+							'203.0.113.0/24',
+							'224.0.0.0/4',
+							'240.0.0.0/4',
+							'255.255.255.255/32',
+							'::/128',
+							'::1/128',
+							'100::/64',
+							'2001:db8::/32',
+							'fc00::/7',
+							'fe80::/10',
+							'ff00::/8'
+						]
+					},
+					{ name: 'no_proxy', networks: ['203.0.113.0/24'] }
+				]
 			}
 		}
 	],
@@ -981,7 +1023,7 @@ export const tproxyExplanationFixture: TPROXYExplanation = {
 			system: [
 				{
 					command: 'iptables-restore -w --noflush',
-					text: '*nat\n:TPROXY_OUTPUT - [0:0]\n-A TPROXY_OUTPUT -m mark --mark 0x2e -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 65003 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --dport 53 --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 0.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 10.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 100.64.0.0/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 127.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 169.254.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 172.16.0.0/12 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 192.0.2.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 192.88.99.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 192.168.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 198.18.0.0/15 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 198.51.100.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 203.0.113.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 224.0.0.0/3 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 0.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 10.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 100.64.0.0/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 127.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 169.254.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 172.16.0.0/12 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 192.0.2.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 192.88.99.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 192.168.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 198.18.0.0/15 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 198.51.100.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 203.0.113.0/24 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 224.0.0.0/3 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A OUTPUT -p tcp -j TPROXY_OUTPUT -m comment --comment tproxy\n-A OUTPUT -p udp -j TPROXY_OUTPUT -m comment --comment tproxy\nCOMMIT\n'
+					text: '*nat\n:TPROXY_OUTPUT - [0:0]\n-A TPROXY_OUTPUT -m mark --mark 0x2e -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 65003 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --dport 53 --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 0.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 10.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 100.64.0.0/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 127.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 169.254.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 172.16.0.0/12 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 192.168.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 198.18.0.0/15 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 224.0.0.0/3 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 0.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 10.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 100.64.0.0/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 127.0.0.0/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 169.254.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 172.16.0.0/12 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 192.168.0.0/16 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 198.18.0.0/15 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 224.0.0.0/3 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A OUTPUT -p tcp -j TPROXY_OUTPUT -m comment --comment tproxy\n-A OUTPUT -p udp -j TPROXY_OUTPUT -m comment --comment tproxy\nCOMMIT\n'
 				}
 			]
 		},
@@ -990,7 +1032,7 @@ export const tproxyExplanationFixture: TPROXYExplanation = {
 			system: [
 				{
 					command: 'ip6tables-restore -w --noflush',
-					text: '*nat\n:TPROXY_OUTPUT - [0:0]\n-A TPROXY_OUTPUT -m mark --mark 0x2e -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 65003 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --dport 53 --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d ::/127 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 100::/64 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 2001:db8::/32 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d fc00::/7 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d fe80::/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d ff00::/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d ::/127 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 100::/64 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 2001:db8::/32 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d fc00::/7 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d fe80::/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d ff00::/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A OUTPUT -p tcp -j TPROXY_OUTPUT -m comment --comment tproxy\n-A OUTPUT -p udp -j TPROXY_OUTPUT -m comment --comment tproxy\nCOMMIT\n'
+					text: '*nat\n:TPROXY_OUTPUT - [0:0]\n-A TPROXY_OUTPUT -m mark --mark 0x2e -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp --dport 53 -j REDIRECT --to-ports 65003 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --dport 53 --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d 2001:db8::/32 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d fc00::/7 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d fe80::/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -d ff00::/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d 2001:db8::/32 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d fc00::/7 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d fe80::/10 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -d ff00::/8 -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -m addrtype --dst-type LOCAL -j RETURN -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p tcp --syn -j REDIRECT --to-ports 65001 -m comment --comment tproxy\n-A TPROXY_OUTPUT -p udp -j REDIRECT --to-ports 65002 -m comment --comment tproxy\n-A OUTPUT -p tcp -j TPROXY_OUTPUT -m comment --comment tproxy\n-A OUTPUT -p udp -j TPROXY_OUTPUT -m comment --comment tproxy\nCOMMIT\n'
 				}
 			]
 		}

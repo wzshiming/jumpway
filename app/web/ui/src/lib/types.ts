@@ -140,6 +140,8 @@ export interface TPROXYRule {
 	action: 'capture' | 'pass' | 'reject';
 	port?: number;
 	families: string[];
+	// The destinations of a pass rule too narrow for the packet filter, which JumpWay lets through itself.
+	narrow?: string[];
 }
 
 export interface TPROXYFamilyExplanation {

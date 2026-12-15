@@ -1,6 +1,6 @@
 //go:build e2e && (darwin || linux || windows)
 
-package tray
+package engine
 
 import (
 	"bufio"
@@ -20,8 +20,8 @@ import (
 
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/tun"
 )
 
@@ -82,7 +82,7 @@ func TestE2ETrayTUNCaptureThroughRule(t *testing.T) {
 	})
 
 	app.selectTUN("e2e")
-	status := ttE2EWaitStatus(t, app, opener, "the rule to run with a TUN", func(rule configs.RuleStatus) bool {
+	status := ttE2EWaitStatus(t, app, opener, "the rule to run with a TUN", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.Tun != ""
 	})
 	devices, errs := opener.recorded()
@@ -131,7 +131,7 @@ func TestE2ETrayTUNCaptureThroughRule(t *testing.T) {
 	})
 
 	app.selectTUN("")
-	ttE2EWaitStatus(t, app, opener, "the rule to run without a TUN", func(rule configs.RuleStatus) bool {
+	ttE2EWaitStatus(t, app, opener, "the rule to run without a TUN", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.Tun == ""
 	})
 	t.Run("E4 no capture after deselection", func(t *testing.T) {
@@ -176,7 +176,7 @@ func (o *ttE2EOpener) closeAll() {
 }
 
 // ttE2EWaitStatus polls for up to 60s until the e2e rule's status satisfies ready, failing early on an openTUN error.
-func ttE2EWaitStatus(t *testing.T, app *App, opener *ttE2EOpener, what string, ready func(configs.RuleStatus) bool) configs.RuleStatus {
+func ttE2EWaitStatus(t *testing.T, app *Engine, opener *ttE2EOpener, what string, ready func(api.RuleStatus) bool) api.RuleStatus {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {

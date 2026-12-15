@@ -35,7 +35,7 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
-	github.com/wzshiming/tproxy v0.0.0-20261215054759-7ced2432b740
+	github.com/wzshiming/tproxy v0.0.0-20261215061255-ea709c45ce95
 	github.com/wzshiming/tun v0.0.0-20261215034944-f3a93263a15f
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0

@@ -1,6 +1,6 @@
 //go:build e2e && (darwin || linux || windows)
 
-package tray
+package engine
 
 import (
 	"context"
@@ -16,8 +16,8 @@ import (
 
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/socks5"
 )
 
@@ -73,7 +73,7 @@ func TestE2ETrayTUNUDPThroughRule(t *testing.T) {
 	})
 
 	app.selectTUN("e2e")
-	status := ttE2EWaitStatus(t, app, opener, "the rule to run with a TUN", func(rule configs.RuleStatus) bool {
+	status := ttE2EWaitStatus(t, app, opener, "the rule to run with a TUN", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.Tun != ""
 	})
 	devices, errs := opener.recorded()
@@ -106,7 +106,7 @@ func TestE2ETrayTUNUDPThroughRule(t *testing.T) {
 	})
 
 	app.selectTUN("")
-	ttE2EWaitStatus(t, app, opener, "the rule to run without a TUN", func(rule configs.RuleStatus) bool {
+	ttE2EWaitStatus(t, app, opener, "the rule to run without a TUN", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.Tun == ""
 	})
 	t.Run("U3 no UDP capture after deselection", func(t *testing.T) {

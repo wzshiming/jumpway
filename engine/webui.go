@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
-func (a *App) listenWebUI(address string) {
+func (a *Engine) listenWebUI(address string) {
 	a.mu.Lock()
 	if a.webListener != nil && a.webListenAddress == address {
 		a.mu.Unlock()

@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"bufio"
@@ -83,7 +83,7 @@ func envShuntDial(test *testing.T, hop, target string) []string {
 	registry.Sync([]config.Rule{rule}, "", nil)
 	recorder := &envShuntBase{}
 	base := localBase{Network: localNetwork, dialer: recorder, packet: localNetwork}
-	dialer, err := (&App{}).buildDialer(context.Background(), rule, registry.Rule(rule.Name), exit{base: base})
+	dialer, err := (&Engine{}).buildDialer(context.Background(), rule, registry.Rule(rule.Name), exit{base: base})
 	if err != nil {
 		test.Fatal(err)
 	}

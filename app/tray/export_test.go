@@ -2,6 +2,7 @@ package tray
 
 import (
 	"errors"
+	"github.com/wzshiming/jumpway/engine"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,13 +51,14 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	// log.Error raises a desktop alert through these.
 	stubCommands(test, "", "osascript", "notify-send")
 	written := captureClipboard(test)
-	app := &App{rules: []*ruleState{
-		{name: "alpha", address: "127.0.0.1:1097", http: true},
-		{name: "remote", address: "127.0.0.1:2097", remote: true, http: true},
-		{name: "database", address: "127.0.0.1:15432", target: "10.0.0.5:5432"},
-		{name: "wildcard", listenAddress: "0.0.0.0:1197", http: true},
-		{name: "socks", address: "127.0.0.1:1081"},
-	}}
+	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+		{Name: "remote", Address: "127.0.0.1:2097", Remote: true, HTTP: true},
+		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
+		{Name: "wildcard", ListenAddress: "0.0.0.0:1197", HTTP: true},
+		{Name: "socks", Address: "127.0.0.1:1081"},
+	}}}
+	app := ttMenuApp(state)
 	shell := exportKindByLabel(test, "Shell")
 	for _, name := range []string{"remote", "database", "socks", "missing"} {
 		app.exportCommand(shell, name)
@@ -66,9 +68,7 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	}
 	app.exportCommand(shell, "wildcard")
 	app.exportCommand(shell, "alpha")
-	app.mu.Lock()
-	app.rules[0].address = "127.0.0.1:1199"
-	app.mu.Unlock()
+	state.set(func(s *engine.Snapshot) { s.Rules[0].Address = "127.0.0.1:1199" })
 	app.exportCommand(shell, "alpha")
 	want := []string{
 		"export http_proxy=http://127.0.0.1:1197 https_proxy=http://127.0.0.1:1197; ",

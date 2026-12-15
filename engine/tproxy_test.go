@@ -1,25 +1,23 @@
-package tray
+package engine
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
@@ -92,7 +90,7 @@ func (fake *ttTPROXY) counts() (runs, dialed, listens int) {
 }
 
 // ttNewTPROXYApp is an app whose TPROXY entry runs through fake.
-func ttNewTPROXYApp(test *testing.T, conf *config.Config, fake *ttTPROXY) *App {
+func ttNewTPROXYApp(test *testing.T, conf *config.Config, fake *ttTPROXY) *Engine {
 	test.Helper()
 	ttForceTUNSupported(test)
 	previousSupported := tproxySupported
@@ -104,32 +102,18 @@ func ttNewTPROXYApp(test *testing.T, conf *config.Config, fake *ttTPROXY) *App {
 	return app
 }
 
-func ttSelectedTPROXY(app *App) string {
+func ttSelectedTPROXY(app *Engine) string {
 	app.mu.Lock()
 	defer app.mu.Unlock()
 	return app.tproxyRule
 }
 
-// ttAssertTPROXYMenu fails unless the TPROXY submenu holds exactly an item per name, with only selected checked, or Off when selected is empty.
-func ttAssertTPROXYMenu(test *testing.T, app *App, selected string, names ...string) {
+// ttAssertTPROXYChoices fails unless exactly the named rules can carry the TPROXY entry, as a tray offers them, with only
+// selected selected, or none when selected is empty.
+func ttAssertTPROXYChoices(test *testing.T, app *Engine, selected string, names ...string) {
 	test.Helper()
-	app.mu.Lock()
-	items := app.menuItems
-	app.mu.Unlock()
-	if items == nil || items.tproxyOff == nil {
-		test.Fatalf("menu has no TPROXY Off item: %+v", items)
-	}
-	if checked := items.tproxyOff.IsChecked(); checked != (selected == "") {
-		test.Fatalf("TPROXY Off checked = %v with %q selected", checked, selected)
-	}
-	if got := slices.Sorted(maps.Keys(items.tproxy)); !slices.Equal(got, slices.Sorted(slices.Values(names))) {
-		test.Fatalf("TPROXY items = %v, want %v", got, names)
-	}
-	for _, name := range names {
-		if checked := items.tproxy[name].IsChecked(); checked != (name == selected) {
-			test.Fatalf("TPROXY item %q checked = %v with %q selected", name, checked, selected)
-		}
-	}
+	snapshot := app.Snapshot()
+	ttAssertCaptureChoices(test, "TPROXY", snapshot, snapshot.TPROXYRule, selected, names)
 }
 
 func TestSelectTPROXYServesCaptureThroughTheRule(test *testing.T) {
@@ -140,14 +124,14 @@ func TestSelectTPROXYServesCaptureThroughTheRule(test *testing.T) {
 	}, fake)
 	target := ttHTTPTarget(test)
 	ttStart(test, app)
-	ttAssertTPROXYMenu(test, app, "", "alpha", "beta")
+	ttAssertTPROXYChoices(test, app, "", "alpha", "beta")
 	if runs, dialed, listens := fake.counts(); runs != 0 || dialed != 0 || listens != 0 {
 		test.Fatalf("launch ran %d captures, dialed %d and listened %d bypass sockets, want none", runs, dialed, listens)
 	}
 	app.selectTPROXY("alpha")
-	ttAssertTPROXYMenu(test, app, "alpha", "alpha", "beta")
-	ttAssertTUNMenu(test, app, "", "alpha", "beta")
-	status := ttWaitStatus(test, app, func(status configs.Status) bool {
+	ttAssertTPROXYChoices(test, app, "alpha", "alpha", "beta")
+	ttAssertTUNChoices(test, app, "", "alpha", "beta")
+	status := ttWaitStatus(test, app, func(status api.Status) bool {
 		return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" && status.Rules[1].Running
 	})
 	if status.Rules[0].Tun != "" || status.Rules[1].TProxy != "" {
@@ -179,25 +163,31 @@ func TestSelectTPROXYServesCaptureThroughTheRule(test *testing.T) {
 	}
 	// The TUN and TPROXY turn each other off.
 	app.selectTUN("beta")
-	status = ttWaitStatus(test, app, func(status configs.Status) bool {
+	status = ttWaitStatus(test, app, func(status api.Status) bool {
 		return status.Rules[0].Running && status.Rules[1].Running && status.Rules[1].Tun == "utun9"
 	})
 	if status.Rules[0].TProxy != "" || ttSelectedTPROXY(app) != "" {
 		test.Fatalf("status = %+v with TPROXY selection %q, want TPROXY off once the TUN is on", status.Rules, ttSelectedTPROXY(app))
 	}
-	ttAssertTPROXYMenu(test, app, "", "alpha", "beta")
-	ttAssertTUNMenu(test, app, "beta", "alpha", "beta")
+	ttAssertTPROXYChoices(test, app, "", "alpha", "beta")
+	ttAssertTUNChoices(test, app, "beta", "alpha", "beta")
 	app.selectTPROXY("alpha")
-	status = ttWaitStatus(test, app, func(status configs.Status) bool {
+	status = ttWaitStatus(test, app, func(status api.Status) bool {
 		return status.Rules[0].TProxy == "tt-pf" && status.Rules[1].Running
 	})
 	if status.Rules[1].Tun != "" || ttSelectedTUN(app) != "" {
 		test.Fatalf("status = %+v with TUN selection %q, want the TUN off once TPROXY is on", status.Rules, ttSelectedTUN(app))
 	}
-	ttAssertTUNMenu(test, app, "", "alpha", "beta")
+	ttAssertTUNChoices(test, app, "", "alpha", "beta")
+	if conf, err := app.store.Load(); err != nil || conf.Capture != (config.Capture{Mode: config.CaptureTPROXY, Rule: "alpha"}) {
+		test.Fatalf("stored capture = %+v, %v; want the TPROXY entry of alpha in place of the TUN", conf, err)
+	}
 	app.selectTPROXY("")
-	ttAssertTPROXYMenu(test, app, "", "alpha", "beta")
-	status = ttWaitStatus(test, app, func(status configs.Status) bool {
+	ttAssertTPROXYChoices(test, app, "", "alpha", "beta")
+	if conf, err := app.store.Load(); err != nil || conf.Capture != (config.Capture{}) {
+		test.Fatalf("stored capture = %+v, %v; want none once TPROXY is off", conf, err)
+	}
+	status = ttWaitStatus(test, app, func(status api.Status) bool {
 		return status.Rules[0].Running && status.Rules[0].TProxy == "" && status.Rules[1].Running
 	})
 	if app.tproxyEscape.Relayed() {
@@ -225,7 +215,7 @@ func TestSelectTPROXYOpenFailureStopsTheRule(test *testing.T) {
 			app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}}, scenario.fake)
 			ttStart(test, app)
 			app.selectTPROXY("alpha")
-			status := ttWaitStatus(test, app, func(status configs.Status) bool {
+			status := ttWaitStatus(test, app, func(status api.Status) bool {
 				return !status.Rules[0].Running && status.Rules[0].Error != ""
 			})
 			if got := status.Rules[0].Error; !strings.HasPrefix(got, scenario.want) || !strings.Contains(got, scenario.err) {
@@ -260,7 +250,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	app := ttNewTPROXYApp(test, conf, fake)
 	ttStart(test, app)
 	app.selectTPROXY("alpha")
-	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
 	// Whatever the rule's UDP mode, the capture's own UDP leaves through the sockets the capture leaves alone.
 	select {
 	case opts := <-served:
@@ -283,6 +273,8 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	}
 
 	// A change of the settings reopens the capture with them; without no_proxy networks, rules leave the set out.
+	// The config holds the selection, so a config saved whole keeps it.
+	conf.Capture = config.Capture{Mode: config.CaptureTPROXY, Rule: "alpha"}
 	conf.TPROXY.Rules = nil
 	conf.NoProxy.List = []string{"example.invalid"}
 	if err := app.store.Save(conf); err != nil {
@@ -295,7 +287,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 		runs, _, _ := fake.counts()
 		return runs >= 2
 	})
-	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
 	want = tproxy.Config{
 		Backend: config.TPROXYBackendNFTables,
 		Rules:   ttTPROXYRules(test, "udp->53", "tcp->53", "pass->@reserved,@local", "pass:udp->67..68,137..138,1900,5353,41641", "tcp", "udp"),

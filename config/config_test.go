@@ -44,6 +44,30 @@ func TestValidate(t *testing.T) {
 			wantError: "config is nil",
 		},
 		{
+			name: "capture_tun",
+			conf: &Config{Capture: Capture{Mode: CaptureTUN, Rule: "a"}},
+		},
+		{
+			// The rule need not exist: one that cannot carry the entry leaves it off.
+			name: "capture_tproxy_of_a_missing_rule",
+			conf: &Config{Capture: Capture{Mode: CaptureTPROXY, Rule: "missing"}},
+		},
+		{
+			name:      "capture_unknown_mode",
+			conf:      &Config{Capture: Capture{Mode: "redirect", Rule: "a"}},
+			wantError: `capture.mode "redirect" is unknown (tun or tproxy)`,
+		},
+		{
+			name:      "capture_without_rule",
+			conf:      &Config{Capture: Capture{Mode: CaptureTUN}},
+			wantError: "capture.rule is empty",
+		},
+		{
+			name:      "capture_rule_without_mode",
+			conf:      &Config{Capture: Capture{Rule: "a"}},
+			wantError: "capture.rule is set but mode is empty",
+		},
+		{
 			name: "ip_location_choices",
 			conf: &Config{IPLocation: IPLocation{CountrySource: "sapics-dbip-city", ASNSource: "iptoasn-ip2asn-asn", UpdateInterval: "12h"}},
 		},
@@ -840,7 +864,7 @@ func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"udp", "dns", "ip", "tun", "tproxy"} {
+	for _, key := range []string{"udp", "dns", "ip", "tun", "tproxy", "capture"} {
 		if strings.Contains(string(zero), "\n"+key+":") || strings.HasPrefix(string(zero), key+":") {
 			t.Errorf("zero config yaml = %q, want no %s", zero, key)
 		}
@@ -877,6 +901,12 @@ func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
 				TPROXY: TPROXY{Backend: "pf", Rules: []string{"tcp@office"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}},
 			},
 			out: "tun:\n    name: utun9\n    addresses:\n        - 10.99.0.1/24\n    mtu: 1400\ntproxy:\n    backend: pf\n    rules:\n        - tcp@office\n    sets:\n        office:\n            - 10.0.0.0/8\n",
+		},
+		{
+			name: "capture",
+			in:   "capture: {mode: tproxy, rule: home}\n",
+			want: Config{Capture: Capture{Mode: CaptureTPROXY, Rule: "home"}},
+			out:  "capture:\n    mode: tproxy\n    rule: home\n",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -1455,6 +1485,11 @@ func TestJSONTags(t *testing.T) {
 			keys:  []string{"web_ui", "rules", "no_proxy", "udp"},
 		},
 		{
+			name:  "config_with_capture",
+			value: Config{Capture: Capture{Mode: CaptureTUN, Rule: "a"}},
+			keys:  []string{"web_ui", "rules", "no_proxy", "capture"},
+		},
+		{
 			name:  "config_with_tun_and_tproxy",
 			value: Config{TUN: TUN{MTU: 1400}, TPROXY: TPROXY{Backend: "pf"}},
 			keys:  []string{"web_ui", "rules", "no_proxy", "tun", "tproxy"},
@@ -1634,5 +1669,70 @@ func TestParseNetwork(t *testing.T) {
 		if _, err := ParseNetwork(entry); err == nil {
 			t.Errorf("ParseNetwork(%q) succeeded, want an error", entry)
 		}
+	}
+}
+
+func TestStoreSaveCapture(t *testing.T) {
+	store := NewStore(t.TempDir())
+	original := "# my proxies\nweb_ui: {host: 127.0.0.1, port: 1088} # the UI\nrules:\n  - name: home # at home\n    listen: {port: 1080}\n"
+	if err := store.SaveRaw([]byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	load := func() (*Config, string) {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := store.LoadRaw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conf, string(raw)
+	}
+	selected := Capture{Mode: CaptureTUN, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	conf, raw := load()
+	if conf.Capture != selected || conf.WebUI.Port != 1088 || len(conf.Rules) != 1 || conf.Rules[0].Name != "home" {
+		t.Fatalf("config after selecting = %+v", conf)
+	}
+	for _, comment := range []string{"# my proxies", "# the UI", "# at home"} {
+		if !strings.Contains(raw, comment) {
+			t.Fatalf("selecting dropped the comment %q: %q", comment, raw)
+		}
+	}
+	// Selecting again replaces the section rather than adding one.
+	selected = Capture{Mode: CaptureTPROXY, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Capture != selected || strings.Count(raw, "capture:") != 1 {
+		t.Fatalf("config after reselecting = %+v, %q", conf.Capture, raw)
+	}
+	if err := store.SaveCapture(Capture{}); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Capture != (Capture{}) || strings.Contains(raw, "capture") || !strings.Contains(raw, "# at home") {
+		t.Fatalf("config after turning the capture off = %+v, %q", conf.Capture, raw)
+	}
+	// A selection the config refuses is not written.
+	if err := store.SaveCapture(Capture{Mode: CaptureTUN}); err == nil {
+		t.Fatal("saved a capture without a rule")
+	}
+	if _, after := load(); after != raw {
+		t.Fatalf("a refused selection changed the config: %q", after)
+	}
+	// An empty file takes the section too.
+	if err := store.SaveRaw(nil); err != nil {
+		t.Fatal(err)
+	}
+	selected = Capture{Mode: CaptureTUN, Rule: "home"}
+	if err := store.SaveCapture(selected); err != nil {
+		t.Fatal(err)
+	}
+	if conf, _ = load(); conf.Capture != selected {
+		t.Fatalf("capture saved into an empty config = %+v", conf.Capture)
 	}
 }
