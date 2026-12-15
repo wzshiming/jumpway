@@ -1,20 +1,83 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
 
+	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/tunproxy"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/rule"
+	tproxyelevated "github.com/wzshiming/tproxy/elevated"
+	tunelevated "github.com/wzshiming/tun/elevated"
 )
 
-// selectCapture makes name the rule of the capture entry of mode, turning the other entry off, saves the selection in
+// captureKind is what tells the TUN and the TPROXY entries apart in the code they share.
+type captureKind struct {
+	// mode is the entry's config.Capture mode.
+	mode string
+	// name is the entry's name in the log.
+	name string
+	// label is the entry's name in the UI. It and the messages are funcs, as the i18n text is read at call time.
+	label func() string
+	// denied is the error of a capture whose privileges the user declined.
+	denied error
+	// unavailable, deniedMessage and failed tell what became of a capture that stopped, see captureError.
+	unavailable, deniedMessage, failed func() string
+	// selected is the Engine field that holds the rule the entry runs from.
+	selected func(*Engine) *string
+	// setState records on state what the capture runs on, the TUN's interface or the TPROXY backend; "" once it stopped.
+	setState func(state *ruleState, on string)
+	// rules are the rules and sets plan has the capture decide its flows by.
+	rules func(plan capturePlan) ([]rule.Rule, rule.Sets)
+}
+
+var tunKind = captureKind{
+	mode:          config.CaptureTUN,
+	name:          "TUN",
+	label:         i18n.TUN,
+	denied:        tunelevated.ErrDenied,
+	unavailable:   i18n.TUNUnavailable,
+	deniedMessage: i18n.TUNDenied,
+	failed:        i18n.TUNFailed,
+	selected:      func(a *Engine) *string { return &a.tunRule },
+	setState:      func(state *ruleState, on string) { state.tun = on },
+	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.rules, plan.sets },
+}
+
+var tproxyKind = captureKind{
+	mode:          config.CaptureTPROXY,
+	name:          "TPROXY",
+	label:         i18n.TPROXY,
+	denied:        tproxyelevated.ErrDenied,
+	unavailable:   i18n.TPROXYUnavailable,
+	deniedMessage: i18n.TPROXYDenied,
+	failed:        i18n.TPROXYFailed,
+	selected:      func(a *Engine) *string { return &a.tproxyRule },
+	setState:      func(state *ruleState, on string) { state.tproxy = on },
+	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.tproxy.Rules, plan.tproxy.Sets },
+}
+
+// captureKindOf is the kind of the capture mode; ok is false for none.
+func captureKindOf(mode string) (_ captureKind, ok bool) {
+	switch mode {
+	case config.CaptureTUN:
+		return tunKind, true
+	case config.CaptureTPROXY:
+		return tproxyKind, true
+	}
+	return captureKind{}, false
+}
+
+// selectCapture makes name the rule of the capture entry of kind, turning the other entry off, saves the selection in
 // the config, and reloads; a selection the config refuses is not saved.
-func (a *Engine) selectCapture(mode, label, name string) {
+func (a *Engine) selectCapture(kind captureKind, name string) {
 	a.proxyMu.Lock()
 	if a.stopped {
 		a.proxyMu.Unlock()
@@ -22,7 +85,7 @@ func (a *Engine) selectCapture(mode, label, name string) {
 	}
 	// reload tells the observer, which may take proxyMu again.
 	a.proxyMu.Unlock()
-	log.Info(label, "rule", name)
+	log.Info(kind.label(), "rule", name)
 	conf, err := a.store.Load()
 	if err == nil {
 		err = config.Validate(conf)
@@ -35,8 +98,8 @@ func (a *Engine) selectCapture(mode, label, name string) {
 	capture := conf.Capture
 	switch {
 	case name != "":
-		capture = config.Capture{Mode: mode, Rule: name}
-	case capture.Mode == mode:
+		capture = config.Capture{Mode: kind.mode, Rule: name}
+	case capture.Mode == kind.mode:
 		capture = config.Capture{}
 	}
 	if capture != conf.Capture {
@@ -58,49 +121,103 @@ func (a *Engine) selectCapture(mode, label, name string) {
 func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	previous := map[string]string{config.CaptureTUN: a.tunRule, config.CaptureTPROXY: a.tproxyRule}[capture.Mode]
+	kind, ok := captureKindOf(capture.Mode)
+	previous := ""
+	if ok {
+		previous = *kind.selected(a)
+	}
 	a.tunRule, a.tproxyRule = "", ""
 	if capture != a.dropped {
 		a.dropped = config.Capture{}
 	}
-	if capture.Mode == "" || capture == a.dropped {
+	// !ok is no mode: Validate refuses any other.
+	if !ok || capture == a.dropped {
 		return "", ""
-	}
-	label := "TUN"
-	if capture.Mode == config.CaptureTPROXY {
-		label = "TPROXY"
 	}
 	if !slices.ContainsFunc(rules, func(rule config.Rule) bool {
 		return rule.Name == capture.Rule && !rule.Disabled && newRuleState(rule).tunCapable()
 	}) {
 		if previous == capture.Rule {
-			log.Info(label+" rule removed", "rule", capture.Rule)
+			log.Info(kind.name+" rule removed", "rule", capture.Rule)
 			a.dropped = capture
 		} else {
-			log.Info(label+" rule cannot carry the entry", "rule", capture.Rule)
+			log.Info(kind.name+" rule cannot carry the entry", "rule", capture.Rule)
 		}
 		return "", ""
 	}
-	switch capture.Mode {
-	case config.CaptureTUN:
-		a.tunRule = capture.Rule
-	case config.CaptureTPROXY:
-		a.tproxyRule = capture.Rule
-	}
+	*kind.selected(a) = capture.Rule
 	return a.tunRule, a.tproxyRule
 }
 
-// captureError is err of a capture, after the message that tells what happened and how it goes on: denied when the user
-// declined the privileges before the capture came up, failed when it starts again by itself, see retriesCapture,
-// unavailable otherwise.
-func captureError(up bool, err, denied error, unavailable, deniedMessage, failed string) error {
-	switch {
-	case !up && errors.Is(err, denied):
-		return fmt.Errorf("%s: %w", deniedMessage, err)
-	case retriesCapture(err):
-		return fmt.Errorf("%s: %w", failed, err)
+// captureRun is what startRule serves a capture entry of its rule with.
+type captureRun struct {
+	rule  config.Rule
+	state *ruleState
+	// dialer and listen carry the captured TCP and UDP flows through the rule.
+	dialer bridge.Dialer
+	listen netflow.PacketListener
+	policy exit
+	// live has the capture take the plans of the reloads to come.
+	live *liveCapture
+}
+
+// captureHooks are what a capture calls back as it comes up.
+type captureHooks struct {
+	// started has the capture take the plans of the reloads to come with update, until it stops.
+	started func(update func(context.Context, capturePlan) error)
+	// up records what the capture runs on, the TUN's interface or the TPROXY backend.
+	up func(on string)
+}
+
+// serveCapture serves the capture entry of kind for run with serve, which runs it on the flow options until ctx ends,
+// calling hooks as it comes up. The DNS servers the rules of the plan let through are queried from this machine with
+// directDialer. The error explains an earlier stop, see captureError.
+func (a *Engine) serveCapture(ctx context.Context, kind captureKind, run captureRun, directDialer netflow.Dialer, serve func(tunproxy.Options, captureHooks) error) error {
+	up := false
+	direct := newLiveDNSDirect(kind.rules(run.policy.plan))
+	opts, err := a.flowOptions(ctx, run.rule, run.dialer, run.listen, run.policy, direct.match, directDialer)
+	if err != nil {
+		return captureError(kind, false, err)
 	}
-	return fmt.Errorf("%s: %w", unavailable, err)
+	err = serve(opts, captureHooks{
+		started: func(update func(context.Context, capturePlan) error) {
+			run.live.up(func(ctx context.Context, plan capturePlan) error {
+				if err := update(ctx, plan); err != nil {
+					return err
+				}
+				direct.set(kind.rules(plan))
+				log.Info(kind.name+" updated", "rule", run.rule.Name)
+				return nil
+			})
+		},
+		up: func(on string) {
+			up = true
+			a.mu.Lock()
+			kind.setState(run.state, on)
+			a.mu.Unlock()
+			a.updateStatus()
+		},
+	})
+	run.live.down()
+	if up {
+		a.mu.Lock()
+		kind.setState(run.state, "")
+		a.mu.Unlock()
+	}
+	return captureError(kind, up, err)
+}
+
+// captureError is err of a capture of kind, after the message that tells what happened and how it goes on: denied
+// when the user declined the privileges before the capture came up, failed when it starts again by itself, see
+// retriesCapture, unavailable otherwise.
+func captureError(kind captureKind, up bool, err error) error {
+	switch {
+	case !up && errors.Is(err, kind.denied):
+		return fmt.Errorf("%s: %w", kind.deniedMessage(), err)
+	case retriesCapture(err):
+		return fmt.Errorf("%s: %w", kind.failed(), err)
+	}
+	return fmt.Errorf("%s: %w", kind.unavailable(), err)
 }
 
 // captureRules parses the validated rules of the TUN or the TPROXY entry, skipping any that does not parse, with the sets they

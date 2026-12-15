@@ -33,53 +33,28 @@ func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (a *Engine) selectTPROXY(name string) {
-	a.selectCapture(config.CaptureTPROXY, i18n.TPROXY(), name)
-}
+func (a *Engine) selectTPROXY(name string) { a.selectCapture(tproxyKind, name) }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.
 func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
-	up := false
-	cfg := policy.plan.tproxy
-	direct := newLiveDNSDirect(cfg.Rules, cfg.Sets)
-	flows, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, &a.tproxyEscape)
-	if err != nil {
-		return captureError(false, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
-	}
-	c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
-		Config: cfg,
-		Run:    run,
-		Escape: &a.tproxyEscape,
-		Up: func(backend string) {
-			up = true
-			a.mu.Lock()
-			state.tproxy = backend
-			a.mu.Unlock()
-			a.updateStatus()
-		},
-		Log:   func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
-		Flows: flows,
-	})
-	if err == nil {
-		live.up(func(ctx context.Context, plan capturePlan) error {
-			// The helper keeps the rules of before when it fails.
-			if err := c.Update(ctx, plan.tproxy); err != nil {
-				return err
-			}
-			direct.set(plan.tproxy.Rules, plan.tproxy.Sets)
-			log.Info("TPROXY updated", "rule", rule.Name)
-			return nil
+	capture := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
+	return a.serveCapture(ctx, tproxyKind, capture, &a.tproxyEscape, func(flows tunproxy.Options, hooks captureHooks) error {
+		c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
+			Config: policy.plan.tproxy,
+			Run:    run,
+			Escape: &a.tproxyEscape,
+			Up:     hooks.up,
+			Log:    func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
+			Flows:  flows,
 		})
-		err = c.Wait()
-		live.down()
-	}
-	if up {
-		a.mu.Lock()
-		state.tproxy = ""
-		a.mu.Unlock()
-	}
-	return captureError(up, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
+		if err != nil {
+			return err
+		}
+		// The helper keeps the rules of before when an update fails.
+		hooks.started(func(ctx context.Context, plan capturePlan) error { return c.Update(ctx, plan.tproxy) })
+		return c.Wait()
+	})
 }
 
 // TPROXYSupported reports whether this platform has a packet filter backend for the TPROXY entry.

@@ -8,7 +8,6 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
@@ -17,7 +16,6 @@ import (
 	"github.com/wzshiming/permuteproxy"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/bypass"
-	tunelevated "github.com/wzshiming/tun/elevated"
 )
 
 // newBypassDialer dials outside the TUN whose routes routes returns as they are at each dial.
@@ -47,56 +45,37 @@ func bypassBase(routes func() netset.Prefixes) permuteproxy.Network {
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
-func (a *Engine) selectTUN(name string) { a.selectCapture(config.CaptureTUN, i18n.TUN(), name) }
+func (a *Engine) selectTUN(name string) { a.selectCapture(tunKind, name) }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the routes and rules of a reload in place.
 func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
-	up := false
-	plan := policy.plan
-	direct := newLiveDNSDirect(plan.rules, plan.sets)
-	opts, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, policy.base)
-	if err != nil {
-		return captureError(false, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
-	}
-	opts.Config = plan.tun
-	opts.Stack = plan.stack
-	opts.Rules, opts.Sets = plan.rules, plan.sets
-	opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
-	opts.Open = open
-	opts.Reconfigure = a.reconfigureTUN
-	opts.Started = func(c *tunproxy.Capture) {
-		live.up(func(ctx context.Context, plan capturePlan) error {
-			warnings, err := c.Update(ctx, plan.tun, plan.rules, plan.sets)
-			for _, warning := range warnings {
+	run := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
+	return a.serveCapture(ctx, tunKind, run, policy.base, func(opts tunproxy.Options, hooks captureHooks) error {
+		plan := policy.plan
+		opts.Config = plan.tun
+		opts.Stack = plan.stack
+		opts.Rules, opts.Sets = plan.rules, plan.sets
+		opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
+		opts.Open = open
+		opts.Reconfigure = a.reconfigureTUN
+		opts.Started = func(c *tunproxy.Capture) {
+			hooks.started(func(ctx context.Context, plan capturePlan) error {
+				warnings, err := c.Update(ctx, plan.tun, plan.rules, plan.sets)
+				for _, warning := range warnings {
+					log.Warn(warning, "rule", rule.Name)
+				}
+				return err
+			})
+		}
+		opts.Up = func(dev *tun.Device) {
+			for _, warning := range dev.Warnings {
 				log.Warn(warning, "rule", rule.Name)
 			}
-			if err != nil {
-				return err
-			}
-			direct.set(plan.rules, plan.sets)
-			log.Info("TUN updated", "rule", rule.Name)
-			return nil
-		})
-	}
-	opts.Up = func(dev *tun.Device) {
-		up = true
-		for _, warning := range dev.Warnings {
-			log.Warn(warning, "rule", rule.Name)
+			hooks.up(dev.Interface)
 		}
-		a.mu.Lock()
-		state.tun = dev.Interface
-		a.mu.Unlock()
-		a.updateStatus()
-	}
-	err = serveTUNDevice(ctx, opts)
-	live.down()
-	if up {
-		a.mu.Lock()
-		state.tun = ""
-		a.mu.Unlock()
-	}
-	return captureError(up, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
+		return serveTUNDevice(ctx, opts)
+	})
 }
 
 // tunConfig is the device settings describe, each unset field tun's default but the name, JumpWay's own, and the routes
