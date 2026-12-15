@@ -111,8 +111,8 @@ github.com/wzshiming/httpseek v0.8.0 h1:LhzIMco10BldlL1Yoxcs8CydlTjiFjhjqAohM+Cu
 github.com/wzshiming/httpseek v0.8.0/go.mod h1:YoZhlLIwNjTBDXIT8NpK5zRjOgZouRXPaBfjVXdqMMs=
 github.com/wzshiming/iplocation v0.3.0 h1:TT/GRZJcpEzDhPF8wFvdD/exDBRQGv2jHVke+i2t4U4=
 github.com/wzshiming/iplocation v0.3.0/go.mod h1:PCJH6HEoGYIfWLXdOkaNdZlJ+WijTxqPtiLINqZBIw0=
-github.com/wzshiming/netflow v0.0.0-20261215053814-59d7cfefd526 h1:gT8QZ0rw4oyD3sXrvwreBbfUFsD1km1jXsu8wKCCRO4=
-github.com/wzshiming/netflow v0.0.0-20261215053814-59d7cfefd526/go.mod h1:G8EXTht7QWHqM3hnAQZK4lDSZKCJpOiYaeJtYbPEh74=
+github.com/wzshiming/netflow v0.0.0-20261215062854-f098552edbd7 h1:I+dqY3ZCqKnXeRJ144zB+RxprNEPyXu8HEsiFlDX4Vw=
+github.com/wzshiming/netflow v0.0.0-20261215062854-f098552edbd7/go.mod h1:G8EXTht7QWHqM3hnAQZK4lDSZKCJpOiYaeJtYbPEh74=
 github.com/wzshiming/netflow/defaultroute v0.0.0-20261215060334-22f8cd1077fa h1:gSctKBRxKe4p3AAPBokjs4h/yicAjxNc/EmgrLcMGI0=
 github.com/wzshiming/netflow/defaultroute v0.0.0-20261215060334-22f8cd1077fa/go.mod h1:sihNw8XpCRE372tS7NK3WabyjcrejgxAI4lvaTBf2sw=
 github.com/wzshiming/netflow/netset v0.0.0-20261215053814-59d7cfefd526 h1:IX/wMv6kZztaWCBgdYH/3ezkUwVU6dX8pBNemgvWVDE=
@@ -141,12 +141,12 @@ github.com/wzshiming/sysproxy v0.2.2 h1:OOZ7jRier8qA5U5hnzHwJCLlZleWqdqiNKEhJY+0
 github.com/wzshiming/sysproxy v0.2.2/go.mod h1:Epx6hex0nK1YhLHDnIhrhusgCtBQFR2NQPhM8WlMDTc=
 github.com/wzshiming/systheme v0.0.1 h1:mRjzxaHyAQJ+b9TEZtrTF4ImVdEat9SMDaV5pWs5U1c=
 github.com/wzshiming/systheme v0.0.1/go.mod h1:8kRlfe8xyQbCBtzVIhz4ClScn41pDqQLT7QevwaK1cY=
-github.com/wzshiming/tproxy v0.0.0-20261215061255-ea709c45ce95 h1:ZsvKPde3bU3vXao4KaPmJJJAYzItX61KaODK9jvYvts=
-github.com/wzshiming/tproxy v0.0.0-20261215061255-ea709c45ce95/go.mod h1:egSx/ToYdZ8fYkReEQhrPO9/lX2J6UH7ZlBO2ItC2UU=
+github.com/wzshiming/tproxy v0.0.0-20261215063401-c5b228269197 h1:eVRVTLizcVlUWGp8680MvhehYyiMZ6aaQ1ANqSbPwuU=
+github.com/wzshiming/tproxy v0.0.0-20261215063401-c5b228269197/go.mod h1:yHkGGDjcC1KVzldwFhC5bY2mDXRXpYas+C6MOCY3B94=
 github.com/wzshiming/trie v0.4.0 h1:djOmioql3Zkd1DoUhj5AbQghW3K4o+lvPl4uL2Gi0no=
 github.com/wzshiming/trie v0.4.0/go.mod h1:c9thxXTh4KcGkejt4sUsO4c5GUmWpxeWzOJ7AZJaI+8=
-github.com/wzshiming/tun v0.0.0-20261215054925-8b9c8acd76e3 h1:YoW9Q+TFV+9QaJcSI+s/uj8S30q3XxcE3o1jBuxbsts=
-github.com/wzshiming/tun v0.0.0-20261215054925-8b9c8acd76e3/go.mod h1:YaSzYASXCrgIq70lycNOocrx1c/HxN1pDeZkM5ECS9Y=
+github.com/wzshiming/tun v0.0.0-20261215063342-e8b6f20eea5b h1:8XFaHxz2GN4beMbEfR+mRJbsX6MgneIzZuFLBWKpSTc=
+github.com/wzshiming/tun v0.0.0-20261215063342-e8b6f20eea5b/go.mod h1:K05LyE9kH17GpUcWQtc3JboCX9v2qbAsUJJuXkslkmM=
 github.com/wzshiming/windivert v0.0.0-20261209073724-555dcabf92a6 h1:M30iIL+FOddWMiddPII/inW3IDR9WC0i/hgWKNs1VsY=
 github.com/wzshiming/windivert v0.0.0-20261209073724-555dcabf92a6/go.mod h1:JMzxJ/GxP2ee/ERZ9YuYRzJw+txkNR7xMhLlL6RDS5Q=
 github.com/wzshiming/wintun v0.0.0-20261106175824-f7950ee936b8 h1:BrzLikummkbS6StgDYAJRlIe2z7sbbBpkYgi54elh8M=
