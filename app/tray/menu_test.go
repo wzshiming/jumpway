@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -58,27 +59,27 @@ func TestMenuModelRules(test *testing.T) {
 	want := []ruleMenuEntry{
 		{
 			name: "alpha", address: "127.0.0.1:1097", label: "alpha (127.0.0.1:1097)",
-			status: "alpha \u00b7 127.0.0.1:1097 \u00b7 " + i18n.Running(), localProxy: true,
+			status: "\u25cf alpha \u00b7 127.0.0.1:1097 \u00b7 " + i18n.Running(), running: true, localProxy: true,
 		},
 		{
 			name: "beta", address: "127.0.0.1:1099", label: "beta (127.0.0.1:1099)",
-			status: "beta \u00b7 127.0.0.1:1099 \u00b7 " + i18n.Retrying(3), localProxy: true,
+			status: "\u25d0 beta \u00b7 127.0.0.1:1099 \u00b7 " + i18n.Retrying(3), localProxy: true,
 		},
 		{
 			name: "remote", address: "0.0.0.0:2097", label: "remote (0.0.0.0:2097)",
-			status: "remote \u00b7 0.0.0.0:2097 \u00b7 " + i18n.Running() + " \u00b7 " + i18n.Remote(),
+			status: "\u25cf remote \u00b7 0.0.0.0:2097 \u00b7 " + i18n.Running() + " \u00b7 " + i18n.Remote(), running: true,
 		},
 		{
 			name: "database", address: "127.0.0.1:15432", label: "database (127.0.0.1:15432)",
-			status: "database \u00b7 127.0.0.1:15432 \u2192 10.0.0.5:5432 \u00b7 " + i18n.Stopped(),
+			status: "\u25cb database \u00b7 127.0.0.1:15432 \u2192 10.0.0.5:5432 \u00b7 " + i18n.Stopped(),
 		},
 		{
 			name: "wildcard", address: "127.0.0.1:1197", label: "wildcard (127.0.0.1:1197)",
-			status: "wildcard \u00b7 127.0.0.1:1197 \u00b7 " + i18n.Stopped(), localProxy: true,
+			status: "\u25cb wildcard \u00b7 127.0.0.1:1197 \u00b7 " + i18n.Stopped(), localProxy: true,
 		},
 		{
 			name: "socks", address: "127.0.0.1:1081", label: "socks (127.0.0.1:1081)",
-			status: "socks \u00b7 127.0.0.1:1081 \u00b7 " + i18n.Running(),
+			status: "\u25cf socks \u00b7 127.0.0.1:1081 \u00b7 " + i18n.Running(), running: true,
 		},
 	}
 	if got := menuModel(rules); !reflect.DeepEqual(got, want) {
@@ -102,15 +103,18 @@ func TestBuildMenuRuleItems(test *testing.T) {
 		test.Fatal("missing menu")
 	}
 	items := app.menuItems
-	if items == nil || items.web == nil || !items.web.IsDisabled() || len(items.rules) != 5 {
+	if items == nil || items.header == nil || !items.header.IsDisabled() || len(items.rules) != 5 {
 		test.Fatalf("missing status items: %+v", items)
 	}
+	if items.web == nil || items.web.IsDisabled() {
+		test.Fatal("the Web UI entry cannot be opened while the Web UI listens")
+	}
 	for name, item := range items.rules {
-		if !item.IsDisabled() {
-			test.Fatalf("status %q is enabled", name)
+		if item.IsDisabled() {
+			test.Fatalf("rule %q cannot be clicked to copy its address", name)
 		}
 	}
-	if len(items.proxies) != 2 || len(items.exports) != 2 || !items.manual.IsChecked() {
+	if len(items.proxies) != 2 || len(items.exports) != 2 || !items.manual.IsChecked() || items.noLocalRule != nil {
 		test.Fatalf("unexpected proxy/export structure: %+v", items)
 	}
 	for _, name := range []string{"alpha", "beta"} {
@@ -123,6 +127,9 @@ func TestBuildMenuRuleItems(test *testing.T) {
 	if app.menuItems == items || app.menuItems.manual.IsChecked() || !app.menuItems.proxies["beta"].IsChecked() || app.menuItems.proxies["alpha"].IsChecked() {
 		test.Fatal("rebuild lost the exclusive proxy selection")
 	}
+	if label := app.menuSnapshot().proxy; label != i18n.SystemProxy()+" \u00b7 beta" {
+		test.Fatalf("system proxy entry = %q", label)
+	}
 	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1099" {
 		test.Fatalf("rule address = %q", address)
 	}
@@ -134,6 +141,22 @@ func TestBuildMenuRuleItems(test *testing.T) {
 		if address := app.snapshot().LocalProxyAddress(name); address != "" {
 			test.Fatalf("non-local proxy address of %q was exported: %q", name, address)
 		}
+	}
+}
+
+func TestBuildMenuSingleLocalProxy(test *testing.T) {
+	app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
+	}}})
+	app.buildMenu()
+	items := app.menuItems
+	if len(items.proxies) != 1 || items.proxies["alpha"] == nil || items.noLocalRule != nil {
+		test.Fatalf("unexpected proxy structure: %+v", items)
+	}
+	// The export commands of the only local proxy sit right in the Copy Proxy Command submenu.
+	if len(items.exports) != 0 {
+		test.Fatalf("the only local proxy has a submenu of its own: %v", items.exports)
 	}
 }
 
@@ -150,33 +173,139 @@ func TestBuildMenuNoLocalProxy(test *testing.T) {
 		if !items.manual.IsChecked() || len(items.proxies) != 0 || len(items.exports) != 0 || items.noLocalRule == nil || !items.noLocalRule.IsDisabled() {
 			test.Fatalf("unexpected empty proxy/export menu: %+v", items)
 		}
+		if items.web == nil || !items.web.IsDisabled() {
+			test.Fatal("the Web UI entry can be opened before the Web UI listens")
+		}
 	}
 }
 
 func TestMenuSnapshotStatus(test *testing.T) {
+	ttForceCaptureSupported(test)
 	state := &ttState{Snapshot: engine.Snapshot{
 		WebAddress: "127.0.0.1:1098",
-		Rules:      []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}},
+		Rules: []engine.Rule{
+			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+			{Name: "socks", Address: "127.0.0.1:1081"},
+		},
 	}}
 	app := ttMenuApp(state)
 	before := app.menuSnapshot()
+	if want := "JumpWay \u00b7 " + i18n.RulesRunning(1, 2); before.header != want {
+		test.Fatalf("header = %q, want %q", before.header, want)
+	}
+	if want := i18n.OpenWebUI() + " \u00b7 127.0.0.1:1098"; before.web != want || !before.webReady {
+		test.Fatalf("web = %q (ready %v), want %q", before.web, before.webReady, want)
+	}
+	off := " \u00b7 " + i18n.Off()
+	if before.proxy != i18n.SystemProxy()+off || before.tunLabel != i18n.TUN()+off || before.tproxyLabel != i18n.TPROXY()+off {
+		test.Fatalf("mode entries = %q / %q / %q", before.proxy, before.tunLabel, before.tproxyLabel)
+	}
+	wantTooltip := strings.Join([]string{
+		"JumpWay \u00b7 " + i18n.RulesRunning(1, 2),
+		i18n.SystemProxy() + ": " + i18n.Off(),
+		i18n.TUN() + ": " + i18n.Off(),
+		i18n.TPROXY() + ": " + i18n.Off(),
+	}, "\n")
+	if before.tooltip != wantTooltip {
+		test.Fatalf("tooltip = %q, want %q", before.tooltip, wantTooltip)
+	}
+
 	state.set(func(s *engine.Snapshot) {
 		s.Rules[0].Running, s.Rules[0].Attempt = false, 4
 		s.WebErr = errors.New("bind failed")
+		s.SystemProxyRule, s.TUNRule = "alpha", "socks"
 	})
 	after := app.menuSnapshot()
-	if before.web != i18n.WebUI()+" \u00b7 127.0.0.1:1098 \u00b7 "+i18n.ManualProxy() || after.web != i18n.WebUI()+" \u00b7 bind failed \u00b7 "+i18n.ManualProxy() {
-		test.Fatalf("web status = %q / %q", before.web, after.web)
+	if want := i18n.WebUI() + " \u00b7 bind failed"; after.web != want || after.webReady {
+		test.Fatalf("web = %q (ready %v), want %q", after.web, after.webReady, want)
 	}
-	if before.rules[0].status != "alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Running() || after.rules[0].status != "alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Retrying(4) {
-		test.Fatalf("rule status = %q / %q", before.rules[0].status, after.rules[0].status)
+	if after.rules[0].status != "\u25d0 alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Retrying(4) {
+		test.Fatalf("rule status = %q", after.rules[0].status)
 	}
+	if after.proxy != i18n.SystemProxy()+" \u00b7 alpha" || after.tunLabel != i18n.TUN()+" \u00b7 socks" {
+		test.Fatalf("mode entries = %q / %q", after.proxy, after.tunLabel)
+	}
+	if !strings.Contains(after.tooltip, "\n\u26a0 bind failed\n") || !strings.Contains(after.tooltip, i18n.TUN()+": socks") {
+		test.Fatalf("tooltip = %q", after.tooltip)
+	}
+
+	state.set(func(s *engine.Snapshot) { s.LastErr = errors.New("config broken\nat line 3") })
+	if header := app.menuSnapshot().header; header != "\u26a0 config broken\u2026" {
+		test.Fatalf("header with a config error = %q", header)
+	}
+	state.set(func(s *engine.Snapshot) { s.Rules, s.LastErr = nil, nil })
+	if header := app.menuSnapshot().header; header != "JumpWay \u00b7 "+i18n.NoRules() {
+		test.Fatalf("header without rules = %q", header)
+	}
+}
+
+func TestUpdateStatusRelabels(test *testing.T) {
+	ttForceCaptureSupported(test)
+	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+	}}}
+	labels := map[*systray.MenuItem]string{}
+	previous := setItemLabel
+	setItemLabel = func(item *systray.MenuItem, label string) { labels[item] = label }
+	test.Cleanup(func() { setItemLabel = previous })
+	app := ttMenuApp(state)
+	app.buildMenu()
+	items := app.menuItems
 	state.set(func(s *engine.Snapshot) {
-		s.LastErr = errors.New("config broken")
-		s.SystemProxyRule = "alpha"
+		s.WebAddress = "127.0.0.1:1098"
+		s.Rules[0].Running = true
+		s.SystemProxyRule, s.TPROXYRule = "alpha", "alpha"
 	})
-	if web := app.menuSnapshot().web; web != i18n.WebUI()+" \u00b7 config broken \u00b7 "+i18n.SystemProxy() {
-		test.Fatalf("web status with a config error and the system proxy = %q", web)
+	app.updateStatus()
+	snapshot := app.menuSnapshot()
+	for _, check := range []struct {
+		item *systray.MenuItem
+		want string
+	}{
+		{items.header, snapshot.header},
+		{items.web, snapshot.web},
+		{items.proxy, i18n.SystemProxy() + " \u00b7 alpha"},
+		{items.tunMenu, i18n.TUN() + " \u00b7 " + i18n.Off()},
+		{items.tproxyMenu, i18n.TPROXY() + " \u00b7 alpha"},
+		{items.rules["alpha"], snapshot.rules[0].status},
+	} {
+		if labels[check.item] != check.want {
+			test.Errorf("label = %q, want %q", labels[check.item], check.want)
+		}
+	}
+	if items.web.IsDisabled() {
+		test.Fatal("the Web UI entry stayed disabled once the Web UI listened")
+	}
+	if app.tooltip != snapshot.tooltip {
+		test.Fatalf("tooltip = %q, want %q", app.tooltip, snapshot.tooltip)
+	}
+}
+
+func TestCopyAddress(test *testing.T) {
+	written := captureClipboard(test)
+	app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+		{Name: "remote", Address: "example.com:2097", Remote: true},
+	}}})
+	for _, name := range []string{"alpha", "remote", "missing"} {
+		app.copyAddress(name)
+	}
+	if want := []string{"127.0.0.1:1097", "example.com:2097"}; !reflect.DeepEqual(*written, want) {
+		test.Fatalf("clipboard = %q, want %q", *written, want)
+	}
+}
+
+func TestTruncate(test *testing.T) {
+	long := strings.Repeat("\u4e2d", maxLabel+1)
+	for text, want := range map[string]string{
+		"short":           "short",
+		"first\nsecond":   "first\u2026",
+		long:              strings.Repeat("\u4e2d", maxLabel-1) + "\u2026",
+		long[:3*maxLabel]: long[:3*maxLabel],
+	} {
+		if got := truncate(text); got != want {
+			test.Errorf("truncate(%q) = %q, want %q", text, got, want)
+		}
 	}
 }
 

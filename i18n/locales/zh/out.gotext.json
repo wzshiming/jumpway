@@ -2,19 +2,9 @@
     "language": "zh",
     "messages": [
         {
-            "id": "Daemon",
-            "message": "Daemon",
-            "translation": "开机启动"
-        },
-        {
             "id": "Keep Administrator Authorization",
             "message": "Keep Administrator Authorization",
             "translation": "保持管理员授权"
-        },
-        {
-            "id": "Manual Proxy",
-            "message": "Manual Proxy",
-            "translation": "手动代理"
         },
         {
             "id": "System Proxy",
@@ -40,11 +30,6 @@
             "id": "Proxy Mode",
             "message": "Proxy Mode",
             "translation": "代理模式"
-        },
-        {
-            "id": "Export Command",
-            "message": "Export Command",
-            "translation": "导出代理命令到剪切板"
         },
         {
             "id": "No enabled local rule",
@@ -82,9 +67,67 @@
             "translation": "远端"
         },
         {
-            "id": "Config",
-            "message": "Config",
-            "translation": "配置"
+            "id": "Open Web UI",
+            "message": "Open Web UI",
+            "translation": "打开网页配置"
+        },
+        {
+            "id": "Rules",
+            "message": "Rules",
+            "translation": "规则"
+        },
+        {
+            "id": "No rules",
+            "message": "No rules",
+            "translation": "没有规则"
+        },
+        {
+            "id": "{Running}/{Total} rules running",
+            "message": "{Running}/{Total} rules running",
+            "translation": "{Running}/{Total} 条规则运行中",
+            "placeholders": [
+                {
+                    "id": "Running",
+                    "string": "%[1]d",
+                    "type": "int",
+                    "underlyingType": "int",
+                    "argNum": 1,
+                    "expr": "running"
+                },
+                {
+                    "id": "Total",
+                    "string": "%[2]d",
+                    "type": "int",
+                    "underlyingType": "int",
+                    "argNum": 2,
+                    "expr": "total"
+                }
+            ]
+        },
+        {
+            "id": "Copy Proxy Command",
+            "message": "Copy Proxy Command",
+            "translation": "复制代理命令"
+        },
+        {
+            "id": "Settings",
+            "message": "Settings",
+            "translation": "设置"
+        },
+        {
+            "id": "Open Config Folder",
+            "message": "Open Config Folder",
+            "translation": "打开配置目录"
+        },
+        {
+            "id": "Open Log",
+            "message": "Open Log",
+            "translation": "打开日志"
+        },
+        {
+            "id": "Launch at Startup",
+            "message": "Launch at Startup",
+            "translation": "开机启动"
         },
         {
             "id": "Edit Config",
@@ -100,11 +143,6 @@
             "id": "Web UI",
             "message": "Web UI",
             "translation": "网页配置"
-        },
-        {
-            "id": "Log",
-            "message": "Log",
-            "translation": "日志"
         },
         {
             "id": "About",

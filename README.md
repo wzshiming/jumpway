@@ -10,12 +10,15 @@ A cross-platform proxy GUI client
 
 - [x] I18n
 - [x] System Tray
-    - [x] Power on
+    - [x] Status at a glance: the first line of the menu and the icon's tooltip tell how many rules run, the System Proxy, TUN and TPROXY selection, and the error of the last reload
+    - [x] Open the Web UI from the menu, or with a left click on the icon (Windows)
+    - [x] Rules submenu: a line per rule with its address and state; clicking it copies the address
+    - [x] Settings submenu: edit, reload or open the config folder, open the log, and launch at startup
     - [x] System proxy
     - [x] TUN entry: route this machine's traffic through a rule via a virtual network interface (macOS, Linux and Windows, see [TUN entry](#tun-entry))
     - [x] TPROXY entry: route this machine's traffic through a rule via the system packet filter (macOS, Linux and Windows, see [TPROXY entry](#tproxy-entry))
     - [x] Keep the administrator authorization of the TUN and TPROXY entries across restarts (see [Keep the administrator authorization](#keep-the-administrator-authorization))
-    - [x] Proxy export line to clipboard
+    - [x] Copy proxy command to clipboard
         - [x] Shell
         - [x] Shell git (`nc`)
         - [x] Cmd
