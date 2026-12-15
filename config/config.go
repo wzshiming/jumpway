@@ -209,7 +209,16 @@ type TUN struct {
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
 	// StrictRoutes, on Linux, takes the routes of the rules even where a route of the main table narrower than a default, such as a LAN's or a VPN's, would keep them.
 	StrictRoutes bool `yaml:"strict_routes,omitempty" json:"strict_routes,omitempty"`
+	// Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the
+	// system's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.
+	Stack string `yaml:"stack,omitempty" json:"stack,omitempty"`
 }
+
+// TUN stacks.
+const (
+	TUNStackGVisor = "gvisor"
+	TUNStackMixed  = "mixed"
+)
 
 // OverlayNetworks are the shared address space 100.64.0.0/10 and the IPv6 block of Tailscale, fd7a:115c:a1e0::/48, where Tailscale
 // and other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections to such a host, a hop

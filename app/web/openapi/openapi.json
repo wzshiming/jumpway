@@ -2977,6 +2977,10 @@
       },
       "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
      },
+     "stack": {
+      "type": "string",
+      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.\n"
+     },
      "strict_routes": {
       "type": "boolean",
       "description": "StrictRoutes, on Linux, takes the routes of the rules even where a route of the main table narrower than a default, such as a LAN's or a VPN's, would keep them.\n"
@@ -3019,6 +3023,10 @@
        }
       },
       "description": "Sets name sets of IPs and CIDRs the Rules match by name.\n"
+     },
+     "stack": {
+      "type": "string",
+      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.\n"
      },
      "strict_routes": {
       "type": "boolean",

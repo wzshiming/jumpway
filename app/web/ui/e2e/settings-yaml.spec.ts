@@ -820,6 +820,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	);
 	await expect(form.getByLabel('Sets', { exact: true })).toHaveValue('');
 	await expect(form.getByLabel('Route priority', { exact: true })).toHaveValue('');
+	await expect(form.getByLabel('Network stack', { exact: true })).toHaveValue('gvisor');
 	await expect(form.locator('[data-reset]')).toHaveCount(0);
 	await expect(unsaved(form)).toHaveCount(0);
 
@@ -837,13 +838,15 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	await mtu.fill('1400');
 	await form.getByLabel('Rules', { exact: true }).fill('pass->@office\nreject:quic\ntcp\nudp\n');
 	await form.getByLabel('Sets', { exact: true }).fill('office = 10.8.0.0/16');
+	await form.getByLabel('Network stack', { exact: true }).selectOption('mixed');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(writes(api)).toEqual(['PUT /apis/configs/tun']);
 	expect(api.tun).toEqual({
 		mtu: 1400,
 		rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
-		sets: { office: ['10.8.0.0/16'] }
+		sets: { office: ['10.8.0.0/16'] },
+		stack: 'mixed'
 	});
 
 	// A saved change can be reset as well: the default comes back and is no longer stored.
@@ -858,7 +861,8 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.tun).toEqual({
 		rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
-		sets: { office: ['10.8.0.0/16'] }
+		sets: { office: ['10.8.0.0/16'] },
+		stack: 'mixed'
 	});
 });
 

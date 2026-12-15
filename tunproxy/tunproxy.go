@@ -64,6 +64,8 @@ type Options struct {
 	// Reconfigure changes the routes of the open device for Capture.Update; nil means (*tun.Device).Reconfigure, which
 	// a device of package elevated has its helper carry out.
 	Reconfigure func(context.Context, *tun.Device, tun.Config) ([]string, error)
+	// Stack chooses what terminates the TCP connections of the device, see tun.Options.Stack; empty means tun.StackGVisor.
+	Stack tun.Stack
 	// UDPIdle ends a UDP session after this long without datagrams; 0 means 60s.
 	UDPIdle time.Duration
 	// DNS configures the flows to port 53, over UDP and TCP.
@@ -124,7 +126,7 @@ func Serve(ctx context.Context, opts Options) error {
 	if opts.Up != nil {
 		opts.Up(dev)
 	}
-	return tun.Serve(ctx, dev, handler, tun.Options{MTU: opts.Config.MTU})
+	return tun.Serve(ctx, dev, handler, tun.Options{MTU: opts.Config.MTU, Stack: opts.Stack})
 }
 
 // Capture is the device Serve serves, whose routes and rules change while its flows go on, see Update.

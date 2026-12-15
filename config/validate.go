@@ -279,6 +279,8 @@ func validateTUN(prefix string, tun TUN) error {
 		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
 	}
 	var families [2]bool
+	// peered tells whether an address's subnet holds another usable address, a peer the mixed stack needs.
+	peered := len(tun.Addresses) == 0
 	for index, address := range tun.Addresses {
 		prefixed, err := netip.ParsePrefix(address)
 		if err != nil || prefixed.Addr().Zone() != "" {
@@ -292,9 +294,21 @@ func validateTUN(prefix string, tun TUN) error {
 			return fmt.Errorf("%s.addresses[%d] %q is the second address of its family, one per family is allowed", prefix, index, address)
 		}
 		families[family] = true
+		if bits := prefixed.Bits(); (family == 0 && bits <= 30) || (family == 1 && bits <= 126) {
+			peered = true
+		}
 	}
 	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
 		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
+	}
+	switch tun.Stack {
+	case "", TUNStackGVisor:
+	case TUNStackMixed:
+		if !peered {
+			return fmt.Errorf("%s.stack %q needs an address whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
+		}
+	default:
+		return fmt.Errorf("%s.stack %q is unknown (gvisor or mixed)", prefix, tun.Stack)
 	}
 	return validateRules(prefix, tun.Rules, tun.Sets)
 }
