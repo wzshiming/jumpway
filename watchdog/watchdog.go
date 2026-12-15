@@ -24,9 +24,9 @@ type Probe struct {
 	Check func(ctx context.Context) error
 }
 
-// The timing of Run. A hung probe ends the process within Interval*Failures+Timeout of the last check that passed;
-// the systemd watchdog that package keepalive sets up waits longer, so that this panic, whose report names what hung,
-// comes first. A test of package keepalive checks it.
+// The timing of Run. A probe that fails every check ends the process within Interval*Failures+Timeout of the last
+// round that passed; the systemd watchdog that package keepalive sets up waits longer, so that this panic, whose
+// report names what hung, comes first. A test of package keepalive checks it.
 const (
 	// Interval is how often Run checks.
 	Interval = 30 * time.Second

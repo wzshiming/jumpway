@@ -15,13 +15,14 @@ func TestSystemdDropIn(t *testing.T) {
 	}
 }
 
-// systemd must wait longer than package watchdog takes to end a process whose checks fail, so that the watchdog's
-// panic, whose report names what hung, comes first.
+// systemd must wait longer than package watchdog takes to end a process with a probe that fails every check, so that
+// the watchdog's panic, whose report names what hung, comes first.
 func TestSystemdWatchdogOutlastsTheWatchdog(t *testing.T) {
-	// After the last check that passed told systemd that the process is alive, the watchdog checks Failures more
+	// After the last round that passed told systemd that the process is alive, the watchdog checks Failures more
 	// times, Interval apart, and the last check fails after Timeout at most.
 	ends := watchdog.Interval*watchdog.Failures + watchdog.Timeout
 	if systemdWatchdog <= ends {
-		t.Fatalf("systemd watchdog %v, want longer than the %v the watchdog takes to end a hung process", systemdWatchdog, ends)
+		t.Fatalf("systemd watchdog %v, want longer than the %v the watchdog takes to end a hung process",
+			systemdWatchdog, ends)
 	}
 }
