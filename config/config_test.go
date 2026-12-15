@@ -1879,3 +1879,79 @@ func TestDNSServers(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateRoute(t *testing.T) {
+	way := []bridgeconfig.Node{{LB: []string{"socks5://127.0.0.1:1080"}}}
+	valid := func() *Config {
+		return &Config{
+			Rules: []Rule{
+				{Name: "default", Listen: Listen{Port: 1087}, Forward: Forward{Way: way}},
+				{Name: "jp", Disabled: true, Listen: Listen{Port: 1089}, Forward: Forward{Way: way}},
+				{Name: "ssh", Listen: Listen{Port: 2222}, Forward: Forward{Host: "10.0.0.1", Port: 22}},
+			},
+			Route: Route{
+				Rules: []string{"reject->*.ads.example", "direct->@reserved,@no_proxy,@lan,geo:cn,*.cn", "jp->geo:jp", "us:tcp->asn:7018", "proxy"},
+				Sets:  map[string][]string{"lan": {"192.168.0.0/16"}},
+				Outbounds: map[string]Outbound{
+					"jp": {Rule: "jp"},
+					"us": {Way: way},
+				},
+			},
+		}
+	}
+	if err := Validate(valid()); err != nil {
+		t.Fatal(err)
+	}
+	for name, scenario := range map[string]struct {
+		change func(*Config)
+		want   string
+	}{
+		"unparsable route":      {func(c *Config) { c.Route.Rules = []string{"direct->geo:china"} }, "route.rules[0]"},
+		"unknown outbound":      {func(c *Config) { c.Route.Rules = []string{"eu->geo:de"} }, "not defined"},
+		"unknown set":           {func(c *Config) { c.Route.Rules = []string{"direct->@home"} }, "@home"},
+		"builtin outbound":      {func(c *Config) { c.Route.Outbounds["direct"] = Outbound{Way: way} }, "built in"},
+		"outbound name":         {func(c *Config) { c.Route.Outbounds["JP"] = Outbound{Way: way} }, "lower-case"},
+		"empty outbound":        {func(c *Config) { c.Route.Outbounds["eu"] = Outbound{} }, "neither"},
+		"rule and way":          {func(c *Config) { c.Route.Outbounds["eu"] = Outbound{Rule: "jp", Way: way} }, "both"},
+		"missing rule":          {func(c *Config) { c.Route.Outbounds["eu"] = Outbound{Rule: "eu"} }, "not a rule"},
+		"fixed target rule":     {func(c *Config) { c.Route.Outbounds["eu"] = Outbound{Rule: "ssh"} }, "fixed target"},
+		"bad way":               {func(c *Config) { c.Route.Outbounds["eu"] = Outbound{Way: []bridgeconfig.Node{{LB: []string{"bogus"}}}} }, "route.outbounds.eu.way"},
+		"bad set":               {func(c *Config) { c.Route.Sets["lan"] = []string{"lan"} }, "route.sets.lan"},
+		"routes of a forward":   {func(c *Config) { c.Rules[2].Forward.Routes = []string{"direct"} }, "only used by proxy rules"},
+		"bad rule routes":       {func(c *Config) { c.Rules[0].Forward.Routes = []string{"eu"} }, "rules[0].forward.routes[0]"},
+		"geo without databases": {func(c *Config) { c.IPLocation.Disabled = true }, "ip_location.disabled"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conf := valid()
+			scenario.change(conf)
+			err := Validate(conf)
+			if err == nil || !strings.Contains(err.Error(), scenario.want) {
+				t.Fatalf("Validate = %v, want an error about %q", err, scenario.want)
+			}
+		})
+	}
+	conf := valid()
+	conf.IPLocation.Disabled = true
+	conf.Route.Rules = []string{"direct->@reserved"}
+	conf.Rules[0].Forward.Routes = []string{"proxy"}
+	if err := Validate(conf); err != nil {
+		t.Fatalf("routes without geo need no databases: %v", err)
+	}
+}
+
+func TestRouteRulesOf(t *testing.T) {
+	route := Route{Rules: []string{"direct"}}
+	if got := route.RulesOf(Forward{}); !slices.Equal(got, []string{"direct"}) {
+		t.Fatal(got)
+	}
+	if got := route.RulesOf(Forward{Routes: []string{"proxy"}}); !slices.Equal(got, []string{"proxy"}) {
+		t.Fatal(got)
+	}
+	if !route.Resolves() {
+		t.Fatal("an unset resolve_domains does not resolve")
+	}
+	no := false
+	if (Route{ResolveDomains: &no}).Resolves() {
+		t.Fatal("resolve_domains: false resolves")
+	}
+}

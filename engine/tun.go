@@ -206,6 +206,8 @@ func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		NoIPv6:   policy.ip.DisableIPv6,
 		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
 		DNSReply: a.metrics.RecordDNS,
+		// The routes of domains match the server name or the Host the client sends first, as the address is an IP.
+		SniffDomains: policy.route.sniffs(rule.Forward),
 	}, nil
 }
 
@@ -221,6 +223,8 @@ func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, dire
 	}
 	via := *policy.dnsRule
 	metrics := a.metrics.Rule(via.Name)
+	// The queries follow the routes of dns.rule, never those of rule.
+	policy.liveRoute = policy.dnsRoute
 	dialer, err := a.buildDialer(ctx, via, metrics, policy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)

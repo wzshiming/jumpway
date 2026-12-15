@@ -50,7 +50,8 @@ A cross-platform proxy GUI client
     - [x] With that off, the proxy servers in the rules are still resolved (`resolve_proxy_hosts: false` turns this off too)
     - [x] The settings page shows whether the databases are downloading, ready, or failed and why
     - [x] Download the databases through a proxy rule's forward way (`ip_location.download_rule`), or directly honoring `HTTP(S)_PROXY`
-    - [ ] Geographic routing: pick a way by the target's country
+    - [x] Geographic routing: pick a way by the target's country or autonomous system (see [Routing](#routing))
+- [x] Routing: send each destination of a proxy rule through its own way, directly, through another way, or refuse it, by IP, CIDR, set, domain, country, autonomous system, port, network and source, on every proxy listener as on the TUN and TPROXY entries (see [Routing](#routing))
 - [x] Support multiple proxy protocols on a port [Any Proxy](https://github.com/wzshiming/anyproxy)
 - [x] Proxy protocol
     - [x] [SSH Proxy](https://github.com/wzshiming/sshproxy)
@@ -58,6 +59,80 @@ A cross-platform proxy GUI client
     - [x] [Socks4](https://github.com/wzshiming/socks4)
     - [x] [Socks5](https://github.com/wzshiming/socks5)
     - [x] [Shadow Socks](https://github.com/wzshiming/shadowsocks)
+
+## Routing
+
+The top-level `route` decides, for every connection and datagram a proxy rule dials, where it goes: through the rule's own forward way, directly from this machine, refused, or through another way, an outbound. It applies to every proxy rule (a rule that forwards to a fixed target dials only that target), whichever way the traffic comes in: its HTTP, SOCKS4, SOCKS5, SSH and Shadowsocks listener, the system proxy pointing at it, and the TUN or TPROXY entry it carries.
+
+```yaml
+route:
+  rules:                          # the first rule that matches decides; what none matches goes through the rule's own way
+    - reject->*.ads.example.com   # refuse a domain and every domain under it
+    - reject:udp->443             # refuse QUIC, so that browsers use HTTPS over TCP
+    - direct->@reserved           # private networks and loopback, from this machine
+    - direct->geo:cn,*.cn         # a country, by the IP location databases, and a domain suffix
+    - office->@office,*.corp.example.com
+    - jp:tcp->geo:jp,asn:2516     # TCP to Japan, or to the autonomous system 2516
+    - us<-192.168.1.50            # everything a client at 192.168.1.50 sends
+    - proxy                       # the rest through the rule's own way, which needs no rule as it is the default
+  sets:                           # named sets of IPs and CIDRs, as those of tproxy
+    office: [10.8.0.0/16]
+  outbounds:                      # the ways rules may name besides proxy, direct and reject
+    office:
+      rule: office-vpn            # the forward way of this proxy rule, which may be disabled
+    jp:
+      way:                        # a way of its own, written as a forward way
+        - lb: [socks5://jp.example.com:1080]
+    us:
+      way:
+        - lb: [ssh://user@us.example.com:22]
+  resolve_domains: true           # resolve a domain on this machine for the rules of addresses; true when absent
+```
+
+- Rule syntax: `OUTBOUND[:tcp|udp][->DESTINATIONS][<-SOURCES]`. `OUTBOUND` is `proxy` (the rule's own forward way, from this machine for a rule without one), `direct` (from this machine), `reject` (the dial fails, so the client gets the refusal of its protocol) or the name of an outbound. Without `:tcp` or `:udp` the rule matches both. `DESTINATIONS` and `SOURCES` are those of the [TPROXY rules](#tproxy-entry): IPs, CIDRs, ports and port ranges (`443`, `8000..8999`), networks with their port (`10.0.0.0/8:443`, `[2001:db8::1]:53`), domains (`example.com` matches that name alone, `*.example.com` the names under it; destinations only) and sets after `@`: `@reserved`, the blocks the IANA reserves, and those of `sets`. Destinations also take `geo:CC`, the country of ISO 3166-1 code `CC` (`geo:us`), and `asn:N`, the autonomous system `N` (`asn:13335`), where the [IP location](#feature) databases put the destination's address. Ports match the destination together with the rest: `jp:tcp->geo:jp,443` matches TCP to port 443 in Japan. A rule matches neither a protocol nor `@local`, since a proxy dials before its client sends anything.
+- Domains and addresses: a destination named by a domain, as an HTTP proxy or a SOCKS5 client resolving remotely sends it, matches the domain rules by its name. A rule of addresses (IPs, CIDRs, sets, `geo:` and `asn:`) resolves the domain on this machine, once per connection and only when such a rule is reached before another decides it, and matches it when any of its addresses matches; the answers are kept for a minute. That query bypasses the proxies and its answer may differ from what the proxy's exit resolves: with `resolve_domains: false`, the rules of addresses never match a domain. A destination named by an IP, as the TUN and TPROXY entries capture it, matches the rules of addresses, and the domain rules match the server name of TLS or the Host of HTTP: while the rule carrying the entry has domain routes, the entry reads them from the first bytes of each TCP connection, which waits up to 300 ms for a protocol whose server speaks first, such as SSH.
+- Countries and autonomous systems: a rule of `geo:` or `asn:` needs the IP location databases, which `ip_location.disabled: true` turns off (the config is refused then). A dial waits up to 5 seconds for them to tell where its destination is, as while they download for the first time, and then goes on as if no such rule matched; a private or otherwise reserved address is in no country. The databases download through `ip_location.download_rule`'s way without its routes.
+- Outbounds: an outbound is the forward way of a proxy rule (`rule`), even a disabled one, without that rule's routes and `no_proxy`, or a way of its own (`way`), each hop a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI as in a forward way. Their names are lower-case letters, digits, `-` and `_`, starting with a letter. Like a rule's own way, they follow the `NO_PROXY` and `ONLY_PROXY` environment variables, and retry a failed dial.
+- Order with `no_proxy`: `no_proxy` comes first: what it matches goes directly before the routes see it.
+- Per rule: `forward.routes` of a proxy rule replaces `route.rules` for that rule alone, with the same sets and outbounds; `routes: [proxy]` sends everything through its own way, as two listeners, a smart one and a global one, may want:
+    ```yaml
+    rules:
+      - name: global
+        listen: {port: 1089}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes: [proxy]
+    ```
+- Routers behind entries: a rule may listen on an in-process channel (`listen.virtual`) and route, while plain entries forward to it raw (`forward.virtual`), as a router shared by several listeners; several routers, each with its own `forward.routes`, decide independently. The channel carries the entry's client to the router, so the router's `<-SOURCES` routes match the client's address and its statistics show the client and its process, as the entry's do:
+    ```yaml
+    rules:
+      - name: lan-entry               # no routes: a raw forward into the router
+        listen: {host: 0.0.0.0, port: 1087}
+        forward: {virtual: router}
+      - name: local-entry
+        listen: {host: 127.0.0.1, port: 1088}
+        forward: {virtual: router}
+      - name: router                  # serves the proxy protocols the entries' clients speak, and routes
+        listen: {virtual: router}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes:
+            - reject<-192.168.1.13     # one device of the LAN is refused
+            - direct->@reserved
+            - direct<-127.0.0.1       # this machine's own clients go directly
+            - proxy
+      - name: global-router           # a second router, independent of the first
+        listen: {virtual: global}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes: [proxy]
+    ```
+    A SOCKS5 client of an entry gets UDP as well: the router answers its UDP ASSOCIATE with the address the client reached the entry at, where the router's relay socket receives its datagrams, which then follow the router's `udp` options and routes like those of any listener (see [SOCKS5 UDP](#socks5-udp)). A router on a channel can also carry the TUN or the TPROXY entry, whose flows go to its routes with their own destination and client: select it in the tray, or with `capture: {mode: tun, rule: router}`.
+- UDP: the datagrams of a rule whose routes send anything elsewhere than its own way are dialed per destination by default, a TUN or TPROXY session's and, once `udp.mode` is set, a SOCKS5 association's alike, so that each destination follows the routes, as with `no_proxy` (see [SOCKS5 UDP](#socks5-udp)); `udp.nat: full-cone` keeps one association for a session, which follows the routes of its first destination alone.
+- DNS: the queries the TUN and TPROXY entries send through the way of `dns.rule` follow that rule's routes, as its own connections do, not those of the rule carrying the entry; `dns.direct` sends them from this machine.
+- Changes: a running proxy rule takes changed routes, sets, outbounds and their ways in place: the connections it carries go on and the next ones follow the new routes; an outbound whose way did not change keeps its connections to its hops, such as an SSH session. A rule restarts only when its routes start or stop sending anything elsewhere than its own way, which its UDP follows, or, for the rule carrying the TUN or TPROXY entry, start or stop matching domains, which the entry then reads; a `no_proxy` change still restarts every proxy rule. The log tells, for each connection a route decides, which route matched, where it went, and the domain, address and country it matched by.
+- Web UI: Settings → Routing edits the routes, sets, outbounds and `resolve_domains`, and checks where a destination goes, by the global routes or a proxy rule's, before saving; the editor of a proxy rule edits its own `forward.routes` under Routing.
+- Check: `POST /apis/configs/route/decide` with `{"rule": "default", "address": "www.example.com:443"}` tells where the routes of the rule `default` (the global routes without `rule`) send a destination, without dialing it: the route that matched, the outbound and its way, the addresses the domain resolved to and the country. `network` (`tcp` or `udp`), `domain` (the name a captured client asks for an IP address), `source` (`ip:port`) and `route` (unsaved route settings) are optional. `GET` and `PUT /apis/configs/route` read and replace the route settings.
 
 ## SOCKS5 UDP
 
@@ -80,7 +155,7 @@ udp:
 Like the System Proxy, the TUN entry is chosen at runtime from the tray (macOS, Linux and Windows): this machine's traffic enters a TUN virtual network interface and TCP connections go to their destination through the selected rule's way.
 The TUN implementation lives in [github.com/wzshiming/tun](https://github.com/wzshiming/tun).
 
-- Select: the tray's TUN submenu, next to System Proxy, has an Off entry and one entry per enabled rule; rules with a remote listen (`listen.way`) or a virtual listen (`listen.virtual`) are not offered. The submenu appears on macOS, Linux and Windows. Turning the TUN entry on or off (Off to a rule or back) restarts every enabled rule, because their bypass routing changes; switching from one rule to another restarts only those two rules, and the previous rule's device closes. The choice is saved to the configuration as `capture: {mode: tun, rule: NAME}` (Off removes it), so JumpWay starts with it; without `capture` the entry is Off. A selected rule that is deleted, disabled, or made remote or virtual turns the entry Off, and it stays Off, though `capture` still names the rule, until `capture` changes or the rule is selected again; a `capture` that names a rule that cannot carry the entry yet, as one edited into the file, turns the entry on once the rule can. The Web UI reads and sets it at `/apis/configs/capture`.
+- Select: the tray's TUN submenu, next to System Proxy, has an Off entry and one entry per enabled rule; rules with a remote listen (`listen.way`) are not offered; a rule on an in-process channel (`listen.virtual`) is, as the router of [Routing](#routing) behind its entries. The submenu appears on macOS, Linux and Windows. Turning the TUN entry on or off (Off to a rule or back) restarts every enabled rule, because their bypass routing changes; switching from one rule to another restarts only those two rules, and the previous rule's device closes. The choice is saved to the configuration as `capture: {mode: tun, rule: NAME}` (Off removes it), so JumpWay starts with it; without `capture` the entry is Off. A selected rule that is deleted, disabled, or made remote turns the entry Off, and it stays Off, though `capture` still names the rule, until `capture` changes or the rule is selected again; a `capture` that names a rule that cannot carry the entry yet, as one edited into the file, turns the entry on once the rule can. The Web UI reads and sets it at `/apis/configs/capture`.
 - Authorization: unless JumpWay runs as root (elevated on Windows), opening the TUN asks for administrator authorization (an `osascript` prompt on macOS, polkit's `pkexec` on Linux, a UAC prompt on Windows through [github.com/wzshiming/elevate](https://github.com/wzshiming/elevate)). On macOS and Linux it is used only to run `jumpway tun-helper` as root, which creates and configures the interface, hands it to JumpWay and exits; nothing is installed unless you install the privileged service. On Windows the UAC prompt runs `jumpway tun-helper`, which creates a Wintun adapter and relays packets to JumpWay over a loopback connection while the TUN is open; an elevated JumpWay opens the adapter directly. So the prompt appears every time the TUN entry is opened, not only the first, unless the privileged service keeps the authorization (see [Keep the administrator authorization](#keep-the-administrator-authorization)).
 - Capture: the TUN entry takes the rules of `tun.rules`, in the syntax of the TPROXY rules (see TPROXY entry), and generates its routes from them: it routes into the TUN every destination a rule may capture or reject, less those an earlier rule lets through whatever the traffic to them is, as `pass->@reserved` does, when they are wide (IPv4 prefixes of at most 16 bits, IPv6 ones of at most 48: a narrower one, such as a single `no_proxy` address, stays routed, since cutting it out would take a route per bit, and JumpWay lets its flows through off the TUN), of the families of `addresses` but the blocks no route reaches (loopback, link-local and multicast; the NAT64 prefixes within `::/8` stay routed). JumpWay then decides each flow the routes take by what else the rules match, its network, ports, sources, protocol and domain: a flow a rule captures goes through the rule's way, one a rule passes, or that no rule matches, leaves directly off the TUN, and one a rule rejects is refused. By default the rules let the blocks of overlay networks such as Tailscale through, the shared address space `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, whose own interfaces route them, so that JumpWay's connections to such hops and to MagicDNS at 100.100.100.100 leave through them, and the IP and CIDR entries of `no_proxy` (`list`, the variables named in `from_env` such as `NO_PROXY`, and `from_file`), and capture every other TCP connection and UDP flow, so the TUN routes every destination but those (see Device options to change them). A route of the main table narrower than a default one, such as the LAN's or a VPN's, keeps its destinations out of the TUN unless `strict_routes` is set on Linux. JumpWay's own connections, including those to the rule's hops, escape the TUN by binding the physical interface (see Limits). Host and domain entries of `no_proxy` cannot become routes and do not apply to TUN traffic. The interface and its routes disappear when you choose Off, select another rule, or JumpWay exits.
 - Stack: `tun.stack` chooses what terminates the flows the TUN captures, one of the two stacks of [github.com/wzshiming/tun](https://github.com/wzshiming/tun). `gvisor`, the default, handles TCP, UDP and ICMP in a gVisor netstack inside JumpWay. `mixed` hands each TCP connection to this machine's own TCP, through a listener on the TUN's address, so it gets the system's congestion control, buffers and offloads, often faster for bulk transfers, and keeps UDP and ICMP in gVisor; JumpWay still decides each connection before the system sees its SYN. `mixed` needs an address of the TUN whose subnet holds another address, an IPv4 one of `/30` or wider or an IPv6 one of `/126` or wider, as the defaults are; a family without one stays on gVisor. The Settings page of the Web UI sets it as Network stack.

@@ -14,6 +14,7 @@ import type {
 	Snapshot,
 	Stats,
 	Status,
+	Route,
 	TPROXY,
 	TPROXYExplanation,
 	TUN,
@@ -557,6 +558,9 @@ export const ipFixture: IP = {};
 // No tun nor tproxy key: every TUN and TPROXY setting is the default.
 export const tunFixture: TUN = {};
 export const tproxyFixture: TPROXY = {};
+
+// No route key: no routes, every proxy rule dials through its own way.
+export const routeFixture: Route = {};
 
 // The defaults of JumpWay on Linux, as GET /defaults reports them.
 export const defaultsFixture: Defaults = {

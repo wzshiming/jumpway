@@ -108,6 +108,8 @@ func (a *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
 	}
 	return a.geoDownload.use(key, func(ctx context.Context) (bridge.Dialer, error) {
 		log.Info("IP location databases download through a rule", "rule", rule.Name)
+		// Through the rule's own way: routes of countries would wait for the very databases being downloaded.
+		policy.route = nil
 		return a.buildDialer(ctx, rule, rs, policy)
 	})
 }

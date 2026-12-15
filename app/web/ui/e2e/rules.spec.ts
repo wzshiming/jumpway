@@ -1423,12 +1423,14 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/#/rules/lab');
 	await expect(heading(page)).toHaveText('lab');
-	// General carries name, switch and what the rule does; the route follows, then the entry and the exit chain.
+	// General carries name, switch and what the rule does; the route follows, then the entry, the exit chain
+	// and, for a proxy rule, its routing.
 	await expect(form(page).locator('.band > .band-title')).toHaveText([
 		'General',
 		'Route',
 		'Entry',
-		'Exit chain'
+		'Exit chain',
+		'Routing'
 	]);
 	await expect(general.getByLabel('Rule name', { exact: true })).toHaveValue('lab');
 	await expect(general.getByRole('switch', { name: 'Enabled' })).not.toBeChecked();

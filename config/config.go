@@ -28,6 +28,10 @@ type Config struct {
 	TUN TUN `yaml:"tun,omitempty" json:"tun,omitempty,omitzero"`
 	// TPROXY is the packet filter capture the TPROXY entry installs.
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
+	// Route decides, by the destination of each connection or datagram, where the proxy rules send it: through their own
+	// way, directly, refused, or through one of its outbounds. It applies to every proxy rule, the TUN and TPROXY entries they
+	// carry included, unless the rule's forward.routes replaces its rules.
+	Route Route `yaml:"route,omitempty" json:"route,omitempty,omitzero"`
 	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
 	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
 	// Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture
@@ -151,6 +155,45 @@ type Forward struct {
 	Port    uint32              `yaml:"port,omitempty" json:"port,omitempty"`
 	Virtual string              `yaml:"virtual,omitempty" json:"virtual,omitempty"`
 	Way     []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
+	// Routes, of a proxy rule, replace the rules of the global route for this rule alone, its sets and outbounds kept;
+	// ["proxy"] sends everything through Way. Empty follows the global route.
+	Routes []string `yaml:"routes,omitempty" json:"routes,omitempty"`
+}
+
+// Route is where the proxy rules send what they dial, by its destination, see package routing for the syntax of Rules:
+// OUTBOUND[:tcp|udp][->DESTINATIONS][<-SOURCES], OUTBOUND being proxy (the rule's own way), direct, reject or a name of
+// Outbounds, and DESTINATIONS those of the TPROXY rules plus geo:CC, the country CC, and asn:N, the autonomous system N.
+// The first rule that matches decides; what none matches goes through the rule's own way.
+type Route struct {
+	// Rules decide, in their order, where the traffic goes.
+	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
+	// Sets name sets of IPs and CIDRs the Rules match by name, as those of the TPROXY rules; @reserved and @no_proxy, the
+	// IP and CIDR entries of no_proxy, are always there.
+	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
+	// Outbounds name the ways the Rules may send the traffic through, besides proxy, direct and reject.
+	Outbounds map[string]Outbound `yaml:"outbounds,omitempty" json:"outbounds,omitempty"`
+	// ResolveDomains resolves, on this machine, a destination named by its domain for the rules that match addresses:
+	// networks, sets, countries and autonomous systems; false matches such a destination by its domain alone. Unset means true.
+	ResolveDomains *bool `yaml:"resolve_domains,omitempty" json:"resolve_domains,omitempty"`
+}
+
+// Resolves tells whether the routes resolve the domains of the destinations, see ResolveDomains.
+func (r Route) Resolves() bool { return r.ResolveDomains == nil || *r.ResolveDomains }
+
+// RulesOf are the route rules of the proxy rule forward: its own, else the global ones.
+func (r Route) RulesOf(forward Forward) []string {
+	if len(forward.Routes) != 0 {
+		return forward.Routes
+	}
+	return r.Rules
+}
+
+// Outbound is a way the route rules may send traffic through: the forward way of the proxy rule Rule, or Way.
+type Outbound struct {
+	// Rule names a proxy rule whose forward way the traffic goes through, whatever its own routes and no_proxy say.
+	Rule string `yaml:"rule,omitempty" json:"rule,omitempty"`
+	// Way is the way the traffic goes through, as a forward way.
+	Way []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
 }
 
 // UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.
@@ -416,7 +459,7 @@ type TPROXY struct {
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
 }
 
-// Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual
+// Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled or remote
 // carries none: the entry stays off until the rule can carry it again or another is selected.
 type Capture struct {
 	// Mode is tun or tproxy; empty turns both entries off.

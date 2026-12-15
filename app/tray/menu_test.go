@@ -366,15 +366,15 @@ func TestBuildMenuTUNItems(test *testing.T) {
 	}
 	tunSupported = func() bool { return true }
 	app.buildMenu()
-	// Remote and virtual rules cannot carry the TUN.
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "database", "alpha", "database", "socks")
+	// Remote rules cannot carry the TUN; a rule on an in-process channel can, as a router behind entries.
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "database", "alpha", "database", "socks", "virtual")
 	state.set(func(s *engine.Snapshot) { s.TUNRule = "" })
 	app.updateStatus()
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks", "virtual")
 	// A selection the menu does not list checks Off.
 	state.set(func(s *engine.Snapshot) { s.TUNRule = "remote" })
 	app.updateStatus()
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks", "virtual")
 }
 
 func TestBuildMenuTPROXYItems(test *testing.T) {

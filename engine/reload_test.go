@@ -37,6 +37,7 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/routing"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
 	"github.com/wzshiming/shadowsocks"
@@ -1132,7 +1133,8 @@ func TestReloadVirtualEndpoints(test *testing.T) {
 		return snapshot.Rules[0].Connections[0].Stats.Down == int64(len(payload)) && snapshot.Rules[1].Connections[0].Stats.Down == int64(len(payload))
 	})
 	entry, exit := snapshot.Rules[0].Connections[0], snapshot.Rules[1].Connections[0]
-	if entry.Client != client || entry.Target != "virtual://x" || exit.Client != "virtual://x" || exit.Target != target.Addr().String() {
+	// The exit sees the entry's client through the channel, for its routes and the process the statistics attribute.
+	if entry.Client != client || entry.Target != "virtual://x" || exit.Client != client || exit.Target != target.Addr().String() {
 		test.Fatalf("entry = %+v, exit = %+v, want client %q and target %q", entry, exit, client, target.Addr().String())
 	}
 	if len(snapshot.Rules[0].Targets) != 1 || snapshot.Rules[0].Targets[0].Address != "virtual://x" || snapshot.Rules[0].Targets[0].Stats.Total != 1 {
@@ -1243,8 +1245,8 @@ func TestReloadVirtualProxyExit(test *testing.T) {
 				return len(snapshot.Rules) == 2 && len(snapshot.Rules[1].Connections) == 1 && snapshot.Rules[1].Connections[0].Stats.Down == int64(len(payload))
 			})
 			live := snapshot.Rules[1].Connections[0]
-			if live.Client != "virtual://x" || live.Target != target.Addr().String() || live.Via != "" {
-				test.Fatalf("exit connection = %+v, want client virtual://x and target %q", live, target.Addr().String())
+			if live.Client != connection.LocalAddr().String() || live.Target != target.Addr().String() || live.Via != "" {
+				test.Fatalf("exit connection = %+v, want client %s and target %q", live, connection.LocalAddr(), target.Addr().String())
 			}
 		})
 	}
@@ -1384,7 +1386,7 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
+	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), routeHosts: routing.NewHostCache(nil, routeHostTTL, routeHostCacheSize), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
 	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), metrics.NewHandler(app.metrics))
 	go func() {

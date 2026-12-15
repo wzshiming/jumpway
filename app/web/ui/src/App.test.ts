@@ -117,6 +117,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/web-ui',
 		'#/settings/ip',
 		'#/settings/no-proxy',
+		'#/settings/routing',
 		'#/settings/udp',
 		'#/settings/dns',
 		'#/settings/tun',
@@ -135,6 +136,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'Web UI',
 		'IP',
 		'No proxy',
+		'Routing',
 		'UDP',
 		'DNS',
 		'TUN',
@@ -144,7 +146,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(8);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(9);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -346,6 +348,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'Web UI',
 		'IP',
 		'\u4e0d\u8d70\u4ee3\u7406',
+		'\u8def\u7531',
 		'UDP',
 		'DNS',
 		'TUN',
@@ -383,6 +386,7 @@ const NAV_LABELS = [
 	'Web UI',
 	'IP',
 	'No proxy',
+	'Routing',
 	'UDP',
 	'DNS',
 	'TUN',
@@ -464,6 +468,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'Web UI',
 		'IP',
 		'\u4e0d\u8d70\u4ee3\u7406',
+		'\u8def\u7531',
 		'UDP',
 		'DNS',
 		'TUN',

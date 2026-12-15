@@ -729,7 +729,69 @@ export const en = {
 	'inspect.noRules': 'None',
 	'inspect.rulesFailed': 'The rules could not be loaded.',
 	'inspect.notResolved': 'Not resolved on this machine yet',
-	'inspect.balanced': 'Connections are spread across these proxies.'
+	'inspect.balanced': 'Connections are spread across these proxies.',
+	'settingsSection.routing': 'Routing',
+	routingIntro:
+		"Where the proxy rules send what they dial, by its destination: through the rule's own way (proxy), directly (direct), refused (reject) or through an outbound. The first route that matches decides; what none matches goes the rule's own way. No proxy applies first.",
+	routeRules: 'Routes',
+	routeRulesHelp:
+		'One route per line, as outbound[:tcp|udp][->destinations][<-sources], such as direct->geo:cn,*.cn, reject:udp->443 or office->@office. The outbound is proxy, direct, reject or an outbound below. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains (example.com, *.example.com), sets after @ (@reserved, @no_proxy and those beside), and, for destinations, geo:CC (a country) and asn:N (an autonomous system), by the IP location databases. Proxy rules without routes of their own use these.',
+	routeSets: 'Sets',
+	routeSetsHelp:
+		'Named sets of IPs and CIDRs for the routes, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',
+	routeOutbounds: 'Outbounds',
+	routeOutboundsHelp:
+		'Ways the routes may send traffic through besides proxy, direct and reject: the forward way of a proxy rule, even a disabled one, or a way of its own. Names are lower-case letters, digits, - and _, starting with a letter.',
+	routeNoOutbounds:
+		"No outbounds: the routes send traffic through the rule's own way, directly or nowhere.",
+	addOutbound: 'Add outbound',
+	removeOutbound: 'Remove outbound {name}',
+	outboundName: 'Name',
+	outboundKind: 'Goes through',
+	'outboundKind.rule': 'A proxy rule',
+	'outboundKind.way': 'Its own way',
+	outboundRule: 'Proxy rule',
+	outboundRuleHelp:
+		"The traffic goes through this rule's forward way, whatever its own routes and No proxy say.",
+	outboundRuleChoose: 'Choose a proxy rule',
+	outboundWay: 'Way',
+	outboundWayHelp:
+		'One hop per line, from this machine outward; separate the URLs of a load-balanced hop with |.',
+	outboundNameRequired: 'Name the outbound.',
+	outboundNameBuiltin: 'proxy, direct and reject are taken.',
+	outboundNameTaken: 'Another outbound has this name.',
+	outboundRuleRequired: 'Choose a proxy rule.',
+	outboundWayRequired: 'Enter at least one hop.',
+	routeResolveDomains: 'Resolve domains for the routes of addresses',
+	routeResolveDomainsHint:
+		'A destination named by a domain is resolved on this machine when a route of IPs, CIDRs, sets, countries or autonomous systems is reached, and matches it when any of its addresses does. Off, those routes never match a domain.',
+	routeCheck: 'Check a destination',
+	routeCheckHelp:
+		'Where the routes above, saved or not, send a destination, without connecting to it.',
+	routeCheckRule: 'Routes of',
+	routeCheckGlobal: 'Global routes',
+	routeCheckNetwork: 'Network',
+	routeCheckAddress: 'Destination',
+	routeCheckDomain: 'Sniffed domain',
+	routeCheckSource: 'Client',
+	routeCheckRun: 'Check',
+	routeCheckAddressRequired: 'Enter a destination as host:port.',
+	'routeOutbound.proxy': "proxy: the rule's own way",
+	'routeOutbound.direct': 'direct: from this machine',
+	'routeOutbound.reject': 'reject: refused',
+	routeDecisionOutbound: 'Goes',
+	routeDecisionRoute: 'Matched',
+	routeDecisionNone: "No route: the rule's own way",
+	routeDecisionVia: 'Through',
+	routeDecisionDomain: 'Domain',
+	routeDecisionAddrs: 'Addresses',
+	routeDecisionLocation: 'Location',
+	routeDecisionResolveError: 'Not resolved',
+	ruleRoutes: 'Routing',
+	ruleRoutesHelp:
+		'Where this rule sends what it dials, by its destination, in place of the global routes. One route per line, as in the Routing settings.',
+	ruleRoutesHint:
+		'Leave empty to use the global routes of {link}; proxy alone sends everything through the exit chain.'
 };
 
 export type MessageKey = keyof typeof en;

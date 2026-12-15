@@ -1057,3 +1057,29 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 		})
 	}
 }
+
+// TestHandlerSniffsTheDomainOfTCPForTheDialer hands the dialer the Host an HTTP client sends, with SniffDomains alone.
+func TestHandlerSniffsTheDomainOfTCPForTheDialer(test *testing.T) {
+	for _, sniffs := range []bool{false, true} {
+		test.Run(fmt.Sprint("sniff=", sniffs), func(test *testing.T) {
+			domains := make(chan string, 1)
+			dialer := netflow.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+				domains <- netflow.Domain(ctx)
+				return nil, errors.New("not dialed")
+			})
+			flow := ttNewFlow("tcp", "192.0.2.1:80")
+			client, server := net.Pipe()
+			flow.conn = server
+			go io.WriteString(client, "GET / HTTP/1.1\r\nHost: www.example.com\r\n\r\n")
+			test.Cleanup(func() { client.Close() })
+			ttServeFlow(test, Handler(Options{Dialer: dialer, SniffDomains: sniffs}), flow)
+			want := ""
+			if sniffs {
+				want = "www.example.com"
+			}
+			if got := ttWithin(test, domains, "a dial"); got != want {
+				test.Fatalf("the dial's ctx carries the domain %q, want %q", got, want)
+			}
+		})
+	}
+}

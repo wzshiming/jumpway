@@ -13,6 +13,9 @@ import type {
 	ObservedReport,
 	ProcessReport,
 	RawConfig,
+	Route,
+	RouteDecision,
+	RouteQuery,
 	Rule,
 	Snapshot,
 	Status,
@@ -133,6 +136,11 @@ export const configsApi = {
 	getNoProxy: (signal?: AbortSignal) => request<NoProxy>(CONFIGS + '/no-proxy', { signal }),
 	updateNoProxy: (noProxy: NoProxy, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/no-proxy', { method: 'PUT', body: noProxy, signal }),
+	getRoute: (signal?: AbortSignal) => request<Route>(CONFIGS + '/route', { signal }),
+	updateRoute: (route: Route, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/route', { method: 'PUT', body: route, signal }),
+	decideRoute: (query: RouteQuery, signal?: AbortSignal) =>
+		request<RouteDecision>(CONFIGS + '/route/decide', { method: 'POST', body: query, signal }),
 	getIPLocation: (signal?: AbortSignal) =>
 		request<IPLocation>(CONFIGS + '/ip-location', { signal }),
 	updateIPLocation: (ipLocation: IPLocation, signal?: AbortSignal) =>

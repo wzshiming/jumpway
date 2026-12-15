@@ -59,6 +59,10 @@ func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (api.TUNExplanation, er
 	return api.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: api.ProcessRules{Rules: []api.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []api.ProcessSet{}}}, nil
 }
 
+func (fake *fakeRuntime) DecideRoute(query api.RouteQuery) (api.RouteDecision, error) {
+	return api.RouteDecision{Index: -1, Outbound: "proxy"}, nil
+}
+
 func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
 	fake.explained = append(fake.explained, settings)
 	return api.TPROXYExplanation{
