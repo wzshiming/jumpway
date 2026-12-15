@@ -130,6 +130,7 @@ func Exec(command string) {
 	}
 }
 
+// Install installs the OS service, unless it is installed, and keeps its restart behaviour current.
 func Install() {
 	svc, err := globalDaemon()
 	if err != nil {
@@ -219,6 +220,7 @@ func stopService() {
 	log.Info("daemon stop", "status", "stopped")
 }
 
+// Remove uninstalls the OS service.
 func Remove() {
 	svc, _, err := lookup()
 	if err != nil {

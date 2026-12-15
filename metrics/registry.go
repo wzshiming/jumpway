@@ -18,6 +18,7 @@ import (
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
+// Role tells the two ways of a rule apart: the way its listener is reached through and the way it forwards through.
 type Role int
 
 const (
@@ -25,8 +26,11 @@ const (
 	Forward
 )
 
+// MaxTargets is how many targets a rule keeps counting; a new one beyond it evicts the least recently active,
+// idle ones first.
 const MaxTargets = 1000
 
+// Registry holds the counters of every enabled rule and the connections they carry.
 type Registry struct {
 	mu        sync.RWMutex
 	nextID    atomic.Uint64
@@ -40,6 +44,7 @@ type Registry struct {
 	hosts     hosts
 }
 
+// Rule is the counters of one rule: its own, those of each hop of its ways, and those of its targets.
 type Rule struct {
 	registry       *Registry
 	name           string
@@ -115,6 +120,7 @@ type live struct {
 	conn io.Closer
 }
 
+// NewRegistry is an empty registry; Sync adds the rules and Run keeps the rates current.
 func NewRegistry() *Registry {
 	now := time.Now()
 	return &Registry{
@@ -211,12 +217,14 @@ func (r *Registry) TUNAddresses() []netip.Addr {
 	return addresses
 }
 
+// Rule is the counters of the named rule, nil unless Sync installed it.
 func (r *Registry) Rule(name string) *Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.rules[name]
 }
 
+// Disconnect closes the live connection id.
 func (r *Registry) Disconnect(id uint64) error {
 	r.mu.RLock()
 	entry := r.live[id]
@@ -227,6 +235,7 @@ func (r *Registry) Disconnect(id uint64) error {
 	return entry.conn.Close()
 }
 
+// WrapListener counts the connections accepted from inner in the rule's own stats.
 func (r *Rule) WrapListener(inner net.Listener) net.Listener {
 	return &listener{Listener: inner, count: r.count}
 }
@@ -236,6 +245,7 @@ func (r *Rule) WrapConn(inner net.Conn) net.Conn {
 	return newConn(inner, r.count, true).exposed()
 }
 
+// HopWrapper counts the dials of each hop of the role's way, as a proxy.HopWrapper.
 func (r *Rule) HopWrapper(role Role) func(index int, url string, d bridge.Dialer) bridge.Dialer {
 	return func(index int, raw string, inner bridge.Dialer) bridge.Dialer {
 		count, url := r.hopCounter(role, index, raw)
@@ -285,6 +295,7 @@ func (r *Rule) target(key targetKey) *counter {
 	return count
 }
 
+// Reset zeroes every counter and drops the targets no live connection uses.
 func (r *Registry) Reset() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -312,6 +323,7 @@ func (r *Registry) Reset() {
 	}
 }
 
+// Run updates the rates every second until ctx is done.
 func (r *Registry) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()

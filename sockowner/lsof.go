@@ -1,3 +1,6 @@
+// The lsof parser is built on every platform, not just macOS, so that the
+// tests cover it everywhere.
+
 package sockowner
 
 import (
