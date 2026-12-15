@@ -1,15 +1,20 @@
 import { text } from './format';
 import { t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
+import { cardState, type RuleCardState } from './status.svelte';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel, type TrafficKey } from './traffic';
 import {
 	list,
+	type Hop,
 	type Nullable,
 	type Rule,
 	type RuleStats,
 	type RuleStatus,
-	type Target
+	type Target,
+	type WayHop,
+	type WayNode
 } from './types';
+import { normalizeWay } from './way';
 
 export interface StatsRow {
 	name: string;
@@ -48,6 +53,24 @@ export function buildRows(
 		runtime: runtimeOf.get(name) ?? null,
 		entry: entryOf.get(name) ?? null
 	}));
+}
+
+// The status chip of a row: the configuration wins, then the runtime entry, if the server has one yet.
+export function statsChip(row: StatsRow): { state: RuleCardState; label: string } {
+	const state = cardState(row.rule ?? {}, row.runtime);
+	if (state === 'disabled') return { state, label: t('disabled') };
+	if (state === 'unknown') return { state, label: t('checking') };
+	return { state, label: t(state, { attempt: row.runtime?.attempt ?? 0 }) };
+}
+
+// Hops the server has seen carry the statistics; the configured way is the fallback.
+export function statsWayOf(hops: Nullable<Hop[]>, configured: Nullable<WayNode[]>): WayHop[] {
+	const seen = list(hops)
+		.slice()
+		.sort((left, right) => left.index - right.index);
+	return seen.length
+		? seen.map((hop) => ({ lb: list(hop.urls).map((entry) => entry.url) }))
+		: normalizeWay(configured);
 }
 
 const activeAt = (target: Target): number => {
