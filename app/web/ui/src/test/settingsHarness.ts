@@ -369,8 +369,10 @@ export const unloadArmed = () => {
 };
 
 // Binds the entries of `binding` (getters and setters over the calling file's own `let`s) into
-// `settings`, then gives every test of that file a fresh stub and a clean page.
+// `settings`, then gives every test of that file a fresh stub and a clean page. Bindings left by
+// another file that shares this module (when test isolation is off) are dropped first.
 export function useSettingsHarness(binding: Partial<SettingsState>) {
+	for (const key of Object.keys(settings)) delete settings[key as keyof SettingsState];
 	Object.defineProperties(settings, Object.getOwnPropertyDescriptors(binding));
 
 	beforeEach(() => {
