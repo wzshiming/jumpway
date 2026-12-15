@@ -99,8 +99,8 @@ github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 h1:ZhwlrX3hTA1GSXWk
 github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34/go.mod h1:IuWwrXpdEynfSvLp2xlO21WAHj6br/6viw/Ldj4+MZ4=
 github.com/wzshiming/cmux v0.6.0 h1:i34f+hji3t4EMCzlrh5EWABAgqGiLR4KUDeBJMYZQJg=
 github.com/wzshiming/cmux v0.6.0/go.mod h1:cgztgIWrS2ZgytQkewWZbqezFyZjDerc+sDqOE9mFX4=
-github.com/wzshiming/elevate v0.0.0-20261215101759-683744d4d24a h1:ZF4Na7CDUmeI2EV5H18vI5EedcqFz5smixsnJNDwHMY=
-github.com/wzshiming/elevate v0.0.0-20261215101759-683744d4d24a/go.mod h1:iSn1wBBj9fcPbshQaEAOUiSpBvWKz3pxfwLTVX7VuA0=
+github.com/wzshiming/elevate v0.0.0-20261215102954-d2c765f21bee h1:FHf8rnYbKUd0AtwVqUS52i7L8/T3Sw77gGBPWRPlwW0=
+github.com/wzshiming/elevate v0.0.0-20261215102954-d2c765f21bee/go.mod h1:iSn1wBBj9fcPbshQaEAOUiSpBvWKz3pxfwLTVX7VuA0=
 github.com/wzshiming/hostmatcher v0.0.3 h1:+JYAq6vUZXDEQ1Ipfdc/D7HmaIMngcc71ftonyCQVQk=
 github.com/wzshiming/hostmatcher v0.0.3/go.mod h1:F04RIvIWEvOIrIKOlQlMuR8vQMKAVf2YhpU6l31Wwz4=
 github.com/wzshiming/httpcache v0.4.0 h1:PXJ7Tndytvhe9NSGREZ2VhV6EFuvvBpP97qRPGBYc9w=
