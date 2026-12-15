@@ -10,6 +10,9 @@ import (
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
+// processLookupTimeout bounds the socket owner lookup a snapshot waits for.
+const processLookupTimeout = 2 * time.Second
+
 type liveConn struct {
 	id   uint64
 	rule *Rule
@@ -63,7 +66,7 @@ func (r *Registry) resolveProcesses() {
 		return
 	}
 	defer r.resolving.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), processLookupTimeout)
 	owners, _ := lookup(ctx)
 	cancel()
 	r.mu.Lock()

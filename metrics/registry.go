@@ -12,6 +12,9 @@ import (
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
+// tickInterval is the sampling window of the transfer rates.
+const tickInterval = time.Second
+
 type Registry struct {
 	mu        sync.RWMutex
 	nextID    atomic.Uint64
@@ -141,7 +144,7 @@ func (r *Registry) Reset() {
 }
 
 func (r *Registry) Run(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()
 	for {
 		select {

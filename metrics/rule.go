@@ -4,19 +4,36 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
+// Role is which way of a rule a hop belongs to.
 type Role int
 
 const (
+	// Listen is the way a rule accepts clients through.
 	Listen Role = iota
+	// Forward is the way a rule dials targets through.
 	Forward
 )
 
+// String is the role's name as the way label of the Prometheus metrics: listen or forward.
+func (r Role) String() string {
+	switch r {
+	case Listen:
+		return "listen"
+	case Forward:
+		return "forward"
+	}
+	return "Role(" + strconv.Itoa(int(r)) + ")"
+}
+
+// MaxTargets is how many targets a rule keeps; a new one evicts the least recently active.
 const MaxTargets = 1000
 
 type Rule struct {
@@ -103,7 +120,8 @@ func (r *Rule) WrapConn(inner net.Conn) net.Conn {
 	return newConn(inner, r.count, true).exposed()
 }
 
-func (r *Rule) HopWrapper(role Role) func(index int, url string, d bridge.Dialer) bridge.Dialer {
+// HopWrapper wraps the dialer of each hop of the rule's role way to count its traffic and dials.
+func (r *Rule) HopWrapper(role Role) jumpway.HopWrapper {
 	return func(index int, raw string, inner bridge.Dialer) bridge.Dialer {
 		count, url := r.hopCounter(role, index, raw)
 		return &hopDialer{inner: inner, count: count, url: url, index: index, role: role}
@@ -127,29 +145,35 @@ func (r *Rule) hopCounter(role Role, index int, raw string) (*counter, string) {
 	return count, key.url
 }
 
+// target is the counter of key, added unless known, evicting a target first when the rule holds MaxTargets.
 func (r *Rule) target(key targetKey) *counter {
 	if count := r.targets[key]; count != nil {
 		return count
 	}
 	if len(r.targets) == MaxTargets {
-		var oldest targetKey
-		var oldestTime int64
-		var oldestIdle bool
-		found := false
-		for key, count := range r.targets {
-			idle := count.active.Load() == 0
-			lastActive := count.lastActive.Load()
-			if !found || idle && !oldestIdle || idle == oldestIdle && lastActive < oldestTime {
-				oldest, oldestTime, oldestIdle = key, lastActive, idle
-				found = true
-			}
-		}
-		delete(r.targets, oldest)
-		r.targetsEvicted++
+		r.evictTarget()
 	}
 	count := newCounter(r.registry.lastTick)
 	r.targets[key] = count
 	return count
+}
+
+// evictTarget drops the least recently active target, preferring one without open connections.
+func (r *Rule) evictTarget() {
+	var oldest targetKey
+	var oldestTime int64
+	var oldestIdle bool
+	found := false
+	for key, count := range r.targets {
+		idle := count.active.Load() == 0
+		lastActive := count.lastActive.Load()
+		if !found || idle && !oldestIdle || idle == oldestIdle && lastActive < oldestTime {
+			oldest, oldestTime, oldestIdle = key, lastActive, idle
+			found = true
+		}
+	}
+	delete(r.targets, oldest)
+	r.targetsEvicted++
 }
 
 // path is the forward route of a connection whose dialed hops are dialed, other hops inferred from the rule's URLs.

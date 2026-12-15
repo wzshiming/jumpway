@@ -35,13 +35,13 @@ type packetConn struct {
 func (c *packetConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	c.open(addr)
 	size, err := c.PacketConn.WriteTo(p, addr)
-	c.record(size, true)
+	c.record(size, false)
 	return size, err
 }
 
 func (c *packetConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	size, addr, err := c.PacketConn.ReadFrom(p)
-	c.record(size, false)
+	c.record(size, true)
 	return size, addr, err
 }
 
@@ -83,10 +83,12 @@ func (c *packetConn) open(addr net.Addr) {
 	c.id, c.liveCount = entry.id, entry.count
 }
 
-func (c *packetConn) record(size int, up bool) {
+// record counts size bytes read from or written to the socket; what it writes goes up, to the target.
+func (c *packetConn) record(size int, read bool) {
 	if size <= 0 {
 		return
 	}
+	up := !read
 	c.mu.Lock()
 	count, liveCount := c.count, c.liveCount
 	c.mu.Unlock()
