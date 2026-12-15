@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
@@ -25,7 +25,7 @@ func TestLiveClients(t *testing.T) {
 		closeOnCleanup(t, peer)
 		ctx := context.Background()
 		if client != nil {
-			ctx = jumpway.WithClientAddr(ctx, client)
+			ctx = proxy.WithClientAddr(ctx, client)
 		}
 		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 			return inner, nil

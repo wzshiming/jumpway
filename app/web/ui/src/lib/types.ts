@@ -317,7 +317,9 @@ export interface Snapshot {
 	rules: Nullable<RuleStats[]>;
 }
 
-export const list = <T>(value: Nullable<T[]>): T[] => (Array.isArray(value) ? value : []);
+// Re-exported for the modules that still import it from here. The .js extension lets the e2e
+// specs, type-checked with Node's module resolution, read this file too.
+export { list } from './list.js';
 
 // GET /apis/processes: local processes with TCP or UDP sockets.
 export type SocketRoute = 'proxied' | 'jumpway' | 'direct' | 'local' | 'listen' | 'self';

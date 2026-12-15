@@ -8,7 +8,7 @@ import (
 
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
@@ -124,7 +124,7 @@ func (r *Rule) WrapConn(inner net.Conn) net.Conn {
 }
 
 // HopWrapper wraps the dialer of each hop of the rule's role way to count its traffic and dials.
-func (r *Rule) HopWrapper(role Role) jumpway.HopWrapper {
+func (r *Rule) HopWrapper(role Role) proxy.HopWrapper {
 	return func(index int, raw string, inner bridge.Dialer) bridge.Dialer {
 		count, url := r.hopCounter(role, index, raw)
 		return &hopDialer{inner: inner, count: count, url: url, index: index, role: role}

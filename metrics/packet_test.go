@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
@@ -24,7 +24,7 @@ func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
 	first := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:53"))
 	second := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.2:443"))
 	inner := &ttPacketConn{reads: make(chan ttPacket, 3)}
-	ctx := jumpway.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
+	ctx := proxy.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
 	conn := registry.Rule("tun").WrapPacketConn(ctx, inner)
 	inner.reads <- ttPacket{size: 13, peer: second}
 	if _, _, err := conn.ReadFrom(make([]byte, 64)); err != nil {
@@ -83,7 +83,7 @@ func TestRuleWrapPacketConnResolvesUDPOwner(t *testing.T) {
 			{Network: "udp", Addr: netip.AddrPortFrom(netip.IPv4Unspecified(), client.Port())}: want,
 		}, nil
 	}
-	ctx := jumpway.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
+	ctx := proxy.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
 	conn := registry.Rule("tun").WrapPacketConn(ctx, &ttPacketConn{reads: make(chan ttPacket)})
 	if _, err := conn.WriteTo([]byte("x"), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:443"))); err != nil {
 		t.Fatal(err)

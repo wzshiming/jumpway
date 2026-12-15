@@ -1398,7 +1398,8 @@
       ],
       "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
      }
-    }
+    },
+    "description": "Config is the content of config.yaml.\n"
    },
    "Connection": {
     "required": [

@@ -5,8 +5,8 @@
 	import ListControls from '../lib/components/stats/ListControls.svelte';
 	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
-	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import {
@@ -20,13 +20,15 @@
 		sortConnections,
 		type ConnectionSort
 	} from '../lib/connections';
+	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
 	import { statsRoute } from '../lib/routes';
 	import { disconnectConnection, stats } from '../lib/stats.svelte';
 	import { toasts } from '../lib/toast.svelte';
-	import { list, type Network } from '../lib/types';
+	import { list } from '../lib/list';
+	import type { Network } from '../lib/types';
 	import ConnectionItem from './connections/ConnectionItem.svelte';
 
 	onMount(() => stats.subscribe());
@@ -41,7 +43,7 @@
 	// Connection ids whose DELETE is in flight; only their own button is disabled.
 	const pending = new SvelteSet<number>();
 	// Expanded connection ids; kept across polls.
-	const expanded = new SvelteSet<number>();
+	const expanded = expandedRows<number>();
 
 	// ?rule= owns the selection: it seeds it and follows Back/Forward without remounting.
 	$effect(() => {
@@ -81,11 +83,6 @@
 		return names;
 	});
 
-	function toggleRow(id: number) {
-		if (expanded.has(id)) expanded.delete(id);
-		else expanded.add(id);
-	}
-
 	async function showMore() {
 		const first = sorted[shown.length].id;
 		limit += CONNECTION_PAGE_SIZE;
@@ -121,9 +118,7 @@
 
 <section aria-label={t('connections')} aria-busy={!stats.data && !stats.error}>
 	{#if stats.error}
-		<Banner kind="error" title={errorMessage(stats.error)} message={null}>
-			<Button variant="secondary" onclick={() => void stats.refresh()}>{t('retry')}</Button>
-		</Banner>
+		<ErrorBanner error={stats.error} onretry={() => stats.refresh()} />
 	{/if}
 	<ListControls bind:query bind:sort sortKeys={CONNECTION_SORT_KEYS} labelFor={connectionSortLabel}>
 		{#snippet leading()}
@@ -185,7 +180,7 @@
 					{connection}
 					expanded={expanded.has(connection.id)}
 					pending={pending.has(connection.id)}
-					ontoggle={toggleRow}
+					ontoggle={expanded.toggle}
 					ondisconnect={disconnect}
 				/>
 			{/each}
