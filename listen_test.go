@@ -19,6 +19,7 @@ import (
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/hostmatcher"
+	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
 	_ "github.com/wzshiming/permuteproxy/protocols/sshproxy"
 	_ "github.com/wzshiming/sshd/directtcp"
@@ -282,6 +283,57 @@ func TestNewListenConfigSSHRemoteBind(t *testing.T) {
 	}
 }
 
+// An SSH hop over layers binds as a plain one does: the remote entry of a rule may be ssh+tls://.
+func TestNewListenConfigSSHOverLayers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	uri := "ssh+tls://user:pass@" + reservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
+	server, err := permuteproxy.NewServer(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx) }()
+	t.Cleanup(func() {
+		server.Close()
+		<-done
+	})
+	listenConfig, err := NewListenConfig(ctx, chain.Local, []config.Node{{LB: []string{uri}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listener net.Listener
+	for listener == nil {
+		listener, err = listenConfig.Listen(ctx, "tcp", "127.0.0.1:0")
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				t.Fatalf("listen through %s: %v", uri, err)
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+	}
+	defer listener.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			accepted <- conn
+		}
+	}()
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	select {
+	case remote := <-accepted:
+		remote.Close()
+	case <-ctx.Done():
+		t.Fatal("the remote listener accepted nothing")
+	}
+}
+
 type countingListenDialer struct {
 	bridge.Dialer
 	accepted *atomic.Int32
@@ -395,23 +447,7 @@ func TestSSHRemoteListenerSurvivesConnectionLoss(t *testing.T) {
 func TestSSHHopSurvivesRejectedDial(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	echo, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer echo.Close()
-	go func() {
-		for {
-			conn, err := echo.Accept()
-			if err != nil {
-				return
-			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				io.Copy(conn, conn)
-			}(conn)
-		}
-	}()
+	echo := startTCPEcho(t)
 	server, err := sshproxy.NewSimpleServer("ssh://u:p@127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -428,7 +464,7 @@ func TestSSHHopSurvivesRejectedDial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := dialer.DialContext(ctx, "tcp", echo.Addr().String())
+	first, err := dialer.DialContext(ctx, "tcp", echo)
 	if err != nil {
 		t.Fatal(err)
 	}

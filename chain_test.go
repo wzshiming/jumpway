@@ -17,6 +17,7 @@ import (
 	"github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/httpproxy"
 	"github.com/wzshiming/permuteproxy"
+	_ "github.com/wzshiming/permuteproxy/protocols/all"
 	_ "github.com/wzshiming/permuteproxy/protocols/httpproxy"
 	"github.com/wzshiming/sshproxy"
 	"golang.org/x/crypto/ssh"
@@ -247,23 +248,7 @@ func TestNewChainDialerFailsOverToTheLeastUsedURL(t *testing.T) {
 func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	echo, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer echo.Close()
-	go func() {
-		for {
-			conn, err := echo.Accept()
-			if err != nil {
-				return
-			}
-			go func(conn net.Conn) {
-				defer conn.Close()
-				io.Copy(conn, conn)
-			}(conn)
-		}
-	}()
+	echo := startTCPEcho(t)
 	server, err := sshproxy.NewSimpleServer("ssh://u:p@127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +263,7 @@ func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := dialer.DialContext(ctx, "tcp", echo.Addr().String())
+	first, err := dialer.DialContext(ctx, "tcp", echo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,6 +343,68 @@ func TestNewChainDialerSOCKS5HopRelaysThroughBaseListenPacket(t *testing.T) {
 			}
 			if call := receiveCall(t, record); listens.Load() != 1 || call.conn.LocalAddr().String() != conn.LocalAddr().String() {
 				t.Fatalf("base listened %d times, first at %v, want only the relay socket at %v", listens.Load(), call.conn.LocalAddr(), conn.LocalAddr())
+			}
+		})
+	}
+}
+
+// A way's hop is any permuteproxy URI, its scheme a proxy over layers joined with '+', such as socks5+snappy+tls.
+func TestNewChainDialerStackedLayers(t *testing.T) {
+	echo := startTCPEcho(t)
+	for _, scheme := range []string{
+		"socks5+snappy+tls",
+		"socks4+lz4+tls",
+		"https",
+		"http+zstd+quic",
+		"ssh+zstd",
+	} {
+		t.Run(scheme, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			uri := scheme + "://user:pass@" + reservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
+			if scheme == "ssh+zstd" {
+				uri = scheme + "://user:pass@" + reservePort(t)
+			}
+			server, err := permuteproxy.NewServer(uri)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- server.Run(ctx) }()
+			t.Cleanup(func() {
+				server.Close()
+				<-done
+			})
+
+			var wrapped []string
+			dialer, err := NewChainDialer(ctx, chain.Local, []config.Node{{LB: []string{uri}}}, func(index int, url string, dialer bridge.Dialer) bridge.Dialer {
+				wrapped = append(wrapped, url)
+				return dialer
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var conn net.Conn
+			for conn == nil {
+				conn, err = dialer.DialContext(ctx, "tcp", echo)
+				if err != nil {
+					select {
+					case <-ctx.Done():
+						t.Fatalf("dial %s through %s: %v", echo, scheme, err)
+					case <-time.After(20 * time.Millisecond):
+					}
+				}
+			}
+			defer conn.Close()
+			if _, err := conn.Write([]byte("ping")); err != nil {
+				t.Fatal(err)
+			}
+			buf := make([]byte, 4)
+			if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "ping" {
+				t.Fatalf("read %q, %v; want ping", buf, err)
+			}
+			if len(wrapped) != 1 || wrapped[0] != uri {
+				t.Fatalf("wrapped hops = %q, want [%q]", wrapped, uri)
 			}
 		})
 	}

@@ -22,13 +22,6 @@ import (
 	"github.com/wzshiming/sshproxy"
 )
 
-var testShadowsocksUser = url.UserPassword("aes-256-gcm", "s3cr3t")
-
-// legacySchemes is the pre-protocols listener: the four defaults with user's credentials plus Shadowsocks.
-func legacySchemes(user *url.Userinfo) []Scheme {
-	return []Scheme{{Type: "http", User: user}, {Type: "socks5", User: user}, {Type: "socks4", User: user}, {Type: "ssh", User: user}, {Type: "ss", User: testShadowsocksUser}}
-}
-
 func TestRunProxyClientAddr(test *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		io.WriteString(writer, "proxy-ok")
