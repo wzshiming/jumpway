@@ -199,7 +199,7 @@ type ruleInputs struct {
 	captureSettings string
 }
 
-// enabledRules is ruleInputs.enabled with the inputs as separate arguments.
+// enabledRules is ruleInputs.enabled with the inputs as separate arguments, kept for the tests that call it.
 func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
 	return ruleInputs{
 		rules:           rules,
