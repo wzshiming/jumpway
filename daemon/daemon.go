@@ -114,24 +114,19 @@ func Exec(command string) {
 	switch command {
 	case "start":
 		Install()
-		Start()
-		return
+		startService()
 	case "stop":
-		Stop()
-		return
+		stopService()
 	case "install":
 		Install()
-		return
 	case "remove":
-		Stop()
+		stopService()
 		Remove()
-		return
 	case "status":
-		Status()
-		return
+		logStatus()
 	default:
-		log.Error(nil, "Command not defined", "command", command)
-		return
+		// A mistyped command is no failure of JumpWay: it is logged without a desktop alert.
+		log.Warn("Command not defined", "command", command)
 	}
 }
 
@@ -192,7 +187,8 @@ func refresh() {
 	}
 }
 
-func Start() {
+// startService starts the installed OS service unless it runs already.
+func startService() {
 	svc, status, err := lookup()
 	if err != nil {
 		log.Error(err, "daemon start")
@@ -209,7 +205,8 @@ func Start() {
 	log.Info("daemon start", "status", "started")
 }
 
-func Stop() {
+// stopService stops the OS service if it runs.
+func stopService() {
 	svc, status, err := lookup()
 	if err != nil || status != service.StatusRunning {
 		log.Info("daemon stop", "status", "not running", "err", err)
@@ -238,7 +235,8 @@ func Remove() {
 	log.Info("daemon remove", "status", "removed")
 }
 
-func Status() {
+// logStatus logs whether the OS service is installed and whether it runs.
+func logStatus() {
 	_, status, err := lookup()
 	if err != nil && !errors.Is(err, service.ErrNotInstalled) {
 		log.Error(err, "daemon status")

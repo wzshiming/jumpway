@@ -154,16 +154,16 @@ func TestManagerCalls(t *testing.T) {
 		{"install stopped", Install, true, false, []string{"status", "keepalive"}},
 		{"install running", Install, true, true, []string{"status", "keepalive"}},
 
-		{"start stopped", Start, true, false, []string{"status", "start"}},
-		{"start running", Start, true, true, []string{"status"}},
-		{"stop missing", Stop, false, false, []string{"status"}},
-		{"stop stopped", Stop, true, false, []string{"status"}},
-		{"stop running", Stop, true, true, []string{"status", "stop"}},
+		{"start stopped", startService, true, false, []string{"status", "start"}},
+		{"start running", startService, true, true, []string{"status"}},
+		{"stop missing", stopService, false, false, []string{"status"}},
+		{"stop stopped", stopService, true, false, []string{"status"}},
+		{"stop running", stopService, true, true, []string{"status", "stop"}},
 		{"remove missing", Remove, false, false, []string{"status"}},
 		{"remove stopped", Remove, true, false, []string{"status", "unkeep", "uninstall"}},
 		{"remove running", Remove, true, true, []string{"status", "unkeep", "uninstall"}},
-		{"status missing", Status, false, false, []string{"status"}},
-		{"status running", Status, true, true, []string{"status"}},
+		{"status missing", logStatus, false, false, []string{"status"}},
+		{"status running", logStatus, true, true, []string{"status"}},
 		{"run start missing", func() { Exec("start") }, false, false, []string{"status", "install", "keepalive", "status", "start"}},
 		{"run start stopped", func() { Exec("start") }, true, false, []string{"status", "keepalive", "status", "start"}},
 		{"run remove running", func() { Exec("remove") }, true, true, []string{"status", "stop", "status", "unkeep", "uninstall"}},
@@ -248,7 +248,7 @@ func TestNewDaemonOnDemand(t *testing.T) {
 
 func TestNoServiceSystem(t *testing.T) {
 	useSystems(t)
-	Stop()
+	stopService()
 	Remove()
 	if IsInstalled() {
 		t.Fatal("IsInstalled() without a service manager")
