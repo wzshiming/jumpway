@@ -37,7 +37,7 @@ require (
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
 	github.com/wzshiming/tproxy v0.0.0-20261215110137-425e2041d97f
-	github.com/wzshiming/tun v0.0.0-20261215105809-bed1b3ca6b83
+	github.com/wzshiming/tun v0.0.0-20261215110405-5beda175b7e4
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
