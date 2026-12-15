@@ -150,15 +150,48 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (injected !== undefined) return text(400, injected);
 			return json({
 				backend: (body as TPROXY).backend ?? 'iptables',
+				sockets: [
+					{ network: 'tcp', port: 65001, families: ['IPv4', 'IPv6'] },
+					{ network: 'udp', target: 53, port: 65002, families: ['IPv4'] }
+				],
+				rules: [
+					{
+						rule: { rule: 'udp->53', action: 'capture', network: 'udp', ports: ['53'] },
+						networks: ['udp'],
+						action: 'capture',
+						port: 65002,
+						families: ['IPv4']
+					},
+					{
+						rule: { rule: 'pass->@office', action: 'pass', destinations: ['@office'] },
+						networks: ['tcp', 'udp'],
+						action: 'pass',
+						families: ['IPv4', 'IPv6']
+					},
+					{
+						rule: { rule: 'tcp', action: 'capture', network: 'tcp' },
+						networks: ['tcp'],
+						action: 'capture',
+						port: 65001,
+						families: ['IPv4', 'IPv6']
+					}
+				],
+				sets: [{ name: 'office', ipv4: ['10.0.0.0/8'], ipv6: [] }],
+				process: [{ families: ['IPv4', 'IPv6'], rules: { rules: [], sets: [] } }],
 				families: [
 					{
 						family: 'IPv4',
-						sockets: [
-							{ network: 'tcp', port: 65001 },
-							{ network: 'udp', target: 53, port: 65002 }
-						],
-						system: [{ command: 'iptables-restore', text: '-A PREROUTING -j TPROXY\n' }],
-						process: { rules: [], sets: [] }
+						system: [
+							{ command: 'nft -f -', text: 'flush ruleset\n', shared: true },
+							{ command: 'iptables-restore', text: '-A PREROUTING -j TPROXY\n' }
+						]
+					},
+					{
+						family: 'IPv6',
+						system: [
+							{ command: 'nft -f -', text: 'flush ruleset\n', shared: true },
+							{ command: 'ip6tables-restore', text: '-A PREROUTING -j TPROXY6\n' }
+						]
 					}
 				]
 			});
@@ -1301,12 +1334,43 @@ test('TUN and TPROXY: the generated routes and system rules of the draft are exp
 	click(button('Explain', tproxySection));
 	await settle();
 	expect(tproxySection.textContent).toContain('Backend: iptables');
-	expect(tproxySection.querySelector('[data-explain-family="IPv4"]')!.textContent).toContain(
-		'udp socket of the datagrams to port 53 on port 65002'
+	expect(tproxySection.textContent).toContain('Families: IPv4, IPv6');
+	// Both families are told once: a socket or rule of one family alone is marked with it.
+	expect(tproxySection.querySelector('[data-explain-sockets]')!.textContent).toContain(
+		'udp socket of the datagrams to port 53 on port 65002 IPv4 only'
 	);
-	expect(tproxySection.querySelector('[data-explain-system]')!.textContent).toBe(
-		'-A PREROUTING -j TPROXY\n'
+	const systemRows = [...tproxySection.querySelectorAll('[data-system-rule]')].map((row) =>
+		[...row.querySelectorAll('td')]
+			.map((cell) => cell.textContent!.replace(/\s+/g, ' ').trim())
+			.join(' | ')
 	);
+	expect(systemRows).toEqual([
+		'1 | udp->53 | To JumpWay :65002 | UDP IPv4 only Ports 53',
+		'2 | pass->@office | Direct | TCP, UDP To @office',
+		'3 | tcp | To JumpWay :65001 | TCP',
+		'– | Anything else | Direct | No rule matches'
+	]);
+	expect(
+		[...tproxySection.querySelectorAll('[data-system-sets] [data-set-family]')].map((line) =>
+			line.textContent!.replace(/\s+/g, ' ').trim()
+		)
+	).toEqual(['IPv4 10.0.0.0/8', 'IPv6 none']);
+	expect(tproxySection.querySelectorAll('[data-explain-process]')).toHaveLength(1);
 	expect(tproxySection.querySelector('[data-explain-process]')!.textContent).toContain('None');
+	// The commands are folded, one family at a time, the parts every family runs alike marked so.
+	const commands = tproxySection.querySelector<HTMLDetailsElement>('[data-explain-commands]')!;
+	expect(commands.open).toBe(false);
+	expect(
+		[...commands.querySelectorAll('[data-explain-system]')].map((part) => part.textContent)
+	).toEqual(['flush ruleset\n', '-A PREROUTING -j TPROXY\n']);
+	expect(commands.querySelectorAll('[data-part-shared]')).toHaveLength(1);
+	click(button('IPv6', commands));
+	await settle();
+	expect(commands.querySelector('[data-explain-family]')!.getAttribute('data-explain-family')).toBe(
+		'IPv6'
+	);
+	expect(
+		[...commands.querySelectorAll('[data-explain-system]')].map((part) => part.textContent)
+	).toEqual(['flush ruleset\n', '-A PREROUTING -j TPROXY6\n']);
 	expect(requested('PUT /apis/configs/tproxy')).toBe(0);
 });

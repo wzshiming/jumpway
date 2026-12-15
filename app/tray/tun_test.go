@@ -1357,7 +1357,7 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 		if err != nil {
 			test.Fatalf("%s: %v", backend, err)
 		}
-		if got.Backend != backend || len(got.Families) != 2 || got.Families[0].Family != "IPv4" || len(got.Families[0].System) == 0 || len(got.Families[0].Sockets) == 0 {
+		if got.Backend != backend || len(got.Families) != 2 || got.Families[0].Family != "IPv4" || len(got.Families[0].System) == 0 || len(got.Sockets) == 0 {
 			test.Fatalf("%s: explainTPROXY = %+v, want both families with what the backend installs", backend, got)
 		}
 		text := ""
@@ -1368,5 +1368,49 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 		if !strings.Contains(text, "203.0.113.0") {
 			test.Errorf("%s: the IPv4 system rules leave no_proxy out:\n%s", backend, text)
 		}
+	}
+}
+
+// TestExplainTPROXYTellsBothFamiliesOnce checks that the explanation tells what the two families share once: the sockets, the
+// rules the packet filter installs, those a rule does alike for TCP and UDP in one row, the sets with their networks split by
+// family, the process rules when they are the same, and the parts of the commands every family runs alike.
+func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
+	got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: map[string][]string{"office": {"93.184.216.34"}}})
+	if err != nil {
+		test.Fatal(err)
+	}
+	both := []string{"IPv4", "IPv6"}
+	if want := []configs.TPROXYSocket{{Network: "tcp", Port: 65001, Families: both}, {Network: "udp", Port: 65002, Families: both}, {Network: "udp", Target: 53, Port: 65003, Families: both}}; !reflect.DeepEqual(got.Sockets, want) {
+		test.Errorf("sockets = %+v, want %+v", got.Sockets, want)
+	}
+	type row struct {
+		rule, networks, action string
+		port                   int
+		families               string
+	}
+	var rows []row
+	for _, r := range got.Rules {
+		rows = append(rows, row{r.Rule.Rule, strings.Join(r.Networks, ","), r.Action, r.Port, strings.Join(r.Families, ",")})
+	}
+	want := []row{
+		{"udp->53", "udp", "capture", 65003, "IPv4,IPv6"},
+		{"pass->@reserved,@no_proxy,@local", "tcp,udp", "pass", 0, "IPv4,IPv6"},
+		{"tcp->@office", "tcp", "capture", 65001, "IPv4"},
+		{"tcp", "tcp", "capture", 65001, "IPv4,IPv6"},
+		{"udp", "udp", "capture", 65002, "IPv4,IPv6"},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		test.Errorf("rules =\n%v\nwant\n%v", rows, want)
+	}
+	if len(got.Sets) != 3 || got.Sets[0].Name != "reserved" || len(got.Sets[0].IPv4) == 0 || len(got.Sets[0].IPv6) == 0 ||
+		!reflect.DeepEqual(got.Sets[1], configs.TPROXYSet{Name: "no_proxy", IPv4: []string{"203.0.113.0/24"}, IPv6: []string{}}) ||
+		!reflect.DeepEqual(got.Sets[2], configs.TPROXYSet{Name: "office", IPv4: []string{"93.184.216.34/32"}, IPv6: []string{}}) {
+		test.Errorf("sets = %+v, want reserved, no_proxy and office split by family", got.Sets)
+	}
+	if len(got.Process) != 1 || !reflect.DeepEqual(got.Process[0].Families, both) {
+		test.Errorf("process = %+v, want one entry for both families", got.Process)
+	}
+	if len(got.Families) != 2 || !got.Families[0].System[0].Shared || !got.Families[1].System[0].Shared || got.Families[0].System[1].Shared {
+		test.Errorf("families = %+v, want the pf anchors shared and the rest of each family its own", got.Families)
 	}
 }

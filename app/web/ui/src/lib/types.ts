@@ -115,19 +115,37 @@ export interface ProcessRule {
 	sniffs?: boolean;
 }
 
-// How a TPROXY capture of some settings splits its traffic between the packet filter and JumpWay.
+// How a TPROXY capture of some settings splits its traffic between the packet filter and JumpWay, for
+// both IP families together: what differs between them is told by the families of each socket and rule.
 export interface TPROXYExplanation {
 	backend: string;
+	// The listener and the UDP sockets the packet filter redirects to; target is the one port of a
+	// socket's datagrams. A socket has the same port in every family.
+	sockets: { network: string; target?: number; port: number; families: string[] }[];
+	// The rules the packet filter installs, in order; the traffic of JumpWay itself passes first.
+	rules: TPROXYRule[];
+	// The sets the rules name, with their networks by family.
+	sets: { name: string; ipv4: string[]; ipv6: string[] }[];
+	// The rules JumpWay decides the captured flows by: one entry when every family has the same.
+	process: { families: string[]; rules: ProcessRules }[];
+	// The commands the backend runs for each family; shared marks a part every family runs alike.
 	families: TPROXYFamilyExplanation[];
+}
+
+export interface TPROXYRule {
+	// The TPROXY rule it is installed for; one that sniffs is matched by addresses and ports alone.
+	rule: ProcessRule;
+	networks: ('tcp' | 'udp')[];
+	// capture redirects to the socket of port.
+	action: 'capture' | 'pass' | 'reject';
+	port?: number;
+	families: string[];
 }
 
 export interface TPROXYFamilyExplanation {
 	family: string;
-	// The listener and the UDP sockets the packet filter redirects to; target is the one port of a socket's datagrams.
-	sockets: { network: string; target?: number; port: number }[];
 	// What the backend installs, in order: text, which command takes.
-	system: { command: string; text: string }[];
-	process: ProcessRules;
+	system: { command: string; text: string; shared?: boolean }[];
 }
 
 // What the absent fields of the global options stand for on the machine JumpWay runs on; a field

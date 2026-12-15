@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t, type MessageKey } from '../../i18n.svelte';
+	import { ruleConditions } from '../../explainRules';
 	import type { ProcessRule, ProcessRules } from '../../types';
 
 	interface Props {
@@ -18,17 +19,11 @@
 
 	// What a rule matches, one line per condition; a rule of no condition matches every flow.
 	function conditions(rule: ProcessRule): string[] {
-		const lines = [
+		return [
 			(rule.network ? rule.network.toUpperCase() : t('explainAnyNetwork')) +
-				(rule.protocol ? ' · ' + rule.protocol : '')
+				(rule.protocol ? ' · ' + rule.protocol : ''),
+			...ruleConditions(rule)
 		];
-		if (rule.ports?.length) lines.push(t('explainPorts', { list: rule.ports.join(', ') }));
-		if (rule.destinations?.length)
-			lines.push(t('explainTo', { list: rule.destinations.join(', ') }));
-		if (rule.sources?.length) lines.push(t('explainFrom', { list: rule.sources.join(', ') }));
-		if (rule.source_ports?.length)
-			lines.push(t('explainSourcePorts', { list: rule.source_ports.join(', ') }));
-		return lines;
 	}
 </script>
 

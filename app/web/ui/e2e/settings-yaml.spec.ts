@@ -1221,15 +1221,41 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await tproxyForm(page).getByLabel('Backend', { exact: true }).selectOption('nftables');
 	await tproxy.getByRole('button', { name: 'Explain' }).click();
 	await expect(tproxy.getByText('Backend: nftables')).toBeVisible();
-	await expect(tproxy.locator('[data-explain-family="IPv4"]')).toContainText(
+	await expect(tproxy.getByText('Families: IPv4, IPv6')).toBeVisible();
+	await expect(tproxy.locator('[data-explain-sockets]')).toContainText(
 		'udp socket of the datagrams to port 53 on port 65003'
 	);
-	await expect(tproxy.locator('[data-explain-system]').first()).toContainText(':TPROXY_OUTPUT');
-	// The reserved blocks pass in the packet filter; JumpWay matches the rules from the first that sniffs on.
-	await expect(
-		tproxy.locator('[data-explain-family="IPv4"] [data-process-rule]').first()
-	).toContainText('udp->53');
-	await expect(tproxy.locator('[data-explain-family="IPv4"] [data-process-rule]')).toHaveCount(7);
+	// One table of what the packet filter installs for both families: a rule it does alike for TCP and
+	// UDP is one row, and the rules that sniff are matched there by address and port alone.
+	const systemRules = tproxy.locator('[data-system-rule]');
+	await expect(systemRules).toHaveCount(7);
+	await expect(systemRules.nth(0)).toContainText('udp->53');
+	await expect(systemRules.nth(0)).toContainText('To JumpWay :65003');
+	await expect(systemRules.nth(2)).toContainText('pass->@reserved,@no_proxy,@local');
+	await expect(systemRules.nth(2)).toContainText('TCP, UDP');
+	await expect(systemRules.nth(3)).toContainText('reject:quic');
+	await expect(systemRules.nth(3)).toContainText('Matched here by address and port alone');
+	await expect(tproxy.locator('[data-family-only]')).toHaveCount(0);
+	const systemSets = tproxy.locator('[data-system-sets]');
+	await expect(systemSets.locator('[data-set-family="IPv4"]').first()).toContainText('10.0.0.0/8');
+	await expect(systemSets.locator('[data-set-family="IPv6"]').first()).toContainText('fc00::/7');
+	// JumpWay matches the rules from the first that sniffs on, the same for both families: told once.
+	await expect(tproxy.locator('[data-explain-process]')).toHaveCount(1);
+	await expect(tproxy.locator('[data-process-rule]').first()).toContainText('udp->53');
+	await expect(tproxy.locator('[data-process-rule]')).toHaveCount(7);
+	// The commands are folded, and shown one family at a time.
+	const commands = tproxy.locator('[data-explain-commands]');
+	await expect(commands.locator('[data-explain-system]').first()).toBeHidden();
+	await commands.getByText('Commands the backend runs').click();
+	await expect(commands.getByRole('tab', { name: 'IPv4' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	await expect(commands.locator('[data-explain-system]').first()).toContainText(':TPROXY_OUTPUT');
+	await expect(commands.getByRole('tabpanel')).toContainText('iptables-restore');
+	await commands.getByRole('tab', { name: 'IPv4' }).press('ArrowRight');
+	await expect(commands.getByRole('tab', { name: 'IPv6' })).toBeFocused();
+	await expect(commands.getByRole('tabpanel')).toContainText('ip6tables-restore');
 	expect(writes(api)).toEqual([]);
 
 	api.fail.set(

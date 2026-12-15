@@ -10,6 +10,7 @@
 	import FormActions from '../lib/components/ui/FormActions.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import ProcessRules from '../lib/components/ui/ProcessRules.svelte';
+	import TPROXYExplanation from '../lib/components/ui/TPROXYExplanation.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { sourceGroups, UPDATE_INTERVALS } from '../lib/geo';
 	import { geo } from '../lib/geo.svelte';
@@ -1207,35 +1208,7 @@
 					disabled={busy.value || loading}
 				>
 					{#snippet children(explanation)}
-						<p class="text-xs text-fg-muted">
-							{t('explainBackend', { backend: explanation.backend })}
-						</p>
-						{#each explanation.families as family (family.family)}
-							<div data-explain-family={family.family}>
-								<h4 class="text-sm font-medium text-fg">{family.family}</h4>
-								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSockets')}</h5>
-								<ul class="mt-1 font-mono text-[12px]">
-									{#each family.sockets as socket (socket.network + socket.target + ':' + socket.port)}
-										<li>
-											{socket.network === 'tcp'
-												? t('explainTCPListener', { port: socket.port })
-												: socket.target
-													? t('explainUDPPortSocket', { target: socket.target, port: socket.port })
-													: t('explainUDPSocket', { port: socket.port })}
-										</li>
-									{/each}
-								</ul>
-								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSystem')}</h5>
-								{#each family.system as part, index (index)}
-									<p class="mt-1 font-mono text-[12px] text-fg-muted"># {part.command}</p>
-									<pre class="explain-text mt-1 max-h-64" data-explain-system>{part.text}</pre>
-								{/each}
-								<ProcessRules process={family.process} none={t('tproxyExplainProcessNone')} />
-							</div>
-						{/each}
-						{#if !explanation.families.length}
-							<p class="text-sm text-fg-muted">{t('explainNone')}</p>
-						{/if}
+						<TPROXYExplanation {explanation} />
 					{/snippet}
 				</Explain>
 			</fieldset>

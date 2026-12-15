@@ -2,6 +2,8 @@ package tray
 
 import (
 	"net/netip"
+	"reflect"
+	"slices"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
@@ -46,18 +48,108 @@ func explainTPROXY(noProxy []string, settings config.TPROXY) (configs.TPROXYExpl
 	if err != nil {
 		return configs.TPROXYExplanation{}, err
 	}
-	out := configs.TPROXYExplanation{Backend: e.Backend, Families: []configs.TPROXYFamily{}}
+	out := configs.TPROXYExplanation{
+		Backend: e.Backend, Sockets: []configs.TPROXYSocket{}, Rules: []configs.TPROXYRule{}, Sets: []configs.TPROXYSet{},
+		Process: []configs.TPROXYProcess{}, Families: []configs.TPROXYFamily{},
+	}
 	for _, family := range e.Families {
-		f := configs.TPROXYFamily{Family: family.Family, Sockets: []configs.TPROXYSocket{}, System: []configs.TPROXYPart{}, Process: processRules(family.Process, cfg.Sets)}
 		for _, socket := range family.Sockets {
-			f.Sockets = append(f.Sockets, configs.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
+			i := slices.IndexFunc(out.Sockets, func(s configs.TPROXYSocket) bool {
+				return s.Network == socket.Network && s.Target == socket.Target && s.Port == socket.Port
+			})
+			if i < 0 {
+				out.Sockets = append(out.Sockets, configs.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
+				i = len(out.Sockets) - 1
+			}
+			out.Sockets[i].Families = append(out.Sockets[i].Families, family.Family)
 		}
+		process := processRules(family.Process, cfg.Sets)
+		if i := slices.IndexFunc(out.Process, func(p configs.TPROXYProcess) bool { return reflect.DeepEqual(p.Rules, process) }); i >= 0 {
+			out.Process[i].Families = append(out.Process[i].Families, family.Family)
+		} else {
+			out.Process = append(out.Process, configs.TPROXYProcess{Families: []string{family.Family}, Rules: process})
+		}
+		f := configs.TPROXYFamily{Family: family.Family, System: []configs.TPROXYPart{}}
 		for _, part := range family.System {
 			f.System = append(f.System, configs.TPROXYPart{Command: part.Command, Text: part.Text})
 		}
 		out.Families = append(out.Families, f)
 	}
+	markSharedParts(out.Families)
+	sets := tproxySets{sets: cfg.Sets}
+	var origins []int
+	for _, r := range e.Rules {
+		action := "pass"
+		switch {
+		case r.Reject:
+			action = "reject"
+		case r.To != 0:
+			action = "capture"
+		}
+		// The rule of the other network installed for the same TPROXY rule, which does alike, comes right before it.
+		if n := len(out.Rules); n != 0 && origins[n-1] == r.Rule && out.Rules[n-1].Action == action && out.Rules[n-1].Port == r.To && slices.Equal(out.Rules[n-1].Families, r.Families) {
+			out.Rules[n-1].Networks = append(out.Rules[n-1].Networks, r.Network)
+			continue
+		}
+		out.Rules = append(out.Rules, configs.TPROXYRule{
+			Rule: describeRule(cfg.Rules[r.Rule], sets.name), Networks: []string{r.Network}, Action: action, Port: r.To, Families: r.Families,
+		})
+		origins = append(origins, r.Rule)
+	}
+	out.Sets = sets.named
 	return out, nil
+}
+
+// markSharedParts marks the parts every one of two or more families runs alike.
+func markSharedParts(families []configs.TPROXYFamily) {
+	if len(families) < 2 {
+		return
+	}
+	for i, part := range families[0].System {
+		shared := true
+		for _, other := range families[1:] {
+			if !slices.ContainsFunc(other.System, func(p configs.TPROXYPart) bool { return p.Command == part.Command && p.Text == part.Text }) {
+				shared = false
+				break
+			}
+		}
+		if !shared {
+			continue
+		}
+		families[0].System[i].Shared = true
+		for _, other := range families[1:] {
+			for j, p := range other.System {
+				if p.Command == part.Command && p.Text == part.Text {
+					other.System[j].Shared = true
+				}
+			}
+		}
+	}
+}
+
+// tproxySets collects the sets the rules name, in the order they first name them, with their networks by family.
+type tproxySets struct {
+	sets  rule.Sets
+	named []configs.TPROXYSet
+}
+
+func (s *tproxySets) name(set string) string {
+	if !slices.ContainsFunc(s.named, func(n configs.TPROXYSet) bool { return n.Name == set }) {
+		networks := s.sets[set]
+		if set == rule.Reserved {
+			networks = rule.ReservedPrefixes()
+		}
+		named := configs.TPROXYSet{Name: set, IPv4: []string{}, IPv6: []string{}}
+		for _, network := range networks {
+			if network.Addr().Unmap().Is4() {
+				named.IPv4 = append(named.IPv4, network.String())
+			} else {
+				named.IPv6 = append(named.IPv6, network.String())
+			}
+		}
+		s.named = append(s.named, named)
+	}
+	return "@" + set
 }
 
 // processRules describes rules as JumpWay matches flows by them, with the sets they name, sets' and @reserved.
@@ -76,24 +168,29 @@ func processRules(rules []rule.Rule, sets rule.Sets) configs.ProcessRules {
 		return "@" + set
 	}
 	for _, r := range rules {
-		p := configs.ProcessRule{
-			Rule: r.String(), Action: r.Action.String(), Name: r.Name, Network: string(r.Network), Protocol: string(r.Protocol),
-			Ports: portTexts(r.Ports), SourcePorts: portTexts(r.SourcePorts), Sniffs: r.Sniffs(),
-		}
-		p.Destinations = append(prefixTexts(r.Destinations), r.Domains...)
-		for _, set := range r.Sets {
-			p.Destinations = append(p.Destinations, name(set))
-		}
-		if r.Local {
-			p.Destinations = append(p.Destinations, "@"+rule.Local)
-		}
-		p.Sources = prefixTexts(r.Sources)
-		for _, set := range r.SourceSets {
-			p.Sources = append(p.Sources, name(set))
-		}
-		out.Rules = append(out.Rules, p)
+		out.Rules = append(out.Rules, describeRule(r, name))
 	}
 	return out
+}
+
+// describeRule describes r as JumpWay matches flows by it, the sets it names written by name.
+func describeRule(r rule.Rule, name func(set string) string) configs.ProcessRule {
+	p := configs.ProcessRule{
+		Rule: r.String(), Action: r.Action.String(), Name: r.Name, Network: string(r.Network), Protocol: string(r.Protocol),
+		Ports: portTexts(r.Ports), SourcePorts: portTexts(r.SourcePorts), Sniffs: r.Sniffs(),
+	}
+	p.Destinations = append(prefixTexts(r.Destinations), r.Domains...)
+	for _, set := range r.Sets {
+		p.Destinations = append(p.Destinations, name(set))
+	}
+	if r.Local {
+		p.Destinations = append(p.Destinations, "@"+rule.Local)
+	}
+	p.Sources = prefixTexts(r.Sources)
+	for _, set := range r.SourceSets {
+		p.Sources = append(p.Sources, name(set))
+	}
+	return p
 }
 
 func prefixTexts(prefixes []netip.Prefix) []string {
