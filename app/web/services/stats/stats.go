@@ -19,7 +19,7 @@ type StatsService struct {
 	source Source
 }
 
-// NewStatsService Create a new StatsService
+// NewStatsService returns the service that reads and manages the statistics of source.
 func NewStatsService(source Source) *StatsService {
 	return &StatsService{source: source}
 }
