@@ -26,10 +26,6 @@ func GetLocale() language.Tag {
 	return tag
 }
 
-func KeepAuthorization() string {
-	return fmt.Sprintf("Keep Administrator Authorization")
-}
-
 func SystemProxy() string {
 	return fmt.Sprintf("System Proxy")
 }

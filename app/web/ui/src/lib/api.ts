@@ -11,6 +11,7 @@ import type {
 	IPLocation,
 	NoProxy,
 	ObservedReport,
+	PrivilegedStatus,
 	ProcessReport,
 	RawConfig,
 	Rule,
@@ -31,6 +32,10 @@ const CONFIGS = '/apis/configs';
 const STATS = '/apis/stats';
 const PROCESSES = '/apis/processes';
 const GEO = '/apis/geo';
+const PRIVILEGED = '/apis/privileged';
+
+// Installing or removing the privileged service may wait for the administrator prompt.
+export const PRIVILEGED_TIMEOUT_MS = 5 * 60_000;
 
 export type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
 
@@ -125,6 +130,17 @@ export async function request<T>(
 }
 
 const rulePath = (name: string) => CONFIGS + '/rules/' + encodeURIComponent(name);
+
+export const privilegedApi = {
+	get: (signal?: AbortSignal) => request<PrivilegedStatus>(PRIVILEGED, { signal }),
+	update: (keep: boolean, signal?: AbortSignal) =>
+		request<PrivilegedStatus>(PRIVILEGED, {
+			method: 'PUT',
+			body: { keep },
+			signal,
+			timeoutMs: PRIVILEGED_TIMEOUT_MS
+		})
+};
 
 export const configsApi = {
 	getWebUI: (signal?: AbortSignal) => request<Address>(CONFIGS + '/web-ui', { signal }),

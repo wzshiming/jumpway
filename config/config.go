@@ -33,10 +33,19 @@ type Config struct {
 	// Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture
 	// and the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no desktop, runs headless whatever it is.
 	Tray *bool `yaml:"tray,omitempty" json:"tray,omitempty"`
+	// PrivilegedService tells whether JumpWay keeps the privileged service installed, which starts the helpers of the
+	// TUN and TPROXY entries with administrator privileges without the prompt; absent, it does: it installs the service
+	// the first time it starts such a helper behind the prompt. With false it installs nothing, and asks once per run.
+	PrivilegedService *bool `yaml:"privileged_service,omitempty" json:"privileged_service,omitempty"`
 }
 
 // ShowTray tells whether JumpWay shows its tray, see Tray.
 func (c *Config) ShowTray() bool { return c.Tray == nil || *c.Tray }
+
+// KeepPrivilegedService tells whether JumpWay keeps the privileged service installed, see PrivilegedService.
+func (c *Config) KeepPrivilegedService() bool {
+	return c.PrivilegedService == nil || *c.PrivilegedService
+}
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.
 type Address struct {

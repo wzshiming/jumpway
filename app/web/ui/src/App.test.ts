@@ -122,6 +122,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/tun',
 		'#/settings/tproxy',
 		'#/settings/ip-location',
+		'#/settings/authorization',
 		'#/yaml'
 	]);
 	// The labels say what each page is for, not what it is made of.
@@ -140,11 +141,12 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'TUN',
 		'TPROXY',
 		'IP location',
+		'Authorization',
 		'Config File'
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(8);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(9);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -351,6 +353,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'TUN',
 		'TPROXY',
 		'IP \u5f52\u5c5e\u5730',
+		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
 	const english = target.querySelector<HTMLButtonElement>('[aria-label="English"]')!;
@@ -388,6 +391,7 @@ const NAV_LABELS = [
 	'TUN',
 	'TPROXY',
 	'IP location',
+	'Authorization',
 	'Config File'
 ];
 const navLinks = () => Array.from(target.querySelectorAll('aside nav a'));
@@ -469,6 +473,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'TUN',
 		'TPROXY',
 		'IP \u5f52\u5c5e\u5730',
+		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
 	expect(toggle.getAttribute('aria-label')).toBe('\u5c55\u5f00\u4fa7\u8fb9\u680f');

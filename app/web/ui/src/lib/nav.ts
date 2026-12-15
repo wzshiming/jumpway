@@ -6,6 +6,7 @@ import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
 import IconServer from '~icons/lucide/server';
+import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
 import IconMapPin from '~icons/lucide/map-pin';
@@ -48,7 +49,8 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	dns: IconSignpost,
 	tun: IconEthernetPort,
 	tproxy: IconSplit,
-	'ip-location': IconMapPin
+	'ip-location': IconMapPin,
+	authorization: IconShieldCheck
 };
 
 export const NAV_ITEMS: readonly NavItem[] = [

@@ -1,11 +1,19 @@
-// Package privileged keeps JumpWay's administrator authorization: once installed, behind one administrator prompt, a
-// service that runs with administrator privileges starts the TUN and TPROXY helpers for the user who installed it, so
-// that opening the TUN or TPROXY entry asks for no authorization again, across restarts of JumpWay.
+// Package privileged holds all that JumpWay does with administrator privileges: the subcommands that run with them
+// (Dispatch), and how JumpWay gets them for those subcommands (Launcher).
 //
-// The service runs its own copy of the jumpway executable, in a directory only administrators can write to, and starts
-// it as `tun-helper` or `tproxy-elevated` alone, through package github.com/wzshiming/elevate/broker, for the processes of
-// that user that run the same build of jumpway; a JumpWay of another build, as after an update, or one the service does
-// not answer, prompts as before.
+// The TUN and TPROXY entries open through helpers, the jumpway executable run as `tun-helper` or `tproxy-elevated` with
+// the privileges. Launcher starts them, without the prompt when it can:
+//
+//   - through the privileged service, which Install installs and which then starts them for the user who installed it,
+//     across restarts of JumpWay, for the processes of that user that run the same build of jumpway;
+//     the service runs its own copy of the jumpway executable, in a directory only administrators can write to, and
+//     starts it through package github.com/wzshiming/elevate/broker;
+//   - otherwise through the privileged session, the jumpway executable run as `privileged-session` behind the prompt the
+//     first time JumpWay needs the privileges, which starts them over its connection to JumpWay until JumpWay quits:
+//     turning the TUN and TPROXY entries on and off, or switching between them, asks once per run of JumpWay.
+//
+// JumpWay installs the service by itself, through the session, the first time the session starts a helper, and installs
+// it again when it runs another build, as after an update; `jumpway privileged-service remove` removes it.
 package privileged
 
 import (
@@ -16,6 +24,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/kardianos/service"
 	"github.com/wzshiming/elevate"
@@ -37,25 +46,58 @@ const serviceName = jumpway.AppName + "Helper"
 // helperCommands are the helpers the service starts.
 var helperCommands = []string{tunelevated.Command, tproxyelevated.Command}
 
-// Launcher starts the TUN and TPROXY helpers through the service, and behind the administrator prompt when the
-// service is not installed or cannot start them.
-func Launcher() elevate.Launcher {
+// Launcher starts the TUN and TPROXY helpers through the service, and through the session, behind the administrator
+// prompt the first time, when the service is not installed, runs another build or cannot start them. Once the session
+// started one, the service is installed with this build through the session, which asks nothing more, so that later
+// runs of JumpWay start their helpers through it without the prompt, unless keep, asked each time, reports false.
+func Launcher(keep func() bool) elevate.Launcher {
 	socket, err := socketPath()
 	if err != nil {
-		return elevate.Prompt()
+		return defaultSession.Launch
 	}
 	client := broker.Client{Path: socket}
-	return elevate.Fallback(func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
-		p, err := client.Launch(ctx, exe, args)
-		if err != nil && IsInstalled() {
-			if errors.Is(err, broker.ErrMismatch) {
-				log.Warn("The privileged service runs another build of JumpWay; reinstall it to stop the prompts", "err", err)
-			} else {
-				log.Warn("The privileged service did not start the helper; prompting instead", "err", err)
+	l := &launcher{
+		service: func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+			p, err := client.Launch(ctx, exe, args)
+			if err != nil && IsInstalled() {
+				log.Info("The privileged service did not start the helper; starting it through the privileged session", "err", err)
 			}
+			return p, err
+		},
+		session: defaultSession.Launch,
+		keep:    keep,
+		install: installService,
+	}
+	return l.Launch
+}
+
+// launcher starts helpers with service, and with session when service fails, and then installs the service once,
+// unless keep reports false.
+type launcher struct {
+	service, session elevate.Launcher
+	// keep tells whether the service is to be installed; nil is always.
+	keep func() bool
+	// install installs the service; it runs aside, once, after session started a helper.
+	install     func()
+	installOnce sync.Once
+}
+
+func (l *launcher) Launch(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+	return elevate.Fallback(l.service, func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+		p, err := l.session(ctx, exe, args)
+		if err == nil && (l.keep == nil || l.keep()) {
+			l.installOnce.Do(func() { go l.install() })
 		}
 		return p, err
-	}, elevate.Prompt())
+	})(ctx, exe, args)
+}
+
+// installService installs the service with this build, through the session that runs already.
+func installService() {
+	log.Info("Installing the privileged service, so that JumpWay asks for administrator authorization no more")
+	if err := Install(context.Background()); err != nil {
+		log.Warn("Install the privileged service; JumpWay asks for administrator authorization once per run", "err", err)
+	}
 }
 
 // installedExecutable is the path of the service's copy of jumpway, in a directory of its own.
@@ -77,8 +119,8 @@ func IsInstalled() bool {
 	return err == nil
 }
 
-// Install installs the service for the user running JumpWay, or reinstalls it with this build, behind the
-// administrator prompt unless JumpWay has administrator privileges.
+// Install installs the service for the user running JumpWay, or reinstalls it with this build, through the session
+// unless JumpWay has administrator privileges.
 func Install(ctx context.Context) error {
 	user, err := currentUser()
 	if err != nil {
@@ -87,13 +129,13 @@ func Install(ctx context.Context) error {
 	return asAdministrator(ctx, []string{"install", "-user", user})
 }
 
-// Remove stops and removes the service, behind the administrator prompt unless JumpWay has administrator privileges.
+// Remove stops and removes the service, through the session unless JumpWay has administrator privileges.
 func Remove(ctx context.Context) error {
 	return asAdministrator(ctx, []string{"remove"})
 }
 
 // asAdministrator runs `jumpway privileged-service args…` in this process when it has administrator privileges, and
-// otherwise in a child behind the prompt.
+// otherwise through the session, which puts up the prompt unless it runs already.
 func asAdministrator(ctx context.Context, args []string) error {
 	if elevate.IsElevated() {
 		if code := Main(args); code != 0 {
@@ -105,7 +147,7 @@ func asAdministrator(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := elevate.Launch(ctx, exe, append([]string{Command}, args...), elevate.WithPrompt(jumpway.AppName+" wants to keep its administrator authorization for the TUN and TPROXY entries."))
+	p, err := defaultSession.Launch(ctx, exe, append([]string{Command}, args...))
 	if err != nil {
 		return err
 	}
@@ -240,14 +282,38 @@ func remove() error {
 	return nil
 }
 
-// status logs whether the service is installed and answers.
-func status() error {
+// State is what Status reports of the privileged service.
+type State struct {
+	// Supported tells whether this system has the service.
+	Supported bool
+	// Elevated tells whether JumpWay has administrator privileges itself, and needs neither the service nor the prompt.
+	Elevated bool
+	// Installed tells whether the service's copy of jumpway is installed.
+	Installed bool
+	// Listening tells whether the service's socket is there, as it is while the service runs.
+	Listening bool
+	// Socket is where the service listens.
+	Socket string
+}
+
+// Status reports whether the service is installed and listening.
+func Status() State {
 	socket, err := socketPath()
 	if err != nil {
-		return err
+		return State{Elevated: elevate.IsElevated()}
 	}
 	_, statErr := os.Stat(socket)
-	log.Info("Privileged service status", "installed", IsInstalled(), "listening", statErr == nil, "socket", socket)
+	return State{Supported: true, Elevated: elevate.IsElevated(), Installed: IsInstalled(), Listening: statErr == nil, Socket: socket}
+}
+
+// status logs whether the service is installed and answers.
+func status() error {
+	st := Status()
+	if !st.Supported {
+		_, err := socketPath()
+		return err
+	}
+	log.Info("Privileged service status", "installed", st.Installed, "listening", st.Listening, "socket", st.Socket)
 	return nil
 }
 

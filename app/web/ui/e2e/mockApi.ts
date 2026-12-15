@@ -24,6 +24,7 @@ import {
 	defaultsFixture,
 	dnsFixture,
 	geoSourcesFixture,
+	privilegedFixture,
 	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
@@ -304,6 +305,8 @@ export async function installMockApi(
 					return json(api.ipLocation);
 				case '/apis/geo/sources':
 					return json(geoSourcesFixture);
+				case '/apis/privileged':
+					return json(privilegedFixture);
 				case '/apis/geo/status':
 					return json(api.geoDatabase);
 				case '/apis/stats':

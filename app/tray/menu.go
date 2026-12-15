@@ -259,9 +259,6 @@ func (a *App) buildMenu() *systray.Menu {
 	a.itemLog(settings)
 	settings.AddSeparator()
 	a.itemDaemon(settings)
-	if tunSupported() || tproxySupported() {
-		a.itemPrivileged(settings)
-	}
 	menu.AddSubmenu(i18n.Settings(), settings)
 	a.itemAbout(menu)
 	a.itemQuit(menu)

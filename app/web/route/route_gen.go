@@ -10,6 +10,7 @@ import (
 	http "net/http"
 
 	mux "github.com/gorilla/mux"
+	githubComWzshimingJumpwayAppWebServicesAuthorization "github.com/wzshiming/jumpway/app/web/services/authorization"
 	githubComWzshimingJumpwayAppWebServicesConfigs "github.com/wzshiming/jumpway/app/web/services/configs"
 	githubComWzshimingJumpwayAppWebServicesGeo "github.com/wzshiming/jumpway/app/web/services/geo"
 	githubComWzshimingJumpwayAppWebServicesProcesses "github.com/wzshiming/jumpway/app/web/services/processes"
@@ -34,6 +35,10 @@ func notFoundHandler(w http.ResponseWriter, r *http.Request) {
 func Router() http.Handler {
 	router := mux.NewRouter()
 
+	// PrivilegedService Define the method scope
+	var _privilegedService githubComWzshimingJumpwayAppWebServicesAuthorization.PrivilegedService
+	RoutePrivilegedService(router, &_privilegedService)
+
 	// ConfigsService Define the method scope
 	var _configsService githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService
 	RouteConfigsService(router, &_configsService)
@@ -51,6 +56,37 @@ func Router() http.Handler {
 	RouteStatsService(router, &_statsService)
 
 	router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
+	return router
+}
+
+// RoutePrivilegedService is routing for PrivilegedService
+func RoutePrivilegedService(router *mux.Router, _privilegedService *githubComWzshimingJumpwayAppWebServicesAuthorization.PrivilegedService, fs ...mux.MiddlewareFunc) *mux.Router {
+	if router == nil {
+		router = mux.NewRouter()
+	}
+
+	_routePrivileged := router.PathPrefix("/privileged").Subrouter()
+	if len(fs) != 0 {
+		_routePrivileged.Use(fs...)
+	}
+
+	// Registered routing GET /privileged
+	var __operationGetPrivileged http.Handler
+	__operationGetPrivileged = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetPrivileged(_privilegedService, w, r)
+	})
+	_routePrivileged.Methods("GET").Path("").Handler(__operationGetPrivileged)
+
+	// Registered routing PUT /privileged
+	var __operationPutPrivileged http.Handler
+	__operationPutPrivileged = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutPrivileged(_privilegedService, w, r)
+	})
+	_routePrivileged.Methods("PUT").Path("").Handler(__operationPutPrivileged)
+
+	if router.NotFoundHandler == nil {
+		router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
+	}
 	return router
 }
 
@@ -653,6 +689,29 @@ func _requestBodyRaw(w http.ResponseWriter, r *http.Request) (_raw *githubComWzs
 	return
 }
 
+// _requestBodySetting Parsing the body for of setting
+func _requestBodySetting(w http.ResponseWriter, r *http.Request) (_setting *githubComWzshimingJumpwayAppWebServicesAuthorization.Setting, err error) {
+
+	defer r.Body.Close()
+
+	var __setting []byte
+	__setting, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__setting, &_setting)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
 // _requestBodyTproxy Parsing the body for of tproxy
 func _requestBodyTproxy(w http.ResponseWriter, r *http.Request) (_tproxy *githubComWzshimingJumpwayConfig.TPROXY, err error) {
 
@@ -722,371 +781,23 @@ func _requestBodyUDP(w http.ResponseWriter, r *http.Request) (_udp *githubComWzs
 	return
 }
 
-// _operationPutConfigsWebUI Is the route of UpdateWebUI
-func _operationPutConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.address
-	var _address *githubComWzshimingJumpwayConfig.Address
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.err
+// _operationPutPrivileged Is the route of Update
+func _operationPutPrivileged(s *githubComWzshimingJumpwayAppWebServicesAuthorization.PrivilegedService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Update.setting
+	var _setting *githubComWzshimingJumpwayAppWebServicesAuthorization.Setting
+	// responses github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Update.status
+	var _status *githubComWzshimingJumpwayAppWebServicesAuthorization.Status
+	// responses github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Update.err
 	var _err error
 
-	// Parsing address.
-	_address, _err = _requestBodyAddress(w, r)
+	// Parsing setting.
+	_setting, _err = _requestBodySetting(w, r)
 	if _err != nil {
 		return
 	}
 
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.
-	_err = s.UpdateWebUI(_address)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsUDP Is the route of UpdateUDP
-func _operationPutConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.udp
-	var _udp *githubComWzshimingJumpwayConfig.UDP
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.err
-	var _err error
-
-	// Parsing udp.
-	_udp, _err = _requestBodyUDP(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.
-	_err = s.UpdateUDP(_udp)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsTun Is the route of UpdateTUN
-func _operationPutConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.tun
-	var _tun *githubComWzshimingJumpwayConfig.TUN
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.err
-	var _err error
-
-	// Parsing tun.
-	_tun, _err = _requestBodyTun(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.
-	_err = s.UpdateTUN(_tun)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsTproxy Is the route of UpdateTPROXY
-func _operationPutConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.tproxy
-	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.err
-	var _err error
-
-	// Parsing tproxy.
-	_tproxy, _err = _requestBodyTproxy(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.
-	_err = s.UpdateTPROXY(_tproxy)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsRulesName Is the route of UpdateRule
-func _operationPutConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.name
-	var _name string
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.r
-	var _r *githubComWzshimingJumpwayConfig.Rule
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.err
-	var _err error
-
-	// Parsing name.
-	_name, _err = _requestPathName(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Parsing r.
-	_r, _err = _requestBodyR(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.
-	_err = s.UpdateRule(_name, _r)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsRaw Is the route of UpdateRaw
-func _operationPutConfigsRaw(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.raw
-	var _raw *githubComWzshimingJumpwayAppWebServicesConfigs.RawConfig
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.err
-	var _err error
-
-	// Parsing raw.
-	_raw, _err = _requestBodyRaw(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.
-	_err = s.UpdateRaw(_raw)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsNoProxy Is the route of UpdateNoProxy
-func _operationPutConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.noProxy
-	var _noProxy *githubComWzshimingJumpwayConfig.NoProxy
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.err
-	var _err error
-
-	// Parsing noProxy.
-	_noProxy, _err = _requestBodyNoProxy(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.
-	_err = s.UpdateNoProxy(_noProxy)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsIPLocation Is the route of UpdateIPLocation
-func _operationPutConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.ipLocation
-	var _ipLocation *githubComWzshimingJumpwayConfig.IPLocation
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.err
-	var _err error
-
-	// Parsing ipLocation.
-	_ipLocation, _err = _requestBodyIPLocation(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.
-	_err = s.UpdateIPLocation(_ipLocation)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsIP Is the route of UpdateIP
-func _operationPutConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.ip
-	var _ip *githubComWzshimingJumpwayConfig.IP
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.err
-	var _err error
-
-	// Parsing ip.
-	_ip, _err = _requestBodyIP(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.
-	_err = s.UpdateIP(_ip)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsDNS Is the route of UpdateDNS
-func _operationPutConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.dns
-	var _dns *githubComWzshimingJumpwayConfig.DNS
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.err
-	var _err error
-
-	// Parsing dns.
-	_dns, _err = _requestBodyDNS(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.
-	_err = s.UpdateDNS(_dns)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigsCapture Is the route of UpdateCapture
-func _operationPutConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.capture
-	var _capture *githubComWzshimingJumpwayConfig.Capture
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.err
-	var _err error
-
-	// Parsing capture.
-	_capture, _err = _requestBodyCapture(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.
-	_err = s.UpdateCapture(_capture)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPutConfigs Is the route of Update
-func _operationPutConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.conf
-	var _conf *githubComWzshimingJumpwayConfig.Config
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.err
-	var _err error
-
-	// Parsing conf.
-	_conf, _err = _requestBodyConf(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.
-	_err = s.Update(_conf)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationGetConfigsStatus Is the route of Status
-func _operationGetConfigsStatus(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.status
-	var _status *githubComWzshimingJumpwayEngineApi.Status
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.
-	_status, _err = s.Status()
+	// Call github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Update.
+	_status, _err = s.Update(_setting)
 
 	// Response code 200 OK for status.
 	if _status != nil {
@@ -1125,20 +836,20 @@ func _operationGetConfigsStatus(s *githubComWzshimingJumpwayAppWebServicesConfig
 	return
 }
 
-// _operationGetConfigsRules Is the route of ListRules
-func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.rules
-	var _rules []githubComWzshimingJumpwayConfig.Rule
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.err
+// _operationGetPrivileged Is the route of Get
+func _operationGetPrivileged(s *githubComWzshimingJumpwayAppWebServicesAuthorization.PrivilegedService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Get.status
+	var _status *githubComWzshimingJumpwayAppWebServicesAuthorization.Status
+	// responses github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Get.err
 	var _err error
 
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.
-	_rules, _err = s.ListRules()
+	// Call github.com/wzshiming/jumpway/app/web/services/authorization PrivilegedService.Get.
+	_status, _err = s.Get()
 
-	// Response code 200 OK for rules.
-	if _rules != nil {
-		var __rules []byte
-		__rules, _err = json.Marshal(_rules)
+	// Response code 200 OK for status.
+	if _status != nil {
+		var __status []byte
+		__status, _err = json.Marshal(_status)
 		if _err != nil {
 			http.Error(w, _err.Error(), 500)
 
@@ -1147,7 +858,7 @@ func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(200)
-		w.Write(__rules)
+		w.Write(__status)
 		return
 	}
 
@@ -1157,8 +868,8 @@ func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs
 		return
 	}
 
-	var __rules []byte
-	__rules, _err = json.Marshal(_rules)
+	var __status []byte
+	__status, _err = json.Marshal(_status)
 	if _err != nil {
 		http.Error(w, _err.Error(), 500)
 
@@ -1167,806 +878,375 @@ func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
-	w.Write(__rules)
+	w.Write(__status)
 
 	return
 }
 
-// _operationGetConfigsWebUI Is the route of GetWebUI
-func _operationGetConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.address
-	var _address_1 *githubComWzshimingJumpwayConfig.Address
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.
-	_address_1, _err = s.GetWebUI()
-
-	// Response code 200 OK for address.
-	if _address_1 != nil {
-		var __address_1 []byte
-		__address_1, _err = json.Marshal(_address_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__address_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __address_1 []byte
-	__address_1, _err = json.Marshal(_address_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__address_1)
-
-	return
-}
-
-// _operationGetConfigsUDP Is the route of GetUDP
-func _operationGetConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.udp
-	var _udp_1 *githubComWzshimingJumpwayConfig.UDP
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.
-	_udp_1, _err = s.GetUDP()
-
-	// Response code 200 OK for udp.
-	if _udp_1 != nil {
-		var __udp_1 []byte
-		__udp_1, _err = json.Marshal(_udp_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__udp_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __udp_1 []byte
-	__udp_1, _err = json.Marshal(_udp_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__udp_1)
-
-	return
-}
-
-// _operationGetConfigsTun Is the route of GetTUN
-func _operationGetConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.tun
-	var _tun_1 *githubComWzshimingJumpwayConfig.TUN
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.
-	_tun_1, _err = s.GetTUN()
-
-	// Response code 200 OK for tun.
-	if _tun_1 != nil {
-		var __tun_1 []byte
-		__tun_1, _err = json.Marshal(_tun_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__tun_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __tun_1 []byte
-	__tun_1, _err = json.Marshal(_tun_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__tun_1)
-
-	return
-}
-
-// _operationGetConfigsTproxy Is the route of GetTPROXY
-func _operationGetConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.tproxy
-	var _tproxy_1 *githubComWzshimingJumpwayConfig.TPROXY
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.
-	_tproxy_1, _err = s.GetTPROXY()
-
-	// Response code 200 OK for tproxy.
-	if _tproxy_1 != nil {
-		var __tproxy_1 []byte
-		__tproxy_1, _err = json.Marshal(_tproxy_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__tproxy_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __tproxy_1 []byte
-	__tproxy_1, _err = json.Marshal(_tproxy_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__tproxy_1)
-
-	return
-}
-
-// _operationGetConfigsRulesName Is the route of GetRule
-func _operationGetConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.name
-	var _name string
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.rule
-	var _rule *githubComWzshimingJumpwayConfig.Rule
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.err
-	var _err error
-
-	// Parsing name.
-	_name, _err = _requestPathName(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.
-	_rule, _err = s.GetRule(_name)
-
-	// Response code 200 OK for rule.
-	if _rule != nil {
-		var __rule []byte
-		__rule, _err = json.Marshal(_rule)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__rule)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __rule []byte
-	__rule, _err = json.Marshal(_rule)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__rule)
-
-	return
-}
-
-// _operationGetConfigsRaw Is the route of GetRaw
-func _operationGetConfigsRaw(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.raw
-	var _raw_1 *githubComWzshimingJumpwayAppWebServicesConfigs.RawConfig
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.
-	_raw_1, _err = s.GetRaw()
-
-	// Response code 200 OK for raw.
-	if _raw_1 != nil {
-		var __raw_1 []byte
-		__raw_1, _err = json.Marshal(_raw_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__raw_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __raw_1 []byte
-	__raw_1, _err = json.Marshal(_raw_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__raw_1)
-
-	return
-}
-
-// _operationGetConfigsNoProxy Is the route of GetNoProxy
-func _operationGetConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.noProxy
-	var _noProxy_1 *githubComWzshimingJumpwayConfig.NoProxy
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.
-	_noProxy_1, _err = s.GetNoProxy()
-
-	// Response code 200 OK for noProxy.
-	if _noProxy_1 != nil {
-		var __noProxy_1 []byte
-		__noProxy_1, _err = json.Marshal(_noProxy_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__noProxy_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __noProxy_1 []byte
-	__noProxy_1, _err = json.Marshal(_noProxy_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__noProxy_1)
-
-	return
-}
-
-// _operationGetConfigsIPLocation Is the route of GetIPLocation
-func _operationGetConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.ipLocation
-	var _ipLocation_1 *githubComWzshimingJumpwayConfig.IPLocation
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.
-	_ipLocation_1, _err = s.GetIPLocation()
-
-	// Response code 200 OK for ipLocation.
-	if _ipLocation_1 != nil {
-		var __ipLocation_1 []byte
-		__ipLocation_1, _err = json.Marshal(_ipLocation_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__ipLocation_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __ipLocation_1 []byte
-	__ipLocation_1, _err = json.Marshal(_ipLocation_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__ipLocation_1)
-
-	return
-}
-
-// _operationGetConfigsIP Is the route of GetIP
-func _operationGetConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.ip
-	var _ip_1 *githubComWzshimingJumpwayConfig.IP
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.
-	_ip_1, _err = s.GetIP()
-
-	// Response code 200 OK for ip.
-	if _ip_1 != nil {
-		var __ip_1 []byte
-		__ip_1, _err = json.Marshal(_ip_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__ip_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __ip_1 []byte
-	__ip_1, _err = json.Marshal(_ip_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__ip_1)
-
-	return
-}
-
-// _operationGetConfigsDefaults Is the route of GetDefaults
-func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.defaults
-	var _defaults *githubComWzshimingJumpwayEngineApi.Defaults
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.
-	_defaults, _err = s.GetDefaults()
-
-	// Response code 200 OK for defaults.
-	if _defaults != nil {
-		var __defaults []byte
-		__defaults, _err = json.Marshal(_defaults)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__defaults)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __defaults []byte
-	__defaults, _err = json.Marshal(_defaults)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__defaults)
-
-	return
-}
-
-// _operationGetConfigsDNS Is the route of GetDNS
-func _operationGetConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.dns
-	var _dns_1 *githubComWzshimingJumpwayConfig.DNS
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.
-	_dns_1, _err = s.GetDNS()
-
-	// Response code 200 OK for dns.
-	if _dns_1 != nil {
-		var __dns_1 []byte
-		__dns_1, _err = json.Marshal(_dns_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__dns_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __dns_1 []byte
-	__dns_1, _err = json.Marshal(_dns_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__dns_1)
-
-	return
-}
-
-// _operationGetConfigsCapture Is the route of GetCapture
-func _operationGetConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.capture
-	var _capture_1 *githubComWzshimingJumpwayConfig.Capture
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.
-	_capture_1, _err = s.GetCapture()
-
-	// Response code 200 OK for capture.
-	if _capture_1 != nil {
-		var __capture_1 []byte
-		__capture_1, _err = json.Marshal(_capture_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__capture_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __capture_1 []byte
-	__capture_1, _err = json.Marshal(_capture_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__capture_1)
-
-	return
-}
-
-// _operationGetConfigs Is the route of Get
-func _operationGetConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.conf
-	var _conf_1 *githubComWzshimingJumpwayConfig.Config
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.err
-	var _err error
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.
-	_conf_1, _err = s.Get()
-
-	// Response code 200 OK for conf.
-	if _conf_1 != nil {
-		var __conf_1 []byte
-		__conf_1, _err = json.Marshal(_conf_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__conf_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __conf_1 []byte
-	__conf_1, _err = json.Marshal(_conf_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__conf_1)
-
-	return
-}
-
-// _operationPostConfigsTunExplain Is the route of ExplainTUN
-func _operationPostConfigsTunExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.tun
-	var _tun *githubComWzshimingJumpwayConfig.TUN
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.explanation
-	var _explanation *githubComWzshimingJumpwayEngineApi.TUNExplanation
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.err
-	var _err error
-
-	// Parsing tun.
-	_tun, _err = _requestBodyTun(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.
-	_explanation, _err = s.ExplainTUN(_tun)
-
-	// Response code 200 OK for explanation.
-	if _explanation != nil {
-		var __explanation []byte
-		__explanation, _err = json.Marshal(_explanation)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__explanation)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __explanation []byte
-	__explanation, _err = json.Marshal(_explanation)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__explanation)
-
-	return
-}
-
-// _operationPostConfigsTproxyExplain Is the route of ExplainTPROXY
-func _operationPostConfigsTproxyExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.tproxy
-	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.explanation
-	var _explanation_1 *githubComWzshimingJumpwayEngineApi.TPROXYExplanation
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.err
-	var _err error
-
-	// Parsing tproxy.
-	_tproxy, _err = _requestBodyTproxy(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.
-	_explanation_1, _err = s.ExplainTPROXY(_tproxy)
-
-	// Response code 200 OK for explanation.
-	if _explanation_1 != nil {
-		var __explanation_1 []byte
-		__explanation_1, _err = json.Marshal(_explanation_1)
-		if _err != nil {
-			http.Error(w, _err.Error(), 500)
-
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(200)
-		w.Write(__explanation_1)
-		return
-	}
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	var __explanation_1 []byte
-	__explanation_1, _err = json.Marshal(_explanation_1)
-	if _err != nil {
-		http.Error(w, _err.Error(), 500)
-
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write(__explanation_1)
-
-	return
-}
-
-// _operationDeleteConfigsRulesName Is the route of DeleteRule
-func _operationDeleteConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.name
-	var _name string
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.err
-	var _err error
-
-	// Parsing name.
-	_name, _err = _requestPathName(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.
-	_err = s.DeleteRule(_name)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationPostConfigsRules Is the route of CreateRule
-func _operationPostConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
-	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.r
-	var _r *githubComWzshimingJumpwayConfig.Rule
-	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.err
-	var _err error
-
-	// Parsing r.
-	_r, _err = _requestBodyR(w, r)
-	if _err != nil {
-		return
-	}
-
-	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.
-	_err = s.CreateRule(_r)
-
-	// Response code 400 Bad Request for err.
-	if _err != nil {
-		http.Error(w, _err.Error(), 400)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(200)
-	w.Write([]byte("null"))
-
-	return
-}
-
-// _operationGetGeoStatus Is the route of Status
-func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.status
-	var _status_1 *githubComWzshimingJumpwayGeoip.DatabaseStatus
-	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.err
+// _operationPutConfigsWebUI Is the route of UpdateWebUI
+func _operationPutConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.address
+	var _address *githubComWzshimingJumpwayConfig.Address
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.err
 	var _err_1 error
 
-	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.
+	// Parsing address.
+	_address, _err_1 = _requestBodyAddress(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.
+	_err_1 = s.UpdateWebUI(_address)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsUDP Is the route of UpdateUDP
+func _operationPutConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.udp
+	var _udp *githubComWzshimingJumpwayConfig.UDP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.err
+	var _err_1 error
+
+	// Parsing udp.
+	_udp, _err_1 = _requestBodyUDP(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.
+	_err_1 = s.UpdateUDP(_udp)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsTun Is the route of UpdateTUN
+func _operationPutConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.tun
+	var _tun *githubComWzshimingJumpwayConfig.TUN
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.err
+	var _err_1 error
+
+	// Parsing tun.
+	_tun, _err_1 = _requestBodyTun(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.
+	_err_1 = s.UpdateTUN(_tun)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsTproxy Is the route of UpdateTPROXY
+func _operationPutConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.tproxy
+	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.err
+	var _err_1 error
+
+	// Parsing tproxy.
+	_tproxy, _err_1 = _requestBodyTproxy(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.
+	_err_1 = s.UpdateTPROXY(_tproxy)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsRulesName Is the route of UpdateRule
+func _operationPutConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.name
+	var _name string
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.r
+	var _r *githubComWzshimingJumpwayConfig.Rule
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.err
+	var _err_1 error
+
+	// Parsing name.
+	_name, _err_1 = _requestPathName(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Parsing r.
+	_r, _err_1 = _requestBodyR(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.
+	_err_1 = s.UpdateRule(_name, _r)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsRaw Is the route of UpdateRaw
+func _operationPutConfigsRaw(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.raw
+	var _raw *githubComWzshimingJumpwayAppWebServicesConfigs.RawConfig
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.err
+	var _err_1 error
+
+	// Parsing raw.
+	_raw, _err_1 = _requestBodyRaw(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRaw.
+	_err_1 = s.UpdateRaw(_raw)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsNoProxy Is the route of UpdateNoProxy
+func _operationPutConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.noProxy
+	var _noProxy *githubComWzshimingJumpwayConfig.NoProxy
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.err
+	var _err_1 error
+
+	// Parsing noProxy.
+	_noProxy, _err_1 = _requestBodyNoProxy(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.
+	_err_1 = s.UpdateNoProxy(_noProxy)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsIPLocation Is the route of UpdateIPLocation
+func _operationPutConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.ipLocation
+	var _ipLocation *githubComWzshimingJumpwayConfig.IPLocation
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.err
+	var _err_1 error
+
+	// Parsing ipLocation.
+	_ipLocation, _err_1 = _requestBodyIPLocation(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.
+	_err_1 = s.UpdateIPLocation(_ipLocation)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsIP Is the route of UpdateIP
+func _operationPutConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.ip
+	var _ip *githubComWzshimingJumpwayConfig.IP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.err
+	var _err_1 error
+
+	// Parsing ip.
+	_ip, _err_1 = _requestBodyIP(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.
+	_err_1 = s.UpdateIP(_ip)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsDNS Is the route of UpdateDNS
+func _operationPutConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.dns
+	var _dns *githubComWzshimingJumpwayConfig.DNS
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.err
+	var _err_1 error
+
+	// Parsing dns.
+	_dns, _err_1 = _requestBodyDNS(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.
+	_err_1 = s.UpdateDNS(_dns)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsCapture Is the route of UpdateCapture
+func _operationPutConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.capture
+	var _capture *githubComWzshimingJumpwayConfig.Capture
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.err
+	var _err_1 error
+
+	// Parsing capture.
+	_capture, _err_1 = _requestBodyCapture(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.
+	_err_1 = s.UpdateCapture(_capture)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigs Is the route of Update
+func _operationPutConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.conf
+	var _conf *githubComWzshimingJumpwayConfig.Config
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.err
+	var _err_1 error
+
+	// Parsing conf.
+	_conf, _err_1 = _requestBodyConf(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.
+	_err_1 = s.Update(_conf)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationGetConfigsStatus Is the route of Status
+func _operationGetConfigsStatus(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.status
+	var _status_1 *githubComWzshimingJumpwayEngineApi.Status
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.
 	_status_1, _err_1 = s.Status()
 
 	// Response code 200 OK for status.
@@ -2006,6 +1286,887 @@ func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSer
 	return
 }
 
+// _operationGetConfigsRules Is the route of ListRules
+func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.rules
+	var _rules []githubComWzshimingJumpwayConfig.Rule
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.
+	_rules, _err_1 = s.ListRules()
+
+	// Response code 200 OK for rules.
+	if _rules != nil {
+		var __rules []byte
+		__rules, _err_1 = json.Marshal(_rules)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__rules)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __rules []byte
+	__rules, _err_1 = json.Marshal(_rules)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__rules)
+
+	return
+}
+
+// _operationGetConfigsWebUI Is the route of GetWebUI
+func _operationGetConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.address
+	var _address_1 *githubComWzshimingJumpwayConfig.Address
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.
+	_address_1, _err_1 = s.GetWebUI()
+
+	// Response code 200 OK for address.
+	if _address_1 != nil {
+		var __address_1 []byte
+		__address_1, _err_1 = json.Marshal(_address_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__address_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __address_1 []byte
+	__address_1, _err_1 = json.Marshal(_address_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__address_1)
+
+	return
+}
+
+// _operationGetConfigsUDP Is the route of GetUDP
+func _operationGetConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.udp
+	var _udp_1 *githubComWzshimingJumpwayConfig.UDP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.
+	_udp_1, _err_1 = s.GetUDP()
+
+	// Response code 200 OK for udp.
+	if _udp_1 != nil {
+		var __udp_1 []byte
+		__udp_1, _err_1 = json.Marshal(_udp_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__udp_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __udp_1 []byte
+	__udp_1, _err_1 = json.Marshal(_udp_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__udp_1)
+
+	return
+}
+
+// _operationGetConfigsTun Is the route of GetTUN
+func _operationGetConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.tun
+	var _tun_1 *githubComWzshimingJumpwayConfig.TUN
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.
+	_tun_1, _err_1 = s.GetTUN()
+
+	// Response code 200 OK for tun.
+	if _tun_1 != nil {
+		var __tun_1 []byte
+		__tun_1, _err_1 = json.Marshal(_tun_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__tun_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __tun_1 []byte
+	__tun_1, _err_1 = json.Marshal(_tun_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__tun_1)
+
+	return
+}
+
+// _operationGetConfigsTproxy Is the route of GetTPROXY
+func _operationGetConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.tproxy
+	var _tproxy_1 *githubComWzshimingJumpwayConfig.TPROXY
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.
+	_tproxy_1, _err_1 = s.GetTPROXY()
+
+	// Response code 200 OK for tproxy.
+	if _tproxy_1 != nil {
+		var __tproxy_1 []byte
+		__tproxy_1, _err_1 = json.Marshal(_tproxy_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__tproxy_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __tproxy_1 []byte
+	__tproxy_1, _err_1 = json.Marshal(_tproxy_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__tproxy_1)
+
+	return
+}
+
+// _operationGetConfigsRulesName Is the route of GetRule
+func _operationGetConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.name
+	var _name string
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.rule
+	var _rule *githubComWzshimingJumpwayConfig.Rule
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.err
+	var _err_1 error
+
+	// Parsing name.
+	_name, _err_1 = _requestPathName(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.
+	_rule, _err_1 = s.GetRule(_name)
+
+	// Response code 200 OK for rule.
+	if _rule != nil {
+		var __rule []byte
+		__rule, _err_1 = json.Marshal(_rule)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__rule)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __rule []byte
+	__rule, _err_1 = json.Marshal(_rule)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__rule)
+
+	return
+}
+
+// _operationGetConfigsRaw Is the route of GetRaw
+func _operationGetConfigsRaw(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.raw
+	var _raw_1 *githubComWzshimingJumpwayAppWebServicesConfigs.RawConfig
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRaw.
+	_raw_1, _err_1 = s.GetRaw()
+
+	// Response code 200 OK for raw.
+	if _raw_1 != nil {
+		var __raw_1 []byte
+		__raw_1, _err_1 = json.Marshal(_raw_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__raw_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __raw_1 []byte
+	__raw_1, _err_1 = json.Marshal(_raw_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__raw_1)
+
+	return
+}
+
+// _operationGetConfigsNoProxy Is the route of GetNoProxy
+func _operationGetConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.noProxy
+	var _noProxy_1 *githubComWzshimingJumpwayConfig.NoProxy
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.
+	_noProxy_1, _err_1 = s.GetNoProxy()
+
+	// Response code 200 OK for noProxy.
+	if _noProxy_1 != nil {
+		var __noProxy_1 []byte
+		__noProxy_1, _err_1 = json.Marshal(_noProxy_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__noProxy_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __noProxy_1 []byte
+	__noProxy_1, _err_1 = json.Marshal(_noProxy_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__noProxy_1)
+
+	return
+}
+
+// _operationGetConfigsIPLocation Is the route of GetIPLocation
+func _operationGetConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.ipLocation
+	var _ipLocation_1 *githubComWzshimingJumpwayConfig.IPLocation
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.
+	_ipLocation_1, _err_1 = s.GetIPLocation()
+
+	// Response code 200 OK for ipLocation.
+	if _ipLocation_1 != nil {
+		var __ipLocation_1 []byte
+		__ipLocation_1, _err_1 = json.Marshal(_ipLocation_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__ipLocation_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __ipLocation_1 []byte
+	__ipLocation_1, _err_1 = json.Marshal(_ipLocation_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__ipLocation_1)
+
+	return
+}
+
+// _operationGetConfigsIP Is the route of GetIP
+func _operationGetConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.ip
+	var _ip_1 *githubComWzshimingJumpwayConfig.IP
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.
+	_ip_1, _err_1 = s.GetIP()
+
+	// Response code 200 OK for ip.
+	if _ip_1 != nil {
+		var __ip_1 []byte
+		__ip_1, _err_1 = json.Marshal(_ip_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__ip_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __ip_1 []byte
+	__ip_1, _err_1 = json.Marshal(_ip_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__ip_1)
+
+	return
+}
+
+// _operationGetConfigsDefaults Is the route of GetDefaults
+func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.defaults
+	var _defaults *githubComWzshimingJumpwayEngineApi.Defaults
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.
+	_defaults, _err_1 = s.GetDefaults()
+
+	// Response code 200 OK for defaults.
+	if _defaults != nil {
+		var __defaults []byte
+		__defaults, _err_1 = json.Marshal(_defaults)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__defaults)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __defaults []byte
+	__defaults, _err_1 = json.Marshal(_defaults)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__defaults)
+
+	return
+}
+
+// _operationGetConfigsDNS Is the route of GetDNS
+func _operationGetConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.dns
+	var _dns_1 *githubComWzshimingJumpwayConfig.DNS
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.
+	_dns_1, _err_1 = s.GetDNS()
+
+	// Response code 200 OK for dns.
+	if _dns_1 != nil {
+		var __dns_1 []byte
+		__dns_1, _err_1 = json.Marshal(_dns_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__dns_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __dns_1 []byte
+	__dns_1, _err_1 = json.Marshal(_dns_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__dns_1)
+
+	return
+}
+
+// _operationGetConfigsCapture Is the route of GetCapture
+func _operationGetConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.capture
+	var _capture_1 *githubComWzshimingJumpwayConfig.Capture
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.
+	_capture_1, _err_1 = s.GetCapture()
+
+	// Response code 200 OK for capture.
+	if _capture_1 != nil {
+		var __capture_1 []byte
+		__capture_1, _err_1 = json.Marshal(_capture_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__capture_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __capture_1 []byte
+	__capture_1, _err_1 = json.Marshal(_capture_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__capture_1)
+
+	return
+}
+
+// _operationGetConfigs Is the route of Get
+func _operationGetConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.conf
+	var _conf_1 *githubComWzshimingJumpwayConfig.Config
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.
+	_conf_1, _err_1 = s.Get()
+
+	// Response code 200 OK for conf.
+	if _conf_1 != nil {
+		var __conf_1 []byte
+		__conf_1, _err_1 = json.Marshal(_conf_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__conf_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __conf_1 []byte
+	__conf_1, _err_1 = json.Marshal(_conf_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__conf_1)
+
+	return
+}
+
+// _operationPostConfigsTunExplain Is the route of ExplainTUN
+func _operationPostConfigsTunExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.tun
+	var _tun *githubComWzshimingJumpwayConfig.TUN
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.explanation
+	var _explanation *githubComWzshimingJumpwayEngineApi.TUNExplanation
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.err
+	var _err_1 error
+
+	// Parsing tun.
+	_tun, _err_1 = _requestBodyTun(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.
+	_explanation, _err_1 = s.ExplainTUN(_tun)
+
+	// Response code 200 OK for explanation.
+	if _explanation != nil {
+		var __explanation []byte
+		__explanation, _err_1 = json.Marshal(_explanation)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__explanation)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __explanation []byte
+	__explanation, _err_1 = json.Marshal(_explanation)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__explanation)
+
+	return
+}
+
+// _operationPostConfigsTproxyExplain Is the route of ExplainTPROXY
+func _operationPostConfigsTproxyExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.tproxy
+	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.explanation
+	var _explanation_1 *githubComWzshimingJumpwayEngineApi.TPROXYExplanation
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.err
+	var _err_1 error
+
+	// Parsing tproxy.
+	_tproxy, _err_1 = _requestBodyTproxy(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.
+	_explanation_1, _err_1 = s.ExplainTPROXY(_tproxy)
+
+	// Response code 200 OK for explanation.
+	if _explanation_1 != nil {
+		var __explanation_1 []byte
+		__explanation_1, _err_1 = json.Marshal(_explanation_1)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__explanation_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __explanation_1 []byte
+	__explanation_1, _err_1 = json.Marshal(_explanation_1)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__explanation_1)
+
+	return
+}
+
+// _operationDeleteConfigsRulesName Is the route of DeleteRule
+func _operationDeleteConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.name
+	var _name string
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.err
+	var _err_1 error
+
+	// Parsing name.
+	_name, _err_1 = _requestPathName(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.DeleteRule.
+	_err_1 = s.DeleteRule(_name)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPostConfigsRules Is the route of CreateRule
+func _operationPostConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.r
+	var _r *githubComWzshimingJumpwayConfig.Rule
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.err
+	var _err_1 error
+
+	// Parsing r.
+	_r, _err_1 = _requestBodyR(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.
+	_err_1 = s.CreateRule(_r)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationGetGeoStatus Is the route of Status
+func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.status
+	var _status_2 *githubComWzshimingJumpwayGeoip.DatabaseStatus
+	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.err
+	var _err_2 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.
+	_status_2, _err_2 = s.Status()
+
+	// Response code 200 OK for status.
+	if _status_2 != nil {
+		var __status_2 []byte
+		__status_2, _err_2 = json.Marshal(_status_2)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__status_2)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __status_2 []byte
+	__status_2, _err_2 = json.Marshal(_status_2)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__status_2)
+
+	return
+}
+
 // _operationPostGeo Is the route of Lookup
 func _operationPostGeo(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.query
@@ -2013,23 +2174,23 @@ func _operationPostGeo(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService,
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.result
 	var _result *githubComWzshimingJumpwayAppWebServicesGeo.Result
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.err
-	var _err_1 error
+	var _err_2 error
 
 	// Parsing query.
-	_query, _err_1 = _requestBodyQuery(w, r)
-	if _err_1 != nil {
+	_query, _err_2 = _requestBodyQuery(w, r)
+	if _err_2 != nil {
 		return
 	}
 
 	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.
-	_result, _err_1 = s.Lookup(_query)
+	_result, _err_2 = s.Lookup(_query)
 
 	// Response code 200 OK for result.
 	if _result != nil {
 		var __result []byte
-		__result, _err_1 = json.Marshal(_result)
-		if _err_1 != nil {
-			http.Error(w, _err_1.Error(), 500)
+		__result, _err_2 = json.Marshal(_result)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
 
 			return
 		}
@@ -2041,15 +2202,15 @@ func _operationPostGeo(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService,
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 400)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
 		return
 	}
 
 	var __result []byte
-	__result, _err_1 = json.Marshal(_result)
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 500)
+	__result, _err_2 = json.Marshal(_result)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
 
 		return
 	}
@@ -2066,17 +2227,17 @@ func _operationGetGeoSources(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSe
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.sources
 	var _sources *githubComWzshimingJumpwayAppWebServicesGeo.Sources
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.err
-	var _err_1 error
+	var _err_2 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.
-	_sources, _err_1 = s.ListSources()
+	_sources, _err_2 = s.ListSources()
 
 	// Response code 200 OK for sources.
 	if _sources != nil {
 		var __sources []byte
-		__sources, _err_1 = json.Marshal(_sources)
-		if _err_1 != nil {
-			http.Error(w, _err_1.Error(), 500)
+		__sources, _err_2 = json.Marshal(_sources)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
 
 			return
 		}
@@ -2088,15 +2249,15 @@ func _operationGetGeoSources(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSe
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 400)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
 		return
 	}
 
 	var __sources []byte
-	__sources, _err_1 = json.Marshal(_sources)
-	if _err_1 != nil {
-		http.Error(w, _err_1.Error(), 500)
+	__sources, _err_2 = json.Marshal(_sources)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
 
 		return
 	}
@@ -2113,17 +2274,17 @@ func _operationGetProcessesTargets(s *githubComWzshimingJumpwayAppWebServicesPro
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.report
 	var _report *githubComWzshimingJumpwayAppWebServicesProcesses.ObservedReport
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.err
-	var _err_2 error
+	var _err_3 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.
-	_report, _err_2 = s.GetTargets()
+	_report, _err_3 = s.GetTargets()
 
 	// Response code 200 OK for report.
 	if _report != nil {
 		var __report []byte
-		__report, _err_2 = json.Marshal(_report)
-		if _err_2 != nil {
-			http.Error(w, _err_2.Error(), 500)
+		__report, _err_3 = json.Marshal(_report)
+		if _err_3 != nil {
+			http.Error(w, _err_3.Error(), 500)
 
 			return
 		}
@@ -2135,15 +2296,15 @@ func _operationGetProcessesTargets(s *githubComWzshimingJumpwayAppWebServicesPro
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 400)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 400)
 		return
 	}
 
 	var __report []byte
-	__report, _err_2 = json.Marshal(_report)
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 500)
+	__report, _err_3 = json.Marshal(_report)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 500)
 
 		return
 	}
@@ -2160,17 +2321,17 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.report
 	var _report_1 *githubComWzshimingJumpwayAppWebServicesProcesses.Report
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.err
-	var _err_2 error
+	var _err_3 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.
-	_report_1, _err_2 = s.Get()
+	_report_1, _err_3 = s.Get()
 
 	// Response code 200 OK for report.
 	if _report_1 != nil {
 		var __report_1 []byte
-		__report_1, _err_2 = json.Marshal(_report_1)
-		if _err_2 != nil {
-			http.Error(w, _err_2.Error(), 500)
+		__report_1, _err_3 = json.Marshal(_report_1)
+		if _err_3 != nil {
+			http.Error(w, _err_3.Error(), 500)
 
 			return
 		}
@@ -2182,15 +2343,15 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 400)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 400)
 		return
 	}
 
 	var __report_1 []byte
-	__report_1, _err_2 = json.Marshal(_report_1)
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 500)
+	__report_1, _err_3 = json.Marshal(_report_1)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 500)
 
 		return
 	}
@@ -2205,14 +2366,14 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 // _operationDeleteStats Is the route of Reset
 func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.err
-	var _err_3 error
+	var _err_4 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.
-	_err_3 = s.Reset()
+	_err_4 = s.Reset()
 
 	// Response code 400 Bad Request for err.
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 400)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
 		return
 	}
 
@@ -2228,17 +2389,17 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.snapshot
 	var _snapshot *githubComWzshimingJumpwayMetrics.Snapshot
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.err
-	var _err_3 error
+	var _err_4 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.
-	_snapshot, _err_3 = s.Get()
+	_snapshot, _err_4 = s.Get()
 
 	// Response code 200 OK for snapshot.
 	if _snapshot != nil {
 		var __snapshot []byte
-		__snapshot, _err_3 = json.Marshal(_snapshot)
-		if _err_3 != nil {
-			http.Error(w, _err_3.Error(), 500)
+		__snapshot, _err_4 = json.Marshal(_snapshot)
+		if _err_4 != nil {
+			http.Error(w, _err_4.Error(), 500)
 
 			return
 		}
@@ -2250,15 +2411,15 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 400)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
 		return
 	}
 
 	var __snapshot []byte
-	__snapshot, _err_3 = json.Marshal(_snapshot)
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 500)
+	__snapshot, _err_4 = json.Marshal(_snapshot)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 500)
 
 		return
 	}
@@ -2275,20 +2436,20 @@ func _operationDeleteStatsConnectionsID(s *githubComWzshimingJumpwayAppWebServic
 	// requests github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.id
 	var _id string
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.err
-	var _err_3 error
+	var _err_4 error
 
 	// Parsing id.
-	_id, _err_3 = _requestPathID(w, r)
-	if _err_3 != nil {
+	_id, _err_4 = _requestPathID(w, r)
+	if _err_4 != nil {
 		return
 	}
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.
-	_err_3 = s.Disconnect(_id)
+	_err_4 = s.Disconnect(_id)
 
 	// Response code 400 Bad Request for err.
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 400)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
 		return
 	}
 

@@ -7,6 +7,7 @@ import {
 	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
+	privilegedFixture,
 	rawFixture,
 	snapshotFixture,
 	statusFixture,
@@ -27,6 +28,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	PrivilegedStatus,
 	RawConfig,
 	TPROXY,
 	TUN,
@@ -55,6 +57,7 @@ let ip: IP;
 let tun: TUN;
 let tproxy: TPROXY;
 let defaults: Defaults;
+let privileged: PrivilegedStatus;
 let raw: RawConfig;
 let statusAddress: string;
 let statusRunning: boolean;
@@ -206,6 +209,14 @@ function respond(method: string, url: string, body: unknown): Response {
 			return answer();
 		case '/apis/geo/sources':
 			return json(geoSourcesFixture);
+		case '/apis/privileged': {
+			if (method === 'GET') return json(privileged);
+			const keep = (body as { keep: boolean }).keep;
+			privileged = { ...privileged, keep };
+			if (injected !== undefined) return text(400, injected);
+			privileged = { ...privileged, installed: keep, listening: keep };
+			return json(privileged);
+		}
 		case '/apis/configs/raw':
 			if (method === 'GET') return json(raw);
 			raw = { yaml: rawAfterSave ?? (body as RawConfig).yaml };
@@ -225,6 +236,7 @@ function stubApi() {
 	tun = structuredClone(tunFixture);
 	tproxy = structuredClone(tproxyFixture);
 	defaults = structuredClone(defaultsFixture);
+	privileged = structuredClone(privilegedFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
 	statusRunning = true;
@@ -441,7 +453,8 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'DNS',
 		'TUN',
 		'TPROXY',
-		'IP location'
+		'IP location',
+		'Authorization'
 	]);
 	// #/settings opens the first section; every section holds one form and stays mounted.
 	expect(current()).toEqual(['web-ui']);
@@ -1285,7 +1298,7 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(8);
+	expect(target.querySelectorAll('main form')).toHaveLength(9);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {
@@ -1536,4 +1549,66 @@ test('the web UI address, the no-proxy lists and the IP location choices reset t
 	click(ipLocation.querySelector('[data-reset]'));
 	expect(interval.value).toBe('');
 	expect(resetButtons(ipLocation)).toEqual([]);
+});
+
+const authorizationForm = () =>
+	target.querySelector<HTMLFormElement>('form[aria-labelledby="authorization-heading"]')!;
+const serviceState = () =>
+	authorizationForm().querySelector('[data-state]')?.textContent?.trim() ?? null;
+const keepSwitch = () => field('privileged-keep') as HTMLInputElement;
+const toggleKeep = () => click(keepSwitch());
+
+test('Authorization: the privileged service shows whether it runs, and saving it off uninstalls it after asking', async () => {
+	await render('#/settings/authorization');
+	expect(target.querySelector('h1')?.textContent).toBe('Authorization');
+	expect(serviceState()).toBe('Installed and running');
+	expect(keepSwitch().checked).toBe(true);
+
+	toggleKeep();
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	const question = confirmDialog()!;
+	expect(question.textContent).toContain('Uninstall the privileged service?');
+	// Cancelled: nothing is written, the draft stays.
+	click(question.querySelectorAll('button')[0]);
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(keepSwitch().checked).toBe(false);
+
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	click(confirmDialog()!.querySelectorAll('button')[1]);
+	await settle();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/privileged', body: { keep: false } }]);
+	expect(serviceState()).toBe('Not installed');
+	expect(toasts.list.map((toast) => toast.message)).toEqual(['Privileged service uninstalled.']);
+
+	// On again installs it, without asking.
+	toggleKeep();
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	expect(confirmDialog()).toBeNull();
+	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/privileged', body: { keep: true } });
+	expect(serviceState()).toBe('Installed and running');
+});
+
+test('Authorization: a setting saved whose service change failed is reported as a warning', async () => {
+	fail.set('PUT /apis/privileged', SAVED_PREFIX + 'elevate: administrator privileges denied');
+	await render('#/settings/authorization');
+	toggleKeep();
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	click(confirmDialog()!.querySelectorAll('button')[1]);
+	await settle();
+	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
+	expect(serviceState()).toBe('Installed and running');
+	expect(keepSwitch().checked).toBe(false);
+});
+
+test('Authorization: a system without the privileged service says so, with nothing to save', async () => {
+	privileged = { ...privilegedFixture, supported: false, installed: false, listening: false };
+	await render('#/settings/authorization');
+	expect(authorizationForm()).toBeNull();
+	const panel = target.querySelector('[data-settings-panel="authorization"]')!;
+	expect(panel.textContent).toContain('This system has no privileged service.');
 });

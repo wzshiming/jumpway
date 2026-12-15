@@ -623,7 +623,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Status"
+         "$ref": "#/components/schemas/Status.1"
         }
        }
       }
@@ -1031,6 +1031,71 @@
     }
    }
   },
+  "/privileged": {
+   "get": {
+    "tags": [
+     "PrivilegedService"
+    ],
+    "summary": "Get whether the privileged service is kept, installed and listening",
+    "description": "Get whether the privileged service is kept, installed and listening\n\n\n#route:\"GET /\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Status"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "PrivilegedService"
+    ],
+    "summary": "Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which",
+    "description": "Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which\nmay put up the administrator prompt\n\n\n#route:\"PUT /\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/setting_body"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Status"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/processes": {
    "get": {
     "tags": [
@@ -1286,6 +1351,10 @@
         "$ref": "#/components/schemas/NoProxy.1"
        }
       ]
+     },
+     "privileged_service": {
+      "type": "boolean",
+      "description": "PrivilegedService tells whether JumpWay keeps the privileged service installed, which starts the helpers of the\nTUN and TPROXY entries with administrator privileges without the prompt; absent, it does: it installs the service\nthe first time it starts such a helper behind the prompt. With false it installs nothing, and asks once per run.\n"
      },
      "rules": {
       "type": "array",
@@ -1852,7 +1921,7 @@
      "status": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Status.1"
+        "$ref": "#/components/schemas/Status.2"
        }
       ],
       "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
@@ -2464,6 +2533,18 @@
     "type": "string",
     "description": "Scope says where an address can be reached from.\n - \"unspecified\": ScopeUnspecified is 0.0.0.0 or ::, any address.\n - \"shared\": ScopeShared is carrier-grade NAT space, 100.64/10 (RFC 6598).\n - \"public\": ScopePublic is routed on the internet, and so has a location.\n - \"private\": ScopePrivate is a local network: 10/8, 172.16/12, 192.168/16 and fc00::/7.\n - \"multicast\": ScopeMulticast is a multicast group.\n - \"loopback\": ScopeLoopback is this machine: 127.0.0.0/8 and ::1.\n - \"link-local\": ScopeLinkLocal is the local link only: 169.254/16 and fe80::/10.\n - \"broadcast\": ScopeBroadcast is 255.0.0.0/8, including the limited broadcast 255.255.255.255.\n"
    },
+   "Setting": {
+    "required": [
+     "keep"
+    ],
+    "type": "object",
+    "properties": {
+     "keep": {
+      "type": "boolean"
+     }
+    },
+    "description": "Setting is whether JumpWay keeps the privileged service installed.\n"
+   },
    "Snapshot": {
     "required": [
      "since",
@@ -2654,6 +2735,39 @@
    },
    "Status": {
     "required": [
+     "supported",
+     "elevated",
+     "keep",
+     "installed",
+     "listening"
+    ],
+    "type": "object",
+    "properties": {
+     "elevated": {
+      "type": "boolean",
+      "description": "Elevated tells whether JumpWay has administrator privileges itself, and needs no service.\n"
+     },
+     "installed": {
+      "type": "boolean",
+      "description": "Installed tells whether the service is installed.\n"
+     },
+     "keep": {
+      "type": "boolean",
+      "description": "Keep is the saved setting: whether JumpWay keeps the service installed.\n"
+     },
+     "listening": {
+      "type": "boolean",
+      "description": "Listening tells whether the service runs and answers.\n"
+     },
+     "supported": {
+      "type": "boolean",
+      "description": "Supported tells whether this system has the service.\n"
+     }
+    },
+    "description": "Status is what the web UI shows of the privileged service.\n"
+   },
+   "Status.1": {
+    "required": [
      "address",
      "running",
      "rules"
@@ -2678,7 +2792,7 @@
     },
     "description": "Status is what the user interfaces show about the running app: the web UI listener and every enabled rule.\n"
    },
-   "Status.1": {
+   "Status.2": {
     "enum": [
      "pending",
      "local",
@@ -3275,6 +3389,17 @@
      }
     }
    },
+   "err_body.4": {
+    "description": "Response code is 400",
+    "content": {
+     "text/plain": {
+      "schema": {
+       "type": "string",
+       "format": "error"
+      }
+     }
+    }
+   },
    "explanation_body": {
     "description": "Response code is 200",
     "content": {
@@ -3419,6 +3544,16 @@
     }
    },
    "status_body.1": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Status.1"
+      }
+     }
+    }
+   },
+   "status_body.2": {
     "description": "Response code is 200",
     "content": {
      "application/json": {
@@ -3572,6 +3707,15 @@
      }
     }
    },
+   "setting_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Setting"
+      }
+     }
+    }
+   },
    "tproxy_body": {
     "content": {
      "application/json": {
@@ -3602,6 +3746,10 @@
   }
  },
  "tags": [
+  {
+   "name": "PrivilegedService",
+   "description": "PrivilegedService shows the privileged service, which keeps the administrator authorization of the TUN and TPROXY\nentries across restarts, and installs or removes it\n\n\n#path:\"/privileged/\"#"
+  },
   {
    "name": "ConfigsService",
    "description": "ConfigsService\n\n\n#path:\"/configs/\"#"

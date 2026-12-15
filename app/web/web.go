@@ -14,6 +14,7 @@ import (
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
 	"github.com/wzshiming/jumpway/app/web/route"
+	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
@@ -28,10 +29,10 @@ import (
 // NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry and
 // locates addresses with resolver.
 func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
-	return NewHandler(configs.NewConfigsService(store, runtime), stats.NewStatsService(registry), processes.NewProcessesService(registry), geo.NewGeoService(resolver), metrics.NewHandler(registry))
+	return NewHandler(configs.NewConfigsService(store, runtime), stats.NewStatsService(registry), processes.NewProcessesService(registry), geo.NewGeoService(resolver), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(registry))
 }
 
-func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, metricsHandler http.Handler) http.Handler {
+func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
 	m.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
 	m.HandleFunc("/debug/pprof/profile", pprof.Profile)
@@ -49,6 +50,7 @@ func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, proce
 	route.RouteStatsService(apis, statsSvc)
 	route.RouteProcessesService(apis, processesSvc)
 	route.RouteGeoService(apis, geoSvc)
+	route.RoutePrivilegedService(apis, privilegedSvc)
 	apiHandler := handlers.CombinedLoggingHandler(os.Stdout, apis)
 	m.PathPrefix("/apis/").Handler(http.StripPrefix("/apis", handlers.CompressHandler(http.MaxBytesHandler(apiHandler, 1<<20))))
 	m.PathPrefix("/").Handler(handlers.CompressHandler(cacheControl(http.FileServer(http.FS(staticsFS)))))

@@ -66,6 +66,7 @@ const EN_LABELS = [
 	'TUN',
 	'TPROXY',
 	'IP location',
+	'Authorization',
 	'Config File'
 ];
 const ZH_LABELS = [
@@ -83,6 +84,7 @@ const ZH_LABELS = [
 	'TUN',
 	'TPROXY',
 	'IP 归属地',
+	'管理员授权',
 	'配置文件'
 ];
 
@@ -552,7 +554,7 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
 	expect((await main.boundingBox())!.width).toBe(initialMainWidth + 160);
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.sidebarCollapsed'))).toBe('true');
-	await expect(nav(page).getByRole('link')).toHaveCount(15);
+	await expect(nav(page).getByRole('link')).toHaveCount(16);
 	const connections = nav(page).getByRole('link', { name: 'Connections', exact: true });
 	await connections.focus();
 	await expect(page.locator('#tooltip')).toHaveText('Connections');

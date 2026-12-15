@@ -10,7 +10,8 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	dns: 'settingsSection.dns',
 	tun: 'settingsSection.tun',
 	tproxy: 'settingsSection.tproxy',
-	'ip-location': 'settingsSection.ipLocation'
+	'ip-location': 'settingsSection.ipLocation',
+	authorization: 'settingsSection.authorization'
 };
 
 const clean = (): Record<SettingsSection, boolean> =>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { configsApi, errorMessage, geoApi, isAborted } from '../lib/api';
+	import { configsApi, errorMessage, geoApi, isAborted, privilegedApi } from '../lib/api';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
@@ -21,10 +21,12 @@
 		type IP,
 		type IPLocation,
 		type NoProxy,
+		type PrivilegedStatus,
 		type TPROXY,
 		type TUN,
 		type UDP
 	} from '../lib/types';
+	import AuthorizationSection from './settings/AuthorizationSection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
@@ -35,7 +37,7 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Eight resources, eight sections, each a form of its own with an address of its own: saving
+	// Nine resources, nine sections, each a form of its own with an address of its own: saving
 	// one never touches another's draft or dirty state. Every section stays mounted while the page
 	// is open, so moving between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms
 	// show the defaults in unset fields and save only what differs.
@@ -51,6 +53,7 @@
 		defaults: Defaults;
 		ipLocation: IPLocation;
 		sources: GeoSources;
+		privileged: PrivilegedStatus;
 		proxyRules: string[];
 	}
 
@@ -83,7 +86,8 @@
 			t('ipLocationHint') +
 			(stored?.sources.cache_dir
 				? ' ' + t('ipLocationCacheDir', { dir: stored.sources.cache_dir })
-				: '')
+				: ''),
+		authorization: t('authorizationIntro')
 	});
 
 	function load() {
@@ -103,10 +107,24 @@
 			configsApi.getDefaults(signal),
 			configsApi.getIPLocation(signal),
 			geoApi.sources(signal),
+			privilegedApi.get(signal),
 			configsApi.listRules(signal)
 		])
 			.then(
-				([web, noProxy, ip, udp, dns, tun, tproxy, defaults, ipLocation, sources, rules]) => {
+				([
+					web,
+					noProxy,
+					ip,
+					udp,
+					dns,
+					tun,
+					tproxy,
+					defaults,
+					ipLocation,
+					sources,
+					privileged,
+					rules
+				]) => {
 					if (controller !== own) return;
 					keptFamily = ipDraftFrom(ip, defaults.ip).family;
 					stored = {
@@ -120,6 +138,7 @@
 						defaults,
 						ipLocation,
 						sources,
+						privileged,
 						proxyRules: list(rules)
 							.filter((rule) => !isForward(rule))
 							.map((rule) => rule.name)
@@ -230,6 +249,11 @@
 			proxyRules={stored.proxyRules}
 			shown={section === 'ip-location'}
 			bind:dirty={dirtyBy['ip-location']}
+		/>
+		<AuthorizationSection
+			stored={stored.privileged}
+			shown={section === 'authorization'}
+			bind:dirty={dirtyBy.authorization}
 		/>
 	{:else}
 		{#snippet fieldSkeleton(height: string)}
