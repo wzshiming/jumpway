@@ -20,6 +20,7 @@ import (
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/permuteproxy"
 )
 
@@ -32,20 +33,20 @@ type exit struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
 	base    permuteproxy.Network
-	capture []netip.Prefix
-	// packet, unless nil, opens direct UDP sockets in place of Direct(capture).
+	// routes, unless nil, returns the destinations the TUN captures as they are now.
+	routes func() netset.Prefixes
+	// plan is what the capture the rule serves takes, see capturePlan.
+	plan capturePlan
+	// packet, unless nil, opens direct UDP sockets in place of newDirectUDP(routes).
 	packet netflow.PacketListener
 	// udp is how the TUN or TPROXY entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
 	udp config.UDP
 	// dns is how the TUN or TPROXY entry serves the DNS queries it captures.
 	dns config.DNS
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
-	ip config.IP
-	// tunSettings and tproxySettings configure the TUN and the TPROXY capture.
-	tunSettings    config.TUN
-	tproxySettings config.TPROXY
-	tun            bool
-	tproxy         bool
+	ip     config.IP
+	tun    bool
+	tproxy bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -73,25 +74,30 @@ func (a *Engine) reload() error {
 	a.mu.Lock()
 	a.noProxy = noProxy
 	a.mu.Unlock()
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN, tproxySettings: conf.TPROXY}
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
 	tunRule, tproxyRule := a.syncCapture(conf.Capture, conf.Rules)
-	var capture []netip.Prefix
-	captureRule, captureMode := "", ""
-	var captureSettings []byte
+	captureRule, captureMode, label := "", "", ""
+	var routes netset.Prefixes
 	switch {
 	case tunRule != "":
-		capture = tunConfig(noProxy, conf.TUN).Routes
-		policy.base = bypassBase(capture)
-		policy.capture = capture
-		captureRule, captureMode = tunRule, "tun"
-		captureSettings, _ = json.Marshal(conf.TUN)
+		policy.plan = tunPlan(noProxy, conf.TUN)
+		routes = netset.PrefixesOf(policy.plan.tun.Routes...)
+		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
+		a.tunRoutes.store(a.tunRoutes.load().Union(routes))
+		policy.routes = a.tunRoutes.load
+		policy.base = bypassBase(policy.routes)
+		captureRule, captureMode, label = tunRule, config.CaptureTUN, "TUN"
 	case tproxyRule != "":
+		policy.plan = tproxyPlan(noProxy, conf.TPROXY)
 		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
-		captureRule, captureMode = tproxyRule, "tproxy"
-		captureSettings, _ = json.Marshal(conf.TPROXY)
+		captureRule, captureMode, label = tproxyRule, config.CaptureTPROXY, "TPROXY"
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, string(captureSettings), capture)
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf))
+	if captureRule != "" {
+		a.updateCapture(fingerprints, captureRule, label, policy.plan)
+	}
 	a.stopStaleRules(fingerprints)
+	a.tunRoutes.store(routes)
 	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
 	timer := time.NewTimer(firstEventTimeout)
@@ -144,14 +150,14 @@ func (a *Engine) failReload(err error) error {
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
 // list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
-// captureMode "tun" or "tproxy") selected every rule also folds in the list, the mode and capture,
-// and the selected rule a marker of its mode.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
-	tun := captureRule != ""
+// captureMode "tun" or "tproxy") selected every rule also folds in the mode, and the selected rule a marker of its mode
+// with the settings of the capture that it cannot change while it runs, captureSettings. What the capture changes in
+// place, its routes and rules, see capturePlan, restarts no rule: the bypass of every rule follows the routes.
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
+	capture := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
 	noProxyJSON, _ := json.Marshal(noProxy)
-	captureJSON, _ := json.Marshal(capture)
 	udpJSON, _ := json.Marshal(udp)
 	dnsJSON, _ := json.Marshal(struct {
 		DNS config.DNS
@@ -164,14 +170,14 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 		enabled = append(enabled, rule)
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
-		if rule.Forward.IsProxy() || tun {
+		if rule.Forward.IsProxy() {
 			fingerprint += string(noProxyJSON)
 		}
 		if rule.Forward.IsProxy() || rule.Name == captureRule {
 			fingerprint += string(udpJSON)
 		}
-		if tun {
-			fingerprint += captureMode + string(captureJSON)
+		if capture {
+			fingerprint += captureMode
 		}
 		if rule.Name == captureRule {
 			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries, by the IP families.
@@ -238,11 +244,16 @@ func newRuleState(rule config.Rule) *ruleState {
 func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint string, policy exit) <-chan error {
 	ctx, cancel := context.WithCancel(a.root)
 	done := make(chan struct{})
+	var live *liveCapture
+	if policy.tun || policy.tproxy {
+		live = newLiveCapture(policy.plan)
+	}
 	a.runtimes[rule.Name] = &ruleRuntime{
 		fingerprint: fingerprint,
 		state:       state,
 		cancel:      cancel,
 		done:        done,
+		capture:     live,
 	}
 	first := make(chan error, 1)
 	report := a.ruleReporter(ctx, rule, state, first)
@@ -269,9 +280,9 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 		var capture func() error
 		switch {
 		case policy.tun:
-			capture = func() error { return a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy) }
+			capture = func() error { return a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy, live) }
 		case policy.tproxy:
-			capture = func() error { return a.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy) }
+			capture = func() error { return a.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy, live) }
 		}
 		var tun sync.WaitGroup
 		if capture != nil {

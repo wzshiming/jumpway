@@ -47,8 +47,12 @@ type Engine struct {
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
 	// runTPROXY runs the packet filter capture of the TPROXY entry, prompting for administrator privileges unless JumpWay has them.
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
+	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
+	reconfigureTUN func(context.Context, *tun.Device, tun.Config) ([]string, error)
 	// tproxyEscape opens JumpWay's own sockets out of the TPROXY capture while it runs.
 	tproxyEscape tproxyelevated.Escape
+	// tunRoutes are the destinations the TUN captures, which every rule's bypass keeps out of it.
+	tunRoutes liveRoutes
 	// observer, unless nil, is told of every reload and status change.
 	observer Observer
 	// noSystemProxy leaves the system proxy alone.
@@ -91,6 +95,8 @@ type ruleRuntime struct {
 	state       *ruleState
 	cancel      context.CancelFunc
 	done        chan struct{}
+	// capture, unless nil, is the TUN or the TPROXY capture the rule serves.
+	capture *liveCapture
 }
 
 type ruleState struct {

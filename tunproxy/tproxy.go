@@ -30,11 +30,22 @@ type TProxyOptions struct {
 // It returns ctx.Err() once ctx ends, and otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was refused.
 // The program dispatches elevated.Command to elevated.Helper with elevated.RunRelay.
 func ServeTProxy(ctx context.Context, opts TProxyOptions) error {
-	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), elevated.Options{
+	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+}
+
+// StartTProxy is ServeTProxy until the capture is open, see elevated.Start: it returns the capture, which serves its
+// flows until ctx ends, the capture stops or it is closed, and whose Update changes its rules and sets meanwhile.
+func StartTProxy(ctx context.Context, opts TProxyOptions) (*elevated.Capture, error) {
+	return elevated.Start(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+}
+
+// elevatedOptions are the options of package elevated that opts describe.
+func (opts TProxyOptions) elevatedOptions() elevated.Options {
+	return elevated.Options{
 		Escape:             opts.Escape,
 		Up:                 opts.Up,
 		Log:                opts.Log,
 		DropUnsupportedUDP: true,
 		Run:                opts.Run,
-	})
+	}
 }
