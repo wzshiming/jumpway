@@ -399,15 +399,13 @@ const (
 	TUNStackMixed  = "mixed"
 )
 
-// OverlayNetworks are the shared address space 100.64.0.0/10 and the IPv6 block of Tailscale, fd7a:115c:a1e0::/48, where Tailscale
-// and other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections to such a host, a hop
-// or the DNS server 100.100.100.100, leave through those interfaces rather than the default one.
-var OverlayNetworks = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
-
-// DefaultTUNRules let the overlay networks and no_proxy through, which keeps them out of the routes of the TUN, and capture
+// DefaultTUNRules let the blocks the IANA reserves and no_proxy through, which keeps them out of the routes of the TUN, and capture
 // every other TCP connection and UDP flow: the TUN routes every destination a route reaches but those, and captures all it routes.
+// The reserved blocks hold, besides the private networks, the shared address space 100.64.0.0/10 and fc00::/7, where Tailscale and
+// other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections to such a host, a hop or
+// the DNS server 100.100.100.100, leave through those interfaces rather than the default one. TPROXY lets the same traffic through.
 var DefaultTUNRules = []string{
-	"pass->" + strings.Join(OverlayNetworks, ",") + ",@" + NoProxySet,
+	"pass->@reserved,@" + NoProxySet,
 	"tcp",
 	"udp",
 }
@@ -443,14 +441,14 @@ const (
 // NoProxySet is the set of the TUN and TPROXY rules that holds the IP and CIDR entries of no_proxy.
 const NoProxySet = "no_proxy"
 
-// DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself, no_proxy
-// and the UDP the machine needs on its local network or Tailscale its WireGuard tunnels through, and capture every other
-// TCP connection and UDP datagram.
+// DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself
+// and no_proxy through, as DefaultTUNRules do, and capture every other TCP connection and UDP datagram. The UDP a machine needs
+// on its local network, DHCP, NetBIOS, SSDP and mDNS, goes to broadcast, multicast or LAN addresses, all of them reserved, and a
+// captured session of a VPN tunnel, such as Tailscale's WireGuard, leaves from this machine out of the capture (see tunproxy.Options.TunnelUDP).
 var DefaultTPROXYRules = []string{
 	"udp->53",
 	"tcp->53",
 	"pass->@reserved,@local,@" + NoProxySet,
-	"pass:udp->67..68,137..138,1900,5353,41641",
 	"tcp",
 	"udp",
 }

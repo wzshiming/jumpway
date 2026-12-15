@@ -134,7 +134,7 @@ export const en = {
 		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, often faster for bulk transfers, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
 	tunRules: 'Rules',
 	tunRulesHelp:
-		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass the overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48 and @no_proxy, capture all other TCP and UDP.',
+		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass reserved, overlay networks such as Tailscale among them, and no_proxy, capture all other TCP and UDP.',
 	tunSets: 'Sets',
 	tunSetsHelp:
 		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',
@@ -202,7 +202,7 @@ export const en = {
 	tproxyBackendHelp: 'Packet filter that redirects the traffic. Default: the one of this system.',
 	tproxyRules: 'Rules',
 	tproxyRulesHelp:
-		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those below. Default: capture DNS to every server, pass reserved, local, no_proxy and the UDP of DHCP, NetBIOS, SSDP and mDNS, capture all other TCP and UDP.',
+		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those below. Default: capture DNS to every server, pass reserved, local and no_proxy, capture all other TCP and UDP.',
 	tproxySets: 'Sets',
 	tproxySetsHelp:
 		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',

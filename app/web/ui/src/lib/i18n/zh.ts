@@ -132,7 +132,7 @@ export const zh = {
 		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。混合模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载，大流量传输通常更快），UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：gVisor。',
 	tunRules: '规则',
 	tunRulesHelp:
-		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行叠加网络 100.64.0.0/10、fd7a:115c:a1e0::/48 和 @no_proxy，捕获其余全部 TCP 和 UDP。',
+		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行保留网段（含 Tailscale 等叠加网络）和 no_proxy，捕获其余全部 TCP 和 UDP。',
 	tunSets: '集合',
 	tunSetsHelp:
 		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
@@ -198,7 +198,7 @@ export const zh = {
 	tproxyBackendHelp: '负责重定向流量的包过滤器。默认：本系统所用的那个。',
 	tproxyRules: '规则',
 	tproxyRulesHelp:
-		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和下方定义的集合。默认：捕获发往任何服务器的 DNS，放行保留网段、本机、no_proxy 以及 DHCP、NetBIOS、SSDP、mDNS 的 UDP，捕获其余全部 TCP 和 UDP。',
+		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和下方定义的集合。默认：捕获发往任何服务器的 DNS，放行保留网段、本机和 no_proxy，捕获其余全部 TCP 和 UDP。',
 	tproxySets: '集合',
 	tproxySetsHelp:
 		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
