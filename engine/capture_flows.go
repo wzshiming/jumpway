@@ -24,7 +24,7 @@ func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		return tunproxy.Options{}, err
 	}
 	return tunproxy.Options{
-		Dialer:       tunDialer{inner: dialer},
+		Dialer:       capturedDialer{inner: dialer},
 		ListenConfig: listen,
 		TunnelUDP:    policy.directUDP(),
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
@@ -60,7 +60,7 @@ func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, dire
 	if metrics != nil {
 		account = metrics.WrapPacketConn
 	}
-	return tunDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, account, true), nil
+	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, account, true), nil
 }
 
 // dnsServers are the servers of dns, which Validate checked.
@@ -72,10 +72,10 @@ func dnsServers(dns config.DNS) []tunproxy.DNSServer {
 	return servers
 }
 
-// tunDialer dials the flows a TUN or a TPROXY capture hands a rule, and their DNS queries, with the rule's dialer.
-type tunDialer struct{ inner bridge.Dialer }
+// capturedDialer dials the flows a TUN or a TPROXY capture hands a rule, and their DNS queries, with the rule's dialer.
+type capturedDialer struct{ inner bridge.Dialer }
 
 // DialContext hands the captured flow's source to the rule dialer, so that metrics attribute it to its process.
-func (d tunDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (d capturedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	return d.inner.DialContext(jumpway.WithClientAddr(ctx, netflow.ClientAddr(ctx)), network, address)
 }
