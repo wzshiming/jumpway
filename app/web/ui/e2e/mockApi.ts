@@ -16,6 +16,7 @@ import type {
 	Snapshot,
 	Stats,
 	Status,
+	Route as RouteSettings,
 	TPROXY,
 	TUN,
 	UDP
@@ -33,6 +34,7 @@ import {
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	routeFixture,
 	tproxyFixture,
 	tproxyExplanationFixture,
 	tunExplanationFixture,
@@ -66,6 +68,7 @@ export interface MockApi {
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	route: RouteSettings;
 	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
@@ -156,6 +159,7 @@ export async function installMockApi(
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
 		tproxy: structuredClone(tproxyFixture),
+		route: structuredClone(routeFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
@@ -296,6 +300,8 @@ export async function installMockApi(
 					return json(api.tun);
 				case '/apis/configs/tproxy':
 					return json(api.tproxy);
+				case '/apis/configs/route':
+					return json(api.route);
 				case '/apis/configs/defaults':
 					return json(api.defaults);
 				case '/apis/configs/raw':
@@ -349,6 +355,9 @@ export async function installMockApi(
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/tproxy') {
 			api.tproxy = body as TPROXY;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/route') {
+			api.route = body as RouteSettings;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;

@@ -19,7 +19,8 @@ const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exac
 // section is shown. Moving between sections keeps every draft, so this asks nothing.
 const showSection = async (
 	page: Page,
-	section: 'web-ui' | 'ip' | 'no-proxy' | 'udp' | 'dns' | 'tun' | 'tproxy' | 'ip-location'
+	section:
+		'web-ui' | 'ip' | 'no-proxy' | 'routing' | 'udp' | 'dns' | 'tun' | 'tproxy' | 'ip-location'
 ) => {
 	await page.evaluate((hash) => (location.hash = hash), '#/settings/' + section);
 	await expect(page.locator(`[data-settings-panel="${section}"]`)).toBeVisible();
@@ -53,7 +54,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 8, false]
+			['settings', 9, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');

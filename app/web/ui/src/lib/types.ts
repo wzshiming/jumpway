@@ -179,6 +179,8 @@ export interface Forward {
 	port?: number;
 	virtual?: string;
 	way?: Nullable<WayNode[]>;
+	// A proxy rule's own routes, in place of the global ones; absent takes the global routes.
+	routes?: Nullable<string[]>;
 }
 
 export interface Rule {
@@ -186,6 +188,56 @@ export interface Rule {
 	disabled?: boolean;
 	listen: Listen;
 	forward: Forward;
+}
+
+// Where the proxy rules send what they dial, by its destination; every field is optional and absent when unset.
+export interface Route {
+	// Rules in the order they apply, as OUTBOUND[:tcp|udp][->DESTINATIONS][<-SOURCES]; the first that matches
+	// decides and a destination none matches goes the rule's own way.
+	rules?: Nullable<string[]>;
+	// Named sets of IPs and CIDRs the rules match by name.
+	sets?: Nullable<Record<string, Nullable<string[]>>>;
+	// Named ways the rules may send traffic through, besides proxy, direct and reject.
+	outbounds?: Nullable<Record<string, Outbound>>;
+	// false matches a destination named by its domain by that domain alone; absent means true.
+	resolve_domains?: boolean;
+}
+
+// The forward way of the proxy rule named rule, or a way of its own; exactly one is set.
+export interface Outbound {
+	rule?: string;
+	way?: Nullable<WayNode[]>;
+}
+
+// A destination to decide where the routes send it, without dialing it.
+export interface RouteQuery {
+	// The proxy rule whose routes decide; empty takes the global routes.
+	rule?: string;
+	network?: 'tcp' | 'udp';
+	// host:port, the host an IP or a domain.
+	address: string;
+	// The domain a captured client asked for, when address is an IP.
+	domain?: string;
+	// The client's ip:port.
+	source?: string;
+	// The route settings to decide by in place of the saved ones.
+	route?: Route;
+}
+
+export interface RouteDecision {
+	// The index of the route that matched; -1 when none did.
+	index: number;
+	route?: string;
+	// proxy, direct, reject or an outbound's name.
+	outbound: string;
+	// The proxies of the way the destination goes through.
+	via?: Nullable<string[]>;
+	domain?: string;
+	addrs?: Nullable<string[]>;
+	addr?: string;
+	country?: string;
+	asn?: number;
+	resolve_error?: string;
 }
 
 export interface NoProxy {

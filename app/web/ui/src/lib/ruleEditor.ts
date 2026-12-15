@@ -1,6 +1,7 @@
 import { text } from './format';
 import type { MessageKey } from './i18n/en';
 import { isVirtualChannel, joinHostPort, virtualAddress } from './rule';
+import { readLines } from './settings';
 import {
 	list,
 	type Address,
@@ -76,7 +77,8 @@ export interface RuleDraft {
 	};
 	mode: Mode;
 	target: { kind: EndpointKind; host: string; port: string; virtual: string };
-	forward: { way: HopDraft[] };
+	// routes: a proxy rule's own routes, one per line; empty takes the global ones.
+	forward: { way: HopDraft[]; routes: string };
 }
 
 let sequence = 0;
@@ -135,7 +137,7 @@ export function draftFrom(rule: Rule): RuleDraft {
 			port: port > 0 ? text(port) : '',
 			virtual: text(rule.forward.virtual)
 		},
-		forward: { way: hopsFrom(rule.forward.way) }
+		forward: { way: hopsFrom(rule.forward.way), routes: list(rule.forward.routes).join('\n') }
 	};
 }
 
@@ -373,6 +375,8 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 		forward.port = targetPort;
 	}
 	if (forwardWay.length) forward.way = forwardWay;
+	const routes = forwarding ? [] : readLines(draft.forward.routes);
+	if (routes.length) forward.routes = routes;
 
 	const rule: Rule = { name, listen, forward };
 	if (!draft.enabled) rule.disabled = true;

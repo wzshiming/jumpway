@@ -21,6 +21,7 @@
 		type IP,
 		type IPLocation,
 		type NoProxy,
+		type Route,
 		type TPROXY,
 		type TUN,
 		type UDP
@@ -29,13 +30,14 @@
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
+	import RouteSection from './settings/RouteSection.svelte';
 	import { showSection } from './settings/save';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
 	import TUNSection from './settings/TUNSection.svelte';
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Eight resources, eight sections, each a form of its own with an address of its own: saving
+	// Nine resources, nine sections, each a form of its own with an address of its own: saving
 	// one never touches another's draft or dirty state. Every section stays mounted while the page
 	// is open, so moving between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms
 	// show the defaults in unset fields and save only what differs.
@@ -43,6 +45,7 @@
 	interface Stored {
 		web: Address;
 		noProxy: NoProxy;
+		route: Route;
 		ip: IP;
 		udp: UDP;
 		dns: DNS;
@@ -75,6 +78,7 @@
 		'web-ui': null,
 		ip: t('ipIntro'),
 		'no-proxy': t('noProxyIntro'),
+		routing: t('routingIntro'),
 		udp: t('udpScope'),
 		dns: t('dnsScope'),
 		tun: t('captureIntro') + ' ' + t('tunScope'),
@@ -95,6 +99,7 @@
 		Promise.all([
 			configsApi.getWebUI(signal),
 			configsApi.getNoProxy(signal),
+			configsApi.getRoute(signal),
 			configsApi.getIP(signal),
 			configsApi.getUDP(signal),
 			configsApi.getDNS(signal),
@@ -106,12 +111,26 @@
 			configsApi.listRules(signal)
 		])
 			.then(
-				([web, noProxy, ip, udp, dns, tun, tproxy, defaults, ipLocation, sources, rules]) => {
+				([
+					web,
+					noProxy,
+					route,
+					ip,
+					udp,
+					dns,
+					tun,
+					tproxy,
+					defaults,
+					ipLocation,
+					sources,
+					rules
+				]) => {
 					if (controller !== own) return;
 					keptFamily = ipDraftFrom(ip, defaults.ip).family;
 					stored = {
 						web,
 						noProxy,
+						route,
 						ip,
 						udp,
 						dns,
@@ -194,6 +213,12 @@
 			stored={stored.noProxy}
 			shown={section === 'no-proxy'}
 			bind:dirty={dirtyBy['no-proxy']}
+		/>
+		<RouteSection
+			stored={stored.route}
+			proxyRules={stored.proxyRules}
+			shown={section === 'routing'}
+			bind:dirty={dirtyBy.routing}
 		/>
 		<UDPSection
 			stored={stored.udp}

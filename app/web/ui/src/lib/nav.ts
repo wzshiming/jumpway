@@ -11,6 +11,7 @@ import IconEthernetPort from '~icons/lucide/ethernet-port';
 import IconMapPin from '~icons/lucide/map-pin';
 import IconNetwork from '~icons/lucide/network';
 import IconRadio from '~icons/lucide/radio';
+import IconRoute from '~icons/lucide/route';
 import IconRouteOff from '~icons/lucide/route-off';
 import IconSignpost from '~icons/lucide/signpost';
 import IconSplit from '~icons/lucide/split';
@@ -44,6 +45,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	'web-ui': IconAppWindow,
 	ip: IconNetwork,
 	'no-proxy': IconRouteOff,
+	routing: IconRoute,
 	udp: IconRadio,
 	dns: IconSignpost,
 	tun: IconEthernetPort,

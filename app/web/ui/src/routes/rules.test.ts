@@ -1180,7 +1180,8 @@ const reopen = async (hash: string) => {
 
 test('the editor follows a connection: General with the rule kind, the route, the entry, the forward target and the exit chain', async () => {
 	await render('#/rules/office');
-	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Exit chain']);
+	// A proxy rule routes what it dials; a forward rule dials its one target.
+	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Exit chain', 'Routing']);
 	const general = group('General')!;
 	expect(
 		Array.from(general.querySelectorAll('input')).map(
@@ -1217,6 +1218,36 @@ test('the editor follows a connection: General with the rule kind, the route, th
 	choose(kind('listen', 'virtual'));
 	expect(group('Entry')!.querySelector('#listen-virtual')).not.toBeNull();
 	expect(group('Entry')!.querySelector('#listen-port')).toBeNull();
+});
+
+test('a proxy rule keeps its own routes: they reopen, are saved one per line and a forward rule sends none', async () => {
+	rules[0].forward.routes = ['direct->geo:cn', 'proxy'];
+	await render('#/rules/office');
+	const routing = group('Routing')!;
+	expect(field('rule-routes').value).toBe('direct->geo:cn\nproxy');
+	expect(routing.querySelector('a')?.getAttribute('href')).toBe('#/settings/routing');
+
+	type('rule-routes', '  reject:udp->443\n\ndirect->geo:cn\nproxy  ');
+	expect(badge()).toBe('Unsaved changes');
+	await save();
+	expect((writes()[0].body as Rule).forward.routes).toEqual([
+		'reject:udp->443',
+		'direct->geo:cn',
+		'proxy'
+	]);
+
+	// Emptied, the rule takes the global routes again.
+	type('rule-routes', '');
+	await save();
+	expect((writes()[1].body as Rule).forward).not.toHaveProperty('routes');
+
+	// A forward rule dials its one target: its draft of routes stays but is never sent.
+	type('rule-routes', 'direct');
+	choose(mode('forward'));
+	expect(group('Routing')).toBeUndefined();
+	type('target-port', '5432');
+	await save();
+	expect((writes()[2].body as Rule).forward).not.toHaveProperty('routes');
 });
 
 test('remote listening and per-protocol credentials are folded until a rule uses them', async () => {

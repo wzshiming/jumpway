@@ -8,6 +8,7 @@ import {
 	ipLocationFixture,
 	noProxyFixture,
 	rawFixture,
+	routeFixture,
 	snapshotFixture,
 	statusFixture,
 	tproxyFixture,
@@ -28,6 +29,8 @@ import type {
 	IPLocation,
 	NoProxy,
 	RawConfig,
+	Route,
+	RouteQuery,
 	TPROXY,
 	TUN,
 	UDP
@@ -54,6 +57,7 @@ let dns: DNS;
 let ip: IP;
 let tun: TUN;
 let tproxy: TPROXY;
+let route: Route;
 let defaults: Defaults;
 let raw: RawConfig;
 let statusAddress: string;
@@ -200,6 +204,29 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(tproxy);
 			tproxy = body as TPROXY;
 			return answer();
+		case '/apis/configs/route':
+			if (method === 'GET') return json(route);
+			route = body as Route;
+			return answer();
+		case '/apis/configs/route/decide': {
+			if (injected !== undefined) return text(400, injected);
+			const query = body as RouteQuery;
+			const rules = query.route?.rules ?? [];
+			const index = rules.findIndex((rule) => rule.startsWith('direct'));
+			return json(
+				index < 0
+					? { index: -1, outbound: 'proxy', via: ['socks5://user:secret@proxy.example:1080'] }
+					: {
+							index,
+							route: rules[index],
+							outbound: 'direct',
+							domain: query.address.split(':')[0],
+							addrs: ['203.0.113.7', '198.51.100.9'],
+							addr: '198.51.100.9',
+							country: 'CN'
+						}
+			);
+		}
 		case '/apis/configs/ip-location':
 			if (method === 'GET') return json(ipLocation);
 			ipLocation = body as IPLocation;
@@ -224,6 +251,7 @@ function stubApi() {
 	ip = structuredClone(ipFixture);
 	tun = structuredClone(tunFixture);
 	tproxy = structuredClone(tproxyFixture);
+	route = structuredClone(routeFixture);
 	defaults = structuredClone(defaultsFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
@@ -289,6 +317,8 @@ const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]'
 const dnsForm = () => target.querySelector('form[aria-labelledby="dns-heading"]')!;
 const tunForm = () => target.querySelector('form[aria-labelledby="tun-heading"]')!;
 const tproxyForm = () => target.querySelector('form[aria-labelledby="tproxy-heading"]')!;
+const routeForm = () =>
+	target.querySelector<HTMLElement>('form[aria-labelledby="routing-heading"]')!;
 const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 const badge = (root: ParentNode) =>
@@ -437,6 +467,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'Web UI',
 		'IP',
 		'No proxy',
+		'Routing',
 		'UDP',
 		'DNS',
 		'TUN',
@@ -875,6 +906,112 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(badge(tproxyForm())).toBeNull();
 });
 
+test('Routing: stored routes, sets and outbounds load into their own form, which checks the outbounds, saves alone and checks a destination without saving', async () => {
+	route = {
+		rules: ['direct->@office', 'office->*.corp.example.com'],
+		sets: { office: ['10.8.0.0/16'] },
+		outbounds: {
+			office: { rule: 'office-vpn' },
+			jp: { way: [{ lb: ['socks5://jp.example.com:1080', 'socks5://jp2.example.com:1080'] }] }
+		}
+	};
+	await render('#/settings/routing');
+	const form = routeForm();
+	expect(target.querySelector('h1')?.textContent).toBe('Routing');
+	expect(field('route-rules').value).toBe('direct->@office\noffice->*.corp.example.com');
+	expect(field('route-sets').value).toBe('office = 10.8.0.0/16');
+	// Outbounds are listed by name; a rule's outbound keeps the rule it names even when it is not listed.
+	expect(
+		Array.from(form.querySelectorAll('[data-outbound]')).map((row) =>
+			row.getAttribute('data-outbound')
+		)
+	).toEqual(['jp', 'office']);
+	const rows = () => Array.from(form.querySelectorAll<HTMLElement>('[data-outbound]'));
+	const control = <T extends Element>(row: HTMLElement, suffix: string) =>
+		row.querySelector<T>(`[id$="-${suffix}"]`)!;
+	expect(control<HTMLTextAreaElement>(rows()[0], 'target').value).toBe(
+		'socks5://jp.example.com:1080|socks5://jp2.example.com:1080'
+	);
+	expect(control<HTMLSelectElement>(rows()[1], 'target').value).toBe('office-vpn');
+	expect(target.querySelector<HTMLInputElement>('#route-resolve-domains')!.checked).toBe(true);
+	expect(badge(form)).toBeNull();
+
+	// A new outbound without a proxy rule to name takes a way of its own; its name and way are checked first.
+	click(button('Add outbound', form));
+	await settle();
+	const added = rows()[2];
+	expect(control<HTMLSelectElement>(added, 'kind').value).toBe('way');
+	expect(document.activeElement).toBe(control(added, 'name'));
+	expect(badge(form)).toBe('Unsaved changes');
+	type(control<HTMLInputElement>(added, 'name').id, 'direct');
+	click(button('Save & Apply', form));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(added.textContent).toContain('proxy, direct and reject are taken.');
+	expect(added.textContent).toContain('Enter at least one hop.');
+	expect(document.activeElement).toBe(control(added, 'name'));
+
+	type(control<HTMLInputElement>(added, 'name').id, 'us');
+	type(control<HTMLTextAreaElement>(added, 'target').id, 'ssh://user@us.example.com:22\n');
+	type('route-rules', 'direct->@office\n\nus<-192.168.1.50\noffice->*.corp.example.com');
+	click(target.querySelector<HTMLInputElement>('#route-resolve-domains')!);
+	click(button('Save & Apply', form));
+	await settle();
+	const saved: Route = {
+		rules: ['direct->@office', 'us<-192.168.1.50', 'office->*.corp.example.com'],
+		sets: { office: ['10.8.0.0/16'] },
+		outbounds: {
+			jp: { way: [{ lb: ['socks5://jp.example.com:1080', 'socks5://jp2.example.com:1080'] }] },
+			office: { rule: 'office-vpn' },
+			us: { way: [{ lb: ['ssh://user@us.example.com:22'] }] }
+		},
+		resolve_domains: false
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/route', body: saved }]);
+	expect(badge(form)).toBeNull();
+
+	// A destination is checked against the draft, unsaved edits included; Enter checks rather than saves.
+	type('route-rules', 'reject:udp->443\ndirect->geo:cn');
+	type('route-check-address', 'www.example.cn:443');
+	field('route-check-address').dispatchEvent(
+		new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+	);
+	await settle();
+	const decides = writes().filter((call) => call.url === '/apis/configs/route/decide');
+	expect(decides).toHaveLength(1);
+	expect(writes().filter((call) => call.method === 'PUT')).toHaveLength(1);
+	expect((decides[0].body as RouteQuery).address).toBe('www.example.cn:443');
+	expect((decides[0].body as RouteQuery).route?.rules).toEqual([
+		'reject:udp->443',
+		'direct->geo:cn'
+	]);
+	const decision = form.querySelector('[data-route-decision]')!;
+	expect(decision.getAttribute('data-route-decision')).toBe('direct');
+	expect(
+		decision.querySelector('[data-route-matched]')?.textContent?.replace(/\s+/g, ' ').trim()
+	).toBe('#2 direct->geo:cn');
+	expect(decision.querySelector('[data-route-location]')?.textContent?.trim()).toBe('CN');
+	expect(form.querySelector('[data-explain-stale]')).toBeNull();
+	type('route-check-address', 'www.example.cn:80');
+	expect(form.querySelector('[data-explain-stale]')).not.toBeNull();
+
+	// None matches: the rule's own way, whose proxies are shown without their credentials.
+	type('route-rules', 'proxy');
+	click(button('Check', form));
+	await settle();
+	expect(form.querySelector('[data-route-decision]')?.getAttribute('data-route-decision')).toBe(
+		'proxy'
+	);
+	expect(form.querySelector('[data-route-via]')?.textContent).not.toContain('secret');
+	// An empty destination is marked before any request.
+	type('route-check-address', '');
+	const before = calls.length;
+	click(button('Check', form));
+	await settle();
+	expect(calls.length).toBe(before);
+	expect(field('route-check-address').getAttribute('aria-invalid')).toBe('true');
+});
+
 test('a changed port shows a persistent moved link keeping ?lang= and the hash; status failures do not replace it', async () => {
 	await render('?lang=en#/settings');
 	stopOnMove = true;
@@ -1285,7 +1422,7 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(8);
+	expect(target.querySelectorAll('main form')).toHaveLength(9);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {

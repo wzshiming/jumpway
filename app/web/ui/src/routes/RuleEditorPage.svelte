@@ -32,6 +32,7 @@
 	import { list, type Address, type Rule } from '../lib/types';
 	import EntryStep from './ruleEditor/EntryStep.svelte';
 	import ExitStep from './ruleEditor/ExitStep.svelte';
+	import RoutesStep from './ruleEditor/RoutesStep.svelte';
 	import GeneralStep from './ruleEditor/GeneralStep.svelte';
 	import RuleEditorSkeleton from './ruleEditor/RuleEditorSkeleton.svelte';
 	import TargetStep from './ruleEditor/TargetStep.svelte';
@@ -380,6 +381,10 @@
 				summary={chainSummary(forwardWay.length, targetLabel)}
 				build={openBuilder}
 			/>
+		{/if}
+
+		{#if !forwarding}
+			<RoutesStep bind:routes={draft.forward.routes} />
 		{/if}
 
 		<FormActions {dirty} disabled={busy.value || loading} {saving} sticky>

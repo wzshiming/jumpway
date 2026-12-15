@@ -6,6 +6,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	'web-ui': 'settingsSection.webUI',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
+	routing: 'settingsSection.routing',
 	udp: 'settingsSection.udp',
 	dns: 'settingsSection.dns',
 	tun: 'settingsSection.tun',
