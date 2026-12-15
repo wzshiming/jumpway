@@ -20,18 +20,15 @@ import {
 import { status } from './status.svelte';
 import { toasts } from './toast.svelte';
 import type { Address, Rule } from './types';
+import { runWrite } from './write';
 
 // Runs a change to the config: resolves true once it is applied, and false once it is saved but not applied, which
 // it warns about. Any other failure rejects.
 export async function commit(change: () => Promise<unknown>): Promise<boolean> {
-	try {
-		await busy.run(change);
-		return true;
-	} catch (reason) {
-		if (!(reason instanceof ApiError && reason.saved)) throw reason;
-		toasts.warning(errorMessage(reason));
-		return false;
-	}
+	const result = await busy.run(() => runWrite(change));
+	if (result.kind === 'failed') throw result.reason;
+	if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
+	return result.kind === 'applied';
 }
 
 // How save ended: the draft did not read as a rule (errors says why), the request failed (saveError says why), or the
@@ -97,27 +94,14 @@ export class RuleEditorPage {
 		this.source = name === null ? source : '';
 	}
 
-	// Loads the draft and guards leaving it while dirty; returns the cleanup.
+	// Loads the draft; returns the cleanup, which aborts its requests.
 	mount(): () => void {
 		this.load();
-		const unregister = router.registerLeaveGuard(() => this.dirty);
 		return () => {
-			unregister();
 			this.#rule.abort();
 			this.#peers.abort();
 			this.#webUI.abort();
 		};
-	}
-
-	// Asks before the window unloads a dirty draft; for an effect, which it returns the cleanup of.
-	warnBeforeUnload(): (() => void) | undefined {
-		if (!this.dirty) return;
-		const warn = (event: BeforeUnloadEvent) => {
-			event.preventDefault();
-			event.returnValue = '';
-		};
-		window.addEventListener('beforeunload', warn);
-		return () => window.removeEventListener('beforeunload', warn);
 	}
 
 	load = () => {
