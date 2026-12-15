@@ -14,6 +14,7 @@ type counterSnapshot struct {
 	latencySum int64
 }
 
+// Snapshot is the current statistics, after resolving the processes of new local connections.
 func (r *Registry) Snapshot() Snapshot {
 	r.resolveProcesses()
 	r.mu.RLock()

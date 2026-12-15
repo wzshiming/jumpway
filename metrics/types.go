@@ -2,11 +2,13 @@ package metrics
 
 import "github.com/wzshiming/jumpway/sockowner"
 
+// Snapshot is the statistics of every enabled rule, in configuration order.
 type Snapshot struct {
 	Since string      `json:"since"`
 	Rules []RuleStats `json:"rules"`
 }
 
+// Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.
 type Stats struct {
 	Up           int64   `json:"up"`
 	Down         int64   `json:"down"`
@@ -25,6 +27,7 @@ type Stats struct {
 	LastDown     string  `json:"last_down,omitempty"`
 }
 
+// RuleStats is a rule's statistics, with those of its hops, targets and live connections.
 type RuleStats struct {
 	Name           string       `json:"name"`
 	Stats          Stats        `json:"stats"`
@@ -35,6 +38,7 @@ type RuleStats struct {
 	TargetsEvicted int64        `json:"targets_evicted"`
 }
 
+// Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.
 type Hop struct {
 	Index       int        `json:"index"`
 	ParentIndex int        `json:"parent_index"`
@@ -42,11 +46,13 @@ type Hop struct {
 	URLs        []URLStats `json:"urls"`
 }
 
+// URLStats is the statistics of one redacted proxy URL of a hop.
 type URLStats struct {
 	URL   string `json:"url"`
 	Stats Stats  `json:"stats"`
 }
 
+// Target is the statistics of the traffic of a rule to one address through one exit server.
 type Target struct {
 	// Network is the transport of the traffic to Address: tcp or udp.
 	Network string `json:"network"`
@@ -57,6 +63,7 @@ type Target struct {
 	Stats Stats  `json:"stats"`
 }
 
+// Connection is a live connection or UDP session of a rule.
 type Connection struct {
 	ID uint64 `json:"id"`
 	// Network is the transport the connection was dialed over, through the way or directly: tcp or udp.

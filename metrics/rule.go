@@ -36,6 +36,7 @@ func (r Role) String() string {
 // MaxTargets is how many targets a rule keeps; a new one evicts the least recently active.
 const MaxTargets = 1000
 
+// Rule is the statistics of one configured rule, kept across reloads while its name stays.
 type Rule struct {
 	registry       *Registry
 	name           string
@@ -107,10 +108,12 @@ func (r *Rule) syncWay(role Role, nodes []bridgeconfig.Node, counters map[hopKey
 	return way
 }
 
+// WrapDialer counts the dials and traffic of inner, the rule's whole forward way, per target and as live connections.
 func (r *Rule) WrapDialer(inner bridge.Dialer) bridge.Dialer {
 	return &ruleDialer{inner: inner, rule: r}
 }
 
+// WrapListener counts the conns inner accepts in the rule's own stats.
 func (r *Rule) WrapListener(inner net.Listener) net.Listener {
 	return &listener{Listener: inner, count: r.count}
 }

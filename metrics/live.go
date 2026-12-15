@@ -13,6 +13,7 @@ import (
 // processLookupTimeout bounds the socket owner lookup a snapshot waits for.
 const processLookupTimeout = 2 * time.Second
 
+// liveConn is an open connection or UDP session of a rule, listed in snapshots until it closes.
 type liveConn struct {
 	id   uint64
 	rule *Rule
@@ -47,6 +48,8 @@ func (r *Registry) addLive(entry *liveConn) bool {
 	return true
 }
 
+// resolveProcesses looks up the processes owning the client sockets of new local connections,
+// unless another snapshot is already doing so.
 func (r *Registry) resolveProcesses() {
 	r.mu.RLock()
 	lookup := r.lookup

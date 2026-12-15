@@ -15,6 +15,7 @@ import (
 // tickInterval is the sampling window of the transfer rates.
 const tickInterval = time.Second
 
+// Registry holds the statistics of the enabled rules and their live connections.
 type Registry struct {
 	mu        sync.RWMutex
 	nextID    atomic.Uint64
@@ -28,6 +29,7 @@ type Registry struct {
 	hosts     hosts
 }
 
+// NewRegistry is an empty registry; Sync installs its rules and Run samples its rates.
 func NewRegistry() *Registry {
 	now := time.Now()
 	return &Registry{
@@ -100,12 +102,14 @@ func (r *Registry) TUNAddresses() []netip.Addr {
 	return addresses
 }
 
+// Rule is the statistics of the enabled rule named name, or nil.
 func (r *Registry) Rule(name string) *Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.rules[name]
 }
 
+// Disconnect closes the live connection id.
 func (r *Registry) Disconnect(id uint64) error {
 	r.mu.RLock()
 	entry := r.live[id]
@@ -116,6 +120,7 @@ func (r *Registry) Disconnect(id uint64) error {
 	return entry.conn.Close()
 }
 
+// Reset zeroes every statistic and forgets the targets without live connections.
 func (r *Registry) Reset() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -143,6 +148,7 @@ func (r *Registry) Reset() {
 	}
 }
 
+// Run samples the transfer rates every tickInterval until ctx is done.
 func (r *Registry) Run(ctx context.Context) {
 	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()

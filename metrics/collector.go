@@ -39,10 +39,12 @@ var (
 	resetTimestamp = prometheus.NewDesc("jumpway_stats_reset_timestamp_seconds", "Unix timestamp of the last statistics reset or registry creation.", nil, nil)
 )
 
+// NewCollector exposes the statistics of r as Prometheus metrics.
 func NewCollector(r *Registry) prometheus.Collector {
 	return &collector{registry: r}
 }
 
+// NewHandler serves the metrics of r, with the Go runtime and process metrics, in the Prometheus format.
 func NewHandler(r *Registry) http.Handler {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(NewCollector(r), collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
