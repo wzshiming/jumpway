@@ -212,6 +212,19 @@ export interface RuleStatus {
 	tproxy?: string;
 }
 
+// The privileged service, which keeps the administrator authorization of the TUN and TPROXY entries.
+export interface PrivilegedStatus {
+	// This system has the service.
+	supported: boolean;
+	// JumpWay has administrator privileges itself, and needs no service.
+	elevated: boolean;
+	// The saved setting: JumpWay keeps the service installed.
+	keep: boolean;
+	installed: boolean;
+	// The service runs and answers.
+	listening: boolean;
+}
+
 export interface Status {
 	address: string;
 	running: boolean;

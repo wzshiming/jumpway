@@ -29,7 +29,8 @@ export const SETTINGS_SECTIONS = [
 	'dns',
 	'tun',
 	'tproxy',
-	'ip-location'
+	'ip-location',
+	'authorization'
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

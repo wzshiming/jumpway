@@ -53,7 +53,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 8, false]
+			['settings', 9, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');

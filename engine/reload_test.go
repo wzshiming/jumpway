@@ -29,6 +29,7 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/jumpway/app/web"
+	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
@@ -1386,7 +1387,7 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 	ctx, cancel := context.WithCancel(context.Background())
 	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
-	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), metrics.NewHandler(app.metrics))
+	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(app.metrics))
 	go func() {
 		for action := range app.actions {
 			action()

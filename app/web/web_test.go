@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
@@ -28,6 +30,7 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/privileged"
 	"github.com/wzshiming/jumpway/sockowner"
 	"golang.org/x/net/html"
 )
@@ -125,6 +128,13 @@ func (fake *fakeSource) Disconnect(id uint64) error {
 	return fake.disconnectErr
 }
 
+// fakePrivileged is a privileged service that is not installed.
+type fakePrivileged struct{}
+
+func (*fakePrivileged) Status() privileged.State      { return privileged.State{Supported: true} }
+func (*fakePrivileged) Install(context.Context) error { return nil }
+func (*fakePrivileged) Remove(context.Context) error  { return nil }
+
 func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *fakeSource) {
 	t.Helper()
 	store := config.NewStore(t.TempDir())
@@ -137,7 +147,7 @@ func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *f
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, "# stub metrics\n")
 	})
-	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), metricsHandler), fake, store, source
+	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), metricsHandler), fake, store, source
 }
 
 func requestAPI(t *testing.T, handler http.Handler, method, target, body string, wantStatus int) *httptest.ResponseRecorder {
@@ -726,7 +736,8 @@ func TestMetricsCompression(t *testing.T) {
 		acceptEncoding = r.Header.Get("Accept-Encoding")
 		exposition.ServeHTTP(w, r)
 	})
-	handler := NewHandler(configs.NewConfigsService(config.NewStore(t.TempDir()), &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), metricsHandler)
+	store := config.NewStore(t.TempDir())
+	handler := NewHandler(configs.NewConfigsService(store, &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), metricsHandler)
 	response := requestEncoded(t, handler, http.MethodGet, "/metrics", "", "gzip", http.StatusOK)
 	// CompressHandler drops Accept-Encoding before delegating, so promhttp only sees it when nothing wraps /metrics.
 	if acceptEncoding != "gzip" {

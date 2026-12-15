@@ -23,6 +23,7 @@ export const zh = {
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
+	'settingsSection.authorization': '管理员授权',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',
@@ -699,5 +700,22 @@ export const zh = {
 	'inspect.noRules': '无',
 	'inspect.rulesFailed': '无法加载规则。',
 	'inspect.notResolved': '本机尚未解析过',
-	'inspect.balanced': '连接会分摊到这些代理上。'
+	'inspect.balanced': '连接会分摊到这些代理上。',
+	authorizationIntro:
+		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。',
+	privilegedService: '特权服务',
+	privilegedKeep: '保持安装特权服务',
+	privilegedKeepHint:
+		'开启时，JumpWay 在首次获得授权后安装该服务，之后打开 TUN 和 TPROXY 入口不再弹出授权提示。关闭会卸载该服务，JumpWay 每次运行询问一次。两者都可能需要现在进行一次管理员授权。',
+	privilegedListening: '已安装，运行中',
+	privilegedNotListening: '已安装，未运行',
+	privilegedNotInstalled: '未安装',
+	privilegedUnsupported: '此系统不支持特权服务。',
+	privilegedElevated: 'JumpWay 本身以管理员权限运行，打开 TUN 和 TPROXY 入口不需要该服务。',
+	privilegedRemoveTitle: '卸载特权服务？',
+	privilegedRemoveMessage:
+		'TUN 和 TPROXY 入口将在每次运行 JumpWay 时询问一次管理员授权。卸载本身可能需要现在授权。',
+	privilegedRemove: '卸载',
+	privilegedRemoved: '特权服务已卸载。',
+	privilegedInstalled: '特权服务已安装。'
 } satisfies Record<MessageKey, string>;

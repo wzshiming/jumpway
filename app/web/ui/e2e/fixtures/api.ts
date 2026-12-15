@@ -6,6 +6,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	PrivilegedStatus,
 	ProcessCounts,
 	ProcessReport,
 	RawConfig,
@@ -585,6 +586,15 @@ export const defaultsFixture: Defaults = {
 
 // Every field empty: the defaults.
 export const ipLocationFixture: IPLocation = {};
+
+// The privileged service, installed and running, as JumpWay keeps it by default.
+export const privilegedFixture: PrivilegedStatus = {
+	supported: true,
+	elevated: false,
+	keep: true,
+	installed: true,
+	listening: true
+};
 
 export const geoSourcesFixture: GeoSources = {
 	country: [

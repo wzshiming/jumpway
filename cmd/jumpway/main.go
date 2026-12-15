@@ -34,16 +34,20 @@ func main() {
 		os.Exit(2)
 	}
 	store := config.NewStore(dir)
+	launcher := privileged.Launcher(func() bool {
+		conf, err := store.Load()
+		return err == nil && conf.KeepPrivilegedService()
+	})
 	if headlessMode(store, daemon.NoDesktop()) {
 		// The runtime and its web UI without a tray, until the OS service stops or a signal.
-		server := headless.New(store, privileged.Launcher())
+		server := headless.New(store, launcher)
 		if err := daemon.Run(server.Start, server.Stop); err != nil {
 			log.Error(err, "Run headless")
 			os.Exit(1)
 		}
 		return
 	}
-	a := tray.NewApp(store, privileged.Launcher())
+	a := tray.NewApp(store, launcher)
 	a.Run()
 }
 

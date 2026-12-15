@@ -35,7 +35,8 @@ const SECTION_HASHES = [
 	'#/settings/dns',
 	'#/settings/tun',
 	'#/settings/tproxy',
-	'#/settings/ip-location'
+	'#/settings/ip-location',
+	'#/settings/authorization'
 ];
 
 test('every route is current for exactly one navigation entry, and each entry is current for its own hash', () => {
@@ -57,7 +58,7 @@ test('every route is current for exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(15);
+	expect(NAV_ITEMS).toHaveLength(16);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
@@ -81,6 +82,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 		'TUN',
 		'TPROXY',
 		'IP location',
+		'Authorization',
 		'Config File'
 	]);
 	expect(titles(['#/settings'])).toEqual(['Web UI']);
