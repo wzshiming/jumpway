@@ -132,7 +132,7 @@ export const zh = {
 		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。混合模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载，大流量传输通常更快），UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：gVisor。',
 	tunRules: '规则',
 	tunRulesHelp:
-		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：放行保留网段（含 Tailscale 等叠加网络）和 no_proxy，捕获其余全部 TCP 和 UDP。',
+		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：与 TPROXY 一样放行保留网段（含 Tailscale 等叠加网络）、本机和 no_proxy，捕获其余全部 TCP 和 UDP。',
 	tunSets: '集合',
 	tunSetsHelp:
 		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',

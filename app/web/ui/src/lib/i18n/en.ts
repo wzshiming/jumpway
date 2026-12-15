@@ -134,7 +134,7 @@ export const en = {
 		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, often faster for bulk transfers, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
 	tunRules: 'Rules',
 	tunRulesHelp:
-		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass reserved, overlay networks such as Tailscale among them, and no_proxy, capture all other TCP and UDP.',
+		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass reserved, overlay networks such as Tailscale among them, local and no_proxy, as TPROXY does, capture all other TCP and UDP.',
 	tunSets: 'Sets',
 	tunSetsHelp:
 		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',

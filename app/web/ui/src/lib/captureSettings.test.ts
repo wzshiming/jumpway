@@ -136,7 +136,7 @@ describe('defaults', () => {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 1500,
-		rules: ['pass->@reserved,@no_proxy', 'tcp', 'udp'],
+		rules: ['pass->@reserved,@local,@no_proxy', 'tcp', 'udp'],
 		stack: 'gvisor'
 	};
 
@@ -146,7 +146,7 @@ describe('defaults', () => {
 			name: 'jumpway',
 			addresses: '198.18.0.1/30\nfd00:6a77:7761::1/64',
 			mtu: '1500',
-			rules: 'pass->@reserved,@no_proxy\ntcp\nudp',
+			rules: 'pass->@reserved,@local,@no_proxy\ntcp\nudp',
 			sets: '',
 			strictRoutes: '',
 			stack: 'gvisor'
