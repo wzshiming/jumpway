@@ -1,4 +1,4 @@
-import { changedFields, type Changed } from './defaults';
+import { changedFields, type Changed } from './changedFields';
 import type { MessageKey } from './i18n/en';
 import { idleText, parseIdle } from './ruleEditor';
 import type { UDP } from './types';
@@ -15,7 +15,7 @@ export interface UDPErrors {
 	udpIdle?: MessageKey;
 }
 
-export type UDPReadResult = { ok: true; udp: UDP } | { ok: false; errors: UDPErrors };
+type UDPReadResult = { ok: true; udp: UDP } | { ok: false; errors: UDPErrors };
 
 export const udpDraftFrom = (udp: UDP | null | undefined, defaults: UDP = {}): UDPDraft => ({
 	mode: udp?.mode ?? defaults.mode ?? '',

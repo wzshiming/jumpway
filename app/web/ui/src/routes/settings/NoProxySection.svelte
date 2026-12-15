@@ -1,12 +1,10 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { configsApi } from '../../lib/api';
-	import { busy } from '../../lib/busy.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
-	import { DEFAULT_NO_PROXY, readLines, type WriteFailure } from '../../lib/settings';
+	import { DEFAULT_NO_PROXY, readLines } from '../../lib/settings';
 	import { list, type NoProxy } from '../../lib/types';
-	import { writeSection } from './save';
+	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The hosts and networks every rule reaches directly, as lists, one entry per line.
@@ -28,31 +26,18 @@
 	});
 	const snapshot = (draft: BypassDraft) => JSON.stringify(read(draft));
 
-	let bypass = $state<BypassDraft>(
-		untrack(() => ({
+	const form = createSectionForm({
+		section: 'no-proxy',
+		draftFrom: (): BypassDraft => ({
 			list: list(stored.list).join('\n'),
 			from_env: list(stored.from_env).join('\n'),
 			from_file: list(stored.from_file).join('\n')
-		}))
-	);
-	let baseline = $state(untrack(() => snapshot(bypass)));
-	let saving = $state(false);
-	let failure = $state<WriteFailure | null>(null);
-
-	$effect.pre(() => {
-		dirty = snapshot(bypass) !== baseline;
+		}),
+		snapshot,
+		read: (draft) => ({ ok: true, body: read(draft) }),
+		put: (body) => configsApi.updateNoProxy(body),
+		ondirty: (value) => (dirty = value)
 	});
-
-	async function save() {
-		if (busy.value) return;
-		const body = read(bypass);
-		await writeSection(
-			() => configsApi.updateNoProxy(body),
-			(value) => (saving = value),
-			(value) => (failure = value),
-			() => (baseline = snapshot(bypass))
-		);
-	}
 
 	const FIELDS: { key: Key; id: string; label: MessageKey; hint: MessageKey }[] = [
 		{ key: 'list', id: 'no-proxy-list', label: 'hostsCIDRs', hint: 'listHint' },
@@ -66,10 +51,10 @@
 	{shown}
 	title={t('noProxy')}
 	help={t('noProxyIntro')}
-	{failure}
+	failure={form.failure}
 	{dirty}
-	{saving}
-	onsave={() => void save()}
+	saving={form.saving}
+	onsave={() => void form.save()}
 >
 	<div class="grid gap-4 md:grid-cols-3">
 		{#each FIELDS as field (field.key)}
@@ -77,15 +62,16 @@
 				id={field.id}
 				label={t(field.label)}
 				hint={t(field.hint)}
-				changed={readLines(bypass[field.key]).join('\n') !== DEFAULT_NO_PROXY[field.key].join('\n')}
-				onreset={() => (bypass[field.key] = DEFAULT_NO_PROXY[field.key].join('\n'))}
+				changed={readLines(form.draft[field.key]).join('\n') !==
+					DEFAULT_NO_PROXY[field.key].join('\n')}
+				onreset={() => (form.draft[field.key] = DEFAULT_NO_PROXY[field.key].join('\n'))}
 			>
 				{#snippet children({ describedBy })}
 					<textarea
 						id={field.id}
 						class="textarea font-mono text-[13px]"
 						rows="8"
-						bind:value={bypass[field.key]}
+						bind:value={form.draft[field.key]}
 						aria-describedby={describedBy}
 						spellcheck="false"></textarea>
 				{/snippet}

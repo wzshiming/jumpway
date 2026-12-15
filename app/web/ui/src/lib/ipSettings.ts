@@ -1,4 +1,4 @@
-import { changedFields, type Changed } from './defaults';
+import { changedFields, type Changed } from './changedFields';
 import type { IP } from './types';
 
 // The global IP settings as the Settings page edits them: the one family kept, ipv4 setting

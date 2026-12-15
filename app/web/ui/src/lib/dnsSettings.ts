@@ -1,4 +1,4 @@
-import { changedFields, type Changed } from './defaults';
+import { changedFields, type Changed } from './changedFields';
 import type { MessageKey } from './i18n/en';
 import { idleText, isHostPort, parseIdle } from './ruleEditor';
 import { readLines } from './settings';
@@ -26,7 +26,7 @@ export interface DNSErrors {
 	dnsIdle?: MessageKey;
 }
 
-export type DNSReadResult = { ok: true; dns: DNS } | { ok: false; errors: DNSErrors };
+type DNSReadResult = { ok: true; dns: DNS } | { ok: false; errors: DNSErrors };
 
 // The servers of dns: its list, or else the one server of an earlier configuration, asked over TCP.
 const storedServers = (dns: DNS | null | undefined): string[] =>
