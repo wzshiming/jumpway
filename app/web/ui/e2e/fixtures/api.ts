@@ -568,19 +568,12 @@ export const defaultsFixture: Defaults = {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 1500,
-		rules: ['pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy', 'tcp', 'udp'],
+		rules: ['pass->@reserved,@no_proxy', 'tcp', 'udp'],
 		stack: 'gvisor'
 	},
 	tproxy: {
 		backend: 'iptables',
-		rules: [
-			'udp->53',
-			'tcp->53',
-			'pass->@reserved,@local,@no_proxy',
-			'pass:udp->67..68,137..138,1900,5353,41641',
-			'tcp',
-			'udp'
-		]
+		rules: ['udp->53', 'tcp->53', 'pass->@reserved,@local,@no_proxy', 'tcp', 'udp']
 	}
 };
 

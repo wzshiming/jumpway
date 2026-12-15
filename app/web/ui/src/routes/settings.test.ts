@@ -781,9 +781,7 @@ test("TUN: stored settings load into their own form, which validates the MTU and
 	expect(field('tun-addresses').value).toBe('10.99.0.1/24');
 	expect(field('tun-mtu').value).toBe('1400');
 	// Unset rules show their defaults.
-	expect(field('tun-rules').value).toBe(
-		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
-	);
+	expect(field('tun-rules').value).toBe('pass->@reserved,@no_proxy\ntcp\nudp');
 	expect(field('tun-sets').value).toBe('office = 10.8.0.0/16');
 	expect(target.querySelector<HTMLSelectElement>('#tun-strict-routes')!.value).toBe('');
 	expect(badge(tunForm())).toBeNull();
@@ -829,9 +827,7 @@ test("TUN: stored settings load into their own form, which validates the MTU and
 	expect(resetButtons(tunForm())).toContain('Reset Rules to its default');
 	click(button('Reset Rules to its default', tunForm()));
 	await settle();
-	expect(field('tun-rules').value).toBe(
-		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
-	);
+	expect(field('tun-rules').value).toBe('pass->@reserved,@no_proxy\ntcp\nudp');
 
 	fail.set('PUT /apis/configs/tun', 'tun.rules: no rule captures or rejects any traffic');
 	type('tun-rules', 'pass->@office');
@@ -850,7 +846,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(backend.value).toBe('pf');
 	// Unset rules show the defaults.
 	expect(field('tproxy-rules').value).toBe(
-		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\ntcp\nudp'
 	);
 	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
 	expect(badge(tproxyForm())).toBeNull();

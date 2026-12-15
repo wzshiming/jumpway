@@ -824,7 +824,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 		'198.18.0.1/30\nfd00:6a77:7761::1/64'
 	);
 	await expect(form.getByLabel('Rules', { exact: true })).toHaveValue(
-		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
+		'pass->@reserved,@no_proxy\ntcp\nudp'
 	);
 	await expect(form.getByLabel('Sets', { exact: true })).toHaveValue('');
 	await expect(form.getByLabel('Route priority', { exact: true })).toHaveValue('');
@@ -885,9 +885,7 @@ test('TPROXY: stored settings load; the default rules show and a set of the offi
 	const rules = form.getByLabel('Rules', { exact: true });
 	const sets = form.getByLabel('Sets', { exact: true });
 	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('pf');
-	await expect(rules).toHaveValue(
-		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
-	);
+	await expect(rules).toHaveValue('udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\ntcp\nudp');
 	await expect(sets).toHaveValue('office = 10.8.0.0/16');
 
 	await sets.fill('office 10.8.0.0/16');

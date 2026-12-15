@@ -553,7 +553,7 @@ func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					tunproxy.Handler(opts).ServeFlow(ctx, ttTyped(ttNewDNSFlow("192.0.2.1:53")))
+					tunproxy.Handler(opts).ServeFlow(ctx, ttTyped(ttNewDNSFlow("8.8.8.8:53")))
 				}()
 				defer func() {
 					cancel()
@@ -561,7 +561,7 @@ func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing
 				}()
 				select {
 				case got := <-dials:
-					if want := (ttDial{network: "tcp", address: "192.0.2.1:53"}); got != want {
+					if want := (ttDial{network: "tcp", address: "8.8.8.8:53"}); got != want {
 						test.Fatalf("the rule's way dialed %+v, want %+v", got, want)
 					}
 				case <-time.After(ttWait):
@@ -1339,13 +1339,10 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 	}
 }
 
-// ttOverlayNetworks are the blocks of overlay networks such as Tailscale that JumpWay leaves off the TUN on top of tun's defaults.
-var ttOverlayNetworks = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
-
-// ttTUNRoutes is what JumpWay routes by default for addresses, tun's default routes less the overlay networks, less the wide networks of bypass, see ttWide.
+// ttTUNRoutes is what JumpWay routes by default for addresses, tun's default routes less the wide reserved blocks and the wide networks of bypass, see ttWide.
 func ttTUNRoutes(addresses []netip.Prefix, bypass ...string) []netip.Prefix {
-	var prefixes []netip.Prefix
-	for _, network := range slices.Concat(ttOverlayNetworks, bypass) {
+	prefixes := rule.ReservedPrefixes()
+	for _, network := range bypass {
 		prefixes = append(prefixes, netip.MustParsePrefix(network))
 	}
 	return tun.DefaultRoutes(addresses).Difference(ttWide(prefixes...)).Prefixes()
@@ -1384,18 +1381,18 @@ func TestTUNConfigRoutesWhatTheRulesCapture(test *testing.T) {
 		// routed and unrouted are addresses the routes hold and leave out.
 		routed, unrouted []string
 	}{
-		// Tailscale's hosts and MagicDNS stay with Tailscale's interface; the NAT64 prefixes are routed, the rest of ::/8 is not.
+		// The reserved blocks stay with the system's routes, Tailscale's hosts and MagicDNS among them; the NAT64 prefixes are routed, the rest of ::/8 is not.
 		{
 			name: "defaults", want: defaultRoutes(defaults.Addresses),
-			routed:   []string{"100.63.255.255", "100.128.0.0", "fd7a:115c:a1e1::1", "64:ff9b::808:808"},
-			unrouted: []string{"100.100.100.100", "100.101.102.103", "fd7a:115c:a1e0::53", "::1"},
+			routed:   []string{"100.63.255.255", "100.128.0.0", "11.0.0.1", "2001:4860::8888", "64:ff9b::808:808"},
+			unrouted: []string{"100.100.100.100", "100.101.102.103", "fd7a:115c:a1e0::53", "fd7a:115c:a1e1::1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "::1"},
 		},
 		{name: "IPv4 address", tun: config.TUN{Addresses: []string{"198.18.0.1/30"}}, want: defaultRoutes([]netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")})},
 		{name: "IPv6 address", tun: config.TUN{Addresses: []string{"fd00::1/64"}}, want: defaultRoutes([]netip.Prefix{netip.MustParsePrefix("fd00::1/64")})},
 		// The wide no_proxy CIDRs stay off the TUN; the narrow ones stay routed, and the rules let their flows through.
 		{
-			name: "no_proxy", noProxy: []string{"203.0.113.0/24", "2001:db8::1", "11.0.0.0/8", "2a00::/16"}, want: defaultRoutes(defaults.Addresses, "203.0.113.0/24", "2001:db8::1/128", "11.0.0.0/8", "2a00::/16"),
-			routed: []string{"2001:db8::2", "203.0.113.9", "2001:db8::1"}, unrouted: []string{"11.2.3.4", "2a00::1"},
+			name: "no_proxy", noProxy: []string{"13.0.0.0/24", "2400:cb00::1", "11.0.0.0/8", "2a00::/16"}, want: defaultRoutes(defaults.Addresses, "13.0.0.0/24", "2400:cb00::1/128", "11.0.0.0/8", "2a00::/16"),
+			routed: []string{"2400:cb00::2", "13.0.0.9", "2400:cb00::1"}, unrouted: []string{"11.2.3.4", "2a00::1"},
 		},
 		{name: "every flow", tun: config.TUN{Rules: []string{"tcp", "udp"}}, want: all},
 		// A rule of ports, protocols or domains may match any destination: the TUN routes them all and JumpWay decides.
@@ -1435,11 +1432,11 @@ func TestTUNRulesDecideTheFlowsOfTheRoutes(test *testing.T) {
 		"100.100.100.100:53":       rule.Pass,
 		"[fd7a:115c:a1e0::1]:443":  rule.Pass,
 		"203.0.113.9:443":          rule.Pass,
-		"192.168.1.1:443":          rule.Capture,
+		"192.168.1.1:443":          rule.Pass,
+		"[fd7a:115c:a1e1::1]:8080": rule.Pass,
 		"8.8.8.8:53":               rule.Capture,
 		"[2001:4860::8888]:443":    rule.Capture,
 		"[64:ff9b::808:808]:443":   rule.Capture,
-		"[fd7a:115c:a1e1::1]:8080": rule.Capture,
 	} {
 		traffic := rule.Traffic{Network: rule.TCP, Dst: netip.MustParseAddrPort(target)}
 		if got := rule.Decide(rules, sets, traffic); got != want {

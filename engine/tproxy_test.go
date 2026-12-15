@@ -312,7 +312,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
 	want = tproxy.Config{
 		Backend: config.TPROXYBackendNFTables,
-		Rules:   ttTPROXYRules(test, "udp->53", "tcp->53", "pass->@reserved,@local", "pass:udp->67..68,137..138,1900,5353,41641", "tcp", "udp"),
+		Rules:   ttTPROXYRules(test, "udp->53", "tcp->53", "pass->@reserved,@local", "tcp", "udp"),
 		Sets:    rule.Sets{"office": want.Sets["office"]},
 	}
 	if got := fake.request(1); !reflect.DeepEqual(got, want) {
