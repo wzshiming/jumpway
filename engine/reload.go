@@ -45,32 +45,32 @@ type exit struct {
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
 // others running, and reports the first listen error of every started rule. Only the actions
-// worker calls it, so a.runtimes needs no lock.
-func (a *Engine) reload() error {
+// worker calls it, so e.runtimes needs no lock.
+func (e *Engine) reload() error {
 	log.Info(i18n.ReloadConfig())
-	conf, err := a.loadValidConfig()
+	conf, err := e.loadValidConfig()
 	if err != nil {
-		return a.failReload(err)
+		return e.failReload(err)
 	}
-	a.mu.Lock()
-	if a.root == nil {
-		a.root, a.cancel = context.WithCancel(context.Background())
-		a.runtimes = make(map[string]*ruleRuntime)
+	e.mu.Lock()
+	if e.root == nil {
+		e.root, e.cancel = context.WithCancel(context.Background())
+		e.runtimes = make(map[string]*ruleRuntime)
 	}
-	a.lastErr = nil
-	a.mu.Unlock()
+	e.lastErr = nil
+	e.mu.Unlock()
 
-	a.listenWebUI(conf.WebUI.String())
-	noProxy := conf.NoProxy.GetList(a.store.Dir())
-	a.mu.Lock()
-	a.noProxy = noProxy
-	a.mu.Unlock()
+	e.listenWebUI(conf.WebUI.String())
+	noProxy := conf.NoProxy.GetList(e.store.Dir())
+	e.mu.Lock()
+	e.noProxy = noProxy
+	e.mu.Unlock()
 	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
-	tunRule, tproxyRule := a.syncCapture(conf.Capture, conf.Rules)
-	capture := a.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
+	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
 	enabled, fingerprints := ruleInputs{
 		rules:           conf.Rules,
 		noProxy:         noProxy,
@@ -82,24 +82,24 @@ func (a *Engine) reload() error {
 		captureSettings: captureSettings(capture.mode, conf),
 	}.enabled()
 	if capture.rule != "" {
-		a.updateCapture(fingerprints, capture.rule, capture.label, policy.plan)
+		e.updateCapture(fingerprints, capture.rule, capture.label, policy.plan)
 	}
-	a.stopStaleRules(fingerprints)
-	a.tunRoutes.store(capture.routes)
-	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
+	e.stopStaleRules(fingerprints)
+	e.tunRoutes.store(capture.routes)
+	rules := e.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
-	failures := a.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
-	if err := a.configureGeo(conf, policy); err != nil {
+	failures := e.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
+	if err := e.configureGeo(conf, policy); err != nil {
 		failures = append(failures, err)
 	}
-	err = a.collectReloadFailures(failures)
-	a.updateStatus()
+	err = e.collectReloadFailures(failures)
+	e.updateStatus()
 	return err
 }
 
 // loadValidConfig loads the stored config and validates it.
-func (a *Engine) loadValidConfig() (*config.Config, error) {
-	conf, err := a.store.Load()
+func (e *Engine) loadValidConfig() (*config.Config, error) {
+	conf, err := e.store.Load()
 	if err == nil {
 		err = config.Validate(conf)
 	}
@@ -117,19 +117,19 @@ type reloadCapture struct {
 }
 
 // capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
-func (a *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
+func (e *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
 		policy.plan = tunPlan(policy.noProxy, conf.TUN)
 		routes := netset.PrefixesOf(policy.plan.tun.Routes...)
 		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
-		a.tunRoutes.store(a.tunRoutes.load().Union(routes))
-		policy.routes = a.tunRoutes.load
+		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
+		policy.routes = e.tunRoutes.load
 		policy.base = bypassBase(policy.routes)
 		return reloadCapture{rule: tunRule, mode: config.CaptureTUN, label: "TUN", routes: routes}
 	case tproxyRule != "":
 		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY)
-		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
+		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
 		return reloadCapture{rule: tproxyRule, mode: config.CaptureTPROXY, label: "TPROXY"}
 	}
 	return reloadCapture{}
@@ -137,31 +137,31 @@ func (a *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tprox
 
 // startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
 // capture, and returns the first listen errors they report within firstEventTimeout.
-func (a *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy exit, tunRule, tproxyRule string) []error {
+func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy exit, tunRule, tproxyRule string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
 	for index, rule := range enabled {
-		if _, ok := a.runtimes[rule.Name]; ok {
+		if _, ok := e.runtimes[rule.Name]; ok {
 			continue
 		}
 		rulePolicy := policy
 		rulePolicy.tun = rule.Name == tunRule
 		rulePolicy.tproxy = rule.Name == tproxyRule
-		firsts[index] = a.startRule(rule, states[index], fingerprints[rule.Name], rulePolicy)
+		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], rulePolicy)
 	}
 	return collectFirstErrors(enabled, firsts, timer.C)
 }
 
 // collectReloadFailures joins failures with the web UI's listen error and the observer's rebuild error.
-func (a *Engine) collectReloadFailures(failures []error) error {
-	a.mu.Lock()
-	webErr := a.webErr
-	a.mu.Unlock()
+func (e *Engine) collectReloadFailures(failures []error) error {
+	e.mu.Lock()
+	webErr := e.webErr
+	e.mu.Unlock()
 	if webErr != nil {
 		failures = append(failures, fmt.Errorf("web_ui: %w", webErr))
 	}
-	if err := a.refresh(); err != nil {
+	if err := e.refresh(); err != nil {
 		failures = append(failures, err)
 	}
 	return errors.Join(failures...)
@@ -170,18 +170,18 @@ func (a *Engine) collectReloadFailures(failures []error) error {
 // configError marks a reload that applied nothing because the stored config failed to load or validate.
 type configError struct{ error }
 
-func (e configError) Unwrap() error { return e.error }
+func (c configError) Unwrap() error { return c.error }
 
 // failReload records a config error and tells the observer while the previous rules keep running.
-func (a *Engine) failReload(err error) error {
+func (e *Engine) failReload(err error) error {
 	log.Error(err, i18n.ReloadConfig())
-	a.mu.Lock()
-	a.lastErr = err
-	a.mu.Unlock()
-	if refreshErr := a.refresh(); refreshErr != nil {
+	e.mu.Lock()
+	e.lastErr = err
+	e.mu.Unlock()
+	if refreshErr := e.refresh(); refreshErr != nil {
 		err = errors.Join(err, refreshErr)
 	}
-	a.updateStatus()
+	e.updateStatus()
 	return configError{err}
 }
 
@@ -262,18 +262,18 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 }
 
 // stopStaleRules cancels every runtime whose rule vanished, changed or is not running, and waits for it to exit.
-func (a *Engine) stopStaleRules(fingerprints map[string]string) {
+func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 	var stopped []*ruleRuntime
-	for name, runtime := range a.runtimes {
-		a.mu.Lock()
+	for name, runtime := range e.runtimes {
+		e.mu.Lock()
 		running := runtime.state.running
-		a.mu.Unlock()
+		e.mu.Unlock()
 		if fingerprint, ok := fingerprints[name]; ok && fingerprint == runtime.fingerprint && running {
 			continue
 		}
 		runtime.cancel()
 		stopped = append(stopped, runtime)
-		delete(a.runtimes, name)
+		delete(e.runtimes, name)
 	}
 	for _, runtime := range stopped {
 		<-runtime.done
@@ -281,19 +281,19 @@ func (a *Engine) stopStaleRules(fingerprints map[string]string) {
 }
 
 // syncRuleStates publishes the state of every enabled rule, reusing the state of runtimes that survived.
-func (a *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
+func (e *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
 	rules := make([]*ruleState, 0, len(enabled))
 	for _, rule := range enabled {
-		if runtime, ok := a.runtimes[rule.Name]; ok {
+		if runtime, ok := e.runtimes[rule.Name]; ok {
 			rules = append(rules, runtime.state)
 			continue
 		}
 		rules = append(rules, newRuleState(rule))
 	}
-	a.metrics.Sync(enabled, tunRule, addresses)
-	a.mu.Lock()
-	a.rules = rules
-	a.mu.Unlock()
+	e.metrics.Sync(enabled, tunRule, addresses)
+	e.mu.Lock()
+	e.rules = rules
+	e.mu.Unlock()
 	return rules
 }
 
@@ -325,23 +325,4 @@ func collectFirstErrors(enabled []config.Rule, firsts []<-chan error, deadline <
 		}
 	}
 	return failures
-}
-
-// configureGeo points the resolver at the configured databases, cached under the config
-// directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
-// databases; a changed download rule does not reload them either.
-func (a *Engine) configureGeo(conf *config.Config, policy exit) error {
-	a.geo.SetProxyHosts(conf.ProxyHosts())
-	settings, err := conf.IPLocation.Settings(a.store.Dir())
-	if err == nil {
-		err = a.configureGeoDownload(conf, policy)
-	}
-	if err == nil {
-		settings.Transport = a.geoDownload
-		err = a.geo.Configure(settings)
-	}
-	if err != nil {
-		return fmt.Errorf("ip_location: %w", err)
-	}
-	return nil
 }

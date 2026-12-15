@@ -80,15 +80,23 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
 	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(app.metrics))
+	// The worker ends with the test, but app.actions stays open, as the engine never closes it: a retry whose timer
+	// fired just before stop still hands its action over, which then waits for no worker instead of racing a close.
+	done := make(chan struct{})
 	go func() {
-		for action := range app.actions {
-			action()
+		for {
+			select {
+			case action := <-app.actions:
+				action()
+			case <-done:
+				return
+			}
 		}
 	}()
 	test.Cleanup(func() {
 		app.stop()
 		app.wg.Wait()
-		close(app.actions)
+		close(done)
 	})
 	return app
 }
