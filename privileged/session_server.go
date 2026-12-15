@@ -65,7 +65,7 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 		wmu.Lock()
 		defer wmu.Unlock()
 		if d, ok := conn.(interface{ SetWriteDeadline(time.Time) error }); ok {
-			_ = d.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = d.SetWriteDeadline(time.Now().Add(writeTimeout))
 			defer func() { _ = d.SetWriteDeadline(time.Time{}) }()
 		}
 		_ = enc.Encode(r)
