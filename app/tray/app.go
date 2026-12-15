@@ -101,7 +101,7 @@ func themeIcon() []byte {
 func (a *App) onReady() {
 	ico := themeIcon()
 	menu := a.buildMenu()
-	tooltip := a.menuSnapshot().tooltip
+	tooltip := a.view().tooltip
 	a.mu.Lock()
 	a.tooltip = tooltip
 	a.mu.Unlock()

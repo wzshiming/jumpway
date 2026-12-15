@@ -47,7 +47,7 @@ func ttMenuApp(state *ttState) *App {
 	return &App{snapshot: state.get}
 }
 
-func TestMenuModelRules(test *testing.T) {
+func TestRuleEntries(test *testing.T) {
 	rules := []engine.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 		{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Attempt: 3},
@@ -56,7 +56,7 @@ func TestMenuModelRules(test *testing.T) {
 		{Name: "wildcard", ListenAddress: "0.0.0.0:1197", HTTP: true},
 		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 	}
-	want := []ruleMenuEntry{
+	want := []ruleEntry{
 		{
 			name: "alpha", address: "127.0.0.1:1097", label: "alpha (127.0.0.1:1097)",
 			status: "\u25cf alpha \u00b7 127.0.0.1:1097 \u00b7 " + i18n.Running(), running: true, localProxy: true,
@@ -82,8 +82,8 @@ func TestMenuModelRules(test *testing.T) {
 			status: "\u25cf socks \u00b7 127.0.0.1:1081 \u00b7 " + i18n.Running(), running: true,
 		},
 	}
-	if got := menuModel(rules); !reflect.DeepEqual(got, want) {
-		test.Fatalf("menu model = %#v, want %#v", got, want)
+	if got := ruleEntries(rules); !reflect.DeepEqual(got, want) {
+		test.Fatalf("rule entries = %#v, want %#v", got, want)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestBuildMenuRuleItems(test *testing.T) {
 	if app.menuItems == items || app.menuItems.manual.IsChecked() || !app.menuItems.proxies["beta"].IsChecked() || app.menuItems.proxies["alpha"].IsChecked() {
 		test.Fatal("rebuild lost the exclusive proxy selection")
 	}
-	if label := app.menuSnapshot().proxy; label != i18n.SystemProxy()+" \u00b7 beta" {
+	if label := app.view().proxy; label != i18n.SystemProxy()+" \u00b7 beta" {
 		test.Fatalf("system proxy entry = %q", label)
 	}
 	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1099" {
@@ -179,7 +179,7 @@ func TestBuildMenuNoLocalProxy(test *testing.T) {
 	}
 }
 
-func TestMenuSnapshotStatus(test *testing.T) {
+func TestMenuViewStatus(test *testing.T) {
 	ttForceCaptureSupported(test)
 	state := &ttState{Snapshot: engine.Snapshot{
 		WebAddress: "127.0.0.1:1098",
@@ -189,7 +189,7 @@ func TestMenuSnapshotStatus(test *testing.T) {
 		},
 	}}
 	app := ttMenuApp(state)
-	before := app.menuSnapshot()
+	before := app.view()
 	if want := "JumpWay \u00b7 " + i18n.RulesRunning(1, 2); before.header != want {
 		test.Fatalf("header = %q, want %q", before.header, want)
 	}
@@ -215,7 +215,7 @@ func TestMenuSnapshotStatus(test *testing.T) {
 		s.WebErr = errors.New("bind failed")
 		s.SystemProxyRule, s.TUNRule = "alpha", "socks"
 	})
-	after := app.menuSnapshot()
+	after := app.view()
 	if want := i18n.WebUI() + " \u00b7 bind failed"; after.web != want || after.webReady {
 		test.Fatalf("web = %q (ready %v), want %q", after.web, after.webReady, want)
 	}
@@ -230,11 +230,11 @@ func TestMenuSnapshotStatus(test *testing.T) {
 	}
 
 	state.set(func(s *engine.Snapshot) { s.LastErr = errors.New("config broken\nat line 3") })
-	if header := app.menuSnapshot().header; header != "\u26a0 config broken\u2026" {
+	if header := app.view().header; header != "\u26a0 config broken\u2026" {
 		test.Fatalf("header with a config error = %q", header)
 	}
 	state.set(func(s *engine.Snapshot) { s.Rules, s.LastErr = nil, nil })
-	if header := app.menuSnapshot().header; header != "JumpWay \u00b7 "+i18n.NoRules() {
+	if header := app.view().header; header != "JumpWay \u00b7 "+i18n.NoRules() {
 		test.Fatalf("header without rules = %q", header)
 	}
 }
@@ -257,7 +257,7 @@ func TestUpdateStatusRelabels(test *testing.T) {
 		s.SystemProxyRule, s.TPROXYRule = "alpha", "alpha"
 	})
 	app.updateStatus()
-	snapshot := app.menuSnapshot()
+	snapshot := app.view()
 	for _, check := range []struct {
 		item *systray.MenuItem
 		want string
