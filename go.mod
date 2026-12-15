@@ -22,7 +22,7 @@ require (
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
-	github.com/wzshiming/netflow v0.0.0-20261215053814-59d7cfefd526
+	github.com/wzshiming/netflow v0.0.0-20261215062854-f098552edbd7
 	github.com/wzshiming/netflow/netset v0.0.0-20261215053814-59d7cfefd526
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
@@ -35,8 +35,8 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
-	github.com/wzshiming/tproxy v0.0.0-20261215061255-ea709c45ce95
-	github.com/wzshiming/tun v0.0.0-20261215054925-8b9c8acd76e3
+	github.com/wzshiming/tproxy v0.0.0-20261215063401-c5b228269197
+	github.com/wzshiming/tun v0.0.0-20261215063342-e8b6f20eea5b
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
