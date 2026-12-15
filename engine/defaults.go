@@ -9,7 +9,7 @@ import (
 )
 
 // Defaults reports what the absent fields of the global options stand for here, as the TUN and TPROXY entries apply them.
-func (a *Engine) Defaults() api.Defaults {
+func (e *Engine) Defaults() api.Defaults {
 	return defaults(runtime.GOOS)
 }
 

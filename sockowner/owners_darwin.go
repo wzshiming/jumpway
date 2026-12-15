@@ -6,9 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/netip"
 	"os/exec"
-	"strconv"
 )
 
 // runLsof lists the established TCP sockets, and the UDP sockets when selectors ask for them, that
@@ -43,17 +41,4 @@ func Owners(ctx context.Context) (map[Socket]Process, error) {
 		owners[Socket{socket.network, socket.local}] = socket.process
 	}
 	return owners, nil
-}
-
-func lookup(ctx context.Context, local, remote netip.AddrPort) (Process, error) {
-	sockets, err := runLsof(ctx, "-iTCP:"+strconv.Itoa(int(local.Port())))
-	if err != nil {
-		return Process{}, err
-	}
-	for _, socket := range sockets {
-		if socket.network == "tcp" && socket.matches(local, remote) {
-			return socket.process, nil
-		}
-	}
-	return Process{}, ErrNotFound
 }

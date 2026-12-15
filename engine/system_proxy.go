@@ -7,10 +7,10 @@ import (
 )
 
 // ruleAddress is the address of the named rule when it is a local HTTP proxy, else empty; only the tests call it.
-func (a *Engine) ruleAddress(name string) string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return localProxyAddress(a.rules, name)
+func (e *Engine) ruleAddress(name string) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return localProxyAddress(e.rules, name)
 }
 
 // localProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty, as
@@ -30,22 +30,22 @@ func localProxyAddress(rules []*ruleState, name string) string {
 // syncSystemProxySelection works out the address the system proxy is to point at: that of the selected rule, or
 // none. A selected rule that is gone or no longer a local HTTP proxy is dropped from the selection and returned as
 // removed; changed tells that the address differs from the one the system proxy was last set to.
-func (a *Engine) syncSystemProxySelection() (address string, changed bool, removed string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	address = localProxyAddress(a.rules, a.systemProxyRule)
-	if a.systemProxyRule != "" && address == "" {
-		removed = a.systemProxyRule
-		a.systemProxyRule = ""
+func (e *Engine) syncSystemProxySelection() (address string, changed bool, removed string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	address = localProxyAddress(e.rules, e.systemProxyRule)
+	if e.systemProxyRule != "" && address == "" {
+		removed = e.systemProxyRule
+		e.systemProxyRule = ""
 	}
-	changed = address != a.systemProxyAddress || removed != ""
-	a.systemProxyAddress = address
+	changed = address != e.systemProxyAddress || removed != ""
+	e.systemProxyAddress = address
 	return
 }
 
 // syncSystemProxy is syncSystemProxySelection, logging the selected rule it dropped.
-func (a *Engine) syncSystemProxy() (address string, changed bool) {
-	address, changed, removed := a.syncSystemProxySelection()
+func (e *Engine) syncSystemProxy() (address string, changed bool) {
+	address, changed, removed := e.syncSystemProxySelection()
 	if removed != "" {
 		log.Info("System proxy rule removed", "rule", removed)
 	}
@@ -54,29 +54,29 @@ func (a *Engine) syncSystemProxy() (address string, changed bool) {
 
 // selectSystemProxy points the system proxy at the named rule, or turns it off for an empty name, and tells the
 // observer; it does nothing once Stop ran. Call it on the actions worker.
-func (a *Engine) selectSystemProxy(name string) {
-	a.proxyMu.Lock()
-	if a.stopped {
-		a.proxyMu.Unlock()
+func (e *Engine) selectSystemProxy(name string) {
+	e.proxyMu.Lock()
+	if e.stopped {
+		e.proxyMu.Unlock()
 		return
 	}
-	a.mu.Lock()
-	a.systemProxyRule = name
-	a.mu.Unlock()
-	address, _ := a.syncSystemProxy()
+	e.mu.Lock()
+	e.systemProxyRule = name
+	e.mu.Unlock()
+	address, _ := e.syncSystemProxy()
 	setSystemProxy(address)
 	// updateStatus may wait on the UI thread, which may itself be in Quit waiting for proxyMu.
-	a.proxyMu.Unlock()
+	e.proxyMu.Unlock()
 	log.Info(i18n.ProxyMode(), "rule", name, "address", address)
-	a.updateStatus()
+	e.updateStatus()
 }
 
 // restoreSystemProxy puts the system proxy back on the selected rule's address after a reload, when that address
 // changed; a rule the reload removed turns it off.
-func (a *Engine) restoreSystemProxy() {
-	a.proxyMu.Lock()
-	defer a.proxyMu.Unlock()
-	if address, changed := a.syncSystemProxy(); changed {
+func (e *Engine) restoreSystemProxy() {
+	e.proxyMu.Lock()
+	defer e.proxyMu.Unlock()
+	if address, changed := e.syncSystemProxy(); changed {
 		setSystemProxy(address)
 	}
 }

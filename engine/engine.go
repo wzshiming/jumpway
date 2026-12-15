@@ -41,7 +41,8 @@ type Options struct {
 	Launcher elevate.Launcher
 }
 
-// Engine is the JumpWay runtime; New makes one.
+// Engine is the runtime: it owns the rules, the system proxy, the capture, the web UI listener and the counters.
+// Every change runs on its actions worker, one at a time.
 type Engine struct {
 	// actions is the queue of the actions worker, which serializes every change.
 	actions chan func()
@@ -123,106 +124,6 @@ type webUIState struct {
 	webRetry   *time.Timer
 }
 
-type ruleRuntime struct {
-	fingerprint string
-	state       *ruleState
-	cancel      context.CancelFunc
-	done        chan struct{}
-	// capture, unless nil, is the TUN or the TPROXY capture the rule serves.
-	capture *liveCapture
-}
-
-type ruleState struct {
-	name          string
-	listenAddress string
-	address       string
-	tun           string
-	// tproxy is the redirect backend while the rule's TPROXY half is up.
-	tproxy  string
-	target  string
-	remote  bool
-	virtual bool
-	http    bool
-	running bool
-	attempt int
-	err     error
-}
-
-// localProxy reports whether the rule is an HTTP proxy on this machine, usable as the system proxy.
-func (r ruleState) localProxy() bool { return r.view().LocalProxy() }
-
-// tunCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
-func (r ruleState) tunCapable() bool { return r.view().TUNCapable() }
-
-// view is the rule as a user interface shows it.
-func (r ruleState) view() Rule {
-	return Rule{
-		Name: r.name, ListenAddress: r.listenAddress, Address: r.address, Tun: r.tun, TProxy: r.tproxy, Target: r.target,
-		Remote: r.remote, Virtual: r.virtual, HTTP: r.http, Running: r.running, Attempt: r.attempt, Err: r.err,
-	}
-}
-
-// Rule is what a user interface shows of an enabled rule.
-type Rule struct {
-	Name string
-	// ListenAddress is the configured listen address; Address the bound one, or ListenAddress before the first bind.
-	ListenAddress, Address string
-	// Tun is the TUN's interface while the rule's TUN half is up; TProxy the packet filter backend while its TPROXY half is.
-	Tun, TProxy string
-	// Target is the fixed destination of a port-forward rule.
-	Target  string
-	Remote  bool
-	Virtual bool
-	// HTTP tells that the rule serves the HTTP proxy protocol.
-	HTTP    bool
-	Running bool
-	Attempt int
-	Err     error
-}
-
-// LocalProxy reports whether the rule is an HTTP proxy on this machine, usable as the system proxy.
-func (r Rule) LocalProxy() bool {
-	return !r.Remote && !r.Virtual && r.Target == "" && r.HTTP
-}
-
-// TUNCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
-func (r Rule) TUNCapable() bool { return !r.Remote && !r.Virtual }
-
-// DisplayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
-func (r Rule) DisplayAddress() string {
-	address := r.Address
-	if address == "" {
-		address = r.ListenAddress
-	}
-	if !r.Remote {
-		address = formatAddress(address)
-	}
-	return address
-}
-
-// Snapshot is the state a user interface shows.
-type Snapshot struct {
-	// WebAddress is the address the web UI listens on.
-	WebAddress string
-	// WebErr is why the web UI does not listen; LastErr why the last reload applied nothing.
-	WebErr, LastErr error
-	// SystemProxyRule names the rule the system proxy points at; empty in manual mode.
-	SystemProxyRule string
-	// TUNRule and TPROXYRule name the rules the capture entries run from; empty when off.
-	TUNRule, TPROXYRule string
-	Rules               []Rule
-}
-
-// LocalProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty.
-func (s Snapshot) LocalProxyAddress(name string) string {
-	for _, rule := range s.Rules {
-		if rule.Name == name && rule.LocalProxy() {
-			return rule.DisplayAddress()
-		}
-	}
-	return ""
-}
-
 var _ api.Runtime = (*Engine)(nil)
 
 // New returns the engine of the config in store; Init starts it.
@@ -244,35 +145,35 @@ func New(store *config.Store, options Options) *Engine {
 }
 
 // Metrics are the engine's traffic counters.
-func (a *Engine) Metrics() *metrics.Registry { return a.metrics }
+func (e *Engine) Metrics() *metrics.Registry { return e.metrics }
 
 // Geo locates IP addresses.
-func (a *Engine) Geo() *geoip.Resolver { return a.geo }
+func (e *Engine) Geo() *geoip.Resolver { return e.geo }
 
 // SetObserver makes o told of every reload and status change; call it before Init.
-func (a *Engine) SetObserver(o Observer) { a.observer = o }
+func (e *Engine) SetObserver(o Observer) { e.observer = o }
 
 // SetWebHandler makes the web UI listener serve h; call it before Start.
-func (a *Engine) SetWebHandler(h http.Handler) { a.web = h }
+func (e *Engine) SetWebHandler(h http.Handler) { e.web = h }
 
 // Init creates the config unless it exists and starts the metrics and the actions worker.
-func (a *Engine) Init() error {
-	if err := a.store.Init(); err != nil {
+func (e *Engine) Init() error {
+	if err := e.store.Init(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	a.mu.Lock()
-	a.metricsCancel = cancel
-	a.mu.Unlock()
-	go a.metrics.Run(ctx)
-	a.startWorker()
+	e.mu.Lock()
+	e.metricsCancel = cancel
+	e.mu.Unlock()
+	go e.metrics.Run(ctx)
+	e.startWorker()
 	return nil
 }
 
-func (a *Engine) startWorker() {
-	a.workerOnce.Do(func() {
+func (e *Engine) startWorker() {
+	e.workerOnce.Do(func() {
 		go func() {
-			for fn := range a.actions {
+			for fn := range e.actions {
 				fn()
 			}
 		}()
@@ -280,75 +181,75 @@ func (a *Engine) startWorker() {
 }
 
 // Start turns the system proxy off, unless the engine leaves it alone, and applies the config, on the actions worker.
-func (a *Engine) Start() {
-	a.do(func() {
-		if !a.noSystemProxy {
-			a.selectSystemProxy("")
+func (e *Engine) Start() {
+	e.do(func() {
+		if !e.noSystemProxy {
+			e.selectSystemProxy("")
 		}
-		_ = a.reload()
+		_ = e.reload()
 	})
 }
 
 // Do runs fn on the actions worker, which serializes every change, without waiting for it.
-func (a *Engine) Do(fn func()) { a.do(fn) }
+func (e *Engine) Do(fn func()) { e.do(fn) }
 
 // do runs fn on a dedicated worker so callers, such as menu callbacks, neither block the UI
 // thread nor overlap with each other.
-func (a *Engine) do(fn func()) {
+func (e *Engine) do(fn func()) {
 	go func() {
-		a.actions <- fn
+		e.actions <- fn
 	}()
 }
 
 // doSync runs fn on the actions worker and waits; never call it from the worker itself.
-func (a *Engine) doSync(fn func() error) error {
+func (e *Engine) doSync(fn func() error) error {
 	result := make(chan error, 1)
-	a.actions <- func() {
+	e.actions <- func() {
 		result <- fn()
 	}
 	return <-result
 }
 
 // Reload applies the stored config on the actions worker and waits for it.
-func (a *Engine) Reload() error {
-	return a.doSync(a.reload)
+func (e *Engine) Reload() error {
+	return e.doSync(e.reload)
 }
 
 // ReloadAsync applies the stored config on the actions worker without waiting.
-func (a *Engine) ReloadAsync() {
-	a.do(func() { _ = a.reload() })
+func (e *Engine) ReloadAsync() {
+	e.do(func() { _ = e.reload() })
 }
 
 // SelectSystemProxy points the system proxy at the named local HTTP proxy rule, or turns it off for an empty name, on the actions worker.
-func (a *Engine) SelectSystemProxy(name string) {
-	a.do(func() { a.selectSystemProxy(name) })
+func (e *Engine) SelectSystemProxy(name string) {
+	e.do(func() { e.selectSystemProxy(name) })
 }
 
 // SelectTUN makes the named rule carry the TUN entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (a *Engine) SelectTUN(name string) {
-	a.do(func() { a.selectTUN(name) })
+func (e *Engine) SelectTUN(name string) {
+	e.do(func() { e.selectTUN(name) })
 }
 
 // SelectTPROXY makes the named rule carry the TPROXY entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (a *Engine) SelectTPROXY(name string) {
-	a.do(func() { a.selectTPROXY(name) })
+func (e *Engine) SelectTPROXY(name string) {
+	e.do(func() { e.selectTPROXY(name) })
 }
 
-// Status is what the web UI shows of the engine, copied.
-func (a *Engine) Status() api.Status {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+// Status is what the user interfaces show of the runtime: the web UI listener and every enabled rule.
+func (e *Engine) Status() api.Status {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	status := api.Status{
-		Address: a.webAddress,
-		Running: a.webListener != nil && a.webErr == nil,
-		Rules:   make([]api.RuleStatus, 0, len(a.rules)),
+		Address: e.webAddress,
+		Running: e.webListener != nil && e.webErr == nil,
+		Rules:   make([]api.RuleStatus, 0, len(e.rules)),
 	}
-	if a.lastErr != nil {
-		status.Error = a.lastErr.Error()
-	} else if a.webErr != nil {
-		status.Error = a.webErr.Error()
+	if e.lastErr != nil {
+		status.Error = e.lastErr.Error()
+	} else if e.webErr != nil {
+		status.Error = e.webErr.Error()
 	}
-	for _, rule := range a.rules {
+	for _, rule := range e.rules {
 		state := api.RuleStatus{
 			Name:    rule.name,
 			Address: rule.address,
@@ -368,15 +269,15 @@ func (a *Engine) Status() api.Status {
 }
 
 // Snapshot is the state a user interface shows, copied.
-func (a *Engine) Snapshot() Snapshot {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (e *Engine) Snapshot() Snapshot {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	snapshot := Snapshot{
-		WebAddress: a.webAddress, WebErr: a.webErr, LastErr: a.lastErr,
-		SystemProxyRule: a.systemProxyRule, TUNRule: a.tunRule, TPROXYRule: a.tproxyRule,
-		Rules: make([]Rule, 0, len(a.rules)),
+		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
+		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
+		Rules: make([]Rule, 0, len(e.rules)),
 	}
-	for _, rule := range a.rules {
+	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, rule.view())
 	}
 	return snapshot
@@ -384,11 +285,11 @@ func (a *Engine) Snapshot() Snapshot {
 
 // primaryAddress is the address of the first running local HTTP proxy rule, or else the dialable listen address of
 // the first one; only the tests call it.
-func (a *Engine) primaryAddress() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (e *Engine) primaryAddress() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	var fallback string
-	for _, rule := range a.rules {
+	for _, rule := range e.rules {
 		if !rule.localProxy() {
 			continue
 		}
@@ -403,12 +304,12 @@ func (a *Engine) primaryAddress() string {
 }
 
 // WebURL is the URL of the web UI.
-func (a *Engine) WebURL() string { return a.webURL() }
+func (e *Engine) WebURL() string { return e.webURL() }
 
-func (a *Engine) webURL() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return "http://" + a.webAddress
+func (e *Engine) webURL() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return "http://" + e.webAddress
 }
 
 // formatAddress replaces an unspecified host with loopback so the address is dialable from this machine.
@@ -425,67 +326,67 @@ func formatAddress(address string) string {
 
 // refresh tells the observer of a reload, after putting the system proxy back on the selected rule's address; an error
 // is recorded with the reload's.
-func (a *Engine) refresh() error {
+func (e *Engine) refresh() error {
 	// With no observer it returns before restoring the system proxy: the headless service, which has none, relies on
 	// this to leave the system proxy alone.
-	if a.observer == nil {
+	if e.observer == nil {
 		return nil
 	}
-	a.restoreSystemProxy()
-	err := a.observer.Rebuild()
+	e.restoreSystemProxy()
+	err := e.observer.Rebuild()
 	if err == nil {
 		return nil
 	}
-	a.mu.Lock()
-	a.lastErr = errors.Join(a.lastErr, err)
-	a.mu.Unlock()
+	e.mu.Lock()
+	e.lastErr = errors.Join(e.lastErr, err)
+	e.mu.Unlock()
 	return err
 }
 
 // updateStatus tells the observer the status changed.
-func (a *Engine) updateStatus() {
-	if a.observer != nil {
-		a.observer.Update()
+func (e *Engine) updateStatus() {
+	if e.observer != nil {
+		e.observer.Update()
 	}
 }
 
 // Stopped reports whether Stop ran.
-func (a *Engine) Stopped() bool {
-	a.proxyMu.Lock()
-	defer a.proxyMu.Unlock()
-	return a.stopped
+func (e *Engine) Stopped() bool {
+	e.proxyMu.Lock()
+	defer e.proxyMu.Unlock()
+	return e.stopped
 }
 
 // Stop turns the system proxy off and stops the rules, the capture, the metrics, the downloads and the web UI; nothing restarts them.
-func (a *Engine) Stop() { a.stop() }
+func (e *Engine) Stop() { e.stop() }
 
-func (a *Engine) stop() {
-	a.halted.Store(true)
-	a.proxyMu.Lock()
-	a.stopped = true
-	if a.delayedStart != nil {
-		a.delayedStart.Stop()
+func (e *Engine) stop() {
+	e.halted.Store(true)
+	e.proxyMu.Lock()
+	e.stopped = true
+	if e.delayedStart != nil {
+		e.delayedStart.Stop()
 	}
-	a.stopRetries()
-	a.mu.Lock()
-	cancel, server := a.cancel, a.webServer
-	metricsCancel := a.metricsCancel
-	systemProxyAddress := a.systemProxyAddress
-	a.systemProxyRule, a.systemProxyAddress = "", ""
-	a.tunRule, a.tproxyRule = "", ""
-	a.mu.Unlock()
+	e.stopRetries()
+	e.mu.Lock()
+	cancel, server := e.cancel, e.webServer
+	metricsCancel := e.metricsCancel
+	systemProxyAddress := e.systemProxyAddress
+	e.systemProxyRule, e.systemProxyAddress = "", ""
+	e.tunRule, e.tproxyRule = "", ""
+	e.mu.Unlock()
 	if systemProxyAddress != "" {
 		setSystemProxy("")
 	}
-	a.proxyMu.Unlock()
+	e.proxyMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 	if metricsCancel != nil {
 		metricsCancel()
 	}
-	if a.geoDownload != nil {
-		a.geoDownload.close()
+	if e.geoDownload != nil {
+		e.geoDownload.close()
 	}
 	if server != nil {
 		server.Close()
@@ -493,4 +394,4 @@ func (a *Engine) stop() {
 }
 
 // Wait waits for the rules Stop stopped to exit.
-func (a *Engine) Wait() { a.wg.Wait() }
+func (e *Engine) Wait() { e.wg.Wait() }

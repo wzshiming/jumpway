@@ -1,20 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import { errorMessage } from '../lib/api';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
 	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
-	import Banner from '../lib/components/ui/Banner.svelte';
-	import Button from '../lib/components/ui/Button.svelte';
 	import Address from '../lib/components/inspect/Address.svelte';
 	import ProxyRef from '../lib/components/inspect/ProxyRef.svelte';
 	import RuleRef from '../lib/components/inspect/RuleRef.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
+	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import { formatCount } from '../lib/format';
 	import {
@@ -43,7 +41,7 @@
 	// Host and endpoint peaks are sums over hop URLs, so they are only an upper bound.
 	const peakHint = $derived(t('peakUpperBound'));
 
-	const expanded = new SvelteSet<string>();
+	const expanded = expandedRows<string>();
 
 	// Where in the rule the endpoint sits, after the rule's own chip.
 	const useRole = (use: EndpointUse) =>
@@ -52,11 +50,6 @@
 			t(use.way === 'listen' ? 'listenThrough' : 'exitChain'),
 			t('hop', { number: use.index + 1 })
 		].join(' \u00b7 ');
-
-	function toggleRow(host: string) {
-		if (expanded.has(host)) expanded.delete(host);
-		else expanded.add(host);
-	}
 </script>
 
 <PageHeader title={t('page.hosts')} description={t('desc.page.hosts')} help={t('help.page.hosts')}>
@@ -65,9 +58,7 @@
 
 <section aria-label={t('hosts')} aria-busy={!stats.data && !stats.error}>
 	{#if stats.error}
-		<Banner kind="error" title={errorMessage(stats.error)} message={null}>
-			<Button variant="secondary" onclick={() => void stats.refresh()}>{t('retry')}</Button>
-		</Banner>
+		<ErrorBanner error={stats.error} onretry={() => stats.refresh()} />
 	{/if}
 	<ListControls bind:query bind:sort sortKeys={HOST_SORT_KEYS} labelFor={hostSortLabel}>
 		{#snippet trailing()}
@@ -91,7 +82,7 @@
 					prefix="host-details"
 					name={host.host}
 					open={expanded.has(host.host)}
-					ontoggle={() => toggleRow(host.host)}
+					ontoggle={() => expanded.toggle(host.host)}
 					data-host={host.host}
 				>
 					{#snippet identity()}

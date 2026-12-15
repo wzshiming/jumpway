@@ -12,6 +12,7 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 )
 
+// Config is the content of config.yaml.
 type Config struct {
 	WebUI      Address    `yaml:"web_ui" json:"web_ui"`
 	Rules      []Rule     `yaml:"rules" json:"rules"`
@@ -53,6 +54,7 @@ type Address struct {
 	Port uint32 `yaml:"port" json:"port"`
 }
 
+// String is the address as host:port.
 func (a Address) String() string {
 	if a.Host == "" {
 		a.Host = "127.0.0.1"
@@ -99,6 +101,7 @@ const (
 // DefaultProtocols is served when Protocols is empty, plus Shadowsocks when Cipher is set.
 var DefaultProtocols = []string{ProtocolHTTP, ProtocolSOCKS5, ProtocolSOCKS4, ProtocolSSH}
 
+// Address is where the rule listens: host:port, or virtual://name for an in-process channel.
 func (l Listen) Address() string {
 	if l.Virtual != "" {
 		return VirtualScheme + l.Virtual
@@ -106,6 +109,7 @@ func (l Listen) Address() string {
 	return (Address{Host: l.Host, Port: l.Port}).String()
 }
 
+// Remote reports whether the rule listens on another machine, at the far side of its way.
 func (l Listen) Remote() bool {
 	return len(l.Way) > 0
 }

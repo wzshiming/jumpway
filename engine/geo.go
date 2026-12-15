@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 
@@ -93,9 +94,9 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
 // its chain only when the rule's forward way or the no-proxy list changed.
-func (a *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
+func (e *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
 	rule, ok := conf.DownloadRule()
-	rs := a.metrics.Rule(rule.Name)
+	rs := e.metrics.Rule(rule.Name)
 	key := ""
 	if ok {
 		// A rule that starts or stops running gains or loses its traffic counters.
@@ -110,8 +111,27 @@ func (a *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
 		}
 		key = string(definition)
 	}
-	return a.geoDownload.use(key, func(ctx context.Context) (bridge.Dialer, error) {
+	return e.geoDownload.use(key, func(ctx context.Context) (bridge.Dialer, error) {
 		log.Info("IP location databases download through a rule", "rule", rule.Name)
-		return a.buildDialer(ctx, rule, rs, policy)
+		return e.buildDialer(ctx, rule, rs, policy)
 	})
+}
+
+// configureGeo points the resolver at the configured databases, cached under the config
+// directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
+// databases; a changed download rule does not reload them either.
+func (e *Engine) configureGeo(conf *config.Config, policy exit) error {
+	e.geo.SetProxyHosts(conf.ProxyHosts())
+	settings, err := conf.IPLocation.Settings(e.store.Dir())
+	if err == nil {
+		err = e.configureGeoDownload(conf, policy)
+	}
+	if err == nil {
+		settings.Transport = e.geoDownload
+		err = e.geo.Configure(settings)
+	}
+	if err != nil {
+		return fmt.Errorf("ip_location: %w", err)
+	}
+	return nil
 }

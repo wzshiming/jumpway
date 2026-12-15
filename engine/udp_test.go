@@ -15,9 +15,9 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/hostmatcher"
 	"github.com/wzshiming/httpproxy"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/netflow/rule"
@@ -35,7 +35,7 @@ func TestUDPListenConfigPassesClientAddr(test *testing.T) {
 		want ttDial
 	}{
 		{name: "udp captured flow", ctx: netflow.WithClientAddr(context.Background(), captured), want: ttDial{network: "udp4", address: ":0", client: captured.String()}},
-		{name: "udp consumer", ctx: jumpway.WithClientAddr(context.Background(), local), want: ttDial{network: "udp4", address: ":0", client: local.String()}},
+		{name: "udp consumer", ctx: proxy.WithClientAddr(context.Background(), local), want: ttDial{network: "udp4", address: ":0", client: local.String()}},
 		{name: "tcp captured flow", tcp: true, ctx: netflow.WithClientAddr(context.Background(), captured), want: ttDial{network: "tcp", address: "192.0.2.1:443", client: captured.String()}},
 		{name: "tcp no client", tcp: true, ctx: context.Background(), want: ttDial{network: "tcp", address: "192.0.2.1:443"}},
 	} {
@@ -625,9 +625,9 @@ func (conn ttDialedEcho) Read(p []byte) (int, error) {
 
 func (conn ttDialedEcho) RemoteAddr() net.Addr { return conn.remote }
 
-// ttClientAddr is the client address jumpway.WithClientAddr put in ctx, empty without one.
+// ttClientAddr is the client address proxy.WithClientAddr put in ctx, empty without one.
 func ttClientAddr(ctx context.Context) string {
-	if addr := jumpway.ClientAddr(ctx); addr != nil {
+	if addr := proxy.ClientAddr(ctx); addr != nil {
 		return addr.String()
 	}
 	return ""
