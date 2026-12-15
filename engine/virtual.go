@@ -33,11 +33,19 @@ type virtualListener struct {
 type virtualConn struct {
 	net.Conn
 	addr virtualAddr
+	// client, unless nil, is the remote address of the listener's end: the client the dial was made for, so that the
+	// rule listening on the channel sees the client of the rule that forwards to it, for its routes and statistics.
+	client net.Addr
 }
 
 func (c virtualConn) LocalAddr() net.Addr { return c.addr }
 
-func (c virtualConn) RemoteAddr() net.Addr { return c.addr }
+func (c virtualConn) RemoteAddr() net.Addr {
+	if c.client != nil {
+		return c.client
+	}
+	return c.addr
+}
 
 func (n *virtualNetwork) Listen(name string) (net.Listener, error) {
 	n.mu.Lock()
@@ -53,6 +61,8 @@ func (n *virtualNetwork) Listen(name string) (net.Listener, error) {
 	return listener, nil
 }
 
+// Dial connects to the listener of the channel name; the listener's end has the client of ctx, see jumpway.ClientAddr,
+// as its remote address.
 func (n *virtualNetwork) Dial(ctx context.Context, name string) (net.Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -66,8 +76,8 @@ func (n *virtualNetwork) Dial(ctx context.Context, name string) (net.Conn, error
 	client, server := net.Pipe()
 	addr := virtualAddr(name)
 	select {
-	case listener.conns <- virtualConn{server, addr}:
-		return virtualConn{client, addr}, nil
+	case listener.conns <- virtualConn{Conn: server, addr: addr, client: jumpway.ClientAddr(ctx)}:
+		return virtualConn{Conn: client, addr: addr}, nil
 	case <-listener.done:
 		_ = client.Close()
 		return nil, fmt.Errorf("virtual channel %q has no listener", name)

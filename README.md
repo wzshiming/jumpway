@@ -103,6 +103,31 @@ route:
           way: [{lb: [socks5://proxy.example.com:1080]}]
           routes: [proxy]
     ```
+- Routers behind entries: a rule may listen on an in-process channel (`listen.virtual`) and route, while plain entries forward to it raw (`forward.virtual`), as a router shared by several listeners; several routers, each with its own `forward.routes`, decide independently. The channel carries the entry's client to the router, so the router's `<-SOURCES` routes match the client's address and its statistics show the client and its process, as the entry's do:
+    ```yaml
+    rules:
+      - name: lan-entry               # no routes: a raw forward into the router
+        listen: {host: 0.0.0.0, port: 1087}
+        forward: {virtual: router}
+      - name: local-entry
+        listen: {host: 127.0.0.1, port: 1088}
+        forward: {virtual: router}
+      - name: router                  # serves the proxy protocols the entries' clients speak, and routes
+        listen: {virtual: router}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes:
+            - reject<-192.168.1.13     # one device of the LAN is refused
+            - direct->@reserved
+            - direct<-127.0.0.1       # this machine's own clients go directly
+            - proxy
+      - name: global-router           # a second router, independent of the first
+        listen: {virtual: global}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes: [proxy]
+    ```
+    An entry forwards TCP alone, and a rule on a channel carries no TUN or TPROXY entry.
 - UDP: the datagrams of a rule whose routes send anything elsewhere than its own way are dialed per destination by default, a TUN or TPROXY session's and, once `udp.mode` is set, a SOCKS5 association's alike, so that each destination follows the routes, as with `no_proxy` (see [SOCKS5 UDP](#socks5-udp)); `udp.nat: full-cone` keeps one association for a session, which follows the routes of its first destination alone.
 - Changes: changing `route`, or the way of a proxy rule an outbound names, restarts every proxy rule, as a `no_proxy` change does. The log tells, for each connection a route decides, which route matched, where it went, and the domain, address and country it matched by.
 - Check: `POST /apis/configs/route/decide` with `{"rule": "default", "address": "www.example.com:443"}` tells where the routes of the rule `default` (the global routes without `rule`) send a destination, without dialing it: the route that matched, the outbound and its way, the addresses the domain resolved to and the country. `network` (`tcp` or `udp`), `domain` (the name a captured client asks for an IP address), `source` (`ip:port`) and `route` (unsaved route settings) are optional. `GET` and `PUT /apis/configs/route` read and replace the route settings.

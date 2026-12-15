@@ -17,6 +17,7 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/routing"
 )
 
@@ -257,5 +258,66 @@ func TestDecideRoute(test *testing.T) {
 		if _, err := app.DecideRoute(query); err == nil {
 			test.Fatalf("DecideRoute(%+v) did not fail", query)
 		}
+	}
+}
+
+// TestRouteRoutersBehindVirtualChannels has two entries without routes forward to two routers on virtual channels, whose
+// routes decide independently, by the source the entries' clients connect from, which the channels carry.
+func TestRouteRoutersBehindVirtualChannels(test *testing.T) {
+	previousNoProxy, previousOnlyProxy := chain.NoProxy, chain.OnlyProxy
+	chain.NoProxy, chain.OnlyProxy = nil, nil
+	test.Cleanup(func() { chain.NoProxy, chain.OnlyProxy = previousNoProxy, previousOnlyProxy })
+
+	hopA, hopB := startRouteHop(test), startRouteHop(test)
+	target := ttHTTPTarget(test)
+	host := target.URL[len("http://"):]
+	portA, entryA := ttFreePort(test)
+	portB, entryB := ttFreePort(test)
+	conf := &config.Config{
+		Rules: []config.Rule{
+			{Name: "entry-a", Listen: config.Listen{Host: "127.0.0.1", Port: portA}, Forward: config.Forward{Virtual: "router-a"}},
+			{Name: "entry-b", Listen: config.Listen{Host: "127.0.0.1", Port: portB}, Forward: config.Forward{Virtual: "router-b"}},
+			// Router a sends its clients on this machine directly, those of elsewhere through its way.
+			{Name: "router-a", Listen: config.Listen{Virtual: "router-a"}, Forward: config.Forward{
+				Way:    []bridgeconfig.Node{{LB: []string{hopA.url()}}},
+				Routes: []string{"reject<-192.0.2.0/24", "direct<-127.0.0.1"},
+			}},
+			// Router b sends everything through its way, whatever the global routes say.
+			{Name: "router-b", Listen: config.Listen{Virtual: "router-b"}, Forward: config.Forward{
+				Way:    []bridgeconfig.Node{{LB: []string{hopB.url()}}},
+				Routes: []string{"proxy"},
+			}},
+		},
+		Route: config.Route{Rules: []string{"reject"}},
+	}
+	app := newTestApp(test, conf)
+	ttStart(test, app)
+
+	for _, entry := range []string{entryA, entryB} {
+		if code, err := requestThrough(test, &url.URL{Scheme: "http", Host: entry}, target.URL); err != nil || code != http.StatusOK {
+			test.Fatalf("request through %s: %d %v", entry, code, err)
+		}
+	}
+	if hopA.total() != 0 || hopB.count(host) != 1 {
+		test.Fatalf("tunnels through router a's way %d, router b's %d; want 0 and 1", hopA.total(), hopB.count(host))
+	}
+	// A router counts a connection from the entry's client, not from the channel, and finds its process.
+	echo := startEchoServer(test)
+	connection, err := net.Dial("tcp", entryA)
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer connection.Close()
+	fmt.Fprintf(connection, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", echo.Addr(), echo.Addr())
+	reader := bufio.NewReader(connection)
+	if response, err := http.ReadResponse(reader, nil); err != nil || response.StatusCode != http.StatusOK {
+		test.Fatalf("CONNECT through %s: %v %v", entryA, response, err)
+	}
+	assertTunnelEcho(test, connection, reader, "routed\n")
+	snapshot := waitForSnapshot(test, app, func(snapshot metrics.Snapshot) bool {
+		return len(snapshot.Rules) == 4 && len(snapshot.Rules[2].Connections) == 1 && snapshot.Rules[2].Connections[0].Process != nil
+	})
+	if live := snapshot.Rules[2].Connections[0]; live.Client != connection.LocalAddr().String() {
+		test.Fatalf("router a counts its connection from %q, want the entry's client %s", live.Client, connection.LocalAddr())
 	}
 }
