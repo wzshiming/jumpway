@@ -30,6 +30,10 @@ func Daemon() string {
 	return fmt.Sprintf("Daemon")
 }
 
+func KeepAuthorization() string {
+	return fmt.Sprintf("Keep Administrator Authorization")
+}
+
 func ManualProxy() string {
 	return fmt.Sprintf("Manual Proxy")
 }

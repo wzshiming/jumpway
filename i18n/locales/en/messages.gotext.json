@@ -7,6 +7,11 @@
             "translation": "Daemon"
         },
         {
+            "id": "Keep Administrator Authorization",
+            "message": "Keep Administrator Authorization",
+            "translation": "Keep Administrator Authorization"
+        },
+        {
             "id": "Manual Proxy",
             "message": "Manual Proxy",
             "translation": "Manual Proxy"

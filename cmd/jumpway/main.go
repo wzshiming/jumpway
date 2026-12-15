@@ -17,6 +17,7 @@ import (
 	"github.com/wzshiming/jumpway/daemon"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/privileged"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 	"github.com/wzshiming/tun/elevated"
 )
@@ -32,11 +33,18 @@ func main() {
 		stop()
 		os.Exit(code)
 	}
+	if len(os.Args) >= 2 && os.Args[1] == privileged.Command {
+		// Install, remove or run the service that keeps the administrator authorization of the helpers above.
+		os.Exit(privileged.Main(os.Args[2:]))
+	}
 	log.Info(i18n.Args(), "list", os.Args)
 	if len(os.Args) == 2 {
 		daemon.Exec(os.Args[1])
 		return
 	}
+
+	// The helpers above start through the privileged service when it is installed, without a prompt.
+	privileged.Enable()
 
 	dir, err := config.DefaultDir()
 	if err != nil {

@@ -125,6 +125,9 @@ func (a *App) buildMenu() *systray.Menu {
 	}
 	menu.AddSeparator()
 	a.itemDaemon(menu)
+	if tunSupported() || tproxySupported() {
+		a.itemPrivileged(menu)
+	}
 	menu.AddSeparator()
 
 	proxies, exports := systray.NewMenu(), systray.NewMenu()
