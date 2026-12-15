@@ -26,16 +26,8 @@ func GetLocale() language.Tag {
 	return tag
 }
 
-func Daemon() string {
-	return fmt.Sprintf("Daemon")
-}
-
 func KeepAuthorization() string {
 	return fmt.Sprintf("Keep Administrator Authorization")
-}
-
-func ManualProxy() string {
-	return fmt.Sprintf("Manual Proxy")
 }
 
 func SystemProxy() string {
@@ -50,16 +42,12 @@ func TPROXY() string {
 	return fmt.Sprintf("TPROXY")
 }
 
-func TUNOff() string {
+func Off() string {
 	return fmt.Sprintf("Off")
 }
 
 func ProxyMode() string {
 	return fmt.Sprintf("Proxy Mode")
-}
-
-func ExportCommand() string {
-	return fmt.Sprintf("Export Command")
 }
 
 func NoLocalRule() string {
@@ -82,8 +70,40 @@ func Remote() string {
 	return fmt.Sprintf("Remote")
 }
 
-func Config() string {
-	return fmt.Sprintf("Config")
+func OpenWebUI() string {
+	return fmt.Sprintf("Open Web UI")
+}
+
+func Rules() string {
+	return fmt.Sprintf("Rules")
+}
+
+func NoRules() string {
+	return fmt.Sprintf("No rules")
+}
+
+func RulesRunning(running, total int) string {
+	return fmt.Sprintf("%d/%d rules running", running, total)
+}
+
+func CopyProxyCommand() string {
+	return fmt.Sprintf("Copy Proxy Command")
+}
+
+func Settings() string {
+	return fmt.Sprintf("Settings")
+}
+
+func OpenConfigFolder() string {
+	return fmt.Sprintf("Open Config Folder")
+}
+
+func OpenLog() string {
+	return fmt.Sprintf("Open Log")
+}
+
+func LaunchAtStartup() string {
+	return fmt.Sprintf("Launch at Startup")
 }
 
 func EditConfig() string {
@@ -96,10 +116,6 @@ func ReloadConfig() string {
 
 func WebUI() string {
 	return fmt.Sprintf("Web UI")
-}
-
-func Log() string {
-	return fmt.Sprintf("Log")
 }
 
 func About() string {

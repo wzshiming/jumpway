@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/gogpu/systray"
+	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
@@ -28,6 +29,8 @@ type App struct {
 
 	mu        sync.Mutex
 	menuItems *menuItems
+	// tooltip is the text the tray icon shows on hover.
+	tooltip string
 }
 
 var _ engine.Observer = (*App)(nil)
@@ -77,11 +80,18 @@ func (a *App) onReady() {
 		ico = icon.Gray
 	}
 
+	menu := a.buildMenu()
+	tooltip := a.menuSnapshot().tooltip
+	a.mu.Lock()
+	a.tooltip = tooltip
+	a.mu.Unlock()
 	a.tray.
+		SetAppName(jumpway.AppName).
 		SetIcon(ico).
 		SetTemplateIcon(ico).
-		SetTooltip("Jump Way").
-		SetMenu(a.buildMenu()).
+		SetTooltip(tooltip).
+		SetMenu(menu).
+		OnClick(a.openWebUI).
 		Show()
 	a.engine.Start()
 }

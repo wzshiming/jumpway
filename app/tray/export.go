@@ -26,18 +26,24 @@ var exportKinds = []exportKind{
 
 var writeClipboard = clipboard.WriteAll
 
+// addExportCommands adds a submenu of the export commands of a local proxy rule.
 func (a *App) addExportCommands(menu *systray.Menu, rule ruleMenuEntry) *systray.MenuItem {
 	sub := systray.NewMenu()
-	for _, kind := range exportKinds {
-		sub.Add(kind.label, func() { a.do(func() { a.exportCommand(kind, rule.name) }) })
-	}
+	a.addExportKinds(sub, rule.name)
 	return menu.AddSubmenu(rule.label, sub)
+}
+
+// addExportKinds adds an item per export command of the named rule, each copying it to the clipboard.
+func (a *App) addExportKinds(menu *systray.Menu, name string) {
+	for _, kind := range exportKinds {
+		menu.Add(kind.label, func() { a.do(func() { a.exportCommand(kind, name) }) })
+	}
 }
 
 func (a *App) exportCommand(kind exportKind, name string) {
 	address := a.snapshot().LocalProxyAddress(name)
 	if address == "" {
-		log.Error(errors.New(i18n.NoLocalRule()), i18n.ExportCommand())
+		log.Error(errors.New(i18n.NoLocalRule()), i18n.CopyProxyCommand())
 		return
 	}
 	err := writeClipboard(kind.command(address))

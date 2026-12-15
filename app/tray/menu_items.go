@@ -2,6 +2,7 @@ package tray
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/gogpu/systray"
@@ -12,9 +13,42 @@ import (
 	"github.com/wzshiming/jumpway/privileged"
 )
 
+// openURL and openFile open a page in the browser and a file or folder with its application.
+var (
+	openURL  = browser.OpenURL
+	openFile = browser.OpenFile
+)
+
+// openWebUI opens the Web UI, from its menu entry and from a left click on the icon.
+func (a *App) openWebUI() {
+	a.do(func() {
+		url := a.engine.WebURL()
+		if url == "" {
+			log.Error(errors.New("the Web UI is not listening"), i18n.WebUI())
+			return
+		}
+		if err := openURL(url); err != nil {
+			log.Error(err, i18n.WebUI())
+		}
+	})
+}
+
+// copyAddress copies the address of the named rule to the clipboard.
+func (a *App) copyAddress(name string) {
+	for _, rule := range a.snapshot().Rules {
+		if rule.Name != name {
+			continue
+		}
+		if err := writeClipboard(rule.DisplayAddress()); err != nil {
+			log.Error(err, i18n.WriteClipboard())
+		}
+		return
+	}
+}
+
 func (a *App) itemDaemon(menu *systray.Menu) {
 	var item *systray.MenuItem
-	item = menu.AddCheckbox(i18n.Daemon(), daemon.IsInstalled(), func() {
+	item = menu.AddCheckbox(i18n.LaunchAtStartup(), daemon.IsInstalled(), func() {
 		a.do(func() {
 			if daemon.IsInstalled() {
 				daemon.Remove()
@@ -66,26 +100,24 @@ func (a *App) itemEditConfig(menu *systray.Menu) {
 }
 
 func (a *App) itemReloadConfig(menu *systray.Menu) {
-	menu.Add(i18n.ReloadConfig(), a.engine.ReloadAsync)
+	menu.Add(i18n.ReloadConfig(), func() { a.engine.ReloadAsync() })
 }
 
-func (a *App) itemView(menu *systray.Menu) {
-	menu.Add(i18n.WebUI(), func() {
+func (a *App) itemOpenConfigDir(menu *systray.Menu) {
+	menu.Add(i18n.OpenConfigFolder(), func() {
 		a.do(func() {
-			err := browser.OpenURL(a.engine.WebURL())
-			if err != nil {
-				log.Error(err, i18n.WebUI())
+			if err := openFile(a.store.Dir()); err != nil {
+				log.Error(err, i18n.OpenConfigFolder())
 			}
 		})
 	})
 }
 
 func (a *App) itemLog(menu *systray.Menu) {
-	menu.Add(i18n.Log(), func() {
+	menu.Add(i18n.OpenLog(), func() {
 		a.do(func() {
-			err := browser.OpenFile(a.logPath)
-			if err != nil {
-				log.Error(err, i18n.Log())
+			if err := openFile(a.logPath); err != nil {
+				log.Error(err, i18n.OpenLog())
 			}
 		})
 	})
@@ -94,8 +126,7 @@ func (a *App) itemLog(menu *systray.Menu) {
 func (a *App) itemAbout(menu *systray.Menu) {
 	menu.Add(i18n.About(), func() {
 		a.do(func() {
-			err := browser.OpenURL("https://github.com/wzshiming/jumpway")
-			if err != nil {
+			if err := openURL("https://github.com/wzshiming/jumpway"); err != nil {
 				log.Error(err, i18n.About())
 			}
 		})
@@ -103,5 +134,5 @@ func (a *App) itemAbout(menu *systray.Menu) {
 }
 
 func (a *App) itemQuit(menu *systray.Menu) {
-	menu.Add(i18n.Quit(), a.Quit)
+	menu.Add(i18n.Quit(), func() { a.Quit() })
 }
