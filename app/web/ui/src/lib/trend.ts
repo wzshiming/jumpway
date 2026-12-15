@@ -1,4 +1,5 @@
 import { aggregateHosts } from './hosts';
+import { aggregateTargetHosts } from './targets';
 import { list, type Snapshot, type Stats } from './types';
 
 export interface RateSample {
@@ -25,6 +26,8 @@ export interface TrendState {
 	readonly lastAt: number | null;
 	readonly series: ReadonlyMap<string, readonly RateSample[]>;
 	readonly hosts: ReadonlyMap<string, HostTrend>;
+	// Target hosts, their endpoints keyed by network + '\n' + address.
+	readonly targets: ReadonlyMap<string, HostTrend>;
 	readonly connections: ReadonlyMap<number, readonly RateSample[]>;
 }
 
@@ -33,6 +36,7 @@ export const EMPTY_TREND: TrendState = {
 	lastAt: null,
 	series: new Map(),
 	hosts: new Map(),
+	targets: new Map(),
 	connections: new Map()
 };
 
@@ -77,5 +81,14 @@ export function recordTrend(state: TrendState, snapshot: Snapshot, now: number):
 		}
 		hosts.set(host.host, { samples: append(before?.samples, sample(host.stats)), endpoints });
 	}
-	return { since: snapshot.since, lastAt: now, series, hosts, connections };
+	const targets = new Map<string, HostTrend>();
+	for (const host of aggregateTargetHosts(snapshot.rules)) {
+		const before = previous.targets.get(host.host);
+		const endpoints = new Map<string, readonly RateSample[]>();
+		for (const { key, stats } of host.endpoints) {
+			endpoints.set(key, append(before?.endpoints.get(key), sample(stats)));
+		}
+		targets.set(host.host, { samples: append(before?.samples, sample(host.stats)), endpoints });
+	}
+	return { since: snapshot.since, lastAt: now, series, hosts, targets, connections };
 }

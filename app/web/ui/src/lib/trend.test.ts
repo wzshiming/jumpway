@@ -65,6 +65,7 @@ describe('recordTrend', () => {
 			lastAt: null,
 			series: new Map(),
 			hosts: new Map(),
+			targets: new Map(),
 			connections: new Map()
 		});
 		expect(TREND_TOTAL).toBe('');

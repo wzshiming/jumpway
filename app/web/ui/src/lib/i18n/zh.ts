@@ -409,6 +409,7 @@ export const zh = {
 	'page.overview': '概览',
 	'page.stats': '规则流量',
 	'page.hosts': '跳板主机',
+	'page.targets': '目标主机',
 	'page.connections': '活动连接',
 	'page.processes': '进程网络',
 	'page.settings': '全局设置',
@@ -429,6 +430,9 @@ export const zh = {
 	noMatches: '没有匹配项',
 	filteredRules: '{count} / {total} 条规则',
 	filteredHosts: '{count} / {total} 个主机',
+	targetHosts: '目标主机',
+	noTargetHosts: '暂无目标，规则连接过的主机会显示在这里。',
+	addresses: '地址',
 
 	// Concept definitions behind the circled question marks
 	'help.now': '当前：最近一个完整的 1 秒窗口内的每秒字节数。',
@@ -453,6 +457,10 @@ export const zh = {
 		'每条规则一项，显示其监听端的计数。展开规则可查看链路：每个节点和代理 URL 各自的计数，以及目标。',
 	'help.page.hosts':
 		'监听或出口链路中出现的每台跳板主机，汇总其所有 URL 和规则。峰值合计为上界；平均延迟按成功建连次数加权。',
+	'help.page.targets':
+		'经任意规则访问过的每台目标主机，汇总其所有地址和规则。经 TUN 的 DNS 应答得到的域名会把其解析出的地址归为一组。每条规则最多记录 1000 个目标，较早的空闲目标可能不在其中。峰值合计为上界；平均延迟按成功建连次数加权。',
+	'help.targetAddresses':
+		'地址：这台主机不同的地址（主机:端口，标明 TCP 或 UDP），涵盖所有规则和出口。',
 	'help.page.connections':
 		'当前打开的连接，每条对应一个客户端连接或 UDP 会话，标明 TCP 或 UDP，显示所用规则和实际路径；最多列出 200 条。',
 	'help.kpi.rules':

@@ -620,6 +620,38 @@ test('#/hosts search matches host names and endpoint labels; sorting by host nam
 	await expectMetricsFit(page, 'hosts-sorted');
 });
 
+test("#/targets groups every rule's targets by host with their addresses, transports and exits", async ({
+	page
+}) => {
+	await page.goto('/#/targets');
+	await expect(heading(page)).toHaveText('Target Hosts');
+	const rows = page.locator('article[data-target-host-row]');
+	const names = () =>
+		rows.evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.targetHostRow));
+	await expect.poll(names).toContain('example.com');
+	await expect.poll(names).toContain('10.0.0.5');
+	const example = rows.filter({
+		has: page.locator('[data-host-name]', { hasText: /^example\.com$/ })
+	});
+	await example
+		.getByRole('button', { name: /example\.com/ })
+		.first()
+		.click();
+	const address = example.locator('[data-address-row]').first();
+	await expect(address.locator('[data-address]')).toHaveText('example.com:443');
+	await expect(address.locator('[data-network]')).toHaveText(/tcp/i);
+	await expect(address.locator('[data-use]').first()).toContainText('via ');
+
+	const search = page.getByRole('searchbox', { name: 'Search' });
+	await search.fill('5432');
+	await expect.poll(names).toEqual(['10.0.0.5']);
+	await search.fill('zzz');
+	await expect(rows).toHaveCount(0);
+	await expect(page.getByRole('main')).toContainText('No matches');
+	await page.goto('/?lang=zh#/targets');
+	await expect(heading(page)).toHaveText('目标主机');
+});
+
 test('?rule= pre-expands and focuses once; polls leave focus alone', async ({ page, api }) => {
 	await page.goto('/#/stats?rule=db-tunnel');
 	await expect(page).toHaveURL(/#\/stats\?rule=db-tunnel$/);
