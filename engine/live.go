@@ -166,22 +166,3 @@ func (r *liveRoutes) load() netset.Prefixes {
 }
 
 func (r *liveRoutes) store(routes netset.Prefixes) { r.routes.Store(&routes) }
-
-// liveDNSDirect tells the DNS servers queried from this machine by the rules of a capture, see dnsDirect, following
-// the rules as an update changes them.
-type liveDNSDirect struct {
-	direct atomic.Pointer[func(netip.AddrPort) bool]
-}
-
-func newLiveDNSDirect(rules []rule.Rule, sets rule.Sets) *liveDNSDirect {
-	d := &liveDNSDirect{}
-	d.set(rules, sets)
-	return d
-}
-
-func (d *liveDNSDirect) set(rules []rule.Rule, sets rule.Sets) {
-	direct := dnsDirect(rules, sets)
-	d.direct.Store(&direct)
-}
-
-func (d *liveDNSDirect) match(server netip.AddrPort) bool { return (*d.direct.Load())(server) }

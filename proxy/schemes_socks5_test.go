@@ -8,7 +8,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,81 +16,6 @@ import (
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/socks5"
 )
-
-const udpTestWait = 5 * time.Second
-
-// recordingPacketConn records the destinations written to and signals its first Close.
-type recordingPacketConn struct {
-	net.PacketConn
-	mu           sync.Mutex
-	destinations []net.Addr
-	closeOnce    sync.Once
-	closed       chan struct{}
-}
-
-func newRecordingPacketConn(conn net.PacketConn) *recordingPacketConn {
-	return &recordingPacketConn{PacketConn: conn, closed: make(chan struct{})}
-}
-
-func (c *recordingPacketConn) WriteTo(payload []byte, addr net.Addr) (int, error) {
-	c.mu.Lock()
-	c.destinations = append(c.destinations, addr)
-	c.mu.Unlock()
-	return c.PacketConn.WriteTo(payload, addr)
-}
-
-func (c *recordingPacketConn) Close() error {
-	c.closeOnce.Do(func() { close(c.closed) })
-	return c.PacketConn.Close()
-}
-
-func (c *recordingPacketConn) Destinations() []net.Addr {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]net.Addr(nil), c.destinations...)
-}
-
-// startUDPEcho answers every datagram with "<payload>|<sender port>".
-func startUDPEcho(test *testing.T) net.Addr {
-	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		test.Fatal(err)
-	}
-	test.Cleanup(func() { conn.Close() })
-	go func() {
-		buf := make([]byte, 2048)
-		for {
-			n, from, err := conn.ReadFrom(buf)
-			if err != nil {
-				return
-			}
-			reply := fmt.Sprintf("%s|%d", buf[:n], from.(*net.UDPAddr).Port)
-			conn.WriteTo([]byte(reply), from)
-		}
-	}()
-	return conn.LocalAddr()
-}
-
-func startSOCKS5Proxy(test *testing.T, dialer bridge.Dialer) string {
-	ctx, cancel := context.WithCancel(context.Background())
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		cancel()
-		test.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- RunProxy(ctx, listener, dialer, []Scheme{{Type: "socks5"}}) }()
-	test.Cleanup(func() {
-		cancel()
-		listener.Close()
-		select {
-		case <-done:
-		case <-time.After(udpTestWait):
-			test.Error("RunProxy did not stop after closing its listener")
-		}
-	})
-	return listener.Addr().String()
-}
 
 // associate opens a UDP association through the proxy and reports the control connection's local address.
 func associate(test *testing.T, proxyAddress string, target net.Addr) (net.PacketConn, string, error) {
@@ -137,39 +61,6 @@ func exchange(test *testing.T, conn net.PacketConn, target net.Addr, payload str
 		test.Fatalf("reading reply to %q: %v", payload, err)
 	}
 	return string(buf[:n]), from
-}
-
-type listenPacketCall struct {
-	network, address, clientAddr string
-	conn                         *recordingPacketConn
-}
-
-// recordingDialer opens real target sockets and reports every ListenPacket call.
-func recordingDialer(calls *atomic.Int32, record chan<- listenPacketCall) PacketDialer {
-	return PacketDialer{
-		Dialer: chain.Local,
-		ListenPacketConfig: bridge.ListenPacketConfigFunc(func(ctx context.Context, network, address string) (net.PacketConn, error) {
-			calls.Add(1)
-			conn, err := (&net.ListenConfig{}).ListenPacket(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
-			recorder := newRecordingPacketConn(conn)
-			record <- listenPacketCall{network: network, address: address, clientAddr: clientAddrString(ctx), conn: recorder}
-			return recorder, nil
-		}),
-	}
-}
-
-func receiveCall(test *testing.T, record <-chan listenPacketCall) listenPacketCall {
-	test.Helper()
-	select {
-	case call := <-record:
-		return call
-	case <-time.After(udpTestWait):
-		test.Fatal("the dialer's ListenPacket was not called")
-		return listenPacketCall{}
-	}
 }
 
 func replyPort(test *testing.T, reply string) int {

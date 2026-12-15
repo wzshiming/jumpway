@@ -34,6 +34,7 @@ func (c *conn) Write(buffer []byte) (int, error) {
 	return size, err
 }
 
+// record counts size bytes read from or written to the conn; what an accepted conn reads, or a dialed one writes, goes up.
 func (c *conn) record(size int, read bool) {
 	if size <= 0 {
 		return

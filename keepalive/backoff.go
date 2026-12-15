@@ -13,6 +13,8 @@ import (
 const runFile = "run.json"
 
 const (
+	// MaxBackoff is the longest that a run waits, after failures in a row, before it starts its work; see Begin.
+	MaxBackoff = 5 * time.Minute
 	// quickRun is how long a run lasts at most for its failure to follow the one of the run before in a series of
 	// failures: a run that lasts longer starts the count over.
 	quickRun = time.Minute

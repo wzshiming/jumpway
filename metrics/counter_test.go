@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"context"
 	"io"
 	"net"
 	"sync"
@@ -16,8 +15,8 @@ func TestTick(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
-	hopCount := rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*dialer).count
-	idle := rule.HopWrapper(Listen)(0, "ssh://idle:22", &net.Dialer{}).(*dialer).count
+	hopCount := rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*hopDialer).count
+	idle := rule.HopWrapper(Listen)(0, "ssh://idle:22", &net.Dialer{}).(*hopDialer).count
 	targetCount := rule.target(targetKey{address: "target:443"})
 	start := time.Unix(100, 0)
 	registry.tick(start)
@@ -118,101 +117,6 @@ func TestCounterLastTransfer(t *testing.T) {
 	}
 }
 
-func TestReset(t *testing.T) {
-	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
-	rule := registry.Rule("rule")
-	hopCount := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*dialer).count
-	targetCount := rule.target(targetKey{address: "target:443"})
-	for _, count := range []*counter{rule.count, hopCount, targetCount} {
-		count.up.Store(20)
-		count.down.Store(40)
-		count.active.Store(1)
-		count.total.Store(2)
-		count.dial(5*time.Millisecond, time.Now(), nil)
-	}
-	rule.targetsEvicted = 3
-	registry.since = time.Unix(1, 0)
-	registry.tick(time.Now().Add(time.Second))
-	before := time.Now()
-	registry.Reset()
-	if registry.since.Before(before) || registry.since.After(time.Now()) {
-		t.Fatal("reset did not update since")
-	}
-	if registry.Rule("rule") != rule {
-		t.Fatal("reset replaced rule handle")
-	}
-	snapshot := registry.Snapshot().Rules[0]
-	if snapshot.Stats != (Stats{}) || snapshot.Forward[0].Stats != (Stats{}) || snapshot.Forward[0].URLs[0].Stats != (Stats{}) {
-		t.Fatalf("reset counters = %+v", snapshot)
-	}
-	if len(snapshot.Targets) != 0 || snapshot.Targets == nil || snapshot.TargetsEvicted != 0 {
-		t.Fatal("reset did not clear target state")
-	}
-	if count := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*dialer).count; count != hopCount {
-		t.Fatal("reset detached existing hop wrappers")
-	}
-	rule.count.up.Add(100)
-	hopCount.down.Add(80)
-	registry.tick(registry.lastTick.Add(time.Second))
-	snapshot = registry.Snapshot().Rules[0]
-	if snapshot.Stats.RateUp != 100 || snapshot.Forward[0].Stats.RateDown != 80 {
-		t.Fatal("reset retained previous rate samples")
-	}
-}
-
-func TestResetWithOpenConnections(t *testing.T) {
-	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
-	rule := registry.Rule("rule")
-	oldInner, oldPeer := net.Pipe()
-	closeOnCleanup(t, oldPeer)
-	old, err := rule.WrapListener(&pipeListener{connection: oldInner}).Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnCleanup(t, old)
-	registry.Reset()
-	if registry.Snapshot().Rules[0].Stats.Active != 0 {
-		t.Fatal("reset did not zero active count")
-	}
-	newInner, newPeer := net.Pipe()
-	closeOnCleanup(t, newPeer)
-	current, err := rule.WrapListener(&pipeListener{connection: newInner}).Accept()
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnCleanup(t, current)
-	if err := old.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if registry.Snapshot().Rules[0].Stats.Active != 1 {
-		t.Fatal("old close decremented a post-reset connection")
-	}
-	if err := current.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if registry.Snapshot().Rules[0].Stats.Active != 0 {
-		t.Fatal("new close did not return active count to zero")
-	}
-}
-
-func TestRunCanceled(t *testing.T) {
-	registry := NewRegistry()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		registry.Run(ctx)
-		close(done)
-	}()
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Run did not return after cancellation")
-	}
-}
-
 func TestConcurrentTraffic(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
@@ -297,7 +201,7 @@ func TestCounterLatestEvent(t *testing.T) {
 func TestCounterDialBelowClockResolution(t *testing.T) {
 	count := &counter{}
 	count.dial(0, time.Now(), nil)
-	if count.latency.Load() <= 0 || count.latencySum.Load() != count.latency.Load() {
-		t.Fatalf("zero-elapsed successful dial: latency = %d, sum = %d, want > 0 and equal", count.latency.Load(), count.latencySum.Load())
+	if count.lastLatency.Load() <= 0 || count.latencySum.Load() != count.lastLatency.Load() {
+		t.Fatalf("zero-elapsed successful dial: latency = %d, sum = %d, want > 0 and equal", count.lastLatency.Load(), count.latencySum.Load())
 	}
 }

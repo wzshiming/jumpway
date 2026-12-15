@@ -9,7 +9,8 @@ import (
 	"github.com/wzshiming/jumpway/config"
 )
 
-func probeWithin(probe func(context.Context) error, d time.Duration) error {
+// ttProbeWithin runs probe with d to answer in.
+func ttProbeWithin(probe func(context.Context) error, d time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	return probe(ctx)
@@ -17,7 +18,7 @@ func probeWithin(probe func(context.Context) error, d time.Duration) error {
 
 func TestPingWorker(test *testing.T) {
 	app := newTestApp(test, &config.Config{})
-	if err := probeWithin(app.pingWorker, time.Second); err != nil {
+	if err := ttProbeWithin(app.pingWorker, time.Second); err != nil {
 		test.Fatalf("pingWorker = %v", err)
 	}
 	busy, release := make(chan struct{}), make(chan struct{})
@@ -26,19 +27,19 @@ func TestPingWorker(test *testing.T) {
 		<-release
 	})
 	<-busy
-	err := probeWithin(app.pingWorker, 50*time.Millisecond)
+	err := ttProbeWithin(app.pingWorker, 50*time.Millisecond)
 	close(release)
 	if err == nil {
 		test.Fatal("pingWorker of a worker that is stuck = nil")
 	}
-	if err := probeWithin(app.pingWorker, time.Second); err != nil {
+	if err := ttProbeWithin(app.pingWorker, time.Second); err != nil {
 		test.Fatalf("pingWorker after the worker got free = %v", err)
 	}
 }
 
 func TestProbeWebUI(test *testing.T) {
 	app := newTestApp(test, &config.Config{WebUI: config.Address{Host: "127.0.0.1"}})
-	if err := probeWithin(app.probeWebUI, time.Second); err != nil {
+	if err := ttProbeWithin(app.probeWebUI, time.Second); err != nil {
 		test.Fatalf("probeWebUI before the web UI listens = %v, want nil", err)
 	}
 	if err := app.Reload(); err != nil {
@@ -47,7 +48,7 @@ func TestProbeWebUI(test *testing.T) {
 	if !app.Status().Running {
 		test.Fatalf("status = %+v, want the web UI running", app.Status())
 	}
-	if err := probeWithin(app.probeWebUI, time.Second); err != nil {
+	if err := ttProbeWithin(app.probeWebUI, time.Second); err != nil {
 		test.Fatalf("probeWebUI = %v", err)
 	}
 }
@@ -60,7 +61,7 @@ func TestProbeWebUIThatHangs(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	if err := probeWithin(app.probeWebUI, 100*time.Millisecond); err == nil {
+	if err := ttProbeWithin(app.probeWebUI, 100*time.Millisecond); err == nil {
 		test.Fatal("probeWebUI of a web UI that does not answer = nil")
 	}
 }

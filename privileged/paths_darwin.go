@@ -1,7 +1,5 @@
 package privileged
 
-const executableName = "jumpway"
-
 // installDir is the directory, only root can write to, of the service's copy of jumpway.
 func installDir() (string, error) { return "/Library/PrivilegedHelperTools/JumpWayHelper", nil }
 

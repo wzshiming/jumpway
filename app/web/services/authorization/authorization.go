@@ -22,6 +22,7 @@ type Manager interface {
 	Remove(ctx context.Context) error
 }
 
+// system manages the privileged service of this machine through package privileged.
 type system struct{}
 
 func (system) Status() privileged.State          { return privileged.Status() }
@@ -40,7 +41,8 @@ type PrivilegedService struct {
 	mu      sync.Mutex
 }
 
-// NewPrivilegedService Create a new PrivilegedService of the config in store and the service manager manages
+// NewPrivilegedService returns the service that keeps the setting in the config in store and has manager install
+// or remove the privileged service.
 func NewPrivilegedService(store *config.Store, manager Manager) *PrivilegedService {
 	return &PrivilegedService{store: store, manager: manager}
 }
@@ -64,6 +66,7 @@ type Setting struct {
 	Keep bool `json:"keep"`
 }
 
+// status combines the saved setting with what manager reports.
 func (s *PrivilegedService) status() (*Status, error) {
 	conf, err := s.store.Load()
 	if err != nil {

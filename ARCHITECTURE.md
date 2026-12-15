@@ -85,13 +85,16 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 | `reload.go`                  | apply the stored config: restart the rules that changed, keep the rest running           |
 | `rule.go`                    | start one rule: build its listener, its dialer and serve it                              |
 | `snapshot.go`                | `Rule` and `Snapshot`, the state a user interface shows                                  |
+| `base.go`                    | the first hop of every rule: the networks of this machine, direct UDP                    |
 | `udp.go`, `virtual.go`       | a rule's UDP policy and its in-process (virtual) listeners                               |
 | `system_proxy.go`            | point the system proxy at a rule                                                         |
 | `tun.go`, `tproxy.go`        | run the TUN and the TPROXY capture through a rule                                        |
+| `capture*.go`                | what the TUN and TPROXY entries share: their selection, serving, flows and DNS           |
 | `live.go`, `explain.go`      | update a running capture in place; explain how a capture would split traffic             |
 | `geo.go`                     | configure the IP location databases and the way they download through                    |
 | `webui.go`, `recover.go`     | listen for the web UI; start failed parts again with back-off                            |
-| `backoff.go`, `probes.go`    | back off after failed runs; the checks the watchdog runs                                 |
+| `delayed_start.go`           | put the start off after failed runs in a row (`StartAfterFailures`)                      |
+| `probes.go`                  | the checks the watchdog runs                                                             |
 
 A reload fingerprints every enabled rule: a rule whose fingerprint did not change keeps running, untouched.
 

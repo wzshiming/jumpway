@@ -83,7 +83,8 @@ func useFake(t *testing.T, installed, running bool) *fakeService {
 	fake := &fakeService{installed: installed, running: running}
 	previous, previousLogs := globalDaemon, logDirectory
 	previousApply, previousRemove := applyKeepAlive, removeKeepAlive
-	globalDaemon, logDirectory = func() (service.Service, error) { return fake, nil }, filepath.Join(t.TempDir(), "logs")
+	logs := filepath.Join(t.TempDir(), "logs")
+	globalDaemon, logDirectory = func() (service.Service, error) { return fake, nil }, func() string { return logs }
 	applyKeepAlive = func(name string, user bool) (bool, error) {
 		if name != jumpway.AppName || user != (runtime.GOOS == "darwin") {
 			t.Errorf("keepalive.Apply(%q, %v)", name, user)
@@ -106,22 +107,19 @@ func useFake(t *testing.T, installed, running bool) *fakeService {
 }
 
 func useSystems(t *testing.T, systems ...service.System) {
-	previous, previousDaemon, previousLogs := service.AvailableSystems(), globalDaemon, logDirectory
-	if previousLogs != "" {
-		t.Fatal("log directory computed before the daemon was first used")
-	}
+	previous, previousDaemon := service.AvailableSystems(), globalDaemon
 	service.ChooseSystem(systems...)
 	globalDaemon = sync.OnceValues(newDaemon)
 	t.Cleanup(func() {
 		service.ChooseSystem(previous...)
-		globalDaemon, logDirectory = previousDaemon, previousLogs
+		globalDaemon = previousDaemon
 	})
 }
 
 func TestInstallCreatesLogDirectory(t *testing.T) {
 	useFake(t, false, false)
 	Install()
-	if _, err := os.Stat(logDirectory); err != nil {
+	if _, err := os.Stat(logDirectory()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -156,16 +154,16 @@ func TestManagerCalls(t *testing.T) {
 		{"install stopped", Install, true, false, []string{"status", "keepalive"}},
 		{"install running", Install, true, true, []string{"status", "keepalive"}},
 
-		{"start stopped", Start, true, false, []string{"status", "start"}},
-		{"start running", Start, true, true, []string{"status"}},
-		{"stop missing", Stop, false, false, []string{"status"}},
-		{"stop stopped", Stop, true, false, []string{"status"}},
-		{"stop running", Stop, true, true, []string{"status", "stop"}},
+		{"start stopped", startService, true, false, []string{"status", "start"}},
+		{"start running", startService, true, true, []string{"status"}},
+		{"stop missing", stopService, false, false, []string{"status"}},
+		{"stop stopped", stopService, true, false, []string{"status"}},
+		{"stop running", stopService, true, true, []string{"status", "stop"}},
 		{"remove missing", Remove, false, false, []string{"status"}},
 		{"remove stopped", Remove, true, false, []string{"status", "unkeep", "uninstall"}},
 		{"remove running", Remove, true, true, []string{"status", "unkeep", "uninstall"}},
-		{"status missing", Status, false, false, []string{"status"}},
-		{"status running", Status, true, true, []string{"status"}},
+		{"status missing", logStatus, false, false, []string{"status"}},
+		{"status running", logStatus, true, true, []string{"status"}},
 		{"run start missing", func() { Exec("start") }, false, false, []string{"status", "install", "keepalive", "status", "start"}},
 		{"run start stopped", func() { Exec("start") }, true, false, []string{"status", "keepalive", "status", "start"}},
 		{"run remove running", func() { Exec("remove") }, true, true, []string{"status", "stop", "status", "unkeep", "uninstall"}},
@@ -243,14 +241,14 @@ func TestNewDaemonOnDemand(t *testing.T) {
 	if len(system.configs) != 1 {
 		t.Fatalf("created %d services for two queries", len(system.configs))
 	}
-	if !reflect.DeepEqual(system.configs[0], want) || logDirectory != logs {
-		t.Fatalf("config = %+v, log directory = %q", *system.configs[0], logDirectory)
+	if !reflect.DeepEqual(system.configs[0], want) || logDirectory() != logs {
+		t.Fatalf("config = %+v, log directory = %q", *system.configs[0], logDirectory())
 	}
 }
 
 func TestNoServiceSystem(t *testing.T) {
 	useSystems(t)
-	Stop()
+	stopService()
 	Remove()
 	if IsInstalled() {
 		t.Fatal("IsInstalled() without a service manager")

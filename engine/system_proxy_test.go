@@ -2,10 +2,30 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 )
+
+// ttRecordSystemProxy has setSystemProxy, for the rest of the test, record the addresses it is given instead of
+// changing the system's proxy; the function it returns reports them so far.
+func ttRecordSystemProxy(test *testing.T) func() []string {
+	var mu sync.Mutex
+	var calls []string
+	previous := setSystemProxy
+	setSystemProxy = func(address string) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, address)
+	}
+	test.Cleanup(func() { setSystemProxy = previous })
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(calls)
+	}
+}
 
 func TestSystemProxySelectionReload(test *testing.T) {
 	app := &Engine{
@@ -40,30 +60,22 @@ func TestSystemProxySelectionReload(test *testing.T) {
 }
 
 func TestStopDisablesSystemProxy(test *testing.T) {
-	var mu sync.Mutex
-	var calls []string
-	previous := setSystemProxy
-	setSystemProxy = func(address string) {
-		mu.Lock()
-		defer mu.Unlock()
-		calls = append(calls, address)
-	}
-	test.Cleanup(func() { setSystemProxy = previous })
+	recorded := ttRecordSystemProxy(test)
 
 	app := &Engine{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
 	app.selectSystemProxy("alpha")
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097"}) {
+	if calls := recorded(); !reflect.DeepEqual(calls, []string{"127.0.0.1:1097"}) {
 		test.Fatalf("selection calls = %q", calls)
 	}
 	app.stop()
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", ""}) || app.systemProxyRule != "" || app.systemProxyAddress != "" {
+	if calls := recorded(); !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", ""}) || app.systemProxyRule != "" || app.systemProxyAddress != "" {
 		test.Fatalf("stop left the system proxy on: calls = %q, selection = %q/%q", calls, app.systemProxyRule, app.systemProxyAddress)
 	}
 	app.stop()
 	app.stop()
 	app.selectSystemProxy("alpha")
 	(&Engine{}).stop()
-	if len(calls) != 2 {
+	if calls := recorded(); len(calls) != 2 {
 		test.Fatalf("repeated stop, manual-mode stop or a late selection changed the system proxy: calls = %q", calls)
 	}
 
@@ -77,7 +89,7 @@ func TestStopDisablesSystemProxy(test *testing.T) {
 		}()
 	}
 	stops.Wait()
-	if !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", "", ""}) {
+	if calls := recorded(); !reflect.DeepEqual(calls, []string{"127.0.0.1:1097", "", ""}) {
 		test.Fatalf("concurrent stops changed the system proxy more than once: calls = %q", calls)
 	}
 }

@@ -1,0 +1,142 @@
+package web
+
+import (
+	"context"
+	"net/netip"
+	"time"
+
+	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/privileged"
+)
+
+// fakeRuntime stands in for the engine: it counts reloads and records what it was asked to explain.
+type fakeRuntime struct {
+	reloads int
+	err     error
+	status  api.Status
+	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
+	explained []any
+}
+
+func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
+	fake.explained = append(fake.explained, settings)
+	return api.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: api.ProcessRules{Rules: []api.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []api.ProcessSet{}}}, nil
+}
+
+func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
+	fake.explained = append(fake.explained, settings)
+	return api.TPROXYExplanation{
+		Backend:  "pf",
+		Sockets:  []api.TPROXYSocket{{Network: "tcp", Port: 65001, Families: []string{"IPv4"}}},
+		Rules:    []api.TPROXYRule{{Rule: api.ProcessRule{Rule: "tcp", Action: "capture", Network: "tcp"}, Networks: []string{"tcp"}, Action: "capture", Port: 65001, Families: []string{"IPv4"}}},
+		Sets:     []api.TPROXYSet{},
+		Process:  []api.TPROXYProcess{{Families: []string{"IPv4"}, Rules: api.ProcessRules{Rules: []api.ProcessRule{}, Sets: []api.ProcessSet{}}}},
+		Families: []api.TPROXYFamily{{Family: "IPv4", System: []api.TPROXYPart{{Command: "pfctl", Text: "rdr"}}}},
+	}, nil
+}
+
+func (fake *fakeRuntime) Reload() error {
+	fake.reloads++
+	return fake.err
+}
+
+func (fake *fakeRuntime) Status() api.Status {
+	return fake.status
+}
+
+func (fake *fakeRuntime) Defaults() api.Defaults {
+	return api.Defaults{
+		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
+		DNS:    config.DNS{Idle: config.DefaultDNSIdle},
+		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
+		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
+	}
+}
+
+// fakeSource stands in for the metrics registry behind the stats and processes services.
+type fakeSource struct {
+	snapshot      metrics.Snapshot
+	resets        int
+	disconnected  []uint64
+	disconnectErr error
+}
+
+func (fake *fakeSource) Snapshot() metrics.Snapshot {
+	return fake.snapshot
+}
+
+func (fake *fakeSource) LiveClients() []metrics.LiveClient {
+	return nil
+}
+
+func (fake *fakeSource) TUNAddresses() []netip.Addr {
+	return nil
+}
+
+func (fake *fakeSource) Host(netip.Addr) string {
+	return ""
+}
+
+func (fake *fakeSource) Since() time.Time {
+	return time.Time{}
+}
+
+func (fake *fakeSource) Reset() {
+	fake.resets++
+}
+
+func (fake *fakeSource) Disconnect(id uint64) error {
+	fake.disconnected = append(fake.disconnected, id)
+	return fake.disconnectErr
+}
+
+// fakePrivileged is a privileged service that is not installed.
+type fakePrivileged struct{}
+
+func (*fakePrivileged) Status() privileged.State      { return privileged.State{Supported: true} }
+func (*fakePrivileged) Install(context.Context) error { return nil }
+func (*fakePrivileged) Remove(context.Context) error  { return nil }
+
+// fakeGeo answers fixed locations, host names and database states.
+type fakeGeo struct{}
+
+func (fakeGeo) Settings() geoip.Settings {
+	return geoip.Settings{CachePath: "/home/me/.jumpway/cache/iplocation"}
+}
+
+func (fakeGeo) LookupHost(host string) ([]netip.Addr, geoip.Status) {
+	switch host {
+	case "dns.google":
+		return []netip.Addr{netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("8.8.8.8")}, geoip.StatusFound
+	case "slow.example":
+		return nil, geoip.StatusPending
+	}
+	return nil, geoip.StatusFailed
+}
+
+func (fakeGeo) LookupNames(addr netip.Addr) ([]string, geoip.Status) {
+	if addr == netip.MustParseAddr("8.8.8.8") {
+		return []string{"dns.google"}, geoip.StatusFound
+	}
+	if addr == netip.MustParseAddr("1.1.1.1") {
+		return nil, geoip.StatusPending
+	}
+	return nil, geoip.StatusDisabled
+}
+
+func (fakeGeo) Database() geoip.DatabaseStatus {
+	return geoip.DatabaseStatus{State: geoip.StateFailed, Error: "download: connection reset"}
+}
+
+func (fakeGeo) Lookup(addr netip.Addr) (geoip.Info, geoip.Status) {
+	if !geoip.Public(addr) {
+		return geoip.Info{}, geoip.StatusLocal
+	}
+	if addr == netip.MustParseAddr("203.0.113.9") {
+		return geoip.Info{}, geoip.StatusFailed
+	}
+	return geoip.Info{Country: "US", ASN: 15169, Org: "Google LLC"}, geoip.StatusFound
+}

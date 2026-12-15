@@ -11,41 +11,12 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// The retry policy of the dialer a rule dials through: how often a failed dial is tried again, and the wait before
+// the first retry, which doubles for each next one.
 const (
 	DefaultDialRetries = 3
 	DefaultDialBackoff = 100 * time.Millisecond
 )
-
-type logDialer struct {
-	dialer bridge.Dialer
-	log    func(ctx context.Context, network, address string)
-}
-
-// NewLogDialer logs each dial; it keeps the dialer's ListenPacket, which is not logged.
-func NewLogDialer(dialer bridge.Dialer, log func(ctx context.Context, network, address string)) bridge.Dialer {
-	if log == nil {
-		return dialer
-	}
-	logged := &logDialer{
-		dialer: dialer,
-		log:    log,
-	}
-	if listen, ok := dialer.(bridge.ListenPacketConfig); ok {
-		return PacketDialer{Dialer: logged, ListenPacketConfig: listen}
-	}
-	return logged
-}
-
-// PacketDialer dials through Dialer and listens for datagrams through ListenPacketConfig.
-type PacketDialer struct {
-	bridge.Dialer
-	bridge.ListenPacketConfig
-}
-
-func (l *logDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	l.log(ctx, network, address)
-	return l.dialer.DialContext(ctx, network, address)
-}
 
 type retryDialer struct {
 	dialer  bridge.Dialer
@@ -83,12 +54,8 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 		if attempt > r.retries || unsupported(err) || refusedByHop(err) {
 			return nil, errors.Join(errs...)
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, joinContextErr(errs, ctx.Err())
-		case <-timer.C:
+		if err := sleepCtx(ctx, backoff); err != nil {
+			return nil, joinContextErr(errs, err)
 		}
 		backoff *= 2
 	}

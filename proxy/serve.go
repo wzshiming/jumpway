@@ -7,9 +7,11 @@ import (
 	"time"
 )
 
+// Serve waits defaultListenBackoff before relistening after a failure, doubling the wait up to maxListenBackoff for
+// each consecutive one.
 const (
-	DefaultListenBackoff = 100 * time.Millisecond
-	MaxListenBackoff     = 30 * time.Second
+	defaultListenBackoff = 100 * time.Millisecond
+	maxListenBackoff     = 30 * time.Second
 )
 
 // Event reports a listen address or failure, with consecutive failures and the wait before retrying.
@@ -22,7 +24,7 @@ type Event struct {
 
 // Serve listens, serves, and relistens until cancellation, returning ctx.Err(); report may be nil.
 func Serve(ctx context.Context, listen func(ctx context.Context) (net.Listener, error), serve func(ctx context.Context, listener net.Listener) error, report func(Event)) error {
-	return serveWithBackoff(ctx, listen, serve, report, DefaultListenBackoff, MaxListenBackoff)
+	return serveWithBackoff(ctx, listen, serve, report, defaultListenBackoff, maxListenBackoff)
 }
 
 func serveWithBackoff(ctx context.Context, listen func(ctx context.Context) (net.Listener, error), serve func(ctx context.Context, listener net.Listener) error, report func(Event), initial, maximum time.Duration) error {
@@ -56,13 +58,8 @@ func serveWithBackoff(ctx context.Context, listen func(ctx context.Context) (net
 		if report != nil {
 			report(Event{Err: err, Attempt: attempt, Backoff: backoff})
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-			timer.Stop()
+		if err := sleepCtx(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maximum)
 	}

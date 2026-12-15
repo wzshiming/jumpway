@@ -2,9 +2,10 @@ package proxy
 
 import "sync"
 
-// DefaultSize is the size of the buffers of BytesPool.
-var DefaultSize = 32 * 1024
+// bufferSize is the size of the buffers that copy a connection's data.
+const bufferSize = 32 * 1024
 
+// bytesPool hands out bufferSize buffers.
 type bytesPool struct {
 	sync.Pool
 }
@@ -16,17 +17,17 @@ func (b *bytesPool) Get() []byte {
 }
 
 func (b *bytesPool) Put(d []byte) {
-	if cap(d) < DefaultSize {
+	if cap(d) < bufferSize {
 		return
 	}
 	b.Pool.Put(d)
 }
 
-// BytesPool is the pool of the copy buffers of the proxies and forwarding.
-var BytesPool = &bytesPool{
+// bufferPool is the pool of the copy buffers of the proxies and forwarding.
+var bufferPool = &bytesPool{
 	Pool: sync.Pool{
 		New: func() interface{} {
-			return make([]byte, DefaultSize)
+			return make([]byte, bufferSize)
 		},
 	},
 }

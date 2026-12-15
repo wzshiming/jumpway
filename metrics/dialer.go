@@ -5,17 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/netip"
-	"slices"
 	"sync"
 	"time"
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway/proxy"
-	"github.com/wzshiming/jumpway/sockowner"
 )
 
-type dialer struct {
+type hopDialer struct {
 	inner bridge.Dialer
 	count *counter
 	url   string
@@ -23,7 +20,7 @@ type dialer struct {
 	role  Role
 }
 
-func (d *dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (d *hopDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	started := time.Now()
 	connected, err := d.inner.DialContext(ctx, network, address)
 	now := time.Now()
@@ -39,7 +36,7 @@ func (d *dialer) DialContext(ctx context.Context, network, address string) (net.
 	return newConn(connected, d.count, false).exposed(), nil
 }
 
-func (d *dialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
+func (d *hopDialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
 	config, ok := d.inner.(bridge.ListenConfig)
 	if !ok {
 		return nil, fmt.Errorf("metrics: dialer does not support listening: %w", errors.ErrUnsupported)
@@ -63,16 +60,14 @@ type ruleDialer struct {
 	rule  *Rule
 }
 
-func (r *Rule) WrapDialer(inner bridge.Dialer) bridge.Dialer {
-	return &ruleDialer{inner: inner, rule: r}
-}
-
 func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	trace := &pathTrace{urls: make(map[int]string)}
 	ctx = context.WithValue(ctx, traceKey{}, trace)
 	started := time.Now()
 	connected, err := d.inner.DialContext(ctx, network, address)
 	now := time.Now()
+	// Lock order: trace.mu, then registry.mu. trace.mu is held while trace.urls is read,
+	// as a hop dialer still running after this dial returned may write to it.
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
 	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[0])}
@@ -86,68 +81,28 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		return nil, err
 	}
 	wrapped := newConn(connected, count, false)
-	if registry.rules[d.rule.name] != d.rule {
-		return wrapped.exposed(), nil
-	}
-	entry := &live{
-		id:      registry.nextID.Add(1),
+	entry := &liveConn{
 		rule:    d.rule,
 		network: key.network,
 		client:  clientAddr(ctx),
 		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
 		clientNetwork: transport(clientNetwork(ctx)),
 		target:        address,
-		host:          registry.hosts.host(address),
 		via:           key.via,
 		path:          d.rule.path(trace.urls),
 		started:       now,
-		count:         newCounter(registry.lastTick),
 		conn:          wrapped,
 	}
-	entry.pending = d.rule.pending(clientNetwork(ctx), entry.client)
+	if !registry.addLive(entry) {
+		return wrapped.exposed(), nil
+	}
 	wrapped.extra = entry.count
-	registry.live[entry.id] = entry
 	wrapped.onClose = func() {
 		registry.mu.Lock()
 		delete(registry.live, entry.id)
 		registry.mu.Unlock()
 	}
 	return wrapped.exposed(), nil
-}
-
-// path is the forward route of a connection whose dialed hops are dialed, other hops inferred from the rule's URLs.
-func (r *Rule) path(dialed map[int]string) []PathHop {
-	path := make([]PathHop, len(r.ways[Forward]))
-	for index := range path {
-		url, ok := dialed[index]
-		if urls := r.ways[Forward][index].urls; !ok && len(urls) > 0 {
-			url = urls[0].url
-			for _, candidate := range urls[1:] {
-				if candidate.url != url {
-					url = ""
-					break
-				}
-			}
-		}
-		path[index] = PathHop{Index: index, URL: url, Dialed: ok}
-	}
-	return path
-}
-
-// pending is the client socket whose process a snapshot looks up, or zero when client is not local to this machine.
-func (r *Rule) pending(network, client string) sockowner.Socket {
-	if len(r.ways[Listen]) != 0 {
-		return sockowner.Socket{}
-	}
-	addr, err := netip.ParseAddrPort(client)
-	if err != nil {
-		return sockowner.Socket{}
-	}
-	network = transport(network)
-	if ip := addr.Addr().Unmap(); ip.IsLoopback() || slices.Contains(r.local, ip) {
-		return sockowner.Socket{Network: network, Addr: netip.AddrPortFrom(ip, addr.Port())}
-	}
-	return sockowner.Socket{}
 }
 
 // clientAddr is the address of the client in ctx, empty without one.
