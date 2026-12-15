@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { configsApi } from '../../lib/api';
 	import Field from '../../lib/components/ui/Field.svelte';
+	import { readLines } from '../../lib/fields';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
-	import { DEFAULT_NO_PROXY, readLines } from '../../lib/settings';
-	import { list, type NoProxy } from '../../lib/types';
+	import {
+		DEFAULT_NO_PROXY,
+		noProxyDraftFrom,
+		noProxySnapshot,
+		readNoProxy,
+		type NoProxyDraft
+	} from '../../lib/settings';
+	import type { NoProxy } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -16,30 +23,16 @@
 
 	let { stored, shown, dirty = $bindable(false) }: Props = $props();
 
-	type Key = keyof typeof DEFAULT_NO_PROXY;
-	type BypassDraft = Record<Key, string>;
-
-	const read = (draft: BypassDraft): NoProxy => ({
-		list: readLines(draft.list),
-		from_env: readLines(draft.from_env),
-		from_file: readLines(draft.from_file)
-	});
-	const snapshot = (draft: BypassDraft) => JSON.stringify(read(draft));
-
 	const form = createSectionForm({
 		section: 'no-proxy',
-		draftFrom: (): BypassDraft => ({
-			list: list(stored.list).join('\n'),
-			from_env: list(stored.from_env).join('\n'),
-			from_file: list(stored.from_file).join('\n')
-		}),
-		snapshot,
-		read: (draft) => ({ ok: true, body: read(draft) }),
+		draftFrom: () => noProxyDraftFrom(stored),
+		snapshot: noProxySnapshot,
+		read: (draft) => ({ ok: true, body: readNoProxy(draft) }),
 		put: (body) => configsApi.updateNoProxy(body),
 		ondirty: (value) => (dirty = value)
 	});
 
-	const FIELDS: { key: Key; id: string; label: MessageKey; hint: MessageKey }[] = [
+	const FIELDS: { key: keyof NoProxyDraft; id: string; label: MessageKey; hint: MessageKey }[] = [
 		{ key: 'list', id: 'no-proxy-list', label: 'hostsCIDRs', hint: 'listHint' },
 		{ key: 'from_env', id: 'no-proxy-env', label: 'fromEnv', hint: 'envHint' },
 		{ key: 'from_file', id: 'no-proxy-files', label: 'fromFiles', hint: 'filesHint' }

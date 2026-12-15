@@ -1,7 +1,6 @@
 import { changedFields, type Changed } from './changedFields';
+import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n/en';
-import { idleText, isHostPort, parseIdle } from './ruleEditor';
-import { readLines } from './settings';
 import { list, type DNS } from './types';
 
 // Where the DNS queries go, as the "Ask through" select gives it: the rule carrying the capture, this machine, or the
