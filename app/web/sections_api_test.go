@@ -1,0 +1,287 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/wzshiming/jumpway/config"
+)
+
+func TestWebUI(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/web-ui", "", http.StatusOK)
+	var address config.Address
+	if err := json.Unmarshal(response.Body.Bytes(), &address); err != nil {
+		t.Fatal(err)
+	}
+	if address.Host != "127.0.0.1" || address.Port != 1088 {
+		t.Fatalf("web_ui = %#v, want the default web UI address", address)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/web-ui", `{"host":"127.0.0.1","port":70000}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "web_ui.port") {
+		t.Fatalf("body = %q, want invalid web_ui.port error", response.Body.String())
+	}
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+	assertConfigYAML(t, store, testConfigYAML)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/web-ui", `{"host":"localhost","port":1098}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.WebUI.Host != "localhost" || conf.WebUI.Port != 1098 || len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.Rules[0].Listen.Port != 1087 {
+		t.Fatalf("saved config = %#v, want updated web UI address and unchanged rule", conf)
+	}
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/web-ui", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &address); err != nil {
+		t.Fatal(err)
+	}
+	if address != conf.WebUI {
+		t.Fatalf("web_ui = %#v, want saved %#v", address, conf.WebUI)
+	}
+}
+
+func TestNoProxy(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	const seeded = testConfigYAML + `no_proxy:
+  list: [old.example]
+  from_env: [NO_PROXY]
+  from_file: [./no_proxy.txt]
+`
+	if err := store.SaveRaw([]byte(seeded)); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/no-proxy", "", http.StatusOK)
+	var noProxy config.NoProxy
+	if err := json.Unmarshal(response.Body.Bytes(), &noProxy); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(noProxy.List, []string{"old.example"}) || !slices.Equal(noProxy.FromEnv, []string{"NO_PROXY"}) || !slices.Equal(noProxy.FromFile, []string{"./no_proxy.txt"}) {
+		t.Fatalf("no-proxy = %#v, want seeded bypass lists", noProxy)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/no-proxy", `{"list":["a","b"],"from_env":[],"from_file":[]}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(conf.NoProxy.List, []string{"a", "b"}) || len(conf.NoProxy.FromEnv) != 0 || len(conf.NoProxy.FromFile) != 0 {
+		t.Fatalf("saved no-proxy = %#v, want replaced bypass lists", conf.NoProxy)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.Rules[0].Listen.Port != 1087 || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+}
+
+func TestTopLevelSections(t *testing.T) {
+	for _, testCase := range []struct {
+		key, seed, get, put, invalid, invalidError string
+		saved                                      func(config.Config) any
+	}{
+		{
+			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}`,
+			invalid: `{"rule":"a","direct":true}`, invalidError: "dns.rule and dns.direct cannot both be set",
+			saved: func(conf config.Config) any { return conf.DNS },
+		},
+		{
+			key: "ip", seed: "disable_ipv6: true", get: `{"disable_ipv6":true}`, put: `{"disable_ipv4":true}`,
+			invalid: `{"disable_ipv4":true,"disable_ipv6":true}`, invalidError: "ip.disable_ipv4 and ip.disable_ipv6 cannot both be set",
+			saved: func(conf config.Config) any { return conf.IP },
+		},
+		{
+			key: "udp", seed: "nat: symmetric", get: `{"nat":"symmetric"}`, put: `{"mode":"direct","idle":30}`,
+			invalid: `{"mode":"auto"}`, invalidError: `udp.mode "auto" is unknown`,
+			saved: func(conf config.Config) any { return conf.UDP },
+		},
+		{
+			key: "capture", seed: "mode: tun\n  rule: a", get: `{"mode":"tun","rule":"a"}`, put: `{"mode":"tproxy","rule":"a"}`,
+			invalid: `{"mode":"tproxy"}`, invalidError: "capture.rule is empty",
+			saved: func(conf config.Config) any { return conf.Capture },
+		},
+	} {
+		t.Run(testCase.key, func(t *testing.T) {
+			handler, fake, store, _ := setupConfigAPI(t)
+			if err := store.SaveRaw([]byte(testConfigYAML + testCase.key + ":\n  " + testCase.seed + "\n")); err != nil {
+				t.Fatal(err)
+			}
+			path := "/apis/configs/" + testCase.key
+			response := requestAPI(t, handler, http.MethodGet, path, "", http.StatusOK)
+			if got := strings.TrimSpace(response.Body.String()); got != testCase.get {
+				t.Fatalf("GET = %s, want the seeded %s", got, testCase.get)
+			}
+			requestAPI(t, handler, http.MethodPut, path, testCase.put, http.StatusOK)
+			if fake.reloads != 1 {
+				t.Fatalf("reloads = %d, want 1", fake.reloads)
+			}
+			conf, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved, err := json.Marshal(testCase.saved(*conf)); err != nil || string(saved) != testCase.put {
+				t.Fatalf("saved %s = %s, %v; want the replaced settings %s", testCase.key, saved, err, testCase.put)
+			}
+			if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+				t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+			}
+			response = requestAPI(t, handler, http.MethodPut, path, testCase.invalid, http.StatusBadRequest)
+			if !strings.Contains(response.Body.String(), testCase.invalidError) || fake.reloads != 1 {
+				t.Fatalf("invalid %s = %q with %d reloads, want the validation error and no reload", testCase.key, response.Body.String(), fake.reloads)
+			}
+			requestAPI(t, handler, http.MethodPut, path, `{}`, http.StatusOK)
+			raw, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), testCase.key+":") {
+				t.Fatalf("config.yaml after clearing %s = %q, want no %s key", testCase.key, raw, testCase.key)
+			}
+		})
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
+	want := `{"udp":{"idle":60},"dns":{"idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Fatalf("defaults = %s, want %s", got, want)
+	}
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+}
+
+func TestTUNAndTPROXY(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "tun:\n  mtu: 1400\ntproxy:\n  backend: pf\n")); err != nil {
+		t.Fatal(err)
+	}
+	var tunSettings config.TUN
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/tun", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tunSettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tunSettings, config.TUN{MTU: 1400}) {
+		t.Fatalf("tun = %#v, want the seeded mtu", tunSettings)
+	}
+	var tproxySettings config.TPROXY
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/tproxy", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tproxySettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tproxySettings, config.TPROXY{Backend: config.TPROXYBackendPF}) {
+		t.Fatalf("tproxy = %#v, want the seeded backend", tproxySettings)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if fake.reloads != 2 {
+		t.Fatalf("reloads = %d, want 2", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TUN, want) {
+		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
+	}
+	if want := (config.TPROXY{Rules: []string{"tcp->192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TPROXY, want) {
+		t.Fatalf("saved tproxy = %#v, want %#v", conf.TPROXY, want)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"mtu":100}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.mtu 100 is out of range (1280-65535)`) {
+		t.Fatalf("invalid tun = %q, want the validation error", response.Body.String())
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->@lan"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tproxy.rules[0] "tcp->@lan" names the set "lan", which sets has not`) || fake.reloads != 2 {
+		t.Fatalf("invalid tproxy = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "tun") || strings.Contains(string(raw), "tproxy") {
+		t.Fatalf("config.yaml after clearing = %q, want no tun nor tproxy key", raw)
+	}
+}
+
+func TestIPLocation(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/ip-location", "", http.StatusOK)
+	if body := strings.TrimSpace(response.Body.String()); body != "{}" {
+		t.Fatalf("default ip-location = %s, want {}", body)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/ip-location",
+		`{"country_source":"sapics-dbip-country","asn_source":"iptoasn-ip2asn-asn","update_interval":"12h"}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config.IPLocation{CountrySource: "sapics-dbip-country", ASNSource: "iptoasn-ip2asn-asn", UpdateInterval: "12h"}
+	if conf.IPLocation != want || len(conf.Rules) != 1 {
+		t.Fatalf("saved config = %#v", conf)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/ip-location", `{"update_interval":"1m"}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "shorter than") {
+		t.Fatalf("body = %q", response.Body.String())
+	}
+}
+
+func TestTUNAndTPROXYExplainTheDraftWithoutSavingIt(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML)); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodPost, "/apis/configs/tun/explain", `{"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if got, want := strings.TrimSpace(response.Body.String()), `{"routes":["0.0.0.0/0"],"process":{"rules":[{"rule":"udp-\u003e53","action":"capture","network":"udp","ports":["53"]}],"sets":[]}}`; got != want {
+		t.Fatalf("tun explanation = %s, want %s", got, want)
+	}
+	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/tproxy/explain", `{"backend":"pf","rules":["tcp"]}`, http.StatusOK)
+	if got, want := strings.TrimSpace(response.Body.String()), `{"backend":"pf","sockets":[{"network":"tcp","port":65001,"families":["IPv4"]}],"rules":[{"rule":{"rule":"tcp","action":"capture","network":"tcp"},"networks":["tcp"],"action":"capture","port":65001,"families":["IPv4"]}],"sets":[],"process":[{"families":["IPv4"],"rules":{"rules":[],"sets":[]}}],"families":[{"family":"IPv4","system":[{"command":"pfctl","text":"rdr"}]}]}`; got != want {
+		t.Fatalf("tproxy explanation = %s, want %s", got, want)
+	}
+	want := []any{
+		config.TUN{Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}},
+		config.TPROXY{Backend: "pf", Rules: []string{"tcp"}},
+	}
+	if !reflect.DeepEqual(fake.explained, want) {
+		t.Fatalf("explained %#v, want %#v", fake.explained, want)
+	}
+	// Invalid settings are refused before the runtime is asked, and nothing is saved or reloaded.
+	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/tun/explain", `{"rules":["tcp","tcp->443"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.rules: rule 2 "tcp->443" is never reached`) {
+		t.Fatalf("invalid tun explain = %s", response.Body.String())
+	}
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/tproxy/explain", `{"backend":"nft"}`, http.StatusBadRequest)
+	after, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.explained) != 2 || fake.reloads != 0 || !reflect.DeepEqual(before, after) {
+		t.Fatalf("explained %d, reloads %d, config %#v, want nothing more asked, reloaded or saved", len(fake.explained), fake.reloads, after)
+	}
+}
