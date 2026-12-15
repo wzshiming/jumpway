@@ -37,8 +37,8 @@ export interface TPROXYErrors {
 	tproxySets?: MessageKey;
 }
 
-export type TUNReadResult = { ok: true; tun: TUN } | { ok: false; errors: TUNErrors };
-export type TPROXYReadResult = { ok: true; tproxy: TPROXY } | { ok: false; errors: TPROXYErrors };
+type TUNReadResult = { ok: true; tun: TUN } | { ok: false; errors: TUNErrors };
+type TPROXYReadResult = { ok: true; tproxy: TPROXY } | { ok: false; errors: TPROXYErrors };
 
 const lines = (values: string[] | null | undefined) => list(values).join('\n');
 const stored = <T>(value: T[] | null | undefined, fallback: T[] | null | undefined) =>

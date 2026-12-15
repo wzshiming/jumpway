@@ -15,7 +15,7 @@ export interface UDPErrors {
 	udpIdle?: MessageKey;
 }
 
-export type UDPReadResult = { ok: true; udp: UDP } | { ok: false; errors: UDPErrors };
+type UDPReadResult = { ok: true; udp: UDP } | { ok: false; errors: UDPErrors };
 
 export const udpDraftFrom = (udp: UDP | null | undefined, defaults: UDP = {}): UDPDraft => ({
 	mode: udp?.mode ?? defaults.mode ?? '',
