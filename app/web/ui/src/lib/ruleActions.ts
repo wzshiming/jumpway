@@ -4,6 +4,7 @@ import { confirm, type ConfirmOptions } from './confirm';
 import { t } from './i18n.svelte';
 import { toasts } from './toast.svelte';
 import type { Rule } from './types';
+import { runWrite } from './write';
 
 // How a write ended: applied, written but not reloaded (`saved`), unknown (`unreachable`), or refused.
 export type WriteOutcome = 'applied' | 'saved' | 'unreachable' | 'failed';
@@ -41,21 +42,18 @@ export async function attemptWrite(
 	write: () => Promise<unknown>,
 	deps: Pick<RuleActionDeps, 'busy' | 'toasts'> = DEFAULT_DEPS
 ): Promise<WriteOutcome> {
-	try {
-		await deps.busy(write);
-		return 'applied';
-	} catch (reason) {
-		if (reason instanceof ApiError && reason.saved) {
-			deps.toasts.warning(errorMessage(reason));
-			return 'saved';
-		}
-		if (reason instanceof ApiError && reason.unreachable) {
-			deps.toasts.warning(t('saveUncertain'));
-			return 'unreachable';
-		}
-		deps.toasts.error(errorMessage(reason));
-		return 'failed';
+	const result = await runWrite(() => deps.busy(write));
+	if (result.kind === 'applied') return 'applied';
+	if (result.kind === 'saved') {
+		deps.toasts.warning(errorMessage(result.reason));
+		return 'saved';
 	}
+	if (result.reason instanceof ApiError && result.reason.unreachable) {
+		deps.toasts.warning(t('saveUncertain'));
+		return 'unreachable';
+	}
+	deps.toasts.error(errorMessage(result.reason));
+	return 'failed';
 }
 
 // The stored rule with only its switch changed: enabled drops `disabled` rather than writing false.
