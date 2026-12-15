@@ -11,6 +11,7 @@ package geoip
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"sync"
 	"time"
@@ -326,17 +327,19 @@ func (r *Resolver) resolve(l *readers, addr netip.Addr) (Info, error) {
 }
 
 // evict drops expired answers, or an arbitrary quarter of them when none has expired.
+// Unlike shrink alone, it drops every expired answer before any live one.
 func (r *Resolver) evict() {
 	now := r.now()
-	for addr, e := range r.cache {
-		if !now.Before(e.expires) {
-			delete(r.cache, addr)
+	maps.DeleteFunc(r.cache, func(_ netip.Addr, e entry) bool { return !now.Before(e.expires) })
+	shrink(r.cache, cacheSize, func(entry) bool { return false })
+}
+
+// shrink makes room in m, a cache of at most size entries: in one pass it drops the entries
+// expired reports, and arbitrary others while m holds at least three quarters of size.
+func shrink[K comparable, V any](m map[K]V, size int, expired func(V) bool) {
+	for key, value := range m {
+		if expired(value) || len(m) >= size*3/4 {
+			delete(m, key)
 		}
-	}
-	for addr := range r.cache {
-		if len(r.cache) < cacheSize*3/4 {
-			break
-		}
-		delete(r.cache, addr)
 	}
 }

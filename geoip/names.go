@@ -58,6 +58,11 @@ func ValidHost(host string) bool {
 	return true
 }
 
+// normalizeHost is host as names are kept: in lower case, without a trailing dot.
+func normalizeHost(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
 type ptrEntry struct {
 	names   []string
 	expires time.Time
@@ -77,7 +82,7 @@ func systemQueryAddr(ctx context.Context, addr netip.Addr) ([]string, error) {
 func (r *Resolver) SetProxyHosts(hosts []string) {
 	set := make(map[string]bool, len(hosts))
 	for _, host := range hosts {
-		set[strings.ToLower(strings.TrimSuffix(host, "."))] = true
+		set[normalizeHost(host)] = true
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -97,7 +102,7 @@ func (r *Resolver) mayResolve(host string) bool {
 // StatusPending. It returns StatusDisabled while host may not be resolved: resolving names is
 // off, and host is not a proxy server resolved by ResolveProxyHosts.
 func (r *Resolver) LookupHost(host string) ([]netip.Addr, Status) {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	host = normalizeHost(host)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !ValidHost(host) || !r.mayResolve(host) {
@@ -109,18 +114,14 @@ func (r *Resolver) LookupHost(host string) ([]netip.Addr, Status) {
 	if !r.namePending[host] {
 		r.namePending[host] = true
 		gen := r.nameGen
-		go func() {
-			r.nameSem <- struct{}{}
-			defer func() { <-r.nameSem }()
-			r.resolveHost(gen, host)
-		}()
+		r.goResolve(func() { r.resolveHost(gen, host) })
 	}
 	return nil, StatusPending
 }
 
 // ResolveHost resolves host on this machine now.
 func (r *Resolver) ResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	host = normalizeHost(host)
 	r.mu.Lock()
 	enabled := r.mayResolve(host)
 	e, ok := r.names[host]
@@ -134,6 +135,15 @@ func (r *Resolver) ResolveHost(ctx context.Context, host string) ([]netip.Addr, 
 	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
 	defer cancel()
 	return r.queryHost(ctx, host)
+}
+
+// goResolve runs resolve in the background, at most nameWorkers at a time.
+func (r *Resolver) goResolve(resolve func()) {
+	go func() {
+		r.nameSem <- struct{}{}
+		defer func() { <-r.nameSem }()
+		resolve()
+	}()
 }
 
 func (r *Resolver) resolveHost(gen uint64, host string) {
@@ -158,11 +168,7 @@ func (r *Resolver) resolveHost(gen uint64, host string) {
 	delete(r.namePending, host)
 	now := r.now()
 	if len(r.names) >= nameCacheSize {
-		for name, e := range r.names {
-			if !now.Before(e.expires) || len(r.names) >= nameCacheSize*3/4 {
-				delete(r.names, name)
-			}
-		}
+		shrink(r.names, nameCacheSize, func(e nameEntry) bool { return !now.Before(e.expires) })
 	}
 	r.names[host] = nameEntry{addrs: addrs, status: status, expires: now.Add(ttl)}
 	if len(r.byAddr) >= nameCacheSize {
@@ -219,11 +225,7 @@ func (r *Resolver) LookupNames(addr netip.Addr) ([]string, Status) {
 	if !r.ptrPending[addr] {
 		r.ptrPending[addr] = true
 		gen := r.nameGen
-		go func() {
-			r.nameSem <- struct{}{}
-			defer func() { <-r.nameSem }()
-			r.resolveAddr(gen, addr)
-		}()
+		r.goResolve(func() { r.resolveAddr(gen, addr) })
 	}
 	return names, StatusPending
 }
@@ -234,7 +236,7 @@ func (r *Resolver) resolveAddr(gen uint64, addr netip.Addr) {
 	cancel()
 	var names []string
 	for _, name := range found {
-		name = strings.ToLower(strings.TrimSuffix(name, "."))
+		name = normalizeHost(name)
 		if ValidHost(name) && !slices.Contains(names, name) && len(names) < maxNames {
 			names = append(names, name)
 		}
@@ -252,11 +254,7 @@ func (r *Resolver) resolveAddr(gen uint64, addr netip.Addr) {
 	delete(r.ptrPending, addr)
 	now := r.now()
 	if len(r.ptr) >= nameCacheSize {
-		for a, e := range r.ptr {
-			if !now.Before(e.expires) || len(r.ptr) >= nameCacheSize*3/4 {
-				delete(r.ptr, a)
-			}
-		}
+		shrink(r.ptr, nameCacheSize, func(e ptrEntry) bool { return !now.Before(e.expires) })
 	}
 	r.ptr[addr] = ptrEntry{names: names, expires: now.Add(ttl)}
 }
