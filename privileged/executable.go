@@ -5,7 +5,16 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 )
+
+// executableName is the file name of the service's copy of jumpway, with the extension Windows runs it by.
+func executableName() string {
+	if runtime.GOOS == "windows" {
+		return "jumpway.exe"
+	}
+	return "jumpway"
+}
 
 // selfExecutable is the path of this process's executable, its symlinks resolved.
 func selfExecutable() (string, error) {

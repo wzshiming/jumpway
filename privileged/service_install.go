@@ -29,7 +29,7 @@ func installedExecutable() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, executableName), nil
+	return filepath.Join(dir, executableName()), nil
 }
 
 // IsInstalled reports whether the service's copy of jumpway is installed.
