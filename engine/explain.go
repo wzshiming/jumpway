@@ -48,59 +48,96 @@ func explainTPROXY(noProxy []string, settings config.TPROXY) (api.TPROXYExplanat
 	if err != nil {
 		return api.TPROXYExplanation{}, err
 	}
-	out := api.TPROXYExplanation{
-		Backend: e.Backend, Sockets: []api.TPROXYSocket{}, Rules: []api.TPROXYRule{}, Sets: []api.TPROXYSet{},
-		Process: []api.TPROXYProcess{}, Families: []api.TPROXYFamily{},
-	}
-	for _, family := range e.Families {
+	sets := namedSets{sets: cfg.Sets}
+	rules := explainRules(e.Rules, cfg.Rules, &sets)
+	return api.TPROXYExplanation{
+		Backend:  e.Backend,
+		Sockets:  explainSockets(e.Families),
+		Rules:    rules,
+		Sets:     tproxySets(&sets),
+		Process:  explainProcess(e.Families, cfg.Sets),
+		Families: explainFamilies(e.Families),
+	}, nil
+}
+
+// explainSockets are the sockets of the families, each once with the families that open it.
+func explainSockets(families []tproxy.FamilyExplanation) []api.TPROXYSocket {
+	sockets := []api.TPROXYSocket{}
+	for _, family := range families {
 		for _, socket := range family.Sockets {
-			i := slices.IndexFunc(out.Sockets, func(s api.TPROXYSocket) bool {
+			i := slices.IndexFunc(sockets, func(s api.TPROXYSocket) bool {
 				return s.Network == socket.Network && s.Target == socket.Target && s.Port == socket.Port
 			})
 			if i < 0 {
-				out.Sockets = append(out.Sockets, api.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
-				i = len(out.Sockets) - 1
+				sockets = append(sockets, api.TPROXYSocket{Network: socket.Network, Target: socket.Target, Port: socket.Port})
+				i = len(sockets) - 1
 			}
-			out.Sockets[i].Families = append(out.Sockets[i].Families, family.Family)
+			sockets[i].Families = append(sockets[i].Families, family.Family)
 		}
-		process := processRules(family.Process, cfg.Sets)
-		if i := slices.IndexFunc(out.Process, func(p api.TPROXYProcess) bool { return reflect.DeepEqual(p.Rules, process) }); i >= 0 {
-			out.Process[i].Families = append(out.Process[i].Families, family.Family)
+	}
+	return sockets
+}
+
+// explainProcess are the rules JumpWay matches the flows of the families by, the families alike sharing an entry.
+func explainProcess(families []tproxy.FamilyExplanation, sets rule.Sets) []api.TPROXYProcess {
+	processes := []api.TPROXYProcess{}
+	for _, family := range families {
+		process := processRules(family.Process, sets)
+		if i := slices.IndexFunc(processes, func(p api.TPROXYProcess) bool { return reflect.DeepEqual(p.Rules, process) }); i >= 0 {
+			processes[i].Families = append(processes[i].Families, family.Family)
 		} else {
-			out.Process = append(out.Process, api.TPROXYProcess{Families: []string{family.Family}, Rules: process})
+			processes = append(processes, api.TPROXYProcess{Families: []string{family.Family}, Rules: process})
 		}
+	}
+	return processes
+}
+
+// explainFamilies are what the system runs for each family, the parts every family runs alike marked.
+func explainFamilies(families []tproxy.FamilyExplanation) []api.TPROXYFamily {
+	out := []api.TPROXYFamily{}
+	for _, family := range families {
 		f := api.TPROXYFamily{Family: family.Family, System: []api.TPROXYPart{}}
 		for _, part := range family.System {
 			f.System = append(f.System, api.TPROXYPart{Command: part.Command, Text: part.Text})
 		}
-		out.Families = append(out.Families, f)
+		out = append(out, f)
 	}
-	markSharedParts(out.Families)
-	sets := tproxySets{sets: cfg.Sets}
+	markSharedParts(out)
+	return out
+}
+
+// explainRules describes the system rules installed for the TPROXY rules, the sets they name collected in sets. The
+// rules of both networks installed alike for one TPROXY rule share an entry.
+func explainRules(installed []tproxy.SystemRule, rules []rule.Rule, sets *namedSets) []api.TPROXYRule {
+	out := []api.TPROXYRule{}
 	var origins []int
-	for _, r := range e.Rules {
-		action := "pass"
-		switch {
-		case r.Reject:
-			action = "reject"
-		case r.To != 0:
-			action = "capture"
-		}
+	for _, r := range installed {
+		action := ruleAction(r)
 		// The rule of the other network installed for the same TPROXY rule, which does alike, comes right before it.
-		if n := len(out.Rules); n != 0 && origins[n-1] == r.Rule && out.Rules[n-1].Action == action && out.Rules[n-1].Port == r.To && slices.Equal(out.Rules[n-1].Families, r.Families) {
-			out.Rules[n-1].Networks = append(out.Rules[n-1].Networks, r.Network)
+		if n := len(out); n != 0 && origins[n-1] == r.Rule && out[n-1].Action == action && out[n-1].Port == r.To && slices.Equal(out[n-1].Families, r.Families) {
+			out[n-1].Networks = append(out[n-1].Networks, r.Network)
 			continue
 		}
-		out.Rules = append(out.Rules, api.TPROXYRule{
-			Rule: describeRule(cfg.Rules[r.Rule], sets.name), Networks: []string{r.Network}, Action: action, Port: r.To, Families: r.Families,
+		out = append(out, api.TPROXYRule{
+			Rule: describeRule(rules[r.Rule], sets.name), Networks: []string{r.Network}, Action: action, Port: r.To, Families: r.Families,
 		})
 		if len(r.Narrow) != 0 {
-			out.Rules[len(out.Rules)-1].Narrow = prefixTexts(r.Narrow)
+			out[len(out)-1].Narrow = prefixTexts(r.Narrow)
 		}
 		origins = append(origins, r.Rule)
 	}
-	out.Sets = sets.named
-	return out, nil
+	return out
+}
+
+// ruleAction is what the system rule r does with the traffic it matches: reject, capture or pass.
+func ruleAction(r tproxy.SystemRule) string {
+	switch {
+	case r.Reject:
+		return "reject"
+	case r.To != 0:
+		return "capture"
+	}
+	return "pass"
 }
 
 // markSharedParts marks the parts every one of two or more families runs alike.
@@ -130,48 +167,54 @@ func markSharedParts(families []api.TPROXYFamily) {
 	}
 }
 
-// tproxySets collects the sets the rules name, in the order they first name them, with their networks by family.
-type tproxySets struct {
+// namedSets collects the sets rules name, in the order they first name them.
+type namedSets struct {
 	sets  rule.Sets
-	named []api.TPROXYSet
+	names []string
 }
 
-func (s *tproxySets) name(set string) string {
-	if !slices.ContainsFunc(s.named, func(n api.TPROXYSet) bool { return n.Name == set }) {
-		networks := s.sets[set]
-		if set == rule.Reserved {
-			networks = rule.ReservedPrefixes()
-		}
+// name records set and returns how a rule names it.
+func (s *namedSets) name(set string) string {
+	if !slices.Contains(s.names, set) {
+		s.names = append(s.names, set)
+	}
+	return "@" + set
+}
+
+// networks are those of set: the reserved blocks for @reserved, else those of sets.
+func (s *namedSets) networks(set string) []netip.Prefix {
+	if set == rule.Reserved {
+		return rule.ReservedPrefixes()
+	}
+	return s.sets[set]
+}
+
+// tproxySets are the sets named, with their networks by family; nil when none is.
+func tproxySets(sets *namedSets) []api.TPROXYSet {
+	var out []api.TPROXYSet
+	for _, set := range sets.names {
 		named := api.TPROXYSet{Name: set, IPv4: []string{}, IPv6: []string{}}
-		for _, network := range networks {
+		for _, network := range sets.networks(set) {
 			if network.Addr().Unmap().Is4() {
 				named.IPv4 = append(named.IPv4, network.String())
 			} else {
 				named.IPv6 = append(named.IPv6, network.String())
 			}
 		}
-		s.named = append(s.named, named)
+		out = append(out, named)
 	}
-	return "@" + set
+	return out
 }
 
 // processRules describes rules as JumpWay matches flows by them, with the sets they name, sets' and @reserved.
 func processRules(rules []rule.Rule, sets rule.Sets) api.ProcessRules {
 	out := api.ProcessRules{Rules: make([]api.ProcessRule, 0, len(rules)), Sets: []api.ProcessSet{}}
-	named := map[string]bool{}
-	name := func(set string) string {
-		if !named[set] {
-			named[set] = true
-			networks := sets[set]
-			if set == rule.Reserved {
-				networks = rule.ReservedPrefixes()
-			}
-			out.Sets = append(out.Sets, api.ProcessSet{Name: set, Networks: prefixTexts(networks)})
-		}
-		return "@" + set
-	}
+	named := namedSets{sets: sets}
 	for _, r := range rules {
-		out.Rules = append(out.Rules, describeRule(r, name))
+		out.Rules = append(out.Rules, describeRule(r, named.name))
+	}
+	for _, set := range named.names {
+		out.Sets = append(out.Sets, api.ProcessSet{Name: set, Networks: prefixTexts(named.networks(set))})
 	}
 	return out
 }

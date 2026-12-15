@@ -89,6 +89,7 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 | `udp.go`, `virtual.go`       | a rule's UDP policy and its in-process (virtual) listeners                               |
 | `system_proxy.go`            | point the system proxy at a rule                                                         |
 | `tun.go`, `tproxy.go`        | run the TUN and the TPROXY capture through a rule                                        |
+| `capture*.go`                | what the TUN and TPROXY entries share: their selection, serving, flows and DNS           |
 | `live.go`, `explain.go`      | update a running capture in place; explain how a capture would split traffic             |
 | `geo.go`                     | configure the IP location databases and the way they download through                    |
 | `webui.go`, `recover.go`     | listen for the web UI; start failed parts again with back-off                            |
