@@ -66,6 +66,8 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	started := time.Now()
 	connected, err := d.inner.DialContext(ctx, network, address)
 	now := time.Now()
+	// Lock order: trace.mu, then registry.mu. trace.mu is held while trace.urls is read,
+	// as a hop dialer still running after this dial returned may write to it.
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
 	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[0])}
@@ -79,27 +81,22 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		return nil, err
 	}
 	wrapped := newConn(connected, count, false)
-	if registry.rules[d.rule.name] != d.rule {
-		return wrapped.exposed(), nil
-	}
 	entry := &liveConn{
-		id:      registry.nextID.Add(1),
 		rule:    d.rule,
 		network: key.network,
 		client:  clientAddr(ctx),
 		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
 		clientNetwork: transport(clientNetwork(ctx)),
 		target:        address,
-		host:          registry.hosts.host(address),
 		via:           key.via,
 		path:          d.rule.path(trace.urls),
 		started:       now,
-		count:         newCounter(registry.lastTick),
 		conn:          wrapped,
 	}
-	entry.pending = d.rule.pending(clientNetwork(ctx), entry.client)
+	if !registry.addLive(entry) {
+		return wrapped.exposed(), nil
+	}
 	wrapped.extra = entry.count
-	registry.live[entry.id] = entry
 	wrapped.onClose = func() {
 		registry.mu.Lock()
 		delete(registry.live, entry.id)

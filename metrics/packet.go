@@ -66,25 +66,20 @@ func (c *packetConn) open(addr net.Addr) {
 	}
 	c.count = c.rule.target(targetKey{network: "udp", address: address, via: via})
 	c.generation = c.count.open()
-	if registry.rules[c.rule.name] != c.rule {
-		return
-	}
 	entry := &liveConn{
-		id:            registry.nextID.Add(1),
 		rule:          c.rule,
 		network:       "udp",
 		client:        c.client,
 		clientNetwork: transport(c.network),
-		pending:       c.rule.pending(c.network, c.client),
 		target:        address,
-		host:          registry.hosts.host(address),
 		via:           via,
 		path:          path,
 		started:       time.Now(),
-		count:         newCounter(registry.lastTick),
 		conn:          c,
 	}
-	registry.live[entry.id] = entry
+	if !registry.addLive(entry) {
+		return
+	}
 	c.id, c.liveCount = entry.id, entry.count
 }
 

@@ -30,6 +30,20 @@ type liveConn struct {
 	conn io.Closer
 }
 
+// addLive registers entry, a new connection of entry.rule, as live, unless the rule was replaced since it was dialed.
+// It fills in the entry's id, target host, client socket to resolve and own counter; the caller holds r.mu.
+func (r *Registry) addLive(entry *liveConn) bool {
+	if r.rules[entry.rule.name] != entry.rule {
+		return false
+	}
+	entry.id = r.nextID.Add(1)
+	entry.host = r.hosts.host(entry.target)
+	entry.pending = entry.rule.pending(entry.clientNetwork, entry.client)
+	entry.count = newCounter(r.lastTick)
+	r.live[entry.id] = entry
+	return true
+}
+
 func (r *Registry) resolveProcesses() {
 	r.mu.RLock()
 	lookup := r.lookup
