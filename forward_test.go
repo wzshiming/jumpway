@@ -151,7 +151,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 		}
 		done := make(chan struct{})
 		go func() {
-			tunnel(ctx, inbound, outbound)
+			pipe(ctx, inbound, outbound)
 			close(done)
 		}()
 		if err := client.Close(); err != nil {
@@ -164,7 +164,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 		select {
 		case <-done:
 		case <-time.After(time.Second):
-			t.Fatal("tunnel did not stop without CloseWrite support")
+			t.Fatal("pipe did not stop without CloseWrite support")
 		}
 	})
 }
