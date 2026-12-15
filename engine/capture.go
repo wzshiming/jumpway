@@ -46,7 +46,7 @@ var tunKind = captureKind{
 	unavailable:   i18n.TUNUnavailable,
 	deniedMessage: i18n.TUNDenied,
 	failed:        i18n.TUNFailed,
-	selected:      func(a *Engine) *string { return &a.tunRule },
+	selected:      func(e *Engine) *string { return &e.tunRule },
 	setState:      func(state *ruleState, on string) { state.tun = on },
 	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.rules, plan.sets },
 }
@@ -59,7 +59,7 @@ var tproxyKind = captureKind{
 	unavailable:   i18n.TPROXYUnavailable,
 	deniedMessage: i18n.TPROXYDenied,
 	failed:        i18n.TPROXYFailed,
-	selected:      func(a *Engine) *string { return &a.tproxyRule },
+	selected:      func(e *Engine) *string { return &e.tproxyRule },
 	setState:      func(state *ruleState, on string) { state.tproxy = on },
 	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.tproxy.Rules, plan.tproxy.Sets },
 }
@@ -77,22 +77,22 @@ func captureKindOf(mode string) (_ captureKind, ok bool) {
 
 // selectCapture makes name the rule of the capture entry of kind, turning the other entry off, saves the selection in
 // the config, and reloads; a selection the config refuses is not saved.
-func (a *Engine) selectCapture(kind captureKind, name string) {
-	a.proxyMu.Lock()
-	if a.stopped {
-		a.proxyMu.Unlock()
+func (e *Engine) selectCapture(kind captureKind, name string) {
+	e.proxyMu.Lock()
+	if e.stopped {
+		e.proxyMu.Unlock()
 		return
 	}
 	// reload tells the observer, which may take proxyMu again.
-	a.proxyMu.Unlock()
+	e.proxyMu.Unlock()
 	log.Info(kind.label(), "rule", name)
-	conf, err := a.store.Load()
+	conf, err := e.store.Load()
 	if err == nil {
 		err = config.Validate(conf)
 	}
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
-		_ = a.failReload(err)
+		_ = e.failReload(err)
 		return
 	}
 	capture := conf.Capture
@@ -103,35 +103,35 @@ func (a *Engine) selectCapture(kind captureKind, name string) {
 		capture = config.Capture{}
 	}
 	if capture != conf.Capture {
-		if err := a.store.SaveCapture(capture); err != nil {
-			_ = a.failReload(err)
+		if err := e.store.SaveCapture(capture); err != nil {
+			_ = e.failReload(err)
 			return
 		}
 	}
 	// A selection made again is applied again, even one its rule once could not carry.
-	a.mu.Lock()
-	a.dropped = config.Capture{}
-	a.mu.Unlock()
-	_ = a.reload()
+	e.mu.Lock()
+	e.dropped = config.Capture{}
+	e.mu.Unlock()
+	_ = e.reload()
 }
 
 // syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, and returns them. A
 // selection whose rule is not enabled or runs elsewhere selects neither; once it served its entry, it stays off until
 // the config's capture changes or it is selected again.
-func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	kind, ok := captureKindOf(capture.Mode)
 	previous := ""
 	if ok {
-		previous = *kind.selected(a)
+		previous = *kind.selected(e)
 	}
-	a.tunRule, a.tproxyRule = "", ""
-	if capture != a.dropped {
-		a.dropped = config.Capture{}
+	e.tunRule, e.tproxyRule = "", ""
+	if capture != e.dropped {
+		e.dropped = config.Capture{}
 	}
 	// !ok is no mode: Validate refuses any other.
-	if !ok || capture == a.dropped {
+	if !ok || capture == e.dropped {
 		return "", ""
 	}
 	if !slices.ContainsFunc(rules, func(rule config.Rule) bool {
@@ -139,14 +139,14 @@ func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 	}) {
 		if previous == capture.Rule {
 			log.Info(kind.name+" rule removed", "rule", capture.Rule)
-			a.dropped = capture
+			e.dropped = capture
 		} else {
 			log.Info(kind.name+" rule cannot carry the entry", "rule", capture.Rule)
 		}
 		return "", ""
 	}
-	*kind.selected(a) = capture.Rule
-	return a.tunRule, a.tproxyRule
+	*kind.selected(e) = capture.Rule
+	return e.tunRule, e.tproxyRule
 }
 
 // captureRun is what startRule serves a capture entry of its rule with.
@@ -172,10 +172,10 @@ type captureHooks struct {
 // serveCapture serves the capture entry of kind for run with serve, which runs it on the flow options until ctx ends,
 // calling hooks as it comes up. The DNS servers the rules of the plan let through are queried from this machine with
 // directDialer. The error explains an earlier stop, see captureError.
-func (a *Engine) serveCapture(ctx context.Context, kind captureKind, run captureRun, directDialer netflow.Dialer, serve func(tunproxy.Options, captureHooks) error) error {
+func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run captureRun, directDialer netflow.Dialer, serve func(tunproxy.Options, captureHooks) error) error {
 	up := false
 	direct := newLiveDNSDirect(kind.rules(run.policy.plan))
-	opts, err := a.flowOptions(ctx, run.rule, run.dialer, run.listen, run.policy, direct.match, directDialer)
+	opts, err := e.flowOptions(ctx, run.rule, run.dialer, run.listen, run.policy, direct.match, directDialer)
 	if err != nil {
 		return captureError(kind, false, err)
 	}
@@ -192,17 +192,17 @@ func (a *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 		},
 		up: func(on string) {
 			up = true
-			a.mu.Lock()
+			e.mu.Lock()
 			kind.setState(run.state, on)
-			a.mu.Unlock()
-			a.updateStatus()
+			e.mu.Unlock()
+			e.updateStatus()
 		},
 	})
 	run.live.down()
 	if up {
-		a.mu.Lock()
+		e.mu.Lock()
 		kind.setState(run.state, "")
-		a.mu.Unlock()
+		e.mu.Unlock()
 	}
 	return captureError(kind, up, err)
 }

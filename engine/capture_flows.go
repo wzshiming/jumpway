@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
 )
@@ -17,9 +17,9 @@ import (
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, and counted in its metrics; direct tells the DNS servers queried from this machine with directDialer.
 // The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct.
-func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
+func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
 	udp, dns := policy.udp, policy.dns
-	dnsDialer, dnsListen, err := a.dnsWay(ctx, rule, policy, directDialer)
+	dnsDialer, dnsListen, err := e.dnsWay(ctx, rule, policy, directDialer)
 	if err != nil {
 		return tunproxy.Options{}, err
 	}
@@ -35,15 +35,15 @@ func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
-		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
-		DNSReply: a.metrics.RecordDNS,
+		WrapConn: e.metrics.Rule(rule.Name).WrapConn,
+		DNSReply: e.metrics.RecordDNS,
 	}, nil
 }
 
 // dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks: from this machine
 // with dns.direct, through directDialer and the direct UDP sockets; through the way of dns.rule, built with ctx, its UDP
 // as udp.mode says; or nil for those of rule itself.
-func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
+func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
 	switch {
 	case policy.dns.Direct:
 		return directDialer, policy.directUDP(), nil
@@ -51,8 +51,8 @@ func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, dire
 		return nil, nil, nil
 	}
 	via := *policy.dnsRule
-	metrics := a.metrics.Rule(via.Name)
-	dialer, err := a.buildDialer(ctx, via, metrics, policy)
+	metrics := e.metrics.Rule(via.Name)
+	dialer, err := e.buildDialer(ctx, via, metrics, policy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
 	}
@@ -77,5 +77,5 @@ type capturedDialer struct{ inner bridge.Dialer }
 
 // DialContext hands the captured flow's source to the rule dialer, so that metrics attribute it to its process.
 func (d capturedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	return d.inner.DialContext(jumpway.WithClientAddr(ctx, netflow.ClientAddr(ctx)), network, address)
+	return d.inner.DialContext(proxy.WithClientAddr(ctx, netflow.ClientAddr(ctx)), network, address)
 }

@@ -33,17 +33,17 @@ func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (a *Engine) selectTPROXY(name string) { a.selectCapture(tproxyKind, name) }
+func (e *Engine) selectTPROXY(name string) { e.selectCapture(tproxyKind, name) }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.
-func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
+func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
 	capture := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
-	return a.serveCapture(ctx, tproxyKind, capture, &a.tproxyEscape, func(flows tunproxy.Options, hooks captureHooks) error {
+	return e.serveCapture(ctx, tproxyKind, capture, &e.tproxyEscape, func(flows tunproxy.Options, hooks captureHooks) error {
 		c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
 			Config: policy.plan.tproxy,
 			Run:    run,
-			Escape: &a.tproxyEscape,
+			Escape: &e.tproxyEscape,
 			Up:     hooks.up,
 			Log:    func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
 			Flows:  flows,

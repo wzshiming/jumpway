@@ -18,6 +18,8 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
+// GetList is the no_proxy list, sorted and without duplicates: its own entries, those of the environment variables it
+// names and those of its files, local or downloaded over HTTP(S) and cached under configDir.
 func (n *NoProxy) GetList(configDir string) []string {
 	set := map[string]struct{}{}
 	for _, item := range n.List {

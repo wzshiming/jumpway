@@ -13,20 +13,20 @@ import (
 )
 
 // ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list of the last reload, as tun.Explain does.
-func (a *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
-	return explainTUN(a.lastNoProxy(), settings)
+func (e *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
+	return explainTUN(e.lastNoProxy(), settings)
 }
 
 // ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list of the last reload, as tproxy.Explain does.
-func (a *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
-	return explainTPROXY(a.lastNoProxy(), settings)
+func (e *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
+	return explainTPROXY(e.lastNoProxy(), settings)
 }
 
 // lastNoProxy is the no_proxy list the last reload applied; a list of files or URLs is read again only on reload.
-func (a *Engine) lastNoProxy() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.noProxy
+func (e *Engine) lastNoProxy() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.noProxy
 }
 
 func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {

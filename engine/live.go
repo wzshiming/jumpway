@@ -125,18 +125,18 @@ func (c *liveCapture) apply(ctx context.Context, plan capturePlan) (ok bool, err
 // updateCapture has the running capture of captureRule take plan in place when its rule keeps running, its
 // fingerprint unchanged. When it cannot, the rule is marked to restart, which opens the capture again with plan as a
 // change of its settings did before: a failed update thus leaves the capture as a reload applying its config would.
-func (a *Engine) updateCapture(fingerprints map[string]string, captureRule, label string, plan capturePlan) {
-	runtime, ok := a.runtimes[captureRule]
+func (e *Engine) updateCapture(fingerprints map[string]string, captureRule, label string, plan capturePlan) {
+	runtime, ok := e.runtimes[captureRule]
 	if !ok || runtime.capture == nil || fingerprints[captureRule] != runtime.fingerprint {
 		return
 	}
-	a.mu.Lock()
+	e.mu.Lock()
 	running := runtime.state.running
-	a.mu.Unlock()
+	e.mu.Unlock()
 	if !running {
 		return
 	}
-	ctx, cancel := context.WithTimeout(a.root, captureUpdateTimeout)
+	ctx, cancel := context.WithTimeout(e.root, captureUpdateTimeout)
 	defer cancel()
 	applied, err := runtime.capture.apply(ctx, plan)
 	switch {

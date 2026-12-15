@@ -8,6 +8,8 @@ import (
 	// stacked layers such as socks5+tls or http+zstd+quic, unix sockets, cmd:, nc: and exec:.
 	_ "github.com/wzshiming/permuteproxy/protocols/all"
 
+	"github.com/wzshiming/elevate"
+
 	"github.com/wzshiming/jumpway/app/headless"
 	"github.com/wzshiming/jumpway/app/tray"
 	"github.com/wzshiming/jumpway/config"
@@ -36,28 +38,46 @@ func main() {
 	store := config.NewStore(dir)
 	// An OS service installed by an earlier JumpWay gets the restart behaviour of this one.
 	daemon.Refresh()
-	launcher := privileged.Launcher(func() bool {
+	launcher := newLauncher(store)
+	run := runTray
+	if headlessMode(store, daemon.NoDesktop()) {
+		run = runHeadless
+	}
+	if err := run(store, launcher); err != nil {
+		os.Exit(1)
+	}
+}
+
+// newLauncher starts the TUN and TPROXY helpers with administrator privileges, keeping the privileged service while
+// the config in store asks to.
+func newLauncher(store *config.Store) elevate.Launcher {
+	return privileged.Launcher(func() bool {
 		conf, err := store.Load()
 		return err == nil && conf.KeepPrivilegedService()
 	})
-	if headlessMode(store, daemon.NoDesktop()) {
-		// The runtime and its web UI without a tray, until the OS service stops or a signal.
-		server := headless.New(store, launcher)
-		if err := daemon.Run(server.Start, server.Stop); err != nil {
-			log.Error(err, "Run headless")
-			os.Exit(1)
-		}
-		return
+}
+
+// runHeadless runs the runtime and its web UI without a tray, until the OS service stops or a signal.
+func runHeadless(store *config.Store, launcher elevate.Launcher) error {
+	server := headless.New(store, launcher)
+	if err := daemon.Run(server.Start, server.Stop); err != nil {
+		log.Error(err, "Run headless")
+		return err
 	}
-	a := tray.NewApp(store, launcher)
-	if err := a.Run(); err != nil {
-		os.Exit(1)
-	}
+	return nil
+}
+
+// runTray shows the tray until Quit. Run logs why it failed.
+func runTray(store *config.Store, launcher elevate.Launcher) error {
+	return tray.NewApp(store, launcher).Run()
 }
 
 // headlessMode tells whether JumpWay runs without a tray, as the config's tray chooses. A config that cannot be read
 // runs the tray, which reports it; a system service with no desktop to show the tray on runs headless whatever the
 // config chooses.
+//
+// To read the config's choice, it writes the default config first when there is none, as the tray and the headless
+// server would on start.
 func headlessMode(store *config.Store, noDesktop bool) bool {
 	if noDesktop {
 		log.Info("Run headless", "reason", "no desktop")
