@@ -35,7 +35,7 @@ func (d *dialer) DialContext(ctx context.Context, network, address string) (net.
 	if err != nil {
 		return nil, err
 	}
-	return newConn(connected, d.count, false), nil
+	return newConn(connected, d.count, false).exposed(), nil
 }
 
 func (d *dialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
@@ -86,12 +86,39 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	}
 	wrapped := newConn(connected, count, false)
 	if registry.rules[d.rule.name] != d.rule {
-		return wrapped, nil
+		return wrapped.exposed(), nil
 	}
-	path := make([]PathHop, len(d.rule.ways[Forward]))
+	entry := &live{
+		id:      registry.nextID.Add(1),
+		rule:    d.rule,
+		network: key.network,
+		client:  clientAddr(ctx),
+		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
+		clientNetwork: transport(clientNetwork(ctx)),
+		target:        address,
+		via:           key.via,
+		path:          d.rule.path(trace.urls),
+		started:       now,
+		count:         newCounter(registry.lastTick),
+		conn:          wrapped,
+	}
+	entry.pending = d.rule.pending(clientNetwork(ctx), entry.client)
+	wrapped.extra = entry.count
+	registry.live[entry.id] = entry
+	wrapped.onClose = func() {
+		registry.mu.Lock()
+		delete(registry.live, entry.id)
+		registry.mu.Unlock()
+	}
+	return wrapped.exposed(), nil
+}
+
+// path is the forward route of a connection whose dialed hops are dialed, other hops inferred from the rule's URLs.
+func (r *Rule) path(dialed map[int]string) []PathHop {
+	path := make([]PathHop, len(r.ways[Forward]))
 	for index := range path {
-		url, dialed := trace.urls[index]
-		if urls := d.rule.ways[Forward][index].urls; !dialed && len(urls) > 0 {
+		url, ok := dialed[index]
+		if urls := r.ways[Forward][index].urls; !ok && len(urls) > 0 {
 			url = urls[0].url
 			for _, candidate := range urls[1:] {
 				if candidate.url != url {
@@ -100,35 +127,39 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 				}
 			}
 		}
-		path[index] = PathHop{Index: index, URL: url, Dialed: dialed}
+		path[index] = PathHop{Index: index, URL: url, Dialed: ok}
 	}
-	entry := &live{
-		id:      registry.nextID.Add(1),
-		rule:    d.rule,
-		network: key.network,
-		target:  address,
-		via:     key.via,
-		path:    path,
-		started: now,
-		count:   newCounter(registry.lastTick),
-		conn:    wrapped,
+	return path
+}
+
+// pending is the client socket whose process a snapshot looks up, or zero when client is not local to this machine.
+func (r *Rule) pending(network, client string) sockowner.Socket {
+	if len(r.ways[Listen]) != 0 {
+		return sockowner.Socket{}
 	}
-	if client := jumpway.ClientAddr(ctx); client != nil {
-		entry.client = client.String()
-		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
-		entry.clientNetwork = transport(client.Network())
+	addr, err := netip.ParseAddrPort(client)
+	if err != nil {
+		return sockowner.Socket{}
 	}
-	if len(d.rule.ways[Listen]) == 0 {
-		if addr, err := netip.ParseAddrPort(entry.client); err == nil && addr.Addr().Unmap().IsLoopback() {
-			entry.pending = sockowner.Socket{Network: entry.clientNetwork, Addr: netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())}
-		}
+	network = transport(network)
+	if ip := addr.Addr().Unmap(); ip.IsLoopback() {
+		return sockowner.Socket{Network: network, Addr: netip.AddrPortFrom(ip, addr.Port())}
 	}
-	wrapped.extra = entry.count
-	registry.live[entry.id] = entry
-	wrapped.onClose = func() {
-		registry.mu.Lock()
-		delete(registry.live, entry.id)
-		registry.mu.Unlock()
+	return sockowner.Socket{}
+}
+
+// clientAddr is the address of the client in ctx, empty without one.
+func clientAddr(ctx context.Context) string {
+	if addr := jumpway.ClientAddr(ctx); addr != nil {
+		return addr.String()
 	}
-	return wrapped, nil
+	return ""
+}
+
+// clientNetwork is the network of the client in ctx, such as tcp or udp, empty without one.
+func clientNetwork(ctx context.Context) string {
+	if addr := jumpway.ClientAddr(ctx); addr != nil {
+		return addr.Network()
+	}
+	return ""
 }

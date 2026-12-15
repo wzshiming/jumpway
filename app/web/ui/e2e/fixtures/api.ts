@@ -1,5 +1,6 @@
 import type {
 	Address,
+	Defaults,
 	GeoSources,
 	IPLocation,
 	NoProxy,
@@ -9,7 +10,8 @@ import type {
 	Rule,
 	Snapshot,
 	Stats,
-	Status
+	Status,
+	UDP
 } from '../../src/lib/types.ts';
 
 // Shared by the Vitest shell tests and the Playwright mock API. Credentials are placeholders.
@@ -516,6 +518,14 @@ export const noProxyFixture: NoProxy = {
 	list: ['localhost', '127.0.0.1', '10.0.0.0/8'],
 	from_env: ['NO_PROXY', 'no_proxy'],
 	from_file: null
+};
+
+// No udp key: every UDP setting is the default, as the Go server encodes it.
+export const udpFixture: UDP = {};
+
+// The defaults of JumpWay, as GET /defaults reports them.
+export const defaultsFixture: Defaults = {
+	udp: { idle: 60 }
 };
 
 // Every field empty: the defaults.

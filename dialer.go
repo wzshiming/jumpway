@@ -21,14 +21,25 @@ type logDialer struct {
 	log    func(ctx context.Context, network, address string)
 }
 
+// NewLogDialer logs each dial; it keeps the dialer's ListenPacket, which is not logged.
 func NewLogDialer(dialer bridge.Dialer, log func(ctx context.Context, network, address string)) bridge.Dialer {
 	if log == nil {
 		return dialer
 	}
-	return &logDialer{
+	logged := &logDialer{
 		dialer: dialer,
 		log:    log,
 	}
+	if listen, ok := dialer.(bridge.ListenPacketConfig); ok {
+		return PacketDialer{Dialer: logged, ListenPacketConfig: listen}
+	}
+	return logged
+}
+
+// PacketDialer dials through Dialer and listens for datagrams through ListenPacketConfig.
+type PacketDialer struct {
+	bridge.Dialer
+	bridge.ListenPacketConfig
 }
 
 func (l *logDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {

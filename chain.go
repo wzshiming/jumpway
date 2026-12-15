@@ -24,9 +24,14 @@ func NewChainDialer(ctx context.Context, base bridge.Dialer, way []config.Node, 
 		return base, nil
 	}
 	var plain chain.BridgeChain
+	listen, _ := base.(bridge.ListenPacketConfig)
 	dialer := base
 	for index := len(way) - 1; index >= 0; index-- {
 		dialer = newBalancer(dialer, way[index].LB, func(ctx context.Context, previous bridge.Dialer, address string) (bridge.Dialer, error) {
+			if listen != nil && isSOCKS5(address) {
+				// The relay socket is opened on the previous dialer, so every SOCKS5 hop gets base's.
+				previous = PacketDialer{Dialer: previous, ListenPacketConfig: listen}
+			}
 			hop, err := plain.BridgeChainWithConfig(ctx, previous, config.Node{LB: []string{address}})
 			if err != nil {
 				return nil, err
@@ -129,6 +134,18 @@ func (b *balancer) pick(ctx context.Context) (int, bridge.Dialer, error) {
 		b.hops[index] = hop
 	}
 	return index, b.hops[index], nil
+}
+
+func isSOCKS5(address string) bool {
+	hop, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	switch proxyScheme(hop) {
+	case "socks5", "socks5h":
+		return true
+	}
+	return false
 }
 
 // proxyScheme is the outermost layer of a hop's scheme, the proxy protocol it speaks, as socks5 is of socks5+tls.

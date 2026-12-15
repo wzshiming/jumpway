@@ -24,6 +24,9 @@ func Validate(conf *Config) error {
 	if err := conf.validateDownloadRule(); err != nil {
 		return err
 	}
+	if err := validateUDP("udp", conf.UDP); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := make(map[string]string, len(conf.Rules))
 	for ruleIndex, rule := range conf.Rules {
@@ -171,6 +174,21 @@ func validateVirtual(prefix, virtual, host string, port uint32, way []bridgeconf
 	}
 	if len(way) != 0 {
 		return fmt.Errorf("%s.virtual must not be combined with way", prefix)
+	}
+	return nil
+}
+
+// validateUDP checks the global udp settings.
+func validateUDP(prefix string, udp UDP) error {
+	switch udp.Mode {
+	case "", UDPModeProxy, UDPModeDirect, UDPModeBlock:
+	default:
+		return fmt.Errorf("%s.mode %q is unknown", prefix, udp.Mode)
+	}
+	switch udp.NAT {
+	case "", NATFullCone, NATSymmetric:
+	default:
+		return fmt.Errorf("%s.nat %q is unknown", prefix, udp.NAT)
 	}
 	return nil
 }

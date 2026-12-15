@@ -1,6 +1,6 @@
 module github.com/wzshiming/jumpway
 
-go 1.26.0
+go 1.27.3
 
 require (
 	github.com/Xuanwo/go-locale v1.1.0
@@ -22,6 +22,7 @@ require (
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
+	github.com/wzshiming/netflow v0.0.0-20261215032917-e264112ec9c5
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
 	github.com/wzshiming/permuteproxy v0.0.7
@@ -66,6 +67,7 @@ require (
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 // indirect
 	github.com/wzshiming/httpseek v0.8.0 // indirect
+	github.com/wzshiming/netflow/netset v0.0.0-20261214073550-19e61a677941 // indirect
 	github.com/wzshiming/trie v0.4.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/sync v0.25.0 // indirect

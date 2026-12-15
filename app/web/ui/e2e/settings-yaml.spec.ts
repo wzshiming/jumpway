@@ -3,13 +3,14 @@ import { noProxyFixture, rawFixture } from './fixtures/api.ts';
 import { expect, test } from './fixtures/test.ts';
 import type { MockApi } from './mockApi.ts';
 
-// Settings (web UI address + no-proxy, saved independently) and Advanced YAML in real Chrome
+// Settings (web UI address, no-proxy and UDP, saved independently) and Advanced YAML in real Chrome
 // against the stateful mock. The preview serves the page from 127.0.0.1:4173, so saving that
 // address is not a move while any other port is.
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const addressForm = (page: Page) => page.getByRole('form', { name: /Web UI|网页配置/ });
 const bypassForm = (page: Page) => page.getByRole('form', { name: /No proxy|不走代理/ });
+const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exact: true });
 const yamlForm = (page: Page) => page.getByRole('form', { name: 'Advanced YAML' });
 const unsaved = (root: ReturnType<Page['getByRole']>) =>
 	root.getByRole('status').filter({ hasText: /Unsaved changes|未保存的修改/ });
@@ -39,7 +40,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 3, false]
+			['settings', 4, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');
@@ -484,6 +485,117 @@ test('no-proxy: a 400 keeps the draft; "saved, but" persists with a warning; a r
 	// The refused attempt reached the mock but never became a write.
 	expect(api.requests.filter((entry) => entry === 'PUT /apis/configs/no-proxy')).toHaveLength(3);
 	expect(writes(api)).toHaveLength(2);
+});
+
+test('UDP: the defaults load filled in and are explained; edits are tracked and saved alone; an invalid idle is marked and focused, nothing is sent until fixed', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/settings');
+	const form = udpForm(page);
+	const mode = form.getByLabel('UDP mode', { exact: true });
+	const nat = form.getByLabel('UDP NAT', { exact: true });
+	const idle = form.getByLabel('UDP idle timeout (s)', { exact: true });
+	await expect(mode.locator('option:checked')).toHaveText('Default');
+	await expect(mode.locator('option')).toHaveText([
+		'Default',
+		'Through the exit chain',
+		'Direct',
+		'Block'
+	]);
+	await expect(nat.locator('option:checked')).toHaveText('Automatic');
+	await expect(nat.locator('option')).toHaveText(['Automatic', 'Full cone', 'Symmetric']);
+	await expect(idle).toHaveValue('60');
+	await expect(form.locator('[data-reset]')).toHaveCount(0);
+	await expect(form).toHaveAccessibleDescription(
+		"For every rule's SOCKS5 UDP ASSOCIATE, once a mode is set."
+	);
+	// The explanations sit in tooltips beside the labels, not as text under the controls.
+	await expect(mode).toHaveAccessibleDescription('');
+	// Tooltips hide on scroll; scrolling the button into view first keeps the hover's tooltip.
+	const help = form.getByRole('button', { name: 'About UDP mode' });
+	await help.scrollIntoViewIfNeeded();
+	await help.hover();
+	await expect(page.locator('#tooltip')).toContainText('Block: dropped');
+	await expect(page.locator('#tooltip')).toContainText('not through the exit chain');
+	await expect(unsaved(form)).toHaveCount(0);
+
+	// Keyboard order follows the layout; each label's help button sits just before its control.
+	await mode.focus();
+	for (const next of [nat, idle]) {
+		await page.keyboard.press('Tab');
+		await expect(page.locator(':focus')).toHaveAttribute('data-help', '');
+		await page.keyboard.press('Tab');
+		await expect(next).toBeFocused();
+	}
+
+	await mode.selectOption('block');
+	await expect(unsaved(form)).toBeVisible();
+	await expect(unsaved(bypassForm(page))).toHaveCount(0);
+	await mode.selectOption('');
+	await expect(unsaved(form)).toHaveCount(0);
+
+	await mode.selectOption('proxy');
+	await nat.selectOption('full-cone');
+	await idle.fill('1.5');
+	await mode.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(idle).toBeFocused();
+	await expect(idle).toHaveAttribute('aria-invalid', 'true');
+	await expect(form.locator('#udp-idle-error')).toHaveText(
+		'Enter a whole number of seconds from 0 to 4294967295.'
+	);
+	expect(api.writes).toEqual([]);
+
+	await idle.fill(' 90 ');
+	await expect(form.locator('#udp-idle-error')).toHaveCount(0);
+	await expect(form.locator('[data-reset]')).toHaveText(['Reset', 'Reset', 'Reset']);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.writes).toEqual([
+		{
+			method: 'PUT',
+			path: '/apis/configs/udp',
+			body: { mode: 'proxy', nat: 'full-cone', idle: 90 }
+		}
+	]);
+	expect(api.udp).toEqual({ mode: 'proxy', nat: 'full-cone', idle: 90 });
+	await expect(toast(page, 'Saved and applied.')).toBeVisible();
+});
+
+test('UDP: stored settings load and resetting them sends an empty object; the form speaks Chinese', async ({
+	page,
+	api
+}) => {
+	api.udp = { mode: 'direct', nat: 'symmetric', idle: 120 };
+	await page.goto('/#/settings');
+	const form = udpForm(page);
+	await expect(form.getByLabel('UDP mode', { exact: true })).toHaveValue('direct');
+	await expect(form.getByLabel('UDP NAT', { exact: true })).toHaveValue('symmetric');
+	await expect(form.getByLabel('UDP idle timeout (s)', { exact: true })).toHaveValue('120');
+	for (const label of ['UDP mode', 'UDP NAT', 'UDP idle timeout (s)']) {
+		await form.getByRole('button', { name: `Reset ${label} to its default` }).click();
+		await expect(form.getByLabel(label, { exact: true })).toBeFocused();
+	}
+	await expect(form.getByLabel('UDP idle timeout (s)', { exact: true })).toHaveValue('60');
+	await expect(form.locator('[data-reset]')).toHaveCount(0);
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.udp).toEqual({});
+
+	await page.goto('/?lang=zh#/settings');
+	const zh = page.getByRole('form', { name: 'UDP', exact: true });
+	await expect(zh.getByLabel('UDP 模式', { exact: true }).locator('option:checked')).toHaveText(
+		'默认'
+	);
+	await expect(zh.getByLabel('UDP NAT 类型', { exact: true }).locator('option:checked')).toHaveText(
+		'自动'
+	);
+	await expect(zh.getByLabel('UDP 空闲超时（秒）', { exact: true })).toHaveValue('60');
+	await zh.getByLabel('UDP 空闲超时（秒）', { exact: true }).fill('30');
+	await expect(zh.getByRole('button', { name: '将UDP 空闲超时（秒）恢复为默认值' })).toHaveText(
+		'重置'
+	);
 });
 
 test('a refused address write keeps the draft and offers the candidate link; the retry lands', async ({

@@ -13,6 +13,8 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
+	// UDP is, once its mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.
+	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`
 }
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.
@@ -130,6 +132,25 @@ type Forward struct {
 	Way     []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
 }
 
+// UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.
+type UDP struct {
+	// Mode is where UDP goes: proxy (through Way, the default), direct (from this machine) or block.
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// NAT is full-cone (one socket per client session) or symmetric (one connection per destination); empty picks automatically.
+	NAT string `yaml:"nat,omitempty" json:"nat,omitempty"`
+	// Idle is the seconds without datagrams after which a session or destination connection ends; 0 means 60.
+	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
+}
+
+const (
+	UDPModeProxy  = "proxy"
+	UDPModeDirect = "direct"
+	UDPModeBlock  = "block"
+
+	NATFullCone  = "full-cone"
+	NATSymmetric = "symmetric"
+)
+
 // IsProxy reports whether the rule serves proxy protocols instead of forwarding to a fixed target.
 func (f Forward) IsProxy() bool { return f.Port == 0 && f.Virtual == "" }
 
@@ -152,3 +173,8 @@ type NoProxy struct {
 	FromEnv  []string `yaml:"from_env" json:"from_env"`
 	FromFile []string `yaml:"from_file" json:"from_file"`
 }
+
+// The seconds an absent or 0 idle stands for.
+const (
+	DefaultUDPIdle = 60
+)

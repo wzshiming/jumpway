@@ -52,6 +52,22 @@ A cross-platform proxy GUI client
     - [x] [Socks5](https://github.com/wzshiming/socks5)
     - [x] [Shadow Socks](https://github.com/wzshiming/shadowsocks)
 
+## SOCKS5 UDP
+
+The top-level `udp` sets how the SOCKS5 listener of every proxy rule serves UDP ASSOCIATE requests. The Settings page of the Web UI edits it and saves only the fields that differ from this machine's defaults. Every field is optional, an absent one keeps the behaviour the next items describe, and changing one restarts every proxy rule.
+
+```yaml
+udp:
+  mode: proxy         # proxy, direct or block; absent leaves the listener's own relay
+  nat: symmetric      # full-cone or symmetric; absent chooses as described below
+  idle: 60            # seconds, 60 when absent or 0
+```
+
+- With `udp.mode` absent nothing changes: the listener's SOCKS5 server relays each association from its own plain socket, not through the rule's way.
+- With `udp.mode: proxy` the association's datagrams go through the rule's way (from this machine for a rule without a way), by default as one association relayed full cone, which sends its datagrams to every destination and returns replies from any source, when the way's last hop offers UDP that can address every destination, today a SOCKS5 last hop's UDP ASSOCIATE (`socks5://` or `socks5h://`). Its control connection goes through the earlier hops like TCP, while the datagrams go straight from this machine to the proxy's UDP relay, even when the SOCKS5 hop sits behind other hops. A last hop that cannot carry UDP, such as an HTTP proxy, drops the datagrams. A rule with a way that sends some destinations directly, through the `NO_PROXY` or `ONLY_PROXY` environment variables or `no_proxy`, instead dials each destination separately by default so that each follows those lists like TCP.
+- With `udp.mode: direct` the datagrams leave from this machine without the way, and with `block` the ASSOCIATE request is refused.
+- `udp.nat: full-cone` keeps one association or socket for all of an association's destinations without consulting those lists for each destination: only the first destination follows them, and when the connection it gets is tied to that single destination, as a direct one is, the association still uses one connection per destination; `udp.nat: symmetric` uses one per destination: through a SOCKS5 way an association each, and from this machine a connected socket each. A destination's own association or socket that has gone `udp.idle` seconds without datagrams is closed at the association's next datagram; the association itself lasts as long as the client's control connection.
+
 ## License
 
 Licensed under the MIT License. See [LICENSE](https://github.com/wzshiming/jumpway/blob/master/LICENSE) for the full license text.

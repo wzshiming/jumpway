@@ -59,6 +59,12 @@ func (fake *fakeRuntime) Status() configs.Status {
 	return fake.status
 }
 
+func (fake *fakeRuntime) Defaults() configs.Defaults {
+	return configs.Defaults{
+		UDP: config.UDP{Idle: config.DefaultUDPIdle},
+	}
+}
+
 type fakeSource struct {
 	snapshot      metrics.Snapshot
 	resets        int
@@ -1251,6 +1257,69 @@ func TestNoProxy(t *testing.T) {
 	}
 }
 
+func TestTopLevelSections(t *testing.T) {
+	for _, testCase := range []struct {
+		key, seed, get, put, invalid, invalidError string
+		saved                                      func(config.Config) any
+	}{
+		{
+			key: "udp", seed: "nat: symmetric", get: `{"nat":"symmetric"}`, put: `{"mode":"direct","idle":30}`,
+			invalid: `{"mode":"auto"}`, invalidError: `udp.mode "auto" is unknown`,
+			saved: func(conf config.Config) any { return conf.UDP },
+		},
+	} {
+		t.Run(testCase.key, func(t *testing.T) {
+			handler, fake, store, _ := setupConfigAPI(t)
+			if err := store.SaveRaw([]byte(testConfigYAML + testCase.key + ":\n  " + testCase.seed + "\n")); err != nil {
+				t.Fatal(err)
+			}
+			path := "/apis/configs/" + testCase.key
+			response := requestAPI(t, handler, http.MethodGet, path, "", http.StatusOK)
+			if got := strings.TrimSpace(response.Body.String()); got != testCase.get {
+				t.Fatalf("GET = %s, want the seeded %s", got, testCase.get)
+			}
+			requestAPI(t, handler, http.MethodPut, path, testCase.put, http.StatusOK)
+			if fake.reloads != 1 {
+				t.Fatalf("reloads = %d, want 1", fake.reloads)
+			}
+			conf, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved, err := json.Marshal(testCase.saved(*conf)); err != nil || string(saved) != testCase.put {
+				t.Fatalf("saved %s = %s, %v; want the replaced settings %s", testCase.key, saved, err, testCase.put)
+			}
+			if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+				t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+			}
+			response = requestAPI(t, handler, http.MethodPut, path, testCase.invalid, http.StatusBadRequest)
+			if !strings.Contains(response.Body.String(), testCase.invalidError) || fake.reloads != 1 {
+				t.Fatalf("invalid %s = %q with %d reloads, want the validation error and no reload", testCase.key, response.Body.String(), fake.reloads)
+			}
+			requestAPI(t, handler, http.MethodPut, path, `{}`, http.StatusOK)
+			raw, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), testCase.key+":") {
+				t.Fatalf("config.yaml after clearing %s = %q, want no %s key", testCase.key, raw, testCase.key)
+			}
+		})
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
+	want := `{"udp":{"idle":60}}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Fatalf("defaults = %s, want %s", got, want)
+	}
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+}
+
 func TestIPLocation(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/ip-location", "", http.StatusOK)
@@ -1297,6 +1366,7 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "/web-ui", wantError: "web_ui is nil"},
 		{target: "/no-proxy", wantError: "no-proxy is nil"},
 		{target: "/ip-location", wantError: "ip-location is nil"},
+		{target: "/udp", wantError: "udp is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)

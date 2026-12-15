@@ -1,12 +1,14 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+	defaultsFixture,
 	geoSourcesFixture,
 	ipLocationFixture,
 	noProxyFixture,
 	rawFixture,
 	snapshotFixture,
 	statusFixture,
+	udpFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
@@ -14,9 +16,9 @@ import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
 import { status } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, IPLocation, NoProxy, RawConfig } from '../lib/types';
+import type { Address, Defaults, IPLocation, NoProxy, RawConfig, UDP } from '../lib/types';
 
-// Settings (web UI address + no-proxy) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy and UDP) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -32,6 +34,8 @@ let calls: Call[];
 let webUI: Address;
 let noProxy: NoProxy;
 let ipLocation: IPLocation;
+let udp: UDP;
+let defaults: Defaults;
 let raw: RawConfig;
 let statusAddress: string;
 let statusRunning: boolean;
@@ -93,6 +97,12 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(noProxy);
 			noProxy = body as NoProxy;
 			return answer();
+		case '/apis/configs/udp':
+			if (method === 'GET') return json(udp);
+			udp = body as UDP;
+			return answer();
+		case '/apis/configs/defaults':
+			return json(defaults);
 		case '/apis/configs/ip-location':
 			if (method === 'GET') return json(ipLocation);
 			ipLocation = body as IPLocation;
@@ -112,6 +122,8 @@ function stubApi() {
 	webUI = structuredClone(webUIFixture);
 	noProxy = structuredClone(noProxyFixture);
 	ipLocation = structuredClone(ipLocationFixture);
+	udp = structuredClone(udpFixture);
+	defaults = structuredClone(defaultsFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
 	statusRunning = true;
@@ -171,6 +183,9 @@ const button = (name: string, root: ParentNode = target) =>
 
 const addressForm = () => target.querySelector('form[aria-labelledby="web-ui-heading"]')!;
 const bypassForm = () => target.querySelector('form[aria-labelledby="no-proxy-heading"]')!;
+const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]')!;
+const resetButtons = (root: ParentNode) =>
+	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 const badge = (root: ParentNode) =>
 	root.querySelector('[role="status"]')?.textContent?.trim() ?? null;
 const alerts = () =>
@@ -384,6 +399,70 @@ test('port 70000 is rejected before any request; an unfocused Ctrl+S saves the o
 		'PUT /apis/configs/no-proxy'
 	]);
 	expect((writes()[0].body as NoProxy).from_env).toEqual(['NO_PROXY']);
+});
+
+test('UDP: stored settings load into their own form, which validates the idle, saves alone and is the only dirty form an unfocused Ctrl+S saves', async () => {
+	udp = { nat: 'symmetric', idle: 120 };
+	await render('#/settings');
+	const mode = target.querySelector<HTMLSelectElement>('#udp-mode')!;
+	const nat = target.querySelector<HTMLSelectElement>('#udp-nat')!;
+	expect(mode.value).toBe('');
+	expect(nat.value).toBe('symmetric');
+	expect(field('udp-idle').value).toBe('120');
+	expect(badge(udpForm())).toBeNull();
+	expect(udpForm().getAttribute('aria-describedby')).toBe('udp-scope');
+
+	type('udp-idle', 'x');
+	expect(badge(udpForm())).toBe('Unsaved changes');
+	expect(badge(bypassForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', udpForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('udp-idle').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('udp-idle'));
+
+	type('udp-idle', '');
+	mode.value = 'direct';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/udp', body: { mode: 'direct', nat: 'symmetric' } }
+	]);
+	expect(udp).toEqual({ mode: 'direct', nat: 'symmetric' });
+	expect(badge(udpForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+});
+
+test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
+	await render('#/settings');
+	expect(field('udp-idle').value).toBe('60');
+	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
+
+	type('udp-idle', '90');
+	expect(resetButtons(udpForm())).toEqual(['Reset UDP idle timeout (s) to its default']);
+	expect(badge(udpForm())).toBe('Unsaved changes');
+	click(button('Reset UDP idle timeout (s) to its default', udpForm()));
+	await settle();
+	expect(field('udp-idle').value).toBe('60');
+	expect(document.activeElement).toBe(field('udp-idle'));
+	expect(resetButtons(udpForm())).toEqual([]);
+	expect(badge(udpForm())).toBeNull();
+
+	// The default typed back is no change either, and saving leaves it unset.
+	type('udp-idle', '30');
+	click(button('Save & Apply', udpForm()));
+	await settle();
+	type('udp-idle', '60');
+	click(button('Save & Apply', udpForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/udp', body: { idle: 30 } },
+		{ method: 'PUT', url: '/apis/configs/udp', body: {} }
+	]);
+	expect(udp).toEqual({});
 });
 
 test('a changed port shows a persistent moved link keeping ?lang= and the hash; status failures do not replace it', async () => {
@@ -789,14 +868,14 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(3);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(4);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(3);
+	expect(target.querySelectorAll('main form')).toHaveLength(4);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {

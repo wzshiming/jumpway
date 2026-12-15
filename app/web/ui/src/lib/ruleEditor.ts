@@ -93,6 +93,9 @@ const hopsFrom = (way: Rule['listen']['way']): HopDraft[] =>
 
 const kindOf = (virtual: string | undefined): EndpointKind => (virtual ? 'virtual' : 'address');
 
+// 0 means the default, so it drafts as the empty field.
+export const idleText = (idle: number | undefined): string => (idle ? text(idle) : '');
+
 // An empty stored list means the legacy set; a stored ss entry may still take the flat cipher.
 function protocolsFrom(listen: Listen): ProtocolDraft[] {
 	const stored = list(listen.protocols);
@@ -193,6 +196,14 @@ function parsePort(value: string, minimum: 0 | 1): number | null {
 	const port = Number(trimmed);
 	if (!trimmed || !Number.isInteger(port) || port < minimum || port > 65535) return null;
 	return port;
+}
+
+// Whole seconds, stored as a uint32; empty is 0, the default.
+export function parseIdle(value: string): number | null {
+	const trimmed = value.trim();
+	if (!trimmed) return 0;
+	const idle = Number(trimmed);
+	return /^\d+$/.test(trimmed) && idle <= 0xffffffff ? idle : null;
 }
 
 function parseChannel(value: string): string | null {

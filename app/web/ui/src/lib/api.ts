@@ -2,6 +2,7 @@ import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
 import type {
 	Address,
+	Defaults,
 	GeoResult,
 	GeoDatabaseStatus,
 	GeoSources,
@@ -11,7 +12,8 @@ import type {
 	RawConfig,
 	Rule,
 	Snapshot,
-	Status
+	Status,
+	UDP
 } from './types';
 
 // Mirrors configs.SavedPrefix: the config was written, only the reload failed.
@@ -128,6 +130,10 @@ export const configsApi = {
 		request<IPLocation>(CONFIGS + '/ip-location', { signal }),
 	updateIPLocation: (ipLocation: IPLocation, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/ip-location', { method: 'PUT', body: ipLocation, signal }),
+	getUDP: (signal?: AbortSignal) => request<UDP>(CONFIGS + '/udp', { signal }),
+	updateUDP: (udp: UDP, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/udp', { method: 'PUT', body: udp, signal }),
+	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
 	getRaw: (signal?: AbortSignal) => request<RawConfig>(CONFIGS + '/raw', { signal }),
 	updateRaw: (raw: RawConfig, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/raw', { method: 'PUT', body: raw, signal }),
