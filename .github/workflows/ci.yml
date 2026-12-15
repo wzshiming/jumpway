@@ -55,6 +55,7 @@ jobs:
       if: ${{ !cancelled() && runner.os == 'Linux' }}
       run: |
         make -C app/web generate
+        git add --intent-to-add .
         git diff --exit-code || { echo "::error::run make -C app/web generate and commit the result"; exit 1; }
 
     - name: Build tray e2e
