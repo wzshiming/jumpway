@@ -102,7 +102,7 @@ export const zh = {
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',
 	'ipFamily.ipv6': '仅 IPv6（禁用 IPv4）',
 	ipFamilyHelp:
-		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；使用 DNS over TCP 时应答也会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。',
+		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；无论哪种 DNS 模式，应答都会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
 	udpScope:
 		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
 	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
@@ -145,6 +145,8 @@ export const zh = {
 	explainRoutes: '{count} 条路由',
 	explainNone: '无。',
 	explainProcess: '由 JumpWay 判定',
+	explainFamilyRefused:
+		'由于 IP 设置只保留 {kept}，在所有规则之前，JumpWay 会立即拒绝捕获到的每个 {refused} 连接和 UDP 流（DNS 的 53 端口除外），DNS 应答中的 {refused} 地址也会被去掉。',
 	explainProcessHint:
 		'由 JumpWay 进程内的 netflow rule 按顺序匹配，第一条匹配的规则决定连接的去向。',
 	explainColumnRule: '规则',

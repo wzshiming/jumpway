@@ -103,7 +103,7 @@ export const en = {
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
 	'ipFamily.ipv6': 'IPv6 only (disable IPv4)',
 	ipFamilyHelp:
-		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and with DNS over TCP the answers lose its addresses. DNS queries (port 53) are never refused.',
+		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses, in either DNS mode. DNS queries (port 53) are never refused. The DNS server and the TUN addresses must keep an address of the family used.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
 	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
@@ -147,6 +147,8 @@ export const en = {
 	explainRoutes: '{count} routes',
 	explainNone: 'None.',
 	explainProcess: 'Decided by JumpWay',
+	explainFamilyRefused:
+		'Before any rule, JumpWay refuses every captured {refused} connection and UDP flow at once, all but DNS (port 53), as the IP settings keep {kept} alone; DNS answers lose the {refused} addresses.',
 	explainProcessHint:
 		'Matched in order by netflow rule in JumpWay; the first that matches a flow decides.',
 	explainColumnRule: 'Rule',
