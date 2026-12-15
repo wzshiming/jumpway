@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One job per OS runs vet, the unit tests and both privileged capture e2e runs, so Go is set up once and the race build is reused.
   go:
     name: go (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -21,7 +22,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    timeout-minutes: 15
+    timeout-minutes: 25
+    env:
+      EXE: ${{ matrix.os == 'windows-latest' && '.exe' || '' }}
+      # The Windows runner already runs elevated; elsewhere the e2e binary runs as root, so no run ever prompts.
+      SUDO: ${{ matrix.os != 'windows-latest' && 'sudo -n' || '' }}
     steps:
     - uses: actions/checkout@v4
 
@@ -30,16 +35,70 @@ jobs:
       with:
         go-version-file: go.mod
 
+    # No file is excluded by the e2e tag, so this vets all `go vet ./...` does plus the e2e tests.
     - name: Vet
-      run: go vet ./...
+      run: go vet -tags e2e ./...
 
+    # The steps below run even when an earlier one failed, so one run reports every failure.
     - name: Test
+      if: ${{ !cancelled() }}
       run: go test ./... -race -count=1
 
     - name: Build
+      if: ${{ !cancelled() }}
       env:
         CGO_ENABLED: "0"
       run: go build ./...
+
+    - name: Build tray e2e
+      id: e2e
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test$EXE" ./engine
+
+    - name: Tray TUN capture
+      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        $SUDO env JUMPWAY_TUN_E2E=1 "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 6m -test.run '^TestE2E' | tee "$RUNNER_TEMP/tun-e2e.log"
+        for test in TestE2ETrayTUNCaptureThroughRule TestE2ETrayTUNUDPThroughRule; do
+          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tun-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
+        done
+
+    # A redirected connection arrives as inbound traffic from the address of its destination, which the runner's firewall would drop.
+    - name: Disable the firewall (Windows)
+      if: ${{ !cancelled() && steps.e2e.outcome == 'success' && runner.os == 'Windows' }}
+      shell: pwsh
+      run: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
+
+    # The capture runs in the test process with no prompt, its flows and sockets still relayed as from a child with administrator privileges.
+    - name: Tray TPROXY capture
+      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        $SUDO env JUMPWAY_TPROXY_E2E=1 "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 6m -test.run '^TestE2ETrayTPROXY' | tee "$RUNNER_TEMP/tproxy-e2e.log"
+        for test in TestE2ETrayTPROXYCaptureThroughRule TestE2ETrayTPROXYUDPThroughRule; do
+          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tproxy-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
+        done
+
+    - name: Network state
+      if: ${{ failure() && runner.os != 'Windows' }}
+      run: |
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          ip addr; ip route; ip -6 route; ip rule
+          sudo iptables-save || true; sudo nft list ruleset || true
+        else
+          ifconfig; netstat -rn; sudo pfctl -s all || true
+        fi
+
+    - name: Network state (Windows)
+      if: ${{ failure() && runner.os == 'Windows' }}
+      shell: pwsh
+      run: |
+        route print
+        ipconfig /all
 
   web-ui:
     runs-on: ubuntu-latest
@@ -76,7 +135,12 @@ jobs:
       run: pnpm exec playwright install --with-deps chromium
 
     - name: E2E tests
-      run: pnpm exec playwright test --project=chromium --workers=1
+      run: pnpm exec playwright test --project=chromium --workers=100% --grep-invert @screenshots
+
+    # Chromium fails to capture tall full-page screenshots while other tests compete for the runner, so these run alone.
+    - name: E2E screenshots
+      if: ${{ !cancelled() }}
+      run: pnpm exec playwright test --project=chromium --workers=1 --grep @screenshots
 
     - name: Build
       run: pnpm build:dist
@@ -93,117 +157,3 @@ jobs:
         retention-days: 7
         if-no-files-found: ignore
 
-  tun-e2e:
-    name: tun e2e (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    timeout-minutes: 20
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
-
-    - name: Vet tray e2e
-      run: go vet -tags e2e ./engine
-
-    - name: Build tray e2e
-      if: runner.os != 'Windows'
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./engine
-
-    - name: Tray capture (root)
-      if: runner.os != 'Windows'
-      run: |
-        set -o pipefail
-        sudo -n env JUMPWAY_TUN_E2E=1 "$RUNNER_TEMP/tray-e2e.test" -test.v -test.timeout 6m -test.run '^TestE2E' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETrayTUNCaptureThroughRule TestE2ETrayTUNUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
-        done
-
-    - name: Build tray e2e (Windows)
-      if: runner.os == 'Windows'
-      shell: bash
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./engine
-
-    - name: Tray capture (Windows, elevated)
-      if: runner.os == 'Windows'
-      shell: bash
-      run: |
-        set -o pipefail
-        JUMPWAY_TUN_E2E=1 "$RUNNER_TEMP/tray-e2e.test.exe" -test.v -test.timeout 6m -test.run '^TestE2E' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETrayTUNCaptureThroughRule TestE2ETrayTUNUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
-        done
-
-    - name: Network state
-      if: always() && runner.os != 'Windows'
-      run: |
-        if [ "$RUNNER_OS" = "Linux" ]; then ip addr; ip route; ip -6 route; else ifconfig; netstat -rn; fi
-
-    - name: Network state (Windows)
-      if: always() && runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        route print
-        ipconfig /all
-
-  tproxy-e2e:
-    name: tproxy e2e (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    timeout-minutes: 20
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: go.mod
-
-    - name: Build tray e2e
-      if: runner.os != 'Windows'
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./engine
-
-    # Run as root, the capture runs in the test process with no prompt, its flows and sockets still relayed as from a child with administrator privileges.
-    - name: Tray TPROXY capture (root)
-      if: runner.os != 'Windows'
-      run: |
-        set -o pipefail
-        sudo -n env JUMPWAY_TPROXY_E2E=1 "$RUNNER_TEMP/tray-e2e.test" -test.v -test.timeout 6m -test.run '^TestE2ETrayTPROXY' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETrayTPROXYCaptureThroughRule TestE2ETrayTPROXYUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
-        done
-
-    # A redirected connection arrives as inbound traffic from the address of its destination, which the runner's firewall would drop.
-    - name: Disable the firewall (Windows)
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
-
-    - name: Build tray e2e (Windows)
-      if: runner.os == 'Windows'
-      shell: bash
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./engine
-
-    - name: Tray TPROXY capture (Windows, elevated)
-      if: runner.os == 'Windows'
-      shell: bash
-      run: |
-        set -o pipefail
-        JUMPWAY_TPROXY_E2E=1 "$RUNNER_TEMP/tray-e2e.test.exe" -test.v -test.timeout 6m -test.run '^TestE2ETrayTPROXY' | tee "$RUNNER_TEMP/tray-e2e.log"
-        for test in TestE2ETrayTPROXYCaptureThroughRule TestE2ETrayTPROXYUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
-        done
-
-    - name: Packet filter state
-      if: always() && runner.os != 'Windows'
-      run: |
-        if [ "$RUNNER_OS" = "Linux" ]; then sudo iptables-save || true; sudo nft list ruleset || true; ip rule; else sudo pfctl -s all || true; netstat -rn; fi

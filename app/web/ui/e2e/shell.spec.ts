@@ -1202,7 +1202,7 @@ test.describe('application shell', () => {
 	}
 });
 
-test.describe('screenshots', () => {
+test.describe('screenshots', { tag: '@screenshots' }, () => {
 	// Viewport shots: the shell is the viewport, so a "full page" is what the user sees.
 	const shoot = async (page: Page, name: string) => {
 		const path = test.info().outputPath(name + '.png');
