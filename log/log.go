@@ -14,7 +14,7 @@ import (
 
 var (
 	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
-	mut    sync.RWMutex
+	mu     sync.RWMutex
 	// noAlerts keeps errors out of desktop alerts, as a service with no desktop must.
 	noAlerts bool
 	// file is the file Redirect logs to, nil while logging to stderr.
@@ -44,8 +44,8 @@ func RedirectDir(dir string) (string, error) {
 
 // DisableAlerts keeps every later error out of desktop alerts; they are only logged.
 func DisableAlerts() {
-	mut.Lock()
-	defer mut.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
 	noAlerts = true
 }
 
@@ -55,11 +55,11 @@ func Redirect(logfile string) error {
 		return err
 	}
 
-	mut.Lock()
-	defer mut.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
 
 	if file != nil {
-		file.Close()
+		_ = file.Close()
 	}
 	file = f
 	logger = slog.New(slog.NewTextHandler(f, nil))
@@ -68,8 +68,8 @@ func Redirect(logfile string) error {
 
 // Close closes the file Redirect logs to, if any, and logs to stderr again.
 func Close() error {
-	mut.Lock()
-	defer mut.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
 
 	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if file == nil {
@@ -80,9 +80,9 @@ func Close() error {
 	return err
 }
 
-func Error(err error, msg string, keysAndValues ...interface{}) {
-	mut.RLock()
-	defer mut.RUnlock()
+func Error(err error, msg string, keysAndValues ...any) {
+	mu.RLock()
+	defer mu.RUnlock()
 
 	logger.Error(msg, append([]any{"err", err}, keysAndValues...)...)
 	if noAlerts {
@@ -98,16 +98,16 @@ func Error(err error, msg string, keysAndValues ...interface{}) {
 	}
 }
 
-func Warn(msg string, keysAndValues ...interface{}) {
-	mut.RLock()
-	defer mut.RUnlock()
+func Warn(msg string, keysAndValues ...any) {
+	mu.RLock()
+	defer mu.RUnlock()
 
 	logger.Warn(msg, keysAndValues...)
 }
 
-func Info(msg string, keysAndValues ...interface{}) {
-	mut.RLock()
-	defer mut.RUnlock()
+func Info(msg string, keysAndValues ...any) {
+	mu.RLock()
+	defer mu.RUnlock()
 
 	logger.Info(msg, keysAndValues...)
 }
