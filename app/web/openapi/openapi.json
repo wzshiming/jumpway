@@ -100,6 +100,61 @@
     }
    }
   },
+  "/configs/capture": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it",
+    "description": "GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it\n\n\n#route:\"GET /capture\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Capture"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off",
+    "description": "UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off\n\n\n#route:\"PUT /capture\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/capture_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/defaults": {
    "get": {
     "tags": [
@@ -1124,6 +1179,34 @@
     },
     "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
    },
+   "Capture": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "type": "string",
+      "description": "Mode is tun or tproxy; empty turns both entries off.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule names the rule that carries the entry; it is set exactly when Mode is.\n"
+     }
+    },
+    "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\n"
+   },
+   "Capture.1": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "type": "string",
+      "description": "Mode is tun or tproxy; empty turns both entries off.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule names the rule that carries the entry; it is set exactly when Mode is.\n"
+     }
+    },
+    "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\n"
+   },
    "Config": {
     "required": [
      "web_ui",
@@ -1133,6 +1216,14 @@
     ],
     "type": "object",
     "properties": {
+     "capture": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Capture.1"
+       }
+      ],
+      "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\nCapture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.\n"
+     },
      "dns": {
       "allOf": [
        {
@@ -2443,7 +2534,7 @@
       "type": "boolean"
      }
     },
-    "description": "Status is what the web UI shows about the running app: the web UI listener and every enabled rule.\n"
+    "description": "Status is what the user interfaces show about the running app: the web UI listener and every enabled rule.\n"
    },
    "Status.1": {
     "enum": [
@@ -2823,6 +2914,16 @@
      }
     }
    },
+   "capture_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Capture"
+      }
+     }
+    }
+   },
    "conf_body": {
     "description": "Response code is 200",
     "content": {
@@ -3099,6 +3200,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Address"
+      }
+     }
+    }
+   },
+   "capture_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Capture"
       }
      }
     }

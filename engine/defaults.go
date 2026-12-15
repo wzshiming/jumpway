@@ -1,19 +1,19 @@
-package tray
+package engine
 
 import (
 	"runtime"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/tproxy"
 )
 
 // Defaults reports what the absent fields of the global options stand for here, as the TUN and TPROXY entries apply them.
-func (a *App) Defaults() configs.Defaults {
+func (a *Engine) Defaults() api.Defaults {
 	return defaults(runtime.GOOS)
 }
 
-func defaults(goos string) configs.Defaults {
+func defaults(goos string) api.Defaults {
 	device := tunConfig(nil, config.TUN{})
 	addresses := make([]string, 0, len(device.Addresses))
 	for _, address := range device.Addresses {
@@ -24,7 +24,7 @@ func defaults(goos string) configs.Defaults {
 		// macOS ignores the name and picks a utunN.
 		name = ""
 	}
-	return configs.Defaults{
+	return api.Defaults{
 		UDP: config.UDP{Idle: config.DefaultUDPIdle},
 		DNS: config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
 		TUN: config.TUN{

@@ -18,7 +18,19 @@ var (
 	logDirectory string
 )
 
-func newDaemon() (service.Service, error) {
+// HeadlessCommand is the command line argument that runs JumpWay without a tray: the runtime and its web UI.
+const HeadlessCommand = "headless"
+
+// serviceArguments are the arguments the OS service runs JumpWay with: headless, but on macOS, where it is a login item
+// of the user's desktop session and runs the tray.
+func serviceArguments(goos string) []string {
+	if goos == "darwin" {
+		return nil
+	}
+	return []string{HeadlessCommand}
+}
+
+func serviceConfig() *service.Config {
 	option := service.KeyValue{
 		"UserService": runtime.GOOS == "darwin",
 		"RunAtLoad":   true,
@@ -28,13 +40,41 @@ func newDaemon() (service.Service, error) {
 		logDirectory = filepath.Join(dir, "logs")
 		option["LogDirectory"] = logDirectory
 	}
-	// nil Interface: this handle only controls the OS service, Run is never called.
-	return service.New(nil, &service.Config{
+	return &service.Config{
 		Name:        jumpway.AppName,
 		DisplayName: jumpway.AppName,
 		Description: jumpway.AppDescription,
+		Arguments:   serviceArguments(runtime.GOOS),
 		Option:      option,
-	})
+	}
+}
+
+func newDaemon() (service.Service, error) {
+	// nil Interface: this handle only controls the OS service, Run is never called.
+	return service.New(nil, serviceConfig())
+}
+
+// program runs start and stop as the OS service's program.
+type program struct {
+	start func() error
+	stop  func()
+}
+
+func (p program) Start(service.Service) error { return p.start() }
+
+func (p program) Stop(service.Service) error {
+	p.stop()
+	return nil
+}
+
+// Run calls start, then stop when the OS service manager stops the service or, run from a terminal, on an interrupt
+// or termination signal. start must not block.
+func Run(start func() error, stop func()) error {
+	svc, err := service.New(program{start: start, stop: stop}, serviceConfig())
+	if err != nil {
+		return err
+	}
+	return svc.Run()
 }
 
 func lookup() (service.Service, service.Status, error) {

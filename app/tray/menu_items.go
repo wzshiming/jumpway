@@ -34,15 +34,13 @@ func (a *App) itemEditConfig(menu *systray.Menu) {
 }
 
 func (a *App) itemReloadConfig(menu *systray.Menu) {
-	menu.Add(i18n.ReloadConfig(), func() {
-		a.do(func() { _ = a.reload() })
-	})
+	menu.Add(i18n.ReloadConfig(), a.engine.ReloadAsync)
 }
 
 func (a *App) itemView(menu *systray.Menu) {
 	menu.Add(i18n.WebUI(), func() {
 		a.do(func() {
-			err := browser.OpenURL(a.webURL())
+			err := browser.OpenURL(a.engine.WebURL())
 			if err != nil {
 				log.Error(err, i18n.WebUI())
 			}

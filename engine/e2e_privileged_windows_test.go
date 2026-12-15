@@ -1,6 +1,6 @@
 //go:build e2e && windows
 
-package tray
+package engine
 
 import "golang.org/x/sys/windows"
 

@@ -110,11 +110,11 @@ jobs:
         go-version-file: go.mod
 
     - name: Vet tray e2e
-      run: go vet -tags e2e ./app/tray
+      run: go vet -tags e2e ./engine
 
     - name: Build tray e2e
       if: runner.os != 'Windows'
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./app/tray
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./engine
 
     - name: Tray capture (root)
       if: runner.os != 'Windows'
@@ -128,7 +128,7 @@ jobs:
     - name: Build tray e2e (Windows)
       if: runner.os == 'Windows'
       shell: bash
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./app/tray
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./engine
 
     - name: Tray capture (Windows, elevated)
       if: runner.os == 'Windows'
@@ -170,7 +170,7 @@ jobs:
 
     - name: Build tray e2e
       if: runner.os != 'Windows'
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./app/tray
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./engine
 
     # Run as root, the capture runs in the test process with no prompt, its flows and sockets still relayed as from a child with administrator privileges.
     - name: Tray TPROXY capture (root)
@@ -191,7 +191,7 @@ jobs:
     - name: Build tray e2e (Windows)
       if: runner.os == 'Windows'
       shell: bash
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./app/tray
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./engine
 
     - name: Tray TPROXY capture (Windows, elevated)
       if: runner.os == 'Windows'

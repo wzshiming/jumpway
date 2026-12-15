@@ -3,7 +3,9 @@ package log
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/i18n"
@@ -13,7 +15,28 @@ import (
 var (
 	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	mut    sync.RWMutex
+	// noAlerts keeps errors out of desktop alerts, as a service with no desktop must.
+	noAlerts bool
 )
+
+// RedirectDir creates dir and logs to a new file in it named after the current time, which it returns.
+func RedirectDir(dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	logfile := filepath.Join(dir, time.Now().Format("2006_01_02_15_04_05")+".log")
+	if err := Redirect(logfile); err != nil {
+		return "", err
+	}
+	return logfile, nil
+}
+
+// DisableAlerts keeps every later error out of desktop alerts; they are only logged.
+func DisableAlerts() {
+	mut.Lock()
+	defer mut.Unlock()
+	noAlerts = true
+}
 
 func Redirect(logfile string) error {
 	f, err := os.OpenFile(logfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
@@ -33,6 +56,9 @@ func Error(err error, msg string, keysAndValues ...interface{}) {
 	defer mut.RUnlock()
 
 	logger.Error(msg, append([]any{"err", err}, keysAndValues...)...)
+	if noAlerts {
+		return
+	}
 	var detail string
 	if err != nil {
 		detail = err.Error()

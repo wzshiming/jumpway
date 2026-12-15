@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"context"
@@ -89,7 +89,7 @@ func (d *downloadTransport) close() {
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
 // its chain only when the rule's forward way or the no-proxy list changed.
-func (a *App) configureGeoDownload(conf *config.Config, policy exit) error {
+func (a *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
 	rule, ok := conf.DownloadRule()
 	rs := a.metrics.Rule(rule.Name)
 	key := ""

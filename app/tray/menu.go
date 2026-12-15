@@ -1,11 +1,11 @@
 package tray
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/gogpu/systray"
+	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 )
@@ -41,65 +41,62 @@ type ruleMenuEntry struct {
 	localProxy bool
 }
 
-func menuModel(rules []ruleState) []ruleMenuEntry {
+func menuModel(rules []engine.Rule) []ruleMenuEntry {
 	entries := make([]ruleMenuEntry, 0, len(rules))
 	for _, rule := range rules {
-		address := rule.displayAddress()
+		address := rule.DisplayAddress()
 		state := i18n.Stopped()
-		if rule.running {
+		if rule.Running {
 			state = i18n.Running()
-		} else if rule.attempt > 0 {
-			state = i18n.Retrying(rule.attempt)
+		} else if rule.Attempt > 0 {
+			state = i18n.Retrying(rule.Attempt)
 		}
-		status := rule.name + " \u00b7 " + address
-		if rule.target != "" {
-			status += " \u2192 " + rule.target
+		status := rule.Name + " \u00b7 " + address
+		if rule.Target != "" {
+			status += " \u2192 " + rule.Target
 		}
 		status += " \u00b7 " + state
-		if rule.remote {
+		if rule.Remote {
 			status += " \u00b7 " + i18n.Remote()
 		}
 		entries = append(entries, ruleMenuEntry{
-			name:       rule.name,
+			name:       rule.Name,
 			address:    address,
-			label:      rule.name + " (" + address + ")",
+			label:      rule.Name + " (" + address + ")",
 			status:     status,
-			localProxy: rule.localProxy(),
+			localProxy: rule.LocalProxy(),
 		})
 	}
 	return entries
 }
 
 func (a *App) menuSnapshot() menuSnapshot {
+	state := a.snapshot()
 	a.mu.Lock()
-	rules := make([]ruleState, len(a.rules))
-	for index, rule := range a.rules {
-		rules[index] = *rule
-	}
-	address, webErr, lastErr := a.webAddress, a.webErr, a.lastErr
-	selected, tun, tproxy, items := a.systemProxyRule, a.tunRule, a.tproxyRule, a.menuItems
+	items := a.menuItems
 	a.mu.Unlock()
-	if lastErr != nil {
-		address = lastErr.Error()
-	} else if webErr != nil {
-		address = webErr.Error()
+	address := state.WebAddress
+	if state.LastErr != nil {
+		address = state.LastErr.Error()
+	} else if state.WebErr != nil {
+		address = state.WebErr.Error()
 	}
 	mode := i18n.ManualProxy()
-	if selected != "" {
+	if state.SystemProxyRule != "" {
 		mode = i18n.SystemProxy()
 	}
 	var tunRules []string
-	for _, rule := range rules {
-		if rule.tunCapable() {
-			tunRules = append(tunRules, rule.name)
+	for _, rule := range state.Rules {
+		if rule.TUNCapable() {
+			tunRules = append(tunRules, rule.Name)
 		}
 	}
 	return menuSnapshot{
 		web:      i18n.WebUI() + " \u00b7 " + address + " \u00b7 " + mode,
-		rules:    menuModel(rules),
-		selected: selected,
-		tun:      tun,
-		tproxy:   tproxy,
+		rules:    menuModel(state.Rules),
+		selected: state.SystemProxyRule,
+		tun:      state.TUNRule,
+		tproxy:   state.TPROXYRule,
 		tunRules: tunRules,
 		items:    items,
 	}
@@ -132,14 +129,14 @@ func (a *App) buildMenu() *systray.Menu {
 
 	proxies, exports := systray.NewMenu(), systray.NewMenu()
 	items.manual = proxies.AddCheckbox(i18n.ManualProxy(), selected == "", func() {
-		a.do(func() { a.selectSystemProxy("") })
+		a.engine.SelectSystemProxy("")
 	})
 	for _, rule := range snapshot.rules {
 		if !rule.localProxy {
 			continue
 		}
 		items.proxies[rule.name] = proxies.AddCheckbox(rule.label, selected == rule.name, func() {
-			a.do(func() { a.selectSystemProxy(rule.name) })
+			a.engine.SelectSystemProxy(rule.name)
 		})
 		items.exports[rule.name] = a.addExportCommands(exports, rule)
 	}
@@ -149,15 +146,11 @@ func (a *App) buildMenu() *systray.Menu {
 	}
 	menu.AddSubmenu(i18n.SystemProxy(), proxies)
 
-	if tunSupported {
-		items.tunOff = addCaptureMenu(menu, i18n.TUN(), snapshot.listed(snapshot.tun), snapshot.tunRules, items.tun, func(name string) {
-			a.do(func() { a.selectTUN(name) })
-		})
+	if tunSupported() {
+		items.tunOff = addCaptureMenu(menu, i18n.TUN(), snapshot.listed(snapshot.tun), snapshot.tunRules, items.tun, a.engine.SelectTUN)
 	}
-	if tproxySupported {
-		items.tproxyOff = addCaptureMenu(menu, i18n.TPROXY(), snapshot.listed(snapshot.tproxy), snapshot.tunRules, items.tproxy, func(name string) {
-			a.do(func() { a.selectTPROXY(name) })
-		})
+	if tproxySupported() {
+		items.tproxyOff = addCaptureMenu(menu, i18n.TPROXY(), snapshot.listed(snapshot.tproxy), snapshot.tunRules, items.tproxy, a.engine.SelectTPROXY)
 	}
 	menu.AddSubmenu(i18n.ExportCommand(), exports)
 	menu.AddSeparator()
@@ -181,7 +174,6 @@ func (a *App) rebuildMenu() error {
 	if a.tray == nil {
 		return nil
 	}
-	a.restoreSystemProxy()
 	a.mu.Lock()
 	previous := a.menuItems
 	a.mu.Unlock()
@@ -195,7 +187,6 @@ func (a *App) rebuildMenu() error {
 	a.mu.Lock()
 	// The installed menu stays; keep routing status updates to its items.
 	a.menuItems = previous
-	a.lastErr = errors.Join(a.lastErr, err)
 	a.mu.Unlock()
 	return err
 }
@@ -236,6 +227,12 @@ func (a *App) updateStatus() {
 	checkCapture(items.tunOff, items.tun, snapshot.listed(snapshot.tun))
 	checkCapture(items.tproxyOff, items.tproxy, snapshot.listed(snapshot.tproxy))
 }
+
+// tunSupported and tproxySupported report whether this platform offers the TUN and the TPROXY entries.
+var (
+	tunSupported    = engine.TUNSupported
+	tproxySupported = engine.TPROXYSupported
+)
 
 // listed is name when it is a rule the capture entries offer, else empty.
 func (s menuSnapshot) listed(name string) string {

@@ -45,6 +45,9 @@ func Validate(conf *Config) error {
 	if err := validateTPROXY("tproxy", conf.TPROXY); err != nil {
 		return err
 	}
+	if err := validateCapture("capture", conf.Capture); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := make(map[string]string, len(conf.Rules))
 	for ruleIndex, rule := range conf.Rules {
@@ -377,4 +380,22 @@ func ParseNetwork(entry string) (netip.Prefix, error) {
 		return netip.Prefix{}, err
 	}
 	return prefix.Masked(), nil
+}
+
+// validateCapture checks the capture selection; the rule it names need not exist, as one that cannot carry the entry turns it off.
+func validateCapture(prefix string, capture Capture) error {
+	switch capture.Mode {
+	case "":
+		if capture.Rule != "" {
+			return fmt.Errorf("%s.rule is set but mode is empty", prefix)
+		}
+		return nil
+	case CaptureTUN, CaptureTPROXY:
+	default:
+		return fmt.Errorf("%s.mode %q is unknown (tun or tproxy)", prefix, capture.Mode)
+	}
+	if strings.TrimSpace(capture.Rule) == "" {
+		return fmt.Errorf("%s.rule is empty", prefix)
+	}
+	return nil
 }

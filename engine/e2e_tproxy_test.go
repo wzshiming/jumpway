@@ -1,6 +1,6 @@
 //go:build e2e && (darwin || linux || windows)
 
-package tray
+package engine
 
 import (
 	"context"
@@ -15,8 +15,8 @@ import (
 
 	"github.com/wzshiming/bridge/chain"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/tproxy/bypass"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 )
@@ -36,7 +36,7 @@ func ttE2ETPROXYGate(t *testing.T) {
 }
 
 // ttE2ETPROXYApp starts an app of conf, with no system proxy nor proxy environment, whose TPROXY entry runs the real capture: in this process, as it is privileged.
-func ttE2ETPROXYApp(t *testing.T, conf *config.Config) *App {
+func ttE2ETPROXYApp(t *testing.T, conf *config.Config) *Engine {
 	t.Helper()
 	previousProxy := setSystemProxy
 	setSystemProxy = func(string) {}
@@ -61,7 +61,7 @@ func ttE2ETPROXYApp(t *testing.T, conf *config.Config) *App {
 }
 
 // ttE2EWaitTPROXY polls for up to 60s until the e2e rule's status satisfies ready, failing early once the rule stopped with an error.
-func ttE2EWaitTPROXY(t *testing.T, app *App, what string, ready func(configs.RuleStatus) bool) configs.RuleStatus {
+func ttE2EWaitTPROXY(t *testing.T, app *Engine, what string, ready func(api.RuleStatus) bool) api.RuleStatus {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
@@ -83,10 +83,10 @@ func ttE2EWaitTPROXY(t *testing.T, app *App, what string, ready func(configs.Rul
 }
 
 // ttE2ESelectTPROXY selects the TPROXY entry on rule e2e and waits for its capture, whose first hops then go through its capture side.
-func ttE2ESelectTPROXY(t *testing.T, app *App) {
+func ttE2ESelectTPROXY(t *testing.T, app *Engine) {
 	t.Helper()
 	app.selectTPROXY("e2e")
-	status := ttE2EWaitTPROXY(t, app, "the rule to run with TPROXY", func(rule configs.RuleStatus) bool {
+	status := ttE2EWaitTPROXY(t, app, "the rule to run with TPROXY", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.TProxy != ""
 	})
 	if !app.tproxyEscape.Relayed() {
@@ -96,10 +96,10 @@ func ttE2ESelectTPROXY(t *testing.T, app *App) {
 }
 
 // ttE2EDeselectTPROXY turns the TPROXY entry off and waits for the rule to run without it.
-func ttE2EDeselectTPROXY(t *testing.T, app *App) {
+func ttE2EDeselectTPROXY(t *testing.T, app *Engine) {
 	t.Helper()
 	app.selectTPROXY("")
-	ttE2EWaitTPROXY(t, app, "the rule to run without TPROXY", func(rule configs.RuleStatus) bool {
+	ttE2EWaitTPROXY(t, app, "the rule to run without TPROXY", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.TProxy == ""
 	})
 	if app.tproxyEscape.Relayed() {

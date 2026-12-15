@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"context"
@@ -121,7 +121,7 @@ func TestListenerUDPIdleEndsIdleWayAssociation(test *testing.T) {
 
 // ttListenerUDPApp reloads an app with one SOCKS5 rule whose way is the SOCKS5 proxy at way, or none when empty, and
 // the global udp is udp, and returns it with the rule's listener address.
-func ttListenerUDPApp(test *testing.T, way string, udp config.UDP) (*App, string) {
+func ttListenerUDPApp(test *testing.T, way string, udp config.UDP) (*Engine, string) {
 	test.Helper()
 	envShuntSetenv(test, "", "")
 	var forward config.Forward

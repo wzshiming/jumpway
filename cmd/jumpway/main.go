@@ -11,6 +11,7 @@ import (
 	// stacked layers such as socks5+tls or http+zstd+quic, unix sockets, cmd:, nc: and exec:.
 	_ "github.com/wzshiming/permuteproxy/protocols/all"
 
+	"github.com/wzshiming/jumpway/app/headless"
 	"github.com/wzshiming/jumpway/app/tray"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/daemon"
@@ -32,7 +33,7 @@ func main() {
 		os.Exit(code)
 	}
 	log.Info(i18n.Args(), "list", os.Args)
-	if len(os.Args) == 2 {
+	if len(os.Args) == 2 && os.Args[1] != daemon.HeadlessCommand {
 		daemon.Exec(os.Args[1])
 		return
 	}
@@ -42,6 +43,16 @@ func main() {
 		log.Error(err, "Get User Home Directory")
 		os.Exit(2)
 	}
-	a := tray.NewApp(config.NewStore(dir))
+	store := config.NewStore(dir)
+	if len(os.Args) == 2 {
+		// The runtime and its web UI without a tray, as the OS service runs them, until the service stops or a signal.
+		server := headless.New(store)
+		if err := daemon.Run(server.Start, server.Stop); err != nil {
+			log.Error(err, "Run headless")
+			os.Exit(1)
+		}
+		return
+	}
+	a := tray.NewApp(store)
 	a.Run()
 }

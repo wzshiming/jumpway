@@ -1,4 +1,4 @@
-package tray
+package engine
 
 import (
 	"cmp"
@@ -363,7 +363,7 @@ func ttRuleUDP(test *testing.T, rule config.Rule, base *ttControlDialer, udp ...
 	if len(udp) != 0 {
 		policy.udp = udp[0]
 	}
-	dialer, err := (&App{}).buildDialer(context.Background(), rule, rs, policy)
+	dialer, err := (&Engine{}).buildDialer(context.Background(), rule, rs, policy)
 	if err != nil {
 		test.Fatal(err)
 	}
