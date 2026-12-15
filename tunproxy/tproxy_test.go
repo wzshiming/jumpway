@@ -66,6 +66,12 @@ func (c *ttCapture) recorded() []tproxy.Config {
 	return append([]tproxy.Config(nil), c.requests...)
 }
 
+// serveTProxy is StartTProxy until the capture stops, see elevated.Serve. It returns ctx.Err() once ctx ends, and
+// otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was refused.
+func serveTProxy(ctx context.Context, opts TProxyOptions) error {
+	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+}
+
 // ttServeTProxy runs serveTProxy with capture in this process until the test ends, and returns once the capture is up.
 func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netflow.Handler, *[]string) {
 	test.Helper()

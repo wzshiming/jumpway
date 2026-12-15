@@ -122,8 +122,8 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 		})
 	}()
 	c := ttWithin(test, started, "the capture to start")
-	if c.device() != opened {
-		test.Fatalf("Capture.device() = %v, want the opened device", c.device())
+	if c.dev != opened {
+		test.Fatalf("Capture.dev = %v, want the opened device", c.dev)
 	}
 	ttWithin(test, device.Reads, "the first read of the device")
 	target := netip.MustParseAddrPort("192.0.2.1:443")

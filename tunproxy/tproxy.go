@@ -35,13 +35,6 @@ func StartTProxy(ctx context.Context, opts TProxyOptions) (*elevated.Capture, er
 	return elevated.Start(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
 }
 
-// serveTProxy is StartTProxy until the capture stops, see elevated.Serve; only the tests use it. It returns ctx.Err()
-// once ctx ends, and otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was
-// refused.
-func serveTProxy(ctx context.Context, opts TProxyOptions) error {
-	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
-}
-
 // elevatedOptions are the options of package elevated that opts describe.
 func (opts TProxyOptions) elevatedOptions() elevated.Options {
 	return elevated.Options{
