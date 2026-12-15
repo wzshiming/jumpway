@@ -239,6 +239,7 @@ func validateCredentials(prefix string, listen Listen) error {
 	return nil
 }
 
+// validateVirtual checks the in-process channel of a listen or forward side, which takes no host, port or way.
 func validateVirtual(prefix, virtual, host string, port uint32, way []bridgeconfig.Node) error {
 	if virtual == "" {
 		return nil
@@ -377,6 +378,7 @@ func (c *Config) validateProxyRule(field, name string) error {
 	return nil
 }
 
+// validateWay checks that every hop of way lists proxy URLs, each with a scheme.
 func validateWay(prefix string, way []bridgeconfig.Node) error {
 	for nodeIndex, node := range way {
 		if len(node.LB) == 0 {

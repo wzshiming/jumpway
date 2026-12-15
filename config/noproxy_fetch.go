@@ -68,6 +68,7 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 // The default httpcache host/path key, kept so existing caches stay valid.
 var cacheKeyer = httpcache.JointKeyer(httpcache.HostKeyer(), httpcache.PathKeyer())
 
+// httpCli downloads the no_proxy sources, with short timeouts so a dead server does not hold up the list.
 var httpCli = &http.Client{
 	Transport: &http.Transport{
 		DialContext: (&net.Dialer{

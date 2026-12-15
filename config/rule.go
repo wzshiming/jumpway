@@ -46,6 +46,7 @@ const (
 // DefaultProtocols is served when Protocols is empty, plus Shadowsocks when Cipher is set.
 var DefaultProtocols = []string{ProtocolHTTP, ProtocolSOCKS5, ProtocolSOCKS4, ProtocolSSH}
 
+// Address is the host:port of the entry, or the display form of its in-process channel.
 func (l Listen) Address() string {
 	if l.Virtual != "" {
 		return VirtualScheme + l.Virtual
@@ -53,6 +54,7 @@ func (l Listen) Address() string {
 	return (Address{Host: l.Host, Port: l.Port}).String()
 }
 
+// Remote reports whether the entry is bound by the first hop of Way rather than by this machine.
 func (l Listen) Remote() bool {
 	return len(l.Way) > 0
 }

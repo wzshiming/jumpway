@@ -5,6 +5,7 @@ import (
 	"net"
 )
 
+// Config is the whole configuration, as config.yaml holds it.
 type Config struct {
 	WebUI      Address    `yaml:"web_ui" json:"web_ui"`
 	Rules      []Rule     `yaml:"rules" json:"rules"`
@@ -46,6 +47,7 @@ type Address struct {
 	Port uint32 `yaml:"port" json:"port"`
 }
 
+// String is the host:port to listen on.
 func (a Address) String() string {
 	if a.Host == "" {
 		a.Host = "127.0.0.1"
