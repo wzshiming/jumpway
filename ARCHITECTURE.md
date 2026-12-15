@@ -85,6 +85,7 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 | `reload.go`                  | apply the stored config: restart the rules that changed, keep the rest running           |
 | `rule.go`                    | start one rule: build its listener, its dialer and serve it                              |
 | `snapshot.go`                | `Rule` and `Snapshot`, the state a user interface shows                                  |
+| `base.go`                    | the first hop of every rule: the networks of this machine, direct UDP                    |
 | `udp.go`, `virtual.go`       | a rule's UDP policy and its in-process (virtual) listeners                               |
 | `system_proxy.go`            | point the system proxy at a rule                                                         |
 | `tun.go`, `tproxy.go`        | run the TUN and the TPROXY capture through a rule                                        |
