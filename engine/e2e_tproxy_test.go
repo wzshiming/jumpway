@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"net"
 	"os"
 	"slices"
@@ -46,7 +47,9 @@ func ttE2ETPROXYApp(t *testing.T, conf *config.Config) *Engine {
 	t.Cleanup(func() { chain.NoProxy, chain.OnlyProxy = previousNoProxy, previousOnlyProxy })
 
 	app := newTestApp(t, conf)
-	app.runTPROXY = tproxyelevated.Run
+	app.runTPROXY = func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error {
+		return tproxyelevated.Run(ctx, nil, args, out, run)
+	}
 	// Stopping the app ends the capture, which removes its rules.
 	watchdog := time.AfterFunc(3*time.Minute, app.stop)
 	t.Cleanup(func() { watchdog.Stop() })

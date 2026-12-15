@@ -18,6 +18,7 @@ require (
 	github.com/wzshiming/anyproxy v0.10.0
 	github.com/wzshiming/bridge v0.15.0
 	github.com/wzshiming/cmux v0.6.0
+	github.com/wzshiming/elevate v0.0.0-20261215104939-4b2580eafc34
 	github.com/wzshiming/hostmatcher v0.0.3
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
@@ -35,8 +36,8 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
-	github.com/wzshiming/tproxy v0.0.0-20261215063401-c5b228269197
-	github.com/wzshiming/tun v0.0.0-20261215063342-e8b6f20eea5b
+	github.com/wzshiming/tproxy v0.0.0-20261215110429-d83ae3828ca3
+	github.com/wzshiming/tun v0.0.0-20261215110405-5beda175b7e4
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
@@ -71,7 +72,6 @@ require (
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 // indirect
-	github.com/wzshiming/elevate v0.0.0-20261212132807-6f1572b7a545 // indirect
 	github.com/wzshiming/httpseek v0.8.0 // indirect
 	github.com/wzshiming/netflow/defaultroute v0.0.0-20261215060334-22f8cd1077fa // indirect
 	github.com/wzshiming/sni v0.0.10 // indirect

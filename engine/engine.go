@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/wzshiming/elevate"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
@@ -33,6 +34,9 @@ type Observer interface {
 type Options struct {
 	// NoSystemProxy leaves the system proxy alone, as a headless service with no desktop must.
 	NoSystemProxy bool
+	// Launcher starts the TUN and TPROXY helpers with administrator privileges when JumpWay has none; nil puts up the
+	// administrator prompt each time.
+	Launcher elevate.Launcher
 }
 
 type Engine struct {
@@ -45,7 +49,7 @@ type Engine struct {
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
-	// runTPROXY runs the packet filter capture of the TPROXY entry, prompting for administrator privileges unless JumpWay has them.
+	// runTPROXY runs the packet filter capture of the TPROXY entry, with Options.Launcher unless JumpWay has administrator privileges.
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
 	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
 	reconfigureTUN func(context.Context, *tun.Device, tun.Config) ([]string, error)
@@ -197,13 +201,17 @@ var _ api.Runtime = (*Engine)(nil)
 // New returns the engine of the config in store; Init starts it.
 func New(store *config.Store, options Options) *Engine {
 	return &Engine{
-		actions:       make(chan func()),
-		store:         store,
-		metrics:       metrics.NewRegistry(),
-		geo:           geoip.NewResolver(),
-		geoDownload:   newDownloadTransport(),
-		openTUN:       tunelevated.Open,
-		runTPROXY:     tproxyelevated.Run,
+		actions:     make(chan func()),
+		store:       store,
+		metrics:     metrics.NewRegistry(),
+		geo:         geoip.NewResolver(),
+		geoDownload: newDownloadTransport(),
+		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
+			return tunelevated.Open(ctx, options.Launcher, cfg)
+		},
+		runTPROXY: func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error {
+			return tproxyelevated.Run(ctx, options.Launcher, args, out, run)
+		},
 		noSystemProxy: options.NoSystemProxy,
 	}
 }

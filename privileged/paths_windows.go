@@ -1,0 +1,30 @@
+package privileged
+
+import (
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+)
+
+const executableName = "jumpway.exe"
+
+// installDir is the directory, under Program Files, where only administrators can write, of the service's copy of jumpway.
+func installDir() (string, error) {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "JumpWay Helper"), nil
+}
+
+// socketPath is where the service listens, in a directory of the install directory whose access list it sets.
+func socketPath() (string, error) {
+	dir, err := installDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "run", "helper.sock"), nil
+}
+
+// logDirectory is empty: Windows services have no output to keep.
+func logDirectory() string { return "" }

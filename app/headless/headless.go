@@ -3,6 +3,7 @@
 package headless
 
 import (
+	"github.com/wzshiming/elevate"
 	"path/filepath"
 
 	"github.com/wzshiming/jumpway/app/web"
@@ -20,11 +21,12 @@ type Server struct {
 	logDir string
 }
 
-// New returns the server of the config in store, which logs under its directory.
-func New(store *config.Store) *Server {
+// New returns the server of the config in store, which logs under its directory and starts the TUN and TPROXY helpers
+// with launcher, see engine.Options.
+func New(store *config.Store, launcher elevate.Launcher) *Server {
 	return &Server{
 		store:  store,
-		engine: engine.New(store, engine.Options{NoSystemProxy: true}),
+		engine: engine.New(store, engine.Options{NoSystemProxy: true, Launcher: launcher}),
 		logDir: filepath.Join(store.Dir(), "logs"),
 	}
 }

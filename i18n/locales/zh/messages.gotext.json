@@ -7,6 +7,11 @@
             "translation": "开机启动"
         },
         {
+            "id": "Keep Administrator Authorization",
+            "message": "Keep Administrator Authorization",
+            "translation": "保持管理员授权"
+        },
+        {
             "id": "Manual Proxy",
             "message": "Manual Proxy",
             "translation": "手动代理"
