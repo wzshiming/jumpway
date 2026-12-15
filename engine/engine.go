@@ -232,9 +232,6 @@ func New(store *config.Store, options Options) *Engine {
 	}
 }
 
-// Store is the config store the engine applies.
-func (a *Engine) Store() *config.Store { return a.store }
-
 // Metrics are the engine's traffic counters.
 func (a *Engine) Metrics() *metrics.Registry { return a.metrics }
 
