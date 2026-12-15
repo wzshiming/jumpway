@@ -14,7 +14,6 @@ import (
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
-	"github.com/wzshiming/netflow"
 )
 
 // newRuleState is the state of rule before its first listen.
@@ -51,19 +50,14 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 	}
 	first := make(chan error, 1)
 	report := a.ruleReporter(ctx, rule, state, first)
-	listen, serve, dialer, err := a.buildRule(ctx, rule, policy)
-	var udpListen netflow.PacketListener
-	if err == nil && (policy.tun || policy.tproxy) {
-		udpListen = newUDPListenConfig(rule, policy, dialer, a.metrics.Rule(rule.Name).WrapPacketConn, true)
-	}
+	built, err := a.buildRule(ctx, rule, policy)
 	if err != nil {
 		report(jumpway.Event{Err: err})
 		cancel()
 		close(done)
 		return first
 	}
-	// Read on the actions worker so that replacing openTUN between reloads cannot race.
-	open, runTPROXY := a.openTUN, a.runTPROXY
+	capture := a.ruleCapture(rule, state, built.dialer, policy, live)
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
@@ -71,37 +65,54 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 		tcpCtx, stopTCP := context.WithCancel(ctx)
 		defer stopTCP()
 		tcpDone := make(chan struct{})
-		var capture func() error
-		switch {
-		case policy.tun:
-			capture = func() error { return a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy, live) }
-		case policy.tproxy:
-			capture = func() error { return a.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy, live) }
-		}
-		var tun sync.WaitGroup
+		// captures waits for the TUN or the TPROXY capture, whichever the rule serves.
+		var captures sync.WaitGroup
 		if capture != nil {
-			tun.Go(func() {
-				started := time.Now()
-				err := capture()
-				if ctx.Err() != nil {
-					return
-				}
-				// The TCP half ends first so that a late listen event cannot mask the failure.
-				stopTCP()
-				<-tcpDone
-				// A reload starts the rule again after the delay, unless the user declined the privileges or this
-				// system cannot capture: then attempt 0, and nothing retries until the entry is re-selected or the
-				// config reloaded.
-				attempt, delay := a.retryCaptureAfter(rule.Name, err, time.Since(started))
-				report(jumpway.Event{Err: err, Attempt: attempt, Backoff: delay})
-				cancel()
-			})
+			captures.Go(func() { a.runCapture(ctx, cancel, rule.Name, capture, stopTCP, tcpDone, report) })
 		}
-		jumpway.Serve(tcpCtx, listen, serve, report)
+		jumpway.Serve(tcpCtx, built.listen, built.serve, report)
 		close(tcpDone)
-		tun.Wait()
+		captures.Wait()
 	}()
 	return first
+}
+
+// ruleCapture is the TUN or TPROXY capture rule serves, by policy, or nil if it serves neither. It runs on the actions
+// worker so that replacing openTUN or runTPROXY between reloads cannot race.
+func (a *Engine) ruleCapture(rule config.Rule, state *ruleState, dialer bridge.Dialer, policy exit, live *liveCapture) func(context.Context) error {
+	if !policy.tun && !policy.tproxy {
+		return nil
+	}
+	udpListen := newUDPListenConfig(rule, policy, dialer, a.metrics.Rule(rule.Name).WrapPacketConn, true)
+	if policy.tun {
+		open := a.openTUN
+		return func(ctx context.Context) error {
+			return a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy, live)
+		}
+	}
+	runTPROXY := a.runTPROXY
+	return func(ctx context.Context) error {
+		return a.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy, live)
+	}
+}
+
+// runCapture runs the capture of the named rule until it fails or ctx ends. A failure stops the rule's TCP half, with
+// stopTCP, waits for tcpDone, reports the failure with its retry delay and cancels the rule.
+func (a *Engine) runCapture(ctx context.Context, cancel context.CancelFunc, name string, capture func(context.Context) error, stopTCP context.CancelFunc, tcpDone <-chan struct{}, report func(jumpway.Event)) {
+	started := time.Now()
+	err := capture(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	// The TCP half ends first so that a late listen event cannot mask the failure.
+	stopTCP()
+	<-tcpDone
+	// A reload starts the rule again after the delay, unless the user declined the privileges or this
+	// system cannot capture: then attempt 0, and nothing retries until the entry is re-selected or the
+	// config reloaded.
+	attempt, delay := a.retryCaptureAfter(name, err, time.Since(started))
+	report(jumpway.Event{Err: err, Attempt: attempt, Backoff: delay})
+	cancel()
 }
 
 // ruleReporter records each listen event on state, logs it, and delivers the first one to first.
@@ -144,18 +155,25 @@ func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *rule
 // runProxy serves the listener of a proxy rule.
 var runProxy = jumpway.RunProxy
 
+// builtRule is one rule assembled by buildRule: its entry listener, its connection handler and its outermost dialer.
+type builtRule struct {
+	listen func(context.Context) (net.Listener, error)
+	serve  func(context.Context, net.Listener) error
+	dialer bridge.Dialer
+}
+
 // buildRule assembles the entry listener, the connection handler and the outermost dialer of one rule.
-func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, dialer bridge.Dialer, err error) {
+func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (builtRule, error) {
 	rs := a.metrics.Rule(rule.Name)
 	listenConfig, err := jumpway.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
-		return nil, nil, nil, err
+		return builtRule{}, err
 	}
-	dialer, err = a.buildDialer(ctx, rule, rs, policy)
+	dialer, err := a.buildDialer(ctx, rule, rs, policy)
 	if err != nil {
-		return nil, nil, nil, err
+		return builtRule{}, err
 	}
-	listen = func(ctx context.Context) (net.Listener, error) {
+	listen := func(ctx context.Context) (net.Listener, error) {
 		return listenConfig.Listen(ctx, "tcp", rule.Listen.Address())
 	}
 	if rule.Listen.Virtual != "" {
@@ -170,14 +188,14 @@ func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (
 		// RunProxy takes each SOCKS5 UDP association's target socket from its dialer's ListenPacket.
 		proxyDialer = jumpway.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn, false)}
 	}
-	serve = func(ctx context.Context, listener net.Listener) error {
+	serve := func(ctx context.Context, listener net.Listener) error {
 		listener = rs.WrapListener(listener)
 		if target == "" {
 			return runProxy(ctx, listener, proxyDialer, schemes)
 		}
 		return jumpway.RunForward(ctx, listener, dialer, target)
 	}
-	return listen, serve, dialer, nil
+	return builtRule{listen: listen, serve: serve, dialer: dialer}, nil
 }
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
