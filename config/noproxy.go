@@ -18,6 +18,14 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
+// NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment
+// variables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.
+type NoProxy struct {
+	List     []string `yaml:"list" json:"list"`
+	FromEnv  []string `yaml:"from_env" json:"from_env"`
+	FromFile []string `yaml:"from_file" json:"from_file"`
+}
+
 func (n *NoProxy) GetList(configDir string) []string {
 	set := map[string]struct{}{}
 	for _, item := range n.List {

@@ -66,15 +66,7 @@ func (l IPLocation) Settings(configDir string) (geoip.Settings, error) {
 // DownloadRule returns the rule that downloads the IP location databases, false when they are
 // downloaded directly.
 func (c *Config) DownloadRule() (Rule, bool) {
-	if c.IPLocation.DownloadRule == "" {
-		return Rule{}, false
-	}
-	for _, rule := range c.Rules {
-		if rule.Name == c.IPLocation.DownloadRule {
-			return rule, true
-		}
-	}
-	return Rule{}, false
+	return c.RuleNamed(c.IPLocation.DownloadRule)
 }
 
 // validateDownloadRule checks that ip_location.download_rule names a proxy rule.
