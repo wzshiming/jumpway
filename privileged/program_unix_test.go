@@ -4,6 +4,7 @@ package privileged
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -75,5 +76,48 @@ func TestProgramWaitsAfterFailuresInARow(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(p.runDir, "run.json")); !os.IsNotExist(err) {
 		t.Fatalf("the record of a clean stop is left: %v", err)
+	}
+}
+
+func TestProgramMakesTheDirectoryOfTheSocket(t *testing.T) {
+	p := newProgram(t)
+	// As on macOS, where /var/run/jumpway-helper is gone after each boot.
+	p.socket = filepath.Join(p.runDir, "run", "s")
+	if err := p.Start(nil); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Stop(nil) }()
+	if !answers(p.socket) {
+		t.Fatal("not listening")
+	}
+	info, err := os.Stat(filepath.Dir(p.socket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o022 != 0 {
+		t.Fatalf("the directory of the socket is writable by others: %v", info.Mode().Perm())
+	}
+}
+
+func TestAnswersOnlyWhileSomethingListens(t *testing.T) {
+	socket := filepath.Join(newProgram(t).runDir, "s")
+	if answers(socket) {
+		t.Fatal("answers with no socket")
+	}
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !answers(socket) {
+		t.Fatal("does not answer while listening")
+	}
+	// A socket a service that ended left behind refuses the connection.
+	ln.(*net.UnixListener).SetUnlinkOnClose(false)
+	_ = ln.Close()
+	if _, err := os.Lstat(socket); err != nil {
+		t.Fatal(err)
+	}
+	if answers(socket) {
+		t.Fatal("answers on a socket left behind")
 	}
 }
