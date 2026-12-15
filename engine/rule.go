@@ -141,15 +141,22 @@ func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *rule
 			} else {
 				log.Info(i18n.Listen(address), "rule", rule.Name, "target", target)
 			}
-		} else if event.Attempt <= 1 {
-			log.Error(event.Err, i18n.Listen(address), "rule", rule.Name, "attempt", event.Attempt, "backoff", event.Backoff)
 		} else {
-			// Only the first failure of an outage alerts; retries stay in the log.
-			log.Warn(i18n.Listen(address), "err", event.Err, "rule", rule.Name, "attempt", event.Attempt, "backoff", event.Backoff)
+			logListenFailure(event.Err, address, event.Attempt, event.Backoff, "rule", rule.Name)
 		}
 		a.updateStatus()
 		once.Do(func() { first <- event.Err })
 	}
+}
+
+// logListenFailure logs the attempt-th failure in a row to listen on address, by whom keysAndValues name. Only the
+// first failure of an outage alerts; retries stay in the log as warnings.
+func logListenFailure(err error, address string, attempt int, backoff time.Duration, keysAndValues ...any) {
+	if attempt <= 1 {
+		log.Error(err, i18n.Listen(address), slices.Concat(keysAndValues, []any{"attempt", attempt, "backoff", backoff})...)
+		return
+	}
+	log.Warn(i18n.Listen(address), slices.Concat([]any{"err", err}, keysAndValues, []any{"attempt", attempt, "backoff", backoff})...)
 }
 
 // runProxy serves the listener of a proxy rule.
