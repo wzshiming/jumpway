@@ -10,6 +10,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	ObservedReport,
 	ProcessReport,
 	RawConfig,
 	Rule,
@@ -182,7 +183,8 @@ export const statsApi = {
 };
 
 export const processesApi = {
-	get: (signal?: AbortSignal) => request<ProcessReport>(PROCESSES, { signal })
+	get: (signal?: AbortSignal) => request<ProcessReport>(PROCESSES, { signal }),
+	targets: (signal?: AbortSignal) => request<ObservedReport>(PROCESSES + '/targets', { signal })
 };
 
 export const geoApi = {

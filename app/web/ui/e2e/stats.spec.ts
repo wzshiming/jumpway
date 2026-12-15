@@ -652,6 +652,95 @@ test("#/targets groups every rule's targets by host with their addresses, transp
 	await expect(heading(page)).toHaveText('目标主机');
 });
 
+test('#/targets adds the addresses local processes reach directly, with their processes and a filter', async ({
+	page,
+	api
+}) => {
+	await page.clock.setFixedTime(FIXED_NOW);
+	api.observed = {
+		evicted: 0,
+		targets: [
+			{
+				network: 'tcp',
+				address: '93.184.216.35:443',
+				host: 'example.com',
+				processes: ['curl'],
+				connections: 2,
+				open: 1,
+				first_seen: '2026-09-19T08:59:00Z',
+				last_seen: '2026-09-19T08:59:50Z'
+			},
+			{
+				network: 'udp',
+				address: '198.51.100.53:53',
+				processes: ['dig', 'systemd-resolved'],
+				connections: 3,
+				open: 0,
+				first_seen: '2026-09-19T08:58:00Z',
+				last_seen: '2026-09-19T08:59:30Z'
+			}
+		]
+	};
+	await page.goto('/#/targets');
+	const rows = page.locator('article[data-target-host-row]');
+	const names = () =>
+		rows.evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.targetHostRow));
+	await expect.poll(names).toContain('198.51.100.53');
+
+	// Reached only directly: no rules, the processes, and what the scans saw instead of traffic.
+	const direct = rows.filter({
+		has: page.locator('[data-host-name]', { hasText: /^198\.51\.100\.53$/ })
+	});
+	await expect(direct.locator('[data-usage]')).toHaveCount(0);
+	await expect(direct.locator('[data-direct]')).toHaveText('Direct');
+	await expect(direct.locator('[data-observed-process]')).toHaveText(['dig', 'systemd-resolved']);
+	await expect(direct.locator('[data-observed-open]').first()).toHaveText('0');
+	await expect(direct.locator('[data-observed-connections]').first()).toHaveText('3');
+	await expect(direct.locator('[data-stats]')).toHaveCount(0);
+
+	// Reached through rules and directly: the direct address joins the host by its DNS name.
+	const example = rows.filter({
+		has: page.locator('[data-host-name]', { hasText: /^example\.com$/ })
+	});
+	await expect(example.locator('[data-usage]')).toBeVisible();
+	await expect(example.locator('[data-observed] [data-observed-process]')).toHaveText(['curl']);
+	await example
+		.getByRole('button', { name: /example\.com/ })
+		.first()
+		.click();
+	const observedAddress = example
+		.locator('[data-address-row]')
+		.filter({ has: page.locator('[data-address]', { hasText: '93.184.216.35:443' }) });
+	await expect(observedAddress.locator('[data-direct]')).toBeVisible();
+	await expect(observedAddress.locator('[data-use]')).toHaveCount(0);
+
+	const filter = page.locator('#targets-filter');
+	await filter.selectOption('direct');
+	await expect.poll(names).toEqual(['example.com', '198.51.100.53']);
+	await filter.selectOption('rules');
+	await expect.poll(names).not.toContain('198.51.100.53');
+	await filter.selectOption('');
+	await page.getByRole('searchbox', { name: 'Search' }).fill('systemd');
+	await expect.poll(names).toEqual(['198.51.100.53']);
+});
+
+test('#/targets keeps the rule targets behind a warning when the sockets cannot be read', async ({
+	page,
+	api,
+	failures
+}) => {
+	failures.allow = (entry) =>
+		entry.includes('/apis/processes/targets') || entry.includes('ERR_CONNECTION_REFUSED');
+	api.down.add('/apis/processes/targets');
+	await page.goto('/#/targets');
+	await expect(page.locator('article[data-target-host-row]').first()).toBeVisible();
+	const banner = page.getByRole('main').getByRole('alert');
+	await expect(banner).toContainText("Could not read this machine's sockets");
+	api.down.delete('/apis/processes/targets');
+	await banner.getByRole('button', { name: 'Retry' }).click();
+	await expect(banner).toHaveCount(0);
+});
+
 test('?rule= pre-expands and focuses once; polls leave focus alone', async ({ page, api }) => {
 	await page.goto('/#/stats?rule=db-tunnel');
 	await expect(page).toHaveURL(/#\/stats\?rule=db-tunnel$/);

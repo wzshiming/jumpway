@@ -438,8 +438,17 @@ export const en = {
 	filteredRules: '{count} of {total} rules',
 	filteredHosts: '{count} of {total} hosts',
 	targetHosts: 'Target hosts',
-	noTargetHosts: 'No targets yet. Hosts appear here once a rule connects to them.',
+	noTargetHosts:
+		'No targets yet. Hosts appear here once a rule connects to them, or once a local process is seen connecting to them directly.',
 	addresses: 'Addresses',
+	allTargetHosts: 'All hosts',
+	targetsThroughRules: 'Through rules',
+	targetsDirect: 'Bypassing JumpWay',
+	observedDirect: 'Direct',
+	observedOpen: 'Open now',
+	observedConnections: 'Sockets seen',
+	observedLastSeen: 'Last seen',
+	observedError: "Could not read this machine's sockets",
 
 	// Concept definitions behind the circled question marks
 	'help.now': 'Current rate: bytes per second over the last completed one-second window.',
@@ -468,7 +477,9 @@ export const en = {
 	'help.page.hosts':
 		'Every proxy host named by a listen or exit hop, added up over all its URLs and rules. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
 	'help.page.targets':
-		'Every target host reached through any rule, added up over all its addresses and rules. A name learned from a DNS reply through the TUN groups the addresses it answered with. Each rule remembers at most 1000 targets, so older idle ones may be missing. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
+		"Every target host reached through any rule, added up over all its addresses and rules. A name learned from a DNS reply through the TUN groups the addresses it answered with. Each rule remembers at most 1000 targets, so older idle ones may be missing. Addresses local processes reached without JumpWay are added, marked direct, from scans of this machine's sockets. Summed peaks are an upper bound; the average latency is weighted by successful dials.",
+	'help.observedDirect':
+		"Direct: local processes were seen connected to this address without JumpWay \u2014 not captured by the TUN or TPROXY, excluded by its rules, or with neither on. Found by scanning this machine's sockets while this page or the Processes page is open, so connections opened and closed between scans are missed and no traffic is counted. Sockets seen: distinct connections seen; Open now: those open in the latest scan. An address a rule also reached is left out. Cleared with the statistics.",
 	'help.targetAddresses':
 		'Addresses: the distinct addresses of this host, as host:port with TCP or UDP, across all rules and exits.',
 	'help.page.connections':

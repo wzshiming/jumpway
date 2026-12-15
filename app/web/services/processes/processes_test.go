@@ -19,6 +19,12 @@ type fakeSource []metrics.LiveClient
 
 func (f fakeSource) LiveClients() []metrics.LiveClient { return f }
 
+func (fakeSource) TargetAddresses() map[metrics.TargetAddress]bool { return nil }
+
+func (fakeSource) Host(netip.Addr) string { return "" }
+
+func (fakeSource) Since() time.Time { return time.Time{} }
+
 func tcp(pid int32, status, local, remote string) gnet.ConnectionStat {
 	return stat(syscall.SOCK_STREAM, pid, status, local, remote)
 }

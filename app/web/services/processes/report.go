@@ -176,6 +176,8 @@ type build struct {
 	localIPs  []netip.Addr
 	info      func(pid int32) Info
 	listeners listeners
+	// direct collects the direct sockets of the report that are connected to their peer.
+	direct []direct
 }
 
 func (b *build) report(stats []gnet.ConnectionStat) Report {
@@ -219,6 +221,9 @@ func (b *build) report(stats []gnet.ConnectionStat) Report {
 			entry.Remote = s.remote.String()
 		}
 		entry.Route, entry.Connection = b.route(s, clients)
+		if entry.Route == RouteDirect && observable(s) {
+			b.direct = append(b.direct, direct{socket: s, name: process.Name})
+		}
 		switch entry.Route {
 		case RouteProxied:
 			process.Counts.Proxied++

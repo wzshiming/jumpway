@@ -188,6 +188,37 @@ func (r *Registry) RecordDNS(reply []byte) {
 	r.hosts.record(reply)
 }
 
+// Host is the name a DNS reply last answered with ip, or empty.
+func (r *Registry) Host(ip netip.Addr) string {
+	return r.hosts.lookup(ip)
+}
+
+// Since is when the statistics were last reset.
+func (r *Registry) Since() time.Time {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.since
+}
+
+// TargetAddresses is the set of every rule's target addresses, keyed by transport (tcp or udp) and address.
+func (r *Registry) TargetAddresses() map[TargetAddress]bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	set := make(map[TargetAddress]bool)
+	for _, rule := range r.rules {
+		for key := range rule.targets {
+			set[TargetAddress{Network: key.network, Address: key.address}] = true
+		}
+	}
+	return set
+}
+
+// TargetAddress is a target address and its transport, tcp or udp.
+type TargetAddress struct {
+	Network string
+	Address string
+}
+
 func (r *Registry) Rule(name string) *Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

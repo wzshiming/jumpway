@@ -337,6 +337,13 @@ func RouteProcessesService(router *mux.Router, _processesService *githubComWzshi
 		_routeProcesses.Use(fs...)
 	}
 
+	// Registered routing GET /processes/targets
+	var __operationGetProcessesTargets http.Handler
+	__operationGetProcessesTargets = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetProcessesTargets(_processesService, w, r)
+	})
+	_routeProcesses.Methods("GET").Path("/targets").Handler(__operationGetProcessesTargets)
+
 	// Registered routing GET /processes
 	var __operationGetProcesses http.Handler
 	__operationGetProcesses = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2101,15 +2108,15 @@ func _operationGetGeoSources(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSe
 	return
 }
 
-// _operationGetProcesses Is the route of Get
-func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService, w http.ResponseWriter, r *http.Request) {
-	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.report
-	var _report *githubComWzshimingJumpwayAppWebServicesProcesses.Report
-	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.err
+// _operationGetProcessesTargets Is the route of GetTargets
+func _operationGetProcessesTargets(s *githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.report
+	var _report *githubComWzshimingJumpwayAppWebServicesProcesses.ObservedReport
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.err
 	var _err_2 error
 
-	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.
-	_report, _err_2 = s.Get()
+	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.
+	_report, _err_2 = s.GetTargets()
 
 	// Response code 200 OK for report.
 	if _report != nil {
@@ -2144,6 +2151,53 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 	w.Write(__report)
+
+	return
+}
+
+// _operationGetProcesses Is the route of Get
+func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.ProcessesService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.report
+	var _report_1 *githubComWzshimingJumpwayAppWebServicesProcesses.Report
+	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.err
+	var _err_2 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.
+	_report_1, _err_2 = s.Get()
+
+	// Response code 200 OK for report.
+	if _report_1 != nil {
+		var __report_1 []byte
+		__report_1, _err_2 = json.Marshal(_report_1)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__report_1)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __report_1 []byte
+	__report_1, _err_2 = json.Marshal(_report_1)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__report_1)
 
 	return
 }

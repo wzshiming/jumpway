@@ -1063,6 +1063,38 @@
     }
    }
   },
+  "/processes/targets": {
+   "get": {
+    "tags": [
+     "ProcessesService"
+    ],
+    "summary": "GetTargets lists the peers local processes reached without jumpway, as scans of the system's sockets saw them",
+    "description": "GetTargets lists the peers local processes reached without jumpway, as scans of the system's sockets saw them\n\n\n#route:\"GET /targets\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ObservedReport"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/stats": {
    "get": {
     "tags": [
@@ -1867,6 +1899,82 @@
       }
      }
     }
+   },
+   "ObservedReport": {
+    "required": [
+     "targets",
+     "evicted"
+    ],
+    "type": "object",
+    "properties": {
+     "evicted": {
+      "type": "integer",
+      "description": "Evicted counts targets dropped to keep the list bounded.\n",
+      "format": "int64"
+     },
+     "targets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ObservedTarget"
+      }
+     }
+    },
+    "description": "ObservedReport lists the peers local processes reached without jumpway, as scans of the system's\nsockets saw them: those of the TCP and UDP sockets the processes report calls direct.\n"
+   },
+   "ObservedTarget": {
+    "required": [
+     "network",
+     "address",
+     "processes",
+     "connections",
+     "open",
+     "first_seen",
+     "last_seen"
+    ],
+    "type": "object",
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "connections": {
+      "type": "integer",
+      "description": "Connections counts the distinct sockets seen connected to it.\n",
+      "format": "int64"
+     },
+     "first_seen": {
+      "example": "2006-01-02T15:04:05+08:00",
+      "type": "string",
+      "description": "This is the time string in RFC3339 format\n",
+      "format": "data-time"
+     },
+     "host": {
+      "type": "string",
+      "description": "Host is the name a DNS reply through the TUN or TPROXY entry last answered with Address's IP.\n"
+     },
+     "last_seen": {
+      "example": "2006-01-02T15:04:05+08:00",
+      "type": "string",
+      "description": "This is the time string in RFC3339 format\n",
+      "format": "data-time"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network is tcp or udp.\n"
+     },
+     "open": {
+      "type": "integer",
+      "description": "Open counts the sockets connected to it in the latest scan.\n",
+      "format": "int64"
+     },
+     "processes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Processes names the processes seen connected to it, at most eight.\n"
+     }
+    },
+    "description": "ObservedTarget is one peer address and its transport.\n"
    },
    "PathHop": {
     "required": [
@@ -3190,6 +3298,16 @@
     }
    },
    "report_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ObservedReport"
+      }
+     }
+    }
+   },
+   "report_body.1": {
     "description": "Response code is 200",
     "content": {
      "application/json": {
