@@ -136,30 +136,14 @@ func (s *Store) SaveCapture(capture Capture) error {
 		}
 		return s.Save(conf)
 	}
-	root := document.Content[0]
-	index := -1
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value == "capture" {
-			index = i
-			break
-		}
-	}
-	if capture == (Capture{}) {
-		if index != -1 {
-			root.Content = append(root.Content[:index], root.Content[index+2:]...)
-		}
-	} else {
-		var value yaml.Node
+	var value *yaml.Node
+	if capture != (Capture{}) {
+		value = &yaml.Node{}
 		if err := value.Encode(capture); err != nil {
 			return err
 		}
-		if index == -1 {
-			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "capture"}, &value)
-		} else {
-			value.HeadComment, value.LineComment, value.FootComment = root.Content[index+1].HeadComment, root.Content[index+1].LineComment, root.Content[index+1].FootComment
-			root.Content[index+1] = &value
-		}
 	}
+	setMappingKey(document.Content[0], "capture", value)
 	out, err := yaml.Marshal(&document)
 	if err != nil {
 		return err
@@ -172,4 +156,28 @@ func (s *Store) SaveCapture(capture Capture) error {
 		return err
 	}
 	return s.SaveRaw(out)
+}
+
+// setMappingKey sets key to value in the mapping node root, keeping the comments of the value it replaces, or removes
+// key when value is nil. A new key goes last.
+func setMappingKey(root *yaml.Node, key string, value *yaml.Node) {
+	index := -1
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			index = i
+			break
+		}
+	}
+	switch {
+	case value == nil:
+		if index != -1 {
+			root.Content = append(root.Content[:index], root.Content[index+2:]...)
+		}
+	case index == -1:
+		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, value)
+	default:
+		old := root.Content[index+1]
+		value.HeadComment, value.LineComment, value.FootComment = old.HeadComment, old.LineComment, old.FootComment
+		root.Content[index+1] = value
+	}
 }
