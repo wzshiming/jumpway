@@ -83,7 +83,8 @@ func useFake(t *testing.T, installed, running bool) *fakeService {
 	fake := &fakeService{installed: installed, running: running}
 	previous, previousLogs := globalDaemon, logDirectory
 	previousApply, previousRemove := applyKeepAlive, removeKeepAlive
-	globalDaemon, logDirectory = func() (service.Service, error) { return fake, nil }, filepath.Join(t.TempDir(), "logs")
+	logs := filepath.Join(t.TempDir(), "logs")
+	globalDaemon, logDirectory = func() (service.Service, error) { return fake, nil }, func() string { return logs }
 	applyKeepAlive = func(name string, user bool) (bool, error) {
 		if name != jumpway.AppName || user != (runtime.GOOS == "darwin") {
 			t.Errorf("keepalive.Apply(%q, %v)", name, user)
@@ -106,22 +107,19 @@ func useFake(t *testing.T, installed, running bool) *fakeService {
 }
 
 func useSystems(t *testing.T, systems ...service.System) {
-	previous, previousDaemon, previousLogs := service.AvailableSystems(), globalDaemon, logDirectory
-	if previousLogs != "" {
-		t.Fatal("log directory computed before the daemon was first used")
-	}
+	previous, previousDaemon := service.AvailableSystems(), globalDaemon
 	service.ChooseSystem(systems...)
 	globalDaemon = sync.OnceValues(newDaemon)
 	t.Cleanup(func() {
 		service.ChooseSystem(previous...)
-		globalDaemon, logDirectory = previousDaemon, previousLogs
+		globalDaemon = previousDaemon
 	})
 }
 
 func TestInstallCreatesLogDirectory(t *testing.T) {
 	useFake(t, false, false)
 	Install()
-	if _, err := os.Stat(logDirectory); err != nil {
+	if _, err := os.Stat(logDirectory()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -243,8 +241,8 @@ func TestNewDaemonOnDemand(t *testing.T) {
 	if len(system.configs) != 1 {
 		t.Fatalf("created %d services for two queries", len(system.configs))
 	}
-	if !reflect.DeepEqual(system.configs[0], want) || logDirectory != logs {
-		t.Fatalf("config = %+v, log directory = %q", *system.configs[0], logDirectory)
+	if !reflect.DeepEqual(system.configs[0], want) || logDirectory() != logs {
+		t.Fatalf("config = %+v, log directory = %q", *system.configs[0], logDirectory())
 	}
 }
 
