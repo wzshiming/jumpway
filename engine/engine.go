@@ -334,6 +334,7 @@ func (a *Engine) SelectTPROXY(name string) {
 	a.do(func() { a.selectTPROXY(name) })
 }
 
+// Status is what the web UI shows of the engine, copied.
 func (a *Engine) Status() api.Status {
 	a.mu.Lock()
 	defer a.mu.Unlock()

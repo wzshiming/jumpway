@@ -29,7 +29,8 @@ type RuleStatus struct {
 }
 
 // Defaults are the values the absent fields of the global options stand for on this machine.
-// A field whose absence means something no value says, as udp.mode or udp.nat, is left out.
+// A field whose absence means something no value says, as udp.mode or udp.nat, is left out. IP is deliberately never
+// set: both families are on unless the options turn one off, which its zero value already says.
 type Defaults struct {
 	UDP    config.UDP    `json:"udp"`
 	DNS    config.DNS    `json:"dns"`
