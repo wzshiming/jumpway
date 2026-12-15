@@ -24,6 +24,9 @@ type Probe struct {
 	Check func(ctx context.Context) error
 }
 
+// The timing of Run. A hung probe ends the process within Interval*Failures+Timeout of the last check that passed;
+// the systemd watchdog that package keepalive sets up waits longer, so that this panic, whose report names what hung,
+// comes first. A test of package keepalive checks it.
 const (
 	// Interval is how often Run checks.
 	Interval = 30 * time.Second
@@ -61,17 +64,14 @@ func (m monitor) run(ctx context.Context, probes []Probe) {
 			return
 		case <-ticker.C:
 		}
-		results := make([]chan error, len(probes))
-		for i, probe := range probes {
-			results[i] = make(chan error, 1)
-			go func() { results[i] <- check(ctx, probe, m.timeout) }()
-		}
+		errs := m.checkAll(ctx, probes)
 		healthy := true
 		for i, probe := range probes {
-			err := <-results[i]
+			// A check that failed as Run stops is no sign of a hang.
 			if ctx.Err() != nil {
 				return
 			}
+			err := errs[i]
 			if err == nil {
 				failed[i] = 0
 				continue
@@ -88,6 +88,21 @@ func (m monitor) run(ctx context.Context, probes []Probe) {
 			m.alive()
 		}
 	}
+}
+
+// checkAll checks every probe at once and returns their results in the order of probes. It returns within
+// m.timeout, as each check does.
+func (m monitor) checkAll(ctx context.Context, probes []Probe) []error {
+	results := make([]chan error, len(probes))
+	for i, probe := range probes {
+		results[i] = make(chan error, 1)
+		go func() { results[i] <- check(ctx, probe, m.timeout) }()
+	}
+	errs := make([]error, len(probes))
+	for i := range results {
+		errs[i] = <-results[i]
+	}
+	return errs
 }
 
 // check runs probe for timeout at most; a check that does not return in time fails, and is left to return.
