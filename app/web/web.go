@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"embed"
-	_ "embed"
 	"io/fs"
 	"net/http"
 	"net/http/pprof"
@@ -32,6 +31,8 @@ func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metri
 	return NewHandler(configs.NewConfigsService(store, runtime), stats.NewStatsService(registry), processes.NewProcessesService(registry), geo.NewGeoService(resolver), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(registry))
 }
 
+// NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
+// Prometheus metrics at /metrics and pprof under /debug/pprof/.
 func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
 	m.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
@@ -93,14 +94,14 @@ var openapiJSON []byte
 // statics is built from app/web/ui (make -C app/web ui) and committed.
 //
 //go:embed statics
-var fstmp embed.FS
+var staticsEmbed embed.FS
 
 var staticsFS fs.FS
 
 func init() {
 	// Rewrite the base path once so requests serve the prefixed spec directly.
 	openapiJSON = bytes.ReplaceAll(openapiJSON, []byte(`"/"`), []byte(`"/apis/"`))
-	f, err := fs.Sub(fstmp, "statics")
+	f, err := fs.Sub(staticsEmbed, "statics")
 	if err != nil {
 		os.Exit(2)
 	}

@@ -2,7 +2,6 @@ package tray
 
 import (
 	"errors"
-	"github.com/wzshiming/jumpway/engine"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,17 +9,17 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/wzshiming/jumpway/engine"
 )
 
 func captureClipboard(test *testing.T) *[]string {
 	test.Helper()
 	var written []string
-	previous := writeClipboard
-	writeClipboard = func(text string) error {
+	swap(test, &writeClipboard, func(text string) error {
 		written = append(written, text)
 		return nil
-	}
-	test.Cleanup(func() { writeClipboard = previous })
+	})
 	return &written
 }
 

@@ -1,16 +1,9 @@
-// Package geoip tells where an IP address is: its country and the autonomous
-// system announcing it. The databases come from github.com/wzshiming/iplocation;
-// they are downloaded on first use into the configured cache directory and
-// refreshed in the background.
-//
-// Lookup never blocks, so the web UI can annotate addresses while the databases
-// download; Resolve blocks, for callers such as geographic routing that need the
-// answer before they act.
 package geoip
 
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"sync"
 	"time"
@@ -84,8 +77,8 @@ type DatabaseStatus struct {
 	Error string `json:"error,omitempty"`
 }
 
-// lookups reads one configuration's databases.
-type lookups struct {
+// readers read one configuration's databases: the country one and the AS one.
+type readers struct {
 	country func(netip.Addr) (string, error)
 	asn     func(netip.Addr) (uint32, string, error)
 }
@@ -93,29 +86,31 @@ type lookups struct {
 // Resolver looks addresses up and remembers the answers. It is disabled until
 // Configure enables it.
 type Resolver struct {
-	now        func() time.Time
-	lookupHost func(ctx context.Context, host string) ([]netip.Addr, error)
+	now func() time.Time
 
+	// mu guards the fields below and the state of the embedded caches.
 	mu       sync.Mutex
 	settings Settings
-	lookups  *lookups
-	cache    map[netip.Addr]entry
-	pending  map[netip.Addr]bool
-	queue    chan netip.Addr
-	started  bool
+	readers  *readers
 	db       DatabaseStatus
+	ipCache
+	nameCache
+}
 
-	names map[string]nameEntry
-	// byAddr lists the names in names that resolved to each address.
-	byAddr      map[netip.Addr][]string
-	lookupAddr  func(ctx context.Context, addr netip.Addr) ([]string, error)
-	ptr         map[netip.Addr]ptrEntry
-	ptrPending  map[netip.Addr]bool
-	proxyHosts  map[string]bool
-	namePending map[string]bool
-	nameSem     chan struct{}
-	// nameGen counts clearNames calls, so resolutions started before one are discarded.
-	nameGen uint64
+// ipCache holds the answers for addresses and the queue of the background worker that finds them.
+type ipCache struct {
+	cache   map[netip.Addr]entry
+	pending map[netip.Addr]bool
+	queue   chan netip.Addr
+	started bool
+}
+
+func newIPCache() ipCache {
+	return ipCache{
+		cache:   make(map[netip.Addr]entry),
+		pending: make(map[netip.Addr]bool),
+		queue:   make(chan netip.Addr, queueSize),
+	}
 }
 
 type entry struct {
@@ -127,20 +122,11 @@ type entry struct {
 // NewResolver returns a disabled Resolver; Configure turns it on.
 func NewResolver() *Resolver {
 	return &Resolver{
-		now:         time.Now,
-		lookupHost:  lookupHost,
-		names:       make(map[string]nameEntry),
-		namePending: make(map[string]bool),
-		nameSem:     make(chan struct{}, nameWorkers),
-		settings:    Settings{Disabled: true},
-		db:          DatabaseStatus{State: StateDisabled},
-		lookupAddr:  lookupAddr,
-		byAddr:      make(map[netip.Addr][]string),
-		ptr:         make(map[netip.Addr]ptrEntry),
-		ptrPending:  make(map[netip.Addr]bool),
-		cache:       make(map[netip.Addr]entry),
-		pending:     make(map[netip.Addr]bool),
-		queue:       make(chan netip.Addr, queueSize),
+		now:       time.Now,
+		settings:  Settings{Disabled: true},
+		db:        DatabaseStatus{State: StateDisabled},
+		ipCache:   newIPCache(),
+		nameCache: newNameCache(),
 	}
 }
 
@@ -161,7 +147,7 @@ func (r *Resolver) Configure(s Settings) error {
 	if sameDBs {
 		return nil
 	}
-	var l *lookups
+	var l *readers
 	if !s.Disabled {
 		var err error
 		l, err = s.open()
@@ -180,11 +166,11 @@ func (r *Resolver) Settings() Settings {
 	return r.settings
 }
 
-func (r *Resolver) set(s Settings, l *lookups) {
+func (r *Resolver) set(s Settings, l *readers) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.settings = s
-	r.lookups = l
+	r.readers = l
 	r.db = DatabaseStatus{State: StateIdle}
 	if l == nil {
 		r.db.State = StateDisabled
@@ -201,7 +187,7 @@ func (r *Resolver) Lookup(addr netip.Addr) (Info, Status) {
 	addr = addr.Unmap()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lookups == nil {
+	if r.readers == nil {
 		return Info{}, StatusDisabled
 	}
 	if !Public(addr) {
@@ -229,7 +215,7 @@ func (r *Resolver) Lookup(addr netip.Addr) (Info, Status) {
 func (r *Resolver) Resolve(ctx context.Context, addr netip.Addr) (Info, error) {
 	addr = addr.Unmap()
 	r.mu.Lock()
-	l := r.lookups
+	l := r.readers
 	e, ok := r.cache[addr]
 	r.mu.Unlock()
 	if l == nil {
@@ -267,7 +253,7 @@ func (r *Resolver) Country(ctx context.Context, addr netip.Addr) (string, error)
 func (r *Resolver) work() {
 	for addr := range r.queue {
 		r.mu.Lock()
-		l := r.lookups
+		l := r.readers
 		queued := r.pending[addr]
 		r.mu.Unlock()
 		if l != nil && queued {
@@ -286,9 +272,9 @@ func (r *Resolver) Database() DatabaseStatus {
 // resolve reads both databases of l and caches the answer, unless l has been replaced meanwhile.
 // When only one database can be read, the answer holds what the other one knows, and it is
 // asked again sooner.
-func (r *Resolver) resolve(l *lookups, addr netip.Addr) (Info, error) {
+func (r *Resolver) resolve(l *readers, addr netip.Addr) (Info, error) {
 	r.mu.Lock()
-	if r.lookups == l && r.db.State != StateReady {
+	if r.readers == l && r.db.State != StateReady {
 		r.db = DatabaseStatus{State: StateLoading}
 	}
 	r.mu.Unlock()
@@ -309,7 +295,7 @@ func (r *Resolver) resolve(l *lookups, addr netip.Addr) (Info, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lookups != l {
+	if r.readers != l {
 		return info, err
 	}
 	if err != nil {
@@ -326,17 +312,19 @@ func (r *Resolver) resolve(l *lookups, addr netip.Addr) (Info, error) {
 }
 
 // evict drops expired answers, or an arbitrary quarter of them when none has expired.
+// Unlike shrink alone, it drops every expired answer before any live one.
 func (r *Resolver) evict() {
 	now := r.now()
-	for addr, e := range r.cache {
-		if !now.Before(e.expires) {
-			delete(r.cache, addr)
+	maps.DeleteFunc(r.cache, func(_ netip.Addr, e entry) bool { return !now.Before(e.expires) })
+	shrink(r.cache, cacheSize, func(entry) bool { return false })
+}
+
+// shrink makes room in m, a cache of at most size entries: in one pass it drops the entries
+// expired reports, and arbitrary others while m holds at least three quarters of size.
+func shrink[K comparable, V any](m map[K]V, size int, expired func(V) bool) {
+	for key, value := range m {
+		if expired(value) || len(m) >= size*3/4 {
+			delete(m, key)
 		}
-	}
-	for addr := range r.cache {
-		if len(r.cache) < cacheSize*3/4 {
-			break
-		}
-		delete(r.cache, addr)
 	}
 }

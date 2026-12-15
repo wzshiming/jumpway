@@ -49,6 +49,7 @@ func DisableAlerts() {
 	noAlerts = true
 }
 
+// Redirect logs to logfile, truncated, in place of stderr or the previous file.
 func Redirect(logfile string) error {
 	f, err := os.OpenFile(logfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err != nil {
@@ -80,6 +81,7 @@ func Close() error {
 	return err
 }
 
+// Error logs err and shows it as a desktop alert, unless alerts are off.
 func Error(err error, msg string, keysAndValues ...any) {
 	// The line is logged under the lock, in order with the others; the alert, which can block, is shown after.
 	mu.RLock()
@@ -102,6 +104,7 @@ func Error(err error, msg string, keysAndValues ...any) {
 	}
 }
 
+// Warn logs a warning.
 func Warn(msg string, keysAndValues ...any) {
 	mu.RLock()
 	defer mu.RUnlock()
@@ -109,6 +112,7 @@ func Warn(msg string, keysAndValues ...any) {
 	logger.Warn(msg, keysAndValues...)
 }
 
+// Info logs information.
 func Info(msg string, keysAndValues ...any) {
 	mu.RLock()
 	defer mu.RUnlock()

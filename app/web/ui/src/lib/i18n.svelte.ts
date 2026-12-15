@@ -1,11 +1,12 @@
 import { en, type MessageKey } from './i18n/en';
 import { zh } from './i18n/zh';
+import { readStorage, writeStorage } from './storage';
 
 export type Language = 'en' | 'zh';
 export type { MessageKey };
 
 export const LANGUAGES: readonly Language[] = ['en', 'zh'];
-export const LANGUAGE_STORAGE_KEY = 'jumpway.lang';
+const LANGUAGE_STORAGE_KEY = 'jumpway.lang';
 
 const messages: Record<Language, Record<MessageKey, string>> = { en, zh };
 
@@ -23,22 +24,6 @@ export function resolveLanguage(input: {
 	return { language: zhPreferred ? 'zh' : 'en', explicit: false };
 }
 
-function readStored(): string | null {
-	try {
-		return localStorage.getItem(LANGUAGE_STORAGE_KEY);
-	} catch {
-		return null;
-	}
-}
-
-function writeStored(language: Language) {
-	try {
-		localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-	} catch {
-		// Storage may be denied (private mode, disabled cookies); the in-memory choice still applies.
-	}
-}
-
 let language = $state<Language>('en');
 let explicit = $state(false);
 let listening = false;
@@ -52,7 +37,7 @@ function apply(next: Language) {
 function reconcile() {
 	const resolved = resolveLanguage({
 		query: location.search,
-		stored: readStored(),
+		stored: readStorage(LANGUAGE_STORAGE_KEY),
 		navigatorLanguages: [navigator.language, ...(navigator.languages ?? [])]
 	});
 	explicit = resolved.explicit;
@@ -92,7 +77,7 @@ export const i18n = {
 	},
 	setLanguage(next: Language) {
 		apply(next);
-		writeStored(next);
+		writeStorage(LANGUAGE_STORAGE_KEY, next);
 		const params = new URLSearchParams(location.search);
 		if (params.has('lang')) {
 			params.set('lang', next);
