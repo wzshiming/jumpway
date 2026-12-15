@@ -10,12 +10,11 @@ import (
 
 //go:generate gotext -srclang=en update -out=catalog.go -lang=en,zh
 
-var (
-	fmt *message.Printer
-)
+// printer translates the messages into the language of the system.
+var printer *message.Printer
 
 func init() {
-	fmt = message.NewPrinter(GetLocale())
+	printer = message.NewPrinter(GetLocale())
 }
 
 func GetLocale() language.Tag {
@@ -27,161 +26,161 @@ func GetLocale() language.Tag {
 }
 
 func SystemProxy() string {
-	return fmt.Sprintf("System Proxy")
+	return printer.Sprintf("System Proxy")
 }
 
 func TUN() string {
-	return fmt.Sprintf("TUN")
+	return printer.Sprintf("TUN")
 }
 
 func TPROXY() string {
-	return fmt.Sprintf("TPROXY")
+	return printer.Sprintf("TPROXY")
 }
 
 func Off() string {
-	return fmt.Sprintf("Off")
+	return printer.Sprintf("Off")
 }
 
 func ProxyMode() string {
-	return fmt.Sprintf("Proxy Mode")
+	return printer.Sprintf("Proxy Mode")
 }
 
 func NoLocalRule() string {
-	return fmt.Sprintf("No enabled local rule")
+	return printer.Sprintf("No enabled local rule")
 }
 
 func Running() string {
-	return fmt.Sprintf("Running")
+	return printer.Sprintf("Running")
 }
 
 func Retrying(attempt int) string {
-	return fmt.Sprintf("Retrying (%d)", attempt)
+	return printer.Sprintf("Retrying (%d)", attempt)
 }
 
 func Stopped() string {
-	return fmt.Sprintf("Stopped")
+	return printer.Sprintf("Stopped")
 }
 
 func Remote() string {
-	return fmt.Sprintf("Remote")
+	return printer.Sprintf("Remote")
 }
 
 func OpenWebUI() string {
-	return fmt.Sprintf("Open Web UI")
+	return printer.Sprintf("Open Web UI")
 }
 
 func Rules() string {
-	return fmt.Sprintf("Rules")
+	return printer.Sprintf("Rules")
 }
 
 func NoRules() string {
-	return fmt.Sprintf("No rules")
+	return printer.Sprintf("No rules")
 }
 
 func RulesRunning(running, total int) string {
-	return fmt.Sprintf("%d/%d rules running", running, total)
+	return printer.Sprintf("%d/%d rules running", running, total)
 }
 
 func CopyProxyCommand() string {
-	return fmt.Sprintf("Copy Proxy Command")
+	return printer.Sprintf("Copy Proxy Command")
 }
 
 func Settings() string {
-	return fmt.Sprintf("Settings")
+	return printer.Sprintf("Settings")
 }
 
 func OpenConfigFolder() string {
-	return fmt.Sprintf("Open Config Folder")
+	return printer.Sprintf("Open Config Folder")
 }
 
 func OpenLog() string {
-	return fmt.Sprintf("Open Log")
+	return printer.Sprintf("Open Log")
 }
 
 func LaunchAtStartup() string {
-	return fmt.Sprintf("Launch at Startup")
+	return printer.Sprintf("Launch at Startup")
 }
 
 func EditConfig() string {
-	return fmt.Sprintf("Edit Config")
+	return printer.Sprintf("Edit Config")
 }
 
 func ReloadConfig() string {
-	return fmt.Sprintf("Reload Config")
+	return printer.Sprintf("Reload Config")
 }
 
 func WebUI() string {
-	return fmt.Sprintf("Web UI")
+	return printer.Sprintf("Web UI")
 }
 
 func About() string {
-	return fmt.Sprintf("About")
+	return printer.Sprintf("About")
 }
 
 func Quit() string {
-	return fmt.Sprintf("Quit")
+	return printer.Sprintf("Quit")
 }
 
 func RedirectLog() string {
-	return fmt.Sprintf("Redirect Log")
+	return printer.Sprintf("Redirect Log")
 }
 
 func InitConfig() string {
-	return fmt.Sprintf("Init Config")
+	return printer.Sprintf("Init Config")
 }
 
 func CrashedLastTime() string {
-	return fmt.Sprintf("Crashed Last Time")
+	return printer.Sprintf("Crashed Last Time")
 }
 
 func WriteClipboard() string {
-	return fmt.Sprintf("Write Clipboard")
+	return printer.Sprintf("Write Clipboard")
 }
 
 func Args() string {
-	return fmt.Sprintf("Args")
+	return printer.Sprintf("Args")
 }
 
 func OpenFile() string {
-	return fmt.Sprintf("Open File")
+	return printer.Sprintf("Open File")
 }
 
 func Connect() string {
-	return fmt.Sprintf("Connect")
+	return printer.Sprintf("Connect")
 }
 
 func UseProxy() string {
-	return fmt.Sprintf("Use Proxy")
+	return printer.Sprintf("Use Proxy")
 }
 
 func Listen(address string) string {
-	return fmt.Sprintf("Listen %s", address)
+	return printer.Sprintf("Listen %s", address)
 }
 
 func Alert(message string) string {
-	return fmt.Sprintf("Alert %s", message)
+	return printer.Sprintf("Alert %s", message)
 }
 
 func TUNDenied() string {
-	return fmt.Sprintf("TUN denied; re-select it in the TUN menu or reload config to retry")
+	return printer.Sprintf("TUN denied; re-select it in the TUN menu or reload config to retry")
 }
 
 func TUNUnavailable() string {
-	return fmt.Sprintf("TUN unavailable; re-select it in the TUN menu or reload config to retry")
+	return printer.Sprintf("TUN unavailable; re-select it in the TUN menu or reload config to retry")
 }
 
 func TPROXYUnavailable() string {
-	return fmt.Sprintf("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry")
+	return printer.Sprintf("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry")
 }
 
 func TPROXYDenied() string {
-	return fmt.Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
+	return printer.Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
 }
 
 func TUNFailed() string {
-	return fmt.Sprintf("TUN failed; retrying")
+	return printer.Sprintf("TUN failed; retrying")
 }
 
 func TPROXYFailed() string {
-	return fmt.Sprintf("TPROXY failed; retrying")
+	return printer.Sprintf("TPROXY failed; retrying")
 }
