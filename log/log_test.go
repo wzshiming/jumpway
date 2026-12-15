@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // Redirect closes the file it logged to before, and Close the one it logs to, so that the directory of the log can
@@ -61,5 +62,12 @@ func TestRedirectDirKeepsTheLatestLogs(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, other)); err != nil {
 			t.Errorf("%s removed: %v", other, err)
 		}
+	}
+}
+
+func TestLogPatternMatchesTheStamp(t *testing.T) {
+	name := time.Date(2026, 12, 31, 23, 59, 58, 0, time.Local).Format(stampLayout) + ".log"
+	if matched, err := filepath.Match(logPattern, name); err != nil || !matched {
+		t.Fatalf("%s does not match %s: %v", name, logPattern, err)
 	}
 }

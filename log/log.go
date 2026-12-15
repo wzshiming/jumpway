@@ -4,7 +4,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"time"
 
@@ -35,24 +34,12 @@ func RedirectDir(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
 	}
-	logfile := filepath.Join(dir, time.Now().Format("2006_01_02_15_04_05")+".log")
+	logfile := filepath.Join(dir, time.Now().Format(stampLayout)+".log")
 	if err := Redirect(logfile); err != nil {
 		return "", err
 	}
-	pruneLogs(dir)
+	pruneOldest(dir, logPattern, keepLogs)
 	return logfile, nil
-}
-
-// pruneLogs removes the log files in dir but the latest keepLogs, which their names sort by.
-func pruneLogs(dir string) {
-	logs, err := filepath.Glob(filepath.Join(dir, logPattern))
-	if err != nil || len(logs) <= keepLogs {
-		return
-	}
-	slices.Sort(logs)
-	for _, old := range logs[:len(logs)-keepLogs] {
-		_ = os.Remove(old)
-	}
 }
 
 // DisableAlerts keeps every later error out of desktop alerts; they are only logged.
