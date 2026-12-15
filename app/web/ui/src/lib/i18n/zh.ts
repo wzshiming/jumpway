@@ -78,7 +78,7 @@ export const zh = {
 	'udpMode.direct': '直连',
 	'udpMode.block': '阻止',
 	udpModeHelp:
-		'经由出口链路：通过承载它的规则的出口链路发出。直连：由本机直接发出，绕过 TUN 和 TPROXY 捕获。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：TUN 和 TPROXY 的 UDP 经由出口链路，SOCKS5 监听器则从自己的套接字中继 UDP ASSOCIATE，不经出口链路。捕获的 DNS 查询（53 端口）改按 DNS 模式处理。',
+		'经由出口链路：通过承载它的规则的出口链路发出。直连：由本机直接发出，绕过 TUN 和 TPROXY 捕获。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：TUN 和 TPROXY 的 UDP 经由出口链路，SOCKS5 监听器则从自己的套接字中继 UDP ASSOCIATE，不经出口链路。捕获的 DNS 查询（53 端口）改按 DNS 设置处理。',
 	udpNat: 'UDP NAT 类型',
 	'udpNat.auto': '自动',
 	'udpNat.fullCone': '全锥形',
@@ -87,23 +87,26 @@ export const zh = {
 		'全锥形：所有目标共用一个套接字，接收任意来源的回复。对称型：每个目标一条连接。自动：全锥形，规则把部分目标直连时除外。',
 	udpIdle: 'UDP 空闲超时（秒）',
 	udpIdleHelp: '多少秒无数据报后关闭 UDP 会话。',
-	dnsMode: 'DNS 模式',
-	'dnsMode.tcp': 'DNS over TCP',
-	'dnsMode.udp': 'UDP',
-	dnsModeHelp:
-		'DNS over TCP：TUN 或 TPROXY 捕获的 DNS 查询（UDP 53 端口）经由承载它的规则的出口链路以 TCP 转发。UDP：与该规则的其他 UDP 一样处理。',
 	dnsServers: 'DNS 服务器',
-	dnsServersPlaceholder: '查询原本发往的服务器',
+	dnsServersPlaceholder: '查询原本发往的服务器，经 TCP',
 	dnsServersHelp:
-		'所有查询都发往这些服务器，而不是原本的服务器。每行一个，按顺序询问：一个失败时尝试下一个。host:port 或 tcp://host[:port] 为 DNS over TCP（默认端口 53），tls://host[:port] 为 DNS over TLS（默认端口 853；证书按主机名校验，可加 ?sni=名称 改用其他名称）。仅用于 DNS over TCP 模式。',
-	dnsIdle: 'DNS 空闲超时（秒）',
-	dnsIdleHelp: '多少秒无查询后关闭 DNS 会话。仅用于 DNS over TCP。',
+		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。8.8.8.8:53 或 udp://8.8.8.8 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，tls://host[:port] 为 DNS over TLS（端口 853；证书按主机名校验，可加 ?sni=名称 改用其他名称）。留空则经 TCP 询问查询原本发往的服务器。',
+	dnsVia: '查询方式',
+	dnsViaHelp:
+		'发往 DNS 服务器的查询走哪条路径。代理规则即使未启用也可经由其链路，流量计入该规则；经 UDP 的查询遵循 UDP 模式。捕获规则放行的局域网服务器始终直连询问。',
+	dnsViaCapture: '承载捕获的规则',
+	dnsViaDirect: '直连（由本机发出）',
+	dnsIdle: 'DNS 超时（秒）',
+	dnsIdleHelp: '查询等待应答、DNS 会话等待查询的秒数，超时即结束。',
+	dnsLegacyUDP: 'JumpWay 不处理 DNS 查询',
+	dnsLegacyUDPHelp:
+		'配置文件设置了 dns.mode: udp，查询按普通 UDP 发往原本的服务器。在此保存任何设置后，将改由 JumpWay 应答。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',
 	'ipFamily.ipv6': '仅 IPv6（禁用 IPv4）',
 	ipFamilyHelp:
-		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；无论哪种 DNS 模式，应答都会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
+		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；DNS 应答会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
 	udpScope:
 		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
 	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
@@ -589,7 +592,7 @@ export const zh = {
 	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	dnsServersInvalid:
-		'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
+		'每行写一个服务器，格式为 IP:port、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
 	dnsServersRepeated: '每个服务器只写一次。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
 	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',

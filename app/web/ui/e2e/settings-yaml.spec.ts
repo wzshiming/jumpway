@@ -549,7 +549,7 @@ test('UDP: the defaults load filled in and are explained; edits are tracked and 
 	await help.hover();
 	await expect(page.locator('#tooltip')).toContainText('Block: dropped');
 	await expect(page.locator('#tooltip')).toContainText('not through the exit chain');
-	await expect(page.locator('#tooltip')).toContainText('follow the DNS mode');
+	await expect(page.locator('#tooltip')).toContainText('follow the DNS settings');
 	await expect(unsaved(form)).toHaveCount(0);
 
 	// Keyboard order follows the layout; each label's help button sits just before its control.
@@ -639,18 +639,24 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await page.goto('/#/settings');
 	await showSection(page, 'dns');
 	const form = dnsForm(page);
-	const mode = form.getByLabel('DNS mode', { exact: true });
 	const servers = form.getByLabel('DNS servers', { exact: true });
-	const idle = form.getByLabel('DNS idle timeout (s)', { exact: true });
-	await expect(mode.locator('option:checked')).toHaveText('DNS over TCP');
-	await expect(mode.locator('option')).toHaveText(['DNS over TCP', 'UDP']);
+	const via = form.getByLabel('Ask through', { exact: true });
+	const idle = form.getByLabel('DNS timeout (s)', { exact: true });
 	await expect(servers).toHaveValue('');
-	await expect(servers).toHaveAttribute('placeholder', 'Server the query was sent to');
+	await expect(servers).toHaveAttribute('placeholder', 'Server the query was sent to, over TCP');
+	await expect(via.locator('option:checked')).toHaveText('The rule carrying the capture');
+	await expect(via.locator('option')).toHaveText([
+		'The rule carrying the capture',
+		'Direct (from this machine)',
+		'Rule office',
+		'Rule lab'
+	]);
 	await expect(idle).toHaveValue('10');
 	await expect(form).toHaveAccessibleDescription(
 		'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.'
 	);
-	await expect(form.getByRole('button', { name: 'About DNS mode' })).toBeVisible();
+	await expect(form.getByRole('button', { name: 'About DNS servers' })).toBeVisible();
+	await expect(form.getByRole('button', { name: 'About Ask through' })).toBeVisible();
 	await expect(unsaved(form)).toHaveCount(0);
 
 	await idle.fill('5');
@@ -661,15 +667,15 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await expect(unsaved(form)).toHaveCount(0);
 	await idle.fill('10');
 
-	await servers.fill('tls://dns.google\ndns.example');
+	// A UDP server is an IP: a name is asked over tcp:// or tls://.
+	await servers.fill('tls://dns.google\ndns.example:53');
 	await idle.fill('4294967296');
-	await mode.focus();
+	await via.focus();
 	await page.keyboard.press('ControlOrMeta+s');
-	// The first invalid field takes the focus: the idle, which comes before the servers.
-	await expect(idle).toBeFocused();
+	await expect(servers).toBeFocused();
 	await expect(servers).toHaveAttribute('aria-invalid', 'true');
 	await expect(form.locator('#dns-servers-error')).toHaveText(
-		'Enter each server on its own line as host:port, tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.'
+		'Enter each server on its own line as IP:port, udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.'
 	);
 	await expect(idle).toHaveAttribute('aria-invalid', 'true');
 	await expect(form.locator('#dns-idle-error')).toHaveText(
@@ -677,33 +683,20 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	);
 	expect(api.writes).toEqual([]);
 
-	// Mode UDP takes the tcp-only fields out of the save, keeping their drafts.
-	await mode.selectOption('udp');
-	await expect(servers).toBeDisabled();
-	await expect(idle).toBeDisabled();
-	await expect(form.locator('#dns-servers-error')).toHaveCount(0);
-	await expect(servers).toHaveValue('tls://dns.google\ndns.example');
-	await form.getByRole('button', { name: 'Save & Apply' }).click();
-	await expect(unsaved(form)).toHaveCount(0);
-	expect(api.writes).toEqual([{ method: 'PUT', path: '/apis/configs/dns', body: { mode: 'udp' } }]);
-	await expect(toast(page, 'Saved and applied.')).toBeVisible();
-
-	await mode.selectOption('tcp');
 	await servers.fill(' tls://1.1.1.1?sni=one.one.one.one \n[2606:4700::1111]:53\n');
+	await via.selectOption({ label: 'Rule office' });
 	await idle.fill('7');
 	await idle.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
-	expect(api.writes[1]).toEqual({
-		method: 'PUT',
-		path: '/apis/configs/dns',
-		body: { servers: ['tls://1.1.1.1?sni=one.one.one.one', '[2606:4700::1111]:53'], idle: 7 }
-	});
-	expect(api.dns).toEqual({
+	const want = {
 		servers: ['tls://1.1.1.1?sni=one.one.one.one', '[2606:4700::1111]:53'],
+		rule: 'office',
 		idle: 7
-	});
-	expect(writes(api)).toEqual(['PUT /apis/configs/dns', 'PUT /apis/configs/dns']);
+	};
+	expect(api.writes).toEqual([{ method: 'PUT', path: '/apis/configs/dns', body: want }]);
+	expect(api.dns).toEqual(want);
+	await expect(toast(page, 'Saved and applied.')).toBeVisible();
 });
 
 test('IP: the IP families select keeps one family by disabling the other, loads stored flags and speaks Chinese', async ({
@@ -733,16 +726,18 @@ test('IP: the IP families select keeps one family by disabling the other, loads 
 	expect(api.ip).toEqual({ disable_ipv4: true });
 	expect(writes(api)).toEqual(['PUT /apis/configs/ip']);
 
-	// DNS says it follows the saved IP families, linking back to them; its mode UDP leaves them
-	// alone: they apply to every captured connection.
+	// DNS says it follows the saved IP families, linking back to them; a server of the family left
+	// out is refused by the server, not here.
 	await showSection(page, 'dns');
 	const note = page.locator('[data-settings-panel="dns"] [data-family-note]');
 	await expect(note).toHaveText('Only IPv6 is used here, following the IP settings.');
 	const dns = dnsForm(page);
-	await dns.getByLabel('DNS mode', { exact: true }).selectOption('udp');
+	await dns
+		.getByLabel('Ask through', { exact: true })
+		.selectOption({ label: 'Direct (from this machine)' });
 	await dns.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(dns)).toHaveCount(0);
-	expect(api.dns).toEqual({ mode: 'udp' });
+	expect(api.dns).toEqual({ direct: true });
 	expect(api.ip).toEqual({ disable_ipv4: true });
 
 	await note.getByRole('link', { name: 'IP settings' }).click();
@@ -769,14 +764,14 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	failures
 }) => {
 	failures.allow = expectedFailure;
-	api.dns = { server: '1.1.1.1:53', idle: 30 };
+	// The one server of an earlier configuration was asked over TCP, and shows so.
+	api.dns = { server: '1.1.1.1:53', direct: true, idle: 30 };
 	await page.goto('/#/settings');
 	await showSection(page, 'dns');
 	const form = dnsForm(page);
-	await expect(form.getByLabel('DNS mode', { exact: true })).toHaveValue('tcp');
-	// The one server of an older configuration shows as the list.
-	await expect(form.getByLabel('DNS servers', { exact: true })).toHaveValue('1.1.1.1:53');
-	await expect(form.getByLabel('DNS idle timeout (s)', { exact: true })).toHaveValue('30');
+	await expect(form.getByLabel('DNS servers', { exact: true })).toHaveValue('tcp://1.1.1.1:53');
+	await expect(form.getByLabel('Ask through', { exact: true })).toHaveValue('direct');
+	await expect(form.getByLabel('DNS timeout (s)', { exact: true })).toHaveValue('30');
 
 	api.fail.set('PUT /apis/configs/dns', 'dns.servers[1] "1.1.1.1:5300" is refused');
 	await form.getByLabel('DNS servers', { exact: true }).fill('1.1.1.1:53\n1.1.1.1:5300');
@@ -786,24 +781,32 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	api.fail.clear();
 
 	await form.getByLabel('DNS servers', { exact: true }).fill('');
-	await form.getByLabel('DNS idle timeout (s)', { exact: true }).fill('0');
+	await form.getByLabel('Ask through', { exact: true }).selectOption('');
+	await form.getByLabel('DNS timeout (s)', { exact: true }).fill('0');
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.dns).toEqual({});
 
+	// The mode udp of an earlier configuration is explained, and kept until a setting changes.
+	api.dns = { mode: 'udp' };
 	await page.goto('/?lang=zh#/settings');
 	await showSection(page, 'dns');
 	const zh = dnsForm(page);
-	await expect(zh.getByLabel('DNS 模式', { exact: true }).locator('option:checked')).toHaveText(
-		'DNS over TCP'
+	await expect(zh.getByText('JumpWay 不处理 DNS 查询')).toBeVisible();
+	await expect(zh.getByLabel('查询方式', { exact: true }).locator('option:checked')).toHaveText(
+		'承载捕获的规则'
 	);
-	await expect(zh.getByLabel('DNS 服务器', { exact: true })).toBeVisible();
-	await expect(zh.getByLabel('DNS 空闲超时（秒）', { exact: true })).toHaveValue('10');
+	await expect(zh.getByLabel('DNS 超时（秒）', { exact: true })).toHaveValue('10');
 	await zh.getByLabel('DNS 服务器', { exact: true }).fill('x');
+	await expect(zh.getByText('JumpWay 不处理 DNS 查询')).toHaveCount(0);
 	await zh.getByRole('button', { name: '保存并应用' }).click();
 	await expect(zh.locator('#dns-servers-error')).toHaveText(
-		'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
+		'每行写一个服务器，格式为 IP:port、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
 	);
+	await zh.getByLabel('DNS 服务器', { exact: true }).fill('');
+	await zh.getByRole('button', { name: '保存并应用' }).click();
+	await expect(unsaved(zh)).toHaveCount(0);
+	expect(api.dns).toEqual({ mode: 'udp' });
 });
 
 test('TUN: the defaults of this machine load filled in; edits are saved alone and can be reset; a bad MTU is marked and focused, nothing is sent until fixed', async ({

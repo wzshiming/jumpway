@@ -95,37 +95,55 @@ type DNS struct {
 	// the next when one cannot be reached, does not answer in time or answers SERVFAIL, see dns.Handler.Upstreams;
 	// a query sent to a server of Direct goes on to that server when they answer NXDOMAIN or fail, see directFallback.
 	Servers []DNSServer
-	// Idle ends a DNS session after this long without queries or replies; 0 means 10s.
+	// Idle ends a DNS session after this long without queries or replies, and gives up a query unanswered for as long; 0 means 10s.
 	Idle time.Duration
-	// Direct, unless nil, tells the servers a DNS-over-TCP connection dials through DirectDialer instead of Dialer:
+	// Dialer, unless nil, carries the queries over TCP and TLS in place of Options.Dialer.
+	Dialer netflow.Dialer
+	// ListenConfig, unless nil, opens the sockets of the queries over UDP in place of Options.ListenConfig; without
+	// either, they are dialled with network udp through Dialer or Options.Dialer.
+	ListenConfig netflow.PacketListener
+	// Direct, unless nil, tells the servers asked through DirectDialer and DirectListenConfig instead:
 	// those of the local network or of the machine itself, which the far side of a way cannot reach.
 	Direct func(server netip.AddrPort) bool
 	// DirectDialer dials the servers of Direct out of the capture.
 	DirectDialer netflow.Dialer
+	// DirectListenConfig opens the sockets of the servers of Direct asked over UDP out of the capture; nil dials them with DirectDialer.
+	DirectListenConfig netflow.PacketListener
 	// TLS, unless nil, is the base of the TLS configuration of the Servers asked over TLS, whose ServerName each sets.
 	TLS *tls.Config
 }
 
+// DNS server protocols.
+const (
+	DNSOverUDP = "udp"
+	DNSOverTCP = "tcp"
+	DNSOverTLS = "tls"
+)
+
 // DNSServer is a server of DNS.Servers.
 type DNSServer struct {
-	// Address is the host:port dialled.
+	// Address is the host:port asked; a server asked over UDP is an IP.
 	Address string
-	// TLS asks the server DNS over TLS rather than DNS over plain TCP.
-	TLS bool
-	// ServerName, with TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the host of Address.
+	// Protocol is DNSOverUDP, DNSOverTCP or DNSOverTLS; empty means DNSOverTCP.
+	Protocol string
+	// ServerName, over TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the host of Address.
 	ServerName string
 }
 
-// upstream is how a dns.Handler names s among its Upstreams, and dnsDial finds it: its Address for plain TCP, a URL for TLS.
+// upstream is how a dns.Handler names s among its Upstreams, and dnsDial finds it: its Address over TCP, as the
+// addressed servers are, and a URL otherwise.
 func (s DNSServer) upstream() string {
-	if !s.TLS {
-		return s.Address
+	switch s.Protocol {
+	case DNSOverUDP:
+		return "udp://" + s.Address
+	case DNSOverTLS:
+		name := "tls://" + s.Address
+		if s.ServerName != "" {
+			name += "?sni=" + url.QueryEscape(s.ServerName)
+		}
+		return name
 	}
-	name := "tls://" + s.Address
-	if s.ServerName != "" {
-		name += "?sni=" + url.QueryEscape(s.ServerName)
-	}
-	return name
+	return s.Address
 }
 
 // tlsConfig is the TLS configuration of s, a server asked over TLS, on base unless nil.
@@ -241,7 +259,7 @@ func Handler(opts Options) netflow.Handler {
 	m := netflow.NewServeMux()
 	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
 	if !opts.DNS.AsUDP {
-		handler := &dns.Handler{DialContext: dnsDial(dial, opts.DNS), IdleTimeout: opts.DNS.Idle}
+		handler := &dns.Handler{DialContext: dnsDial(opts), IdleTimeout: opts.DNS.Idle}
 		for _, server := range opts.DNS.Servers {
 			handler.Upstreams = append(handler.Upstreams, server.upstream())
 		}
@@ -353,51 +371,67 @@ func nxdomain(reply []byte) bool {
 	return err == nil && header.RCode == dnsmessage.RCodeNameError
 }
 
-// dnsDial is dial, but for the servers options.Direct names, which go through options.DirectDialer, and the servers of
-// options.Servers asked over TLS, whose TCP connections it dials so, then has the TLS handshake on within options.Idle.
-func dnsDial(dial netflow.DialFunc, options DNS) netflow.DialFunc {
-	tcp := func(ctx context.Context, network, address string) (net.Conn, error) {
-		if options.Direct != nil && options.DirectDialer != nil {
-			if server, err := netip.ParseAddrPort(address); err == nil && options.Direct(server) {
-				return options.DirectDialer.DialContext(ctx, network, address)
-			}
-		}
-		if dial == nil {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, network, address)
-		}
-		return dial(ctx, network, address)
-	}
-	secure := make(map[string]DNSServer)
-	for _, server := range options.Servers {
-		if server.TLS {
-			secure[server.upstream()] = server
-		}
-	}
-	if len(secure) == 0 {
+// dnsDial dials the upstreams of the dns.Handler of opts, which it names as DNSServer.upstream does: over TCP through
+// DNS.Dialer or else Dialer, over TLS so with the TLS handshake on within DNS.Idle, and over UDP from a socket of
+// DNS.ListenConfig or else ListenConfig; a server DNS.Direct names goes through DNS.DirectDialer and DNS.DirectListenConfig.
+func dnsDial(opts Options) netflow.DialFunc {
+	options := opts.DNS
+	through := cmp.Or(options.Dialer, opts.Dialer)
+	direct := func(address string) bool {
 		if options.Direct == nil || options.DirectDialer == nil {
-			return dial
+			return false
 		}
-		return tcp
+		server, err := netip.ParseAddrPort(address)
+		return err == nil && options.Direct(server)
 	}
-	handshake := cmp.Or(options.Idle, 10*time.Second)
+	tcp := func(ctx context.Context, network, address string) (net.Conn, error) {
+		switch {
+		case direct(address):
+			return options.DirectDialer.DialContext(ctx, network, address)
+		case through != nil:
+			return through.DialContext(ctx, network, address)
+		}
+		var dialer net.Dialer
+		return dialer.DialContext(ctx, network, address)
+	}
+	idle := cmp.Or(options.Idle, 10*time.Second)
+	servers := make(map[string]DNSServer)
+	for _, server := range options.Servers {
+		servers[server.upstream()] = server
+	}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		server, ok := secure[address]
+		server, ok := servers[address]
 		if !ok {
+			// A server a query was sent to.
 			return tcp(ctx, network, address)
 		}
-		conn, err := tcp(ctx, network, server.Address)
-		if err != nil {
-			return nil, err
+		switch server.Protocol {
+		case DNSOverUDP:
+			listen := cmp.Or(options.ListenConfig, opts.ListenConfig)
+			if direct(server.Address) {
+				listen = options.DirectListenConfig
+			}
+			retry := func(ctx context.Context, query []byte) ([]byte, error) {
+				return exchangeTCP(ctx, tcp, server.Address, query, idle)
+			}
+			return dialUDP(ctx, listen, func(ctx context.Context, address string) (net.Conn, error) {
+				return tcp(ctx, "udp", address)
+			}, server.Address, retry)
+		case DNSOverTLS:
+			conn, err := tcp(ctx, network, server.Address)
+			if err != nil {
+				return nil, err
+			}
+			tlsConn := tls.Client(conn, server.tlsConfig(options.TLS))
+			// The deadline bounds a handshake the server leaves hanging, which a conn may not end with ctx.
+			conn.SetDeadline(time.Now().Add(idle))
+			if err := tlsConn.HandshakeContext(ctx); err != nil {
+				conn.Close()
+				return nil, fmt.Errorf("dns over tls to %s: %w", server.Address, err)
+			}
+			conn.SetDeadline(time.Time{})
+			return tlsConn, nil
 		}
-		tlsConn := tls.Client(conn, server.tlsConfig(options.TLS))
-		// The deadline bounds a handshake the server leaves hanging, which a conn may not end with ctx.
-		conn.SetDeadline(time.Now().Add(handshake))
-		if err := tlsConn.HandshakeContext(ctx); err != nil {
-			conn.Close()
-			return nil, fmt.Errorf("dns over tls to %s: %w", server.Address, err)
-		}
-		conn.SetDeadline(time.Time{})
-		return tlsConn, nil
+		return tcp(ctx, network, server.Address)
 	}
 }

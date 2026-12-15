@@ -39,7 +39,7 @@ describe('dictionaries', () => {
 
 	test('the zh DNS servers invalid text writes host:port without a stray space', () => {
 		expect(zh.dnsServersInvalid).toBe(
-			'每行写一个服务器，格式为 host:port、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
+			'每行写一个服务器，格式为 IP:port、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
 		);
 	});
 });

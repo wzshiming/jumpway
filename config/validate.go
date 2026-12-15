@@ -35,6 +35,9 @@ func Validate(conf *Config) error {
 	if err := validateDNS("dns", conf.DNS, conf.IP); err != nil {
 		return err
 	}
+	if err := conf.validateDNSRule(); err != nil {
+		return err
+	}
 	if err := validateIP("ip", conf.IP); err != nil {
 		return err
 	}
@@ -242,49 +245,63 @@ func validateDNS(prefix string, dns DNS, ip IP) error {
 	switch dns.Mode {
 	case "", DNSModeTCP:
 	case DNSModeUDP:
-		switch {
-		case len(dns.Servers) != 0:
-			return fmt.Errorf("%s.servers are only used by mode tcp", prefix)
-		case dns.Server != "":
-			return fmt.Errorf("%s.server is only used by mode tcp", prefix)
-		case dns.Idle != 0:
-			return fmt.Errorf("%s.idle is only used by mode tcp", prefix)
+		if len(dns.Servers) != 0 || dns.Server != "" || dns.Rule != "" || dns.Direct || dns.Idle != 0 {
+			return fmt.Errorf("%s.mode udp leaves the queries alone and takes no other %s setting: remove it to have JumpWay answer them", prefix, prefix)
 		}
 	default:
 		return fmt.Errorf("%s.mode %q is unknown", prefix, dns.Mode)
+	}
+	if dns.Rule != "" && dns.Direct {
+		return fmt.Errorf("%s.rule and %s.direct cannot both be set", prefix, prefix)
 	}
 	if dns.Server != "" {
 		if len(dns.Servers) != 0 {
 			return fmt.Errorf("%s.server and %s.servers cannot both be set, list the server in %s.servers", prefix, prefix, prefix)
 		}
-		return validateDNSServer(prefix+".server", dns.Server, ip)
+		server, err := parseLegacyDNSServer(dns.Server)
+		return checkDNSServer(prefix+".server", dns.Server, server, err, ip)
 	}
 	seen := make(map[DNSServer]int, len(dns.Servers))
-	for i, server := range dns.Servers {
+	for i, text := range dns.Servers {
 		name := fmt.Sprintf("%s.servers[%d]", prefix, i)
-		if err := validateDNSServer(name, server, ip); err != nil {
+		server, err := ParseDNSServer(text)
+		if err := checkDNSServer(name, text, server, err, ip); err != nil {
 			return err
 		}
-		parsed, _ := ParseDNSServer(server)
-		if first, ok := seen[parsed]; ok {
-			return fmt.Errorf("%s %q repeats %s.servers[%d]", name, server, prefix, first)
+		if first, ok := seen[server]; ok {
+			return fmt.Errorf("%s %q repeats %s.servers[%d]", name, text, prefix, first)
 		}
-		seen[parsed] = i
+		seen[server] = i
 	}
 	return nil
 }
 
-// validateDNSServer checks server, a server of the dns settings named name.
-func validateDNSServer(name, server string, ip IP) error {
-	parsed, err := ParseDNSServer(server)
+// checkDNSServer checks text, a server of the dns settings named name, which parsed to server or failed with err.
+func checkDNSServer(name, text string, server DNSServer, err error, ip IP) error {
 	if err != nil {
-		return fmt.Errorf("%s %q %w", name, server, err)
+		return fmt.Errorf("%s %q %w", name, text, err)
 	}
-	host, _, _ := net.SplitHostPort(parsed.Address)
+	host, _, _ := net.SplitHostPort(server.Address)
 	if addr, err := netip.ParseAddr(host); err == nil {
 		if setting, off := ip.disabled(addr); off {
-			return fmt.Errorf("%s %q is an %s address, the family %s leaves out", name, server, familyName(addr), setting)
+			return fmt.Errorf("%s %q is an %s address, the family %s leaves out", name, text, familyName(addr), setting)
 		}
+	}
+	return nil
+}
+
+// validateDNSRule checks that dns.rule names a proxy rule.
+func (c *Config) validateDNSRule() error {
+	name := c.DNS.Rule
+	if name == "" {
+		return nil
+	}
+	rule, ok := c.DNSRule()
+	if !ok {
+		return fmt.Errorf("dns.rule %q is not a rule", name)
+	}
+	if !rule.Forward.IsProxy() {
+		return fmt.Errorf("dns.rule %q forwards to a fixed target, not a proxy rule", name)
 	}
 	return nil
 }

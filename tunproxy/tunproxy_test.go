@@ -329,15 +329,12 @@ func TestDNSDialSendsTheDirectServersThroughTheDirectDialer(test *testing.T) {
 			return nil, errors.ErrUnsupported
 		}),
 	}
-	got := dnsDial(dial, options)
+	got := dnsDial(Options{Dialer: netflow.DialFunc(dial), DNS: options})
 	for _, address := range []string{"192.168.1.1:53", "8.8.8.8:53", "dns.example:53"} {
 		got(context.Background(), "tcp", address)
 	}
 	if !reflect.DeepEqual(direct, []string{"192.168.1.1:53"}) || !reflect.DeepEqual(through, []string{"8.8.8.8:53", "dns.example:53"}) {
 		test.Fatalf("direct %q, through the way %q", direct, through)
-	}
-	if dnsDial(dial, DNS{}) == nil {
-		test.Fatal("dnsDial without Direct is nil")
 	}
 }
 
@@ -895,7 +892,7 @@ func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
 				return direct.DialContext(ctx, network, listener.Addr().String())
 			})
 			handler := Handler(Options{Dialer: dialer, DNS: DNS{
-				Servers: []DNSServer{{Address: "192.0.2.52:53"}, {Address: "192.0.2.53:853", TLS: true, ServerName: scenario.serverName}},
+				Servers: []DNSServer{{Address: "192.0.2.52:53"}, {Address: "192.0.2.53:853", Protocol: DNSOverTLS, ServerName: scenario.serverName}},
 				TLS:     &tls.Config{RootCAs: roots},
 			}})
 			got := ttAsk(test, handler, "udp", ttClientAddr, query)
@@ -924,8 +921,10 @@ func TestDNSServerUpstreamNamesEachServerApart(test *testing.T) {
 		want   string
 	}{
 		{DNSServer{Address: "1.1.1.1:53"}, "1.1.1.1:53"},
-		{DNSServer{Address: "1.1.1.1:853", TLS: true}, "tls://1.1.1.1:853"},
-		{DNSServer{Address: "1.1.1.1:853", TLS: true, ServerName: "one.one.one.one"}, "tls://1.1.1.1:853?sni=one.one.one.one"},
+		{DNSServer{Address: "1.1.1.1:53", Protocol: DNSOverTCP}, "1.1.1.1:53"},
+		{DNSServer{Address: "1.1.1.1:53", Protocol: DNSOverUDP}, "udp://1.1.1.1:53"},
+		{DNSServer{Address: "1.1.1.1:853", Protocol: DNSOverTLS}, "tls://1.1.1.1:853"},
+		{DNSServer{Address: "1.1.1.1:853", Protocol: DNSOverTLS, ServerName: "one.one.one.one"}, "tls://1.1.1.1:853?sni=one.one.one.one"},
 	} {
 		if got := scenario.server.upstream(); got != scenario.want {
 			test.Errorf("%+v named %q, want %q", scenario.server, got, scenario.want)
@@ -962,4 +961,99 @@ func ttCertificate(test *testing.T, name string) (tls.Certificate, *x509.CertPoo
 	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: parsed}, roots
+}
+
+func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
+	query, reply := ttDNSMessages(0x1357, dnsmessage.TypeA)
+	truncated := bytes.Clone(reply[:12])
+	truncated[2] |= 0x02
+	binary.BigEndian.PutUint16(truncated[6:], 0)
+	for _, scenario := range []struct {
+		name string
+		// truncate has the UDP server answer truncated, for the query to be asked again over TCP.
+		truncate bool
+		// listen gives DNS a ListenConfig; without it the UDP server is dialled with network udp.
+		listen bool
+	}{
+		{name: "from a socket", listen: true},
+		{name: "dialled"},
+		{name: "truncated", truncate: true, listen: true},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+			if err != nil {
+				test.Fatal(err)
+			}
+			test.Cleanup(func() { packet.Close() })
+			var datagrams atomic.Int32
+			go func() {
+				buf := make([]byte, 4096)
+				for {
+					n, from, err := packet.ReadFrom(buf)
+					if err != nil {
+						return
+					}
+					datagrams.Add(1)
+					answer := bytes.Clone(reply)
+					if scenario.truncate {
+						answer = bytes.Clone(truncated)
+					}
+					copy(answer, buf[:min(n, 2)])
+					packet.WriteTo(answer, from)
+				}
+			}()
+			address := packet.LocalAddr().String()
+			// The same port over TCP answers in full.
+			stream, err := net.Listen("tcp4", address)
+			if err != nil {
+				test.Fatal(err)
+			}
+			test.Cleanup(func() { stream.Close() })
+			tcpServer := &ttDNSServer{reply: reply}
+			go func() {
+				for {
+					conn, err := stream.Accept()
+					if err != nil {
+						return
+					}
+					go tcpServer.serve(conn)
+				}
+			}()
+			var mu sync.Mutex
+			var dialed []string
+			dialer := netflow.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+				mu.Lock()
+				dialed = append(dialed, network)
+				mu.Unlock()
+				var direct net.Dialer
+				return direct.DialContext(ctx, network, address)
+			})
+			options := DNS{Servers: []DNSServer{{Address: address, Protocol: DNSOverUDP}}, Dialer: dialer}
+			if scenario.listen {
+				options.ListenConfig = netflow.ListenPacketFunc(func(_ context.Context, network, address string) (net.PacketConn, error) {
+					return net.ListenPacket(network, address)
+				})
+			}
+			// Options.Dialer is the rule's; DNS.Dialer takes its place for the queries.
+			handler := Handler(Options{Dialer: ttRecordingDialer(nil), DNS: options})
+			if got := ttAsk(test, handler, "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
+				test.Fatalf("reply %x, want the full answer %x", got, reply)
+			}
+			if datagrams.Load() != 1 {
+				test.Fatalf("the UDP server read %d datagrams, want the query once", datagrams.Load())
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			var want []string
+			if !scenario.listen {
+				want = append(want, "udp")
+			}
+			if scenario.truncate {
+				want = append(want, "tcp")
+			}
+			if asked := tcpServer.frames.Load() == 1; !slices.Equal(dialed, want) || asked != scenario.truncate {
+				test.Fatalf("dialed %q and asked over TCP %d times, want %q", dialed, tcpServer.frames.Load(), want)
+			}
+		})
+	}
 }

@@ -78,7 +78,7 @@ export const en = {
 	'udpMode.direct': 'Direct',
 	'udpMode.block': 'Block',
 	udpModeHelp:
-		'Through the exit chain: sent via the exit chain of the rule carrying it. Direct: sent from this machine, bypassing the TUN and TPROXY capture. Block: dropped, and UDP ASSOCIATE is refused. Default: TUN and TPROXY UDP goes through the exit chain, while the SOCKS5 listener relays UDP ASSOCIATE from its own socket, not through the exit chain. Captured DNS queries (port 53) follow the DNS mode instead.',
+		'Through the exit chain: sent via the exit chain of the rule carrying it. Direct: sent from this machine, bypassing the TUN and TPROXY capture. Block: dropped, and UDP ASSOCIATE is refused. Default: TUN and TPROXY UDP goes through the exit chain, while the SOCKS5 listener relays UDP ASSOCIATE from its own socket, not through the exit chain. Captured DNS queries (port 53) follow the DNS settings instead.',
 	udpNat: 'UDP NAT',
 	'udpNat.auto': 'Automatic',
 	'udpNat.fullCone': 'Full cone',
@@ -87,23 +87,27 @@ export const en = {
 		'Full cone: one socket for all destinations, accepting replies from any source. Symmetric: one connection per destination. Automatic: full cone, unless the rule sends some destinations directly.',
 	udpIdle: 'UDP idle timeout (s)',
 	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
-	dnsMode: 'DNS mode',
-	'dnsMode.tcp': 'DNS over TCP',
-	'dnsMode.udp': 'UDP',
-	dnsModeHelp:
-		"DNS over TCP: DNS queries captured by the TUN or TPROXY entry (UDP port 53) are relayed over TCP through the exit chain of the rule carrying it. UDP: handled like that rule's other UDP.",
 	dnsServers: 'DNS servers',
-	dnsServersPlaceholder: 'Server the query was sent to',
+	dnsServersPlaceholder: 'Server the query was sent to, over TCP',
 	dnsServersHelp:
-		'Send every query to these servers instead of its original server, one per line, asked in order: the next is tried when one fails. host:port or tcp://host[:port] for DNS over TCP (port 53 by default), tls://host[:port] for DNS over TLS (port 853 by default; add ?sni=name to verify the certificate for a name other than the host). DNS over TCP mode only.',
-	dnsIdle: 'DNS idle timeout (s)',
-	dnsIdleHelp: 'Seconds without queries before a DNS session closes. DNS over TCP only.',
+		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. 8.8.8.8:53 or udp://8.8.8.8 for DNS over UDP (an IP), tcp://host[:port] for DNS over TCP, tls://host[:port] for DNS over TLS (port 853; add ?sni=name to verify the certificate for a name other than the host). Empty asks the server each query was sent to, over TCP.',
+	dnsVia: 'Ask through',
+	dnsViaHelp:
+		"Which way the queries to the DNS servers take. A proxy rule's way carries them even when the rule is stopped, and its traffic counts towards it; queries over UDP follow the UDP mode. Servers on the local network the capture rules let through are always asked directly.",
+	dnsViaCapture: 'The rule carrying the capture',
+	dnsViaDirect: 'Direct (from this machine)',
+	dnsIdle: 'DNS timeout (s)',
+	dnsIdleHelp:
+		'Seconds a query waits for its answer, and a DNS session for queries, before it ends.',
+	dnsLegacyUDP: 'JumpWay leaves the DNS queries alone',
+	dnsLegacyUDPHelp:
+		'The config file sets dns.mode: udp, so the queries go as ordinary UDP to the server they were sent to. Saving any setting here has JumpWay answer them instead.',
 	ipFamily: 'IP families',
 	'ipFamily.both': 'IPv4 and IPv6',
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
 	'ipFamily.ipv6': 'IPv6 only (disable IPv4)',
 	ipFamilyHelp:
-		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses, in either DNS mode. DNS queries (port 53) are never refused. The DNS servers and the TUN addresses must keep an address of the family used.',
+		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses. DNS queries (port 53) are never refused. The DNS servers and the TUN addresses must keep an address of the family used.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
 	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
@@ -612,7 +616,7 @@ export const en = {
 	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
 	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
 	dnsServersInvalid:
-		'Enter each server on its own line as host:port, tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',
+		'Enter each server on its own line as IP:port, udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',
 	dnsServersRepeated: 'List each server once.',
 	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
 	tproxySetsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',

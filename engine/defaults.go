@@ -26,7 +26,7 @@ func defaults(goos string) api.Defaults {
 	}
 	return api.Defaults{
 		UDP: config.UDP{Idle: config.DefaultUDPIdle},
-		DNS: config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
+		DNS: config.DNS{Idle: config.DefaultDNSIdle},
 		TUN: config.TUN{
 			Name: name, Addresses: addresses, MTU: uint32(device.MTU), Rules: config.DefaultTUNRules,
 			Stack: string(tunStack(config.TUN{})),

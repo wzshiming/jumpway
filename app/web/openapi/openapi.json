@@ -1262,7 +1262,7 @@
         "$ref": "#/components/schemas/DNS.1"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
      },
      "ip": {
       "allOf": [
@@ -1452,54 +1452,70 @@
    "DNS": {
     "type": "object",
     "properties": {
+     "direct": {
+      "type": "boolean",
+      "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
+     },
      "idle": {
       "type": "integer",
-      "description": "Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.\n",
+      "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
       "format": "uint32"
      },
      "mode": {
       "type": "string",
-      "description": "Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).\n"
+      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.\n"
      },
      "server": {
       "type": "string",
-      "description": "Server is the one server of the configurations before Servers, the same as Servers holding it alone; it is not set with Servers.\n"
+      "description": "Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.\n"
      },
      "servers": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Servers, in tcp mode, are the DNS servers every query is sent to instead of the addressed server, each host:port or\ntcp://host[:port] for DNS over TCP, port 53 by default, or tls://host[:port][?sni=name] for DNS over TLS, port 853\nby default, its certificate verified for the sni name or else the host: a query goes to the first and on to the\nnext when one cannot be reached, does not answer in time or answers SERVFAIL, and a server that failed is asked\nafter the others for 30 seconds.\n"
+      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
    },
    "DNS.1": {
     "type": "object",
     "properties": {
+     "direct": {
+      "type": "boolean",
+      "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
+     },
      "idle": {
       "type": "integer",
-      "description": "Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.\n",
+      "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
       "format": "uint32"
      },
      "mode": {
       "type": "string",
-      "description": "Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).\n"
+      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.\n"
      },
      "server": {
       "type": "string",
-      "description": "Server is the one server of the configurations before Servers, the same as Servers holding it alone; it is not set with Servers.\n"
+      "description": "Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.\n"
      },
      "servers": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Servers, in tcp mode, are the DNS servers every query is sent to instead of the addressed server, each host:port or\ntcp://host[:port] for DNS over TCP, port 53 by default, or tls://host[:port][?sni=name] for DNS over TLS, port 853\nby default, its certificate verified for the sni name or else the host: a query goes to the first and on to the\nnext when one cannot be reached, does not answer in time or answers SERVFAIL, and a server that failed is asked\nafter the others for 30 seconds.\n"
+      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
    },
    "DatabaseStatus": {
     "required": [
@@ -1538,7 +1554,7 @@
         "$ref": "#/components/schemas/DNS"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
      },
      "ip": {
       "allOf": [

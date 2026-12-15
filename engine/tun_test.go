@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -459,21 +460,21 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 		noIPv4, noIPv6 bool
 	}{
 		{name: "absent"},
-		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
+		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "1.1.1.1:53", Protocol: "tcp"}}, Idle: 30 * time.Second}},
 		{
 			name:      "servers",
 			globalDNS: config.DNS{Servers: []string{"1.1.1.1:53", "tcp://[2606:4700::1111]", "tls://dns.google", "tls://1.1.1.1:8853?sni=cloudflare-dns.com"}},
 			dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{
-				{Address: "1.1.1.1:53"},
-				{Address: "[2606:4700::1111]:53"},
-				{Address: "dns.google:853", TLS: true},
-				{Address: "1.1.1.1:8853", TLS: true, ServerName: "cloudflare-dns.com"},
+				{Address: "1.1.1.1:53", Protocol: "udp"},
+				{Address: "[2606:4700::1111]:53", Protocol: "tcp"},
+				{Address: "dns.google:853", Protocol: "tls"},
+				{Address: "1.1.1.1:8853", Protocol: "tls", ServerName: "cloudflare-dns.com"},
 			}},
 		},
 		{name: "explicit tcp", globalDNS: config.DNS{Mode: config.DNSModeTCP}},
 		{name: "udp", globalDNS: config.DNS{Mode: config.DNSModeUDP}, dns: tunproxy.DNS{AsUDP: true}},
 		{name: "no IPv6", globalIP: config.IP{DisableIPv6: true}, noIPv6: true},
-		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "[2606:4700::1111]:53"}}}, noIPv4: true},
+		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "[2606:4700::1111]:53", Protocol: "tcp"}}}, noIPv4: true},
 		{name: "no IPv6 with DNS as UDP", globalDNS: config.DNS{Mode: config.DNSModeUDP}, globalIP: config.IP{DisableIPv6: true}, dns: tunproxy.DNS{AsUDP: true}, noIPv6: true},
 		{name: "udp direct", globalUDP: config.UDP{Mode: config.UDPModeDirect}},
 		{name: "udp block", globalUDP: config.UDP{Mode: config.UDPModeBlock}},
@@ -482,10 +483,10 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 			direct := ttCountDirectUDP(test)
 			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, IP: scenario.globalIP})
 			// The servers the rules let through are asked directly, off the TUN.
-			if opts.DNS.Direct == nil || opts.DNS.DirectDialer == nil || opts.Direct == nil {
+			if opts.DNS.Direct == nil || opts.DNS.DirectDialer == nil || opts.DNS.DirectListenConfig == nil || opts.Direct == nil {
 				test.Fatalf("TUN served with DNS %+v and Direct %v, want the servers and the flows the rules let through relayed directly", opts.DNS, opts.Direct)
 			}
-			opts.DNS.Direct, opts.DNS.DirectDialer = nil, nil
+			opts.DNS.Direct, opts.DNS.DirectDialer, opts.DNS.DirectListenConfig = nil, nil, nil
 			if rules, sets := tunRules(nil, config.TUN{}); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
 				test.Fatalf("TUN served with rules %v and sets %v, want the default rules %v", opts.Rules, opts.Sets, rules)
 			}
@@ -799,6 +800,7 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 		{name: "udp.idle", apply: func() { conf.UDP.Idle = 5 }},
 		{name: "dns.server", apply: func() { conf.DNS.Server = "192.0.2.53:53" }},
 		{name: "dns.servers", apply: func() { conf.DNS.Server, conf.DNS.Servers = "", []string{"192.0.2.53:53", "tls://192.0.2.54"} }},
+		{name: "dns.direct", apply: func() { conf.DNS.Direct = true }},
 		{name: "dns.idle", apply: func() { conf.DNS.Idle = 5 }},
 		{name: "dns.mode", apply: func() { conf.DNS = config.DNS{Mode: config.DNSModeUDP} }},
 		{name: "tun.mtu", apply: func() { conf.TUN.MTU = 1400 }},
@@ -1307,7 +1309,7 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.UDP != (config.UDP{Idle: 60}) {
 			test.Errorf("%s: udp defaults = %+v, want only the idle", goos, got.UDP)
 		}
-		if !reflect.DeepEqual(got.DNS, config.DNS{Mode: config.DNSModeTCP, Idle: 10}) {
+		if !reflect.DeepEqual(got.DNS, config.DNS{Idle: 10}) {
 			test.Errorf("%s: dns defaults = %+v", goos, got.DNS)
 		}
 		if got.IP != (config.IP{}) {
@@ -1574,4 +1576,91 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 	if len(got.Families) != 2 || !got.Families[0].System[0].Shared || !got.Families[1].System[0].Shared || got.Families[0].System[1].Shared {
 		test.Errorf("families = %+v, want the pf anchors shared and the rest of each family its own", got.Families)
 	}
+}
+
+func TestSelectTUNSendsDNSThroughDNSRuleOrDirectly(test *testing.T) {
+	proxy := ttConnectRecorder(test)
+	beta := ttTUNRule("beta", 0)
+	beta.Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + proxy.addr}}}
+	for _, scenario := range []struct {
+		name string
+		dns  config.DNS
+		// via is "rule" for the way of dns.rule, "direct" for this machine and "" for the rule carrying the TUN.
+		via string
+	}{
+		{name: "the rule carrying the TUN", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}}},
+		{name: "dns.rule naming the rule carrying the TUN", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Rule: "alpha"}},
+		{name: "dns.rule", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Rule: "beta"}, via: "rule"},
+		{name: "dns.direct", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Direct: true}, via: "direct"},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), beta}, DNS: scenario.dns}
+			_, opts := ttSelectTUNOptions(test, conf)
+			switch scenario.via {
+			case "":
+				if opts.DNS.Dialer != nil || opts.DNS.ListenConfig != nil {
+					test.Fatalf("DNS dialer %v and listen config %v, want the rule's own", opts.DNS.Dialer, opts.DNS.ListenConfig)
+				}
+			case "direct":
+				if opts.DNS.Dialer != opts.DNS.DirectDialer || opts.DNS.ListenConfig == nil {
+					test.Fatalf("DNS dialer %v and listen config %v, want those of the direct servers", opts.DNS.Dialer, opts.DNS.ListenConfig)
+				}
+			case "rule":
+				if opts.DNS.Dialer == nil || opts.DNS.ListenConfig == nil {
+					test.Fatalf("DNS dialer %v and listen config %v, want those of rule beta", opts.DNS.Dialer, opts.DNS.ListenConfig)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), ttWait)
+				defer cancel()
+				if conn, err := opts.DNS.Dialer.DialContext(ctx, "tcp", "192.0.2.53:53"); err == nil {
+					conn.Close()
+				}
+				if got := proxy.targets(); !slices.Equal(got, []string{"192.0.2.53:53"}) {
+					test.Fatalf("the way of rule beta was asked to CONNECT %q, want the DNS server", got)
+				}
+			}
+		})
+	}
+}
+
+// ttConnectRecorder is a loopback HTTP proxy that records the target of each CONNECT and answers it with an empty tunnel.
+type ttConnectProxy struct {
+	addr string
+	mu   sync.Mutex
+	seen []string
+}
+
+func ttConnectRecorder(test *testing.T) *ttConnectProxy {
+	test.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { listener.Close() })
+	proxy := &ttConnectProxy{addr: listener.Addr().String()}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				request, err := http.ReadRequest(bufio.NewReader(conn))
+				if err != nil {
+					return
+				}
+				proxy.mu.Lock()
+				proxy.seen = append(proxy.seen, request.Host)
+				proxy.mu.Unlock()
+				io.WriteString(conn, "HTTP/1.1 200 Connection established\r\n\r\n")
+			}()
+		}
+	}()
+	return proxy
+}
+
+func (proxy *ttConnectProxy) targets() []string {
+	proxy.mu.Lock()
+	defer proxy.mu.Unlock()
+	return slices.Clone(proxy.seen)
 }

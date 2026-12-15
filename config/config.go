@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -171,45 +172,75 @@ const (
 	NATSymmetric = "symmetric"
 )
 
-// DNS is how the TUN and TPROXY entries serve UDP port 53; every empty field means the default behaviour.
+// DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty
+// field means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through
+// the way of the rule that carries the entry.
 type DNS struct {
-	// Mode is tcp (relayed as DNS over TCP through the way of the rule that carries the entry, the default) or udp (handled like any other UDP port).
-	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
-	// Servers, in tcp mode, are the DNS servers every query is sent to instead of the addressed server, each host:port or
-	// tcp://host[:port] for DNS over TCP, port 53 by default, or tls://host[:port][?sni=name] for DNS over TLS, port 853
-	// by default, its certificate verified for the sni name or else the host: a query goes to the first and on to the
-	// next when one cannot be reached, does not answer in time or answers SERVFAIL, and a server that failed is asked
-	// after the others for 30 seconds.
+	// Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]
+	// or host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over
+	// TLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a
+	// UDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in
+	// time or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.
 	Servers []string `yaml:"servers,omitempty" json:"servers,omitempty"`
-	// Server is the one server of the configurations before Servers, the same as Servers holding it alone; it is not set with Servers.
-	Server string `yaml:"server,omitempty" json:"server,omitempty"`
-	// Idle, in tcp mode, is the seconds without queries or replies after which a DNS session ends; 0 means 10.
+	// Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.
+	Rule string `yaml:"rule,omitempty" json:"rule,omitempty"`
+	// Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.
+	Direct bool `yaml:"direct,omitempty" json:"direct,omitempty"`
+	// Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
+	// Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.
+	Server string `yaml:"server,omitempty" json:"server,omitempty"`
+	// Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP
+	// port, and every other field is unset. Empty or tcp means the default.
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
 }
 
-// Upstreams are the servers of dns, those of Servers or else Server.
-func (dns DNS) Upstreams() []string {
-	if len(dns.Servers) == 0 && dns.Server != "" {
-		return []string{dns.Server}
+// DNSServers are the servers of dns, those of Servers or else Server, which Validate checked.
+func (dns DNS) DNSServers() []DNSServer {
+	if dns.Server != "" && len(dns.Servers) == 0 {
+		server, err := parseLegacyDNSServer(dns.Server)
+		if err != nil {
+			return nil
+		}
+		return []DNSServer{server}
 	}
-	return dns.Servers
+	servers := make([]DNSServer, 0, len(dns.Servers))
+	for _, text := range dns.Servers {
+		if server, err := ParseDNSServer(text); err == nil {
+			servers = append(servers, server)
+		}
+	}
+	return servers
 }
 
-// DNSServer is a server of DNS.Servers, which is written host:port or tcp://host[:port] for DNS over TCP, port 53 by
-// default, or tls://host[:port][?sni=name] for DNS over TLS, port 853 by default; an IPv6 host is in brackets.
+// DNSRule returns the rule dns.rule names, false when it names none.
+func (c *Config) DNSRule() (Rule, bool) {
+	if c.DNS.Rule == "" {
+		return Rule{}, false
+	}
+	for _, rule := range c.Rules {
+		if rule.Name == c.DNS.Rule {
+			return rule, true
+		}
+	}
+	return Rule{}, false
+}
+
+// DNSServer is a server of DNS.Servers.
 type DNSServer struct {
 	// Address is the host:port dialled.
 	Address string
-	// TLS asks the server over TLS rather than over plain TCP.
-	TLS bool
-	// ServerName, with TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the host of Address.
+	// Protocol is DNSProtocolUDP, DNSProtocolTCP or DNSProtocolTLS.
+	Protocol string
+	// ServerName, over TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the host of Address.
 	ServerName string
 }
 
-// DNS server schemes and their default ports.
+// DNS server protocols, the schemes of DNS.Servers, and their default ports.
 const (
-	DNSSchemeTCP = "tcp"
-	DNSSchemeTLS = "tls"
+	DNSProtocolUDP = "udp"
+	DNSProtocolTCP = "tcp"
+	DNSProtocolTLS = "tls"
 
 	DefaultDNSPort    = "53"
 	DefaultDNSTLSPort = "853"
@@ -223,17 +254,18 @@ func ParseDNSServer(server string) (DNSServer, error) {
 	scheme, rest, found := strings.Cut(server, "://")
 	if !found {
 		address, err := dnsAddress(server, "")
-		return DNSServer{Address: address}, err
+		if err != nil {
+			return DNSServer{}, err
+		}
+		return udpDNSServer(address)
 	}
-	var parsed DNSServer
-	var port string
+	port := DefaultDNSPort
 	switch scheme {
-	case DNSSchemeTCP:
-		port = DefaultDNSPort
-	case DNSSchemeTLS:
-		parsed.TLS, port = true, DefaultDNSTLSPort
+	case DNSProtocolUDP, DNSProtocolTCP:
+	case DNSProtocolTLS:
+		port = DefaultDNSTLSPort
 	default:
-		return DNSServer{}, fmt.Errorf("scheme %q is unknown, use %s:// or %s://", scheme, DNSSchemeTCP, DNSSchemeTLS)
+		return DNSServer{}, fmt.Errorf("scheme %q is unknown, use %s://, %s:// or %s://", scheme, DNSProtocolUDP, DNSProtocolTCP, DNSProtocolTLS)
 	}
 	hostPort, query, _ := strings.Cut(rest, "?")
 	if strings.ContainsAny(hostPort, "/@#") {
@@ -243,7 +275,12 @@ func ParseDNSServer(server string) (DNSServer, error) {
 	if err != nil {
 		return DNSServer{}, err
 	}
-	parsed.Address = address
+	parsed := DNSServer{Address: address, Protocol: scheme}
+	if scheme == DNSProtocolUDP {
+		if parsed, err = udpDNSServer(address); err != nil {
+			return DNSServer{}, err
+		}
+	}
 	if query == "" {
 		return parsed, nil
 	}
@@ -252,7 +289,7 @@ func ParseDNSServer(server string) (DNSServer, error) {
 		return DNSServer{}, fmt.Errorf("has an invalid query: %w", err)
 	}
 	for key, value := range values {
-		if key != "sni" || !parsed.TLS {
+		if key != "sni" || scheme != DNSProtocolTLS {
 			return DNSServer{}, fmt.Errorf("has an unknown parameter %q", key)
 		}
 		if len(value) != 1 || value[0] == "" || strings.TrimSpace(value[0]) != value[0] {
@@ -261,6 +298,27 @@ func ParseDNSServer(server string) (DNSServer, error) {
 		parsed.ServerName = value[0]
 	}
 	return parsed, nil
+}
+
+// udpDNSServer is the server asked over UDP at address, whose host must be an IP: a name would be resolved on this machine, by the DNS it serves.
+func udpDNSServer(address string) (DNSServer, error) {
+	host, _, _ := net.SplitHostPort(address)
+	if _, err := netip.ParseAddr(host); err != nil {
+		return DNSServer{}, fmt.Errorf("is a UDP server, whose host must be an IP: ask a name over tcp:// or tls://")
+	}
+	return DNSServer{Address: address, Protocol: DNSProtocolUDP}, nil
+}
+
+// parseLegacyDNSServer parses DNS.Server, a host:port asked over TCP.
+func parseLegacyDNSServer(server string) (DNSServer, error) {
+	if strings.TrimSpace(server) != server {
+		return DNSServer{}, fmt.Errorf("must not start or end with whitespace")
+	}
+	address, err := dnsAddress(server, "")
+	if err != nil {
+		return DNSServer{}, err
+	}
+	return DNSServer{Address: address, Protocol: DNSProtocolTCP}, nil
 }
 
 // dnsAddress is the host:port of hostPort, which may leave the port out when defaultPort is set.
