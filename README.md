@@ -222,6 +222,10 @@ A watchdog ends JumpWay when it hangs, as in a deadlock, which no service manage
 
 A clean stop exits within about 10 seconds even when a rule is slow to close, so that the service manager does not kill JumpWay and take it for a failure. When JumpWay crashes, its report, the panic and the stacks of its goroutines, goes to `crash.log` in `~/.jumpway/logs`, besides stderr, which goes nowhere for a Windows service or a tray opened from the desktop. The next start renames it after the time of the crash, as `crash_2006_01_02_15_04_05.log`, keeping the latest five, and reports it in the log and, from the tray, with an alert.
 
+## Development
+
+[ARCHITECTURE.md](ARCHITECTURE.md) maps the code: what each package does, how they depend on each other, and how a connection crosses a rule. `make` vets, tests and builds; `make generate` regenerates the web API after a change to `app/web/services`, and `make ui` rebuilds the web UI after a change to `app/web/ui`.
+
 ## License
 
 Licensed under the MIT License. See [LICENSE](https://github.com/wzshiming/jumpway/blob/master/LICENSE) for the full license text.

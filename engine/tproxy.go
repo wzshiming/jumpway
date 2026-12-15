@@ -96,30 +96,30 @@ func withoutNoProxy(r rule.Rule) (_ rule.Rule, ok bool) {
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (a *Engine) selectTPROXY(name string) {
-	a.selectCapture(config.CaptureTPROXY, i18n.TPROXY(), name)
+func (e *Engine) selectTPROXY(name string) {
+	e.selectCapture(config.CaptureTPROXY, i18n.TPROXY(), name)
 }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.
-func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
+func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
 	up := false
 	cfg := policy.plan.tproxy
 	direct := newLiveDNSDirect(cfg.Rules, cfg.Sets)
-	flows, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, &a.tproxyEscape)
+	flows, err := e.flowOptions(ctx, rule, dialer, listen, policy, direct.match, &e.tproxyEscape)
 	if err != nil {
 		return captureError(false, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
 	}
 	c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
 		Config: cfg,
 		Run:    run,
-		Escape: &a.tproxyEscape,
+		Escape: &e.tproxyEscape,
 		Up: func(backend string) {
 			up = true
-			a.mu.Lock()
+			e.mu.Lock()
 			state.tproxy = backend
-			a.mu.Unlock()
-			a.updateStatus()
+			e.mu.Unlock()
+			e.updateStatus()
 		},
 		Log:   func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
 		Flows: flows,
@@ -138,9 +138,9 @@ func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []st
 		live.down()
 	}
 	if up {
-		a.mu.Lock()
+		e.mu.Lock()
 		state.tproxy = ""
-		a.mu.Unlock()
+		e.mu.Unlock()
 	}
 	return captureError(up, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
 }

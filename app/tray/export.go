@@ -27,7 +27,7 @@ var exportKinds = []exportKind{
 var writeClipboard = clipboard.WriteAll
 
 // addExportCommands adds a submenu of the export commands of a local proxy rule.
-func (a *App) addExportCommands(menu *systray.Menu, rule ruleMenuEntry) *systray.MenuItem {
+func (a *App) addExportCommands(menu *systray.Menu, rule ruleEntry) *systray.MenuItem {
 	sub := systray.NewMenu()
 	a.addExportKinds(sub, rule.name)
 	return menu.AddSubmenu(rule.label, sub)

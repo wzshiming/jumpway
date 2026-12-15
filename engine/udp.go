@@ -12,8 +12,8 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/udp"
 	"github.com/wzshiming/netflow/netset"
@@ -125,7 +125,7 @@ type udpListenConfig struct {
 // ListenPacket hands a TUN session's client to the rule, so that metrics attribute it to its process; other consumers keep theirs.
 func (l udpListenConfig) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
 	if client := netflow.ClientAddr(ctx); client != nil {
-		ctx = jumpway.WithClientAddr(ctx, client)
+		ctx = proxy.WithClientAddr(ctx, client)
 	}
 	conn, err := l.PacketListener.ListenPacket(ctx, network, address)
 	if err != nil || l.account == nil {

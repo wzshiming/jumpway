@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"sync"
@@ -53,18 +52,10 @@ func exchangeTCP(ctx context.Context, dial func(context.Context, string, string)
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	conn.SetDeadline(time.Now().Add(idle))
-	if _, err := conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(query))), query...)); err != nil {
+	if _, err := conn.Write(appendDNSFrame(nil, query)); err != nil {
 		return nil, err
 	}
-	var size [2]byte
-	if _, err := io.ReadFull(conn, size[:]); err != nil {
-		return nil, err
-	}
-	reply := make([]byte, binary.BigEndian.Uint16(size[:]))
-	if _, err := io.ReadFull(conn, reply); err != nil {
-		return nil, err
-	}
-	return reply, nil
+	return readDNSFrame(conn)
 }
 
 // connPacket is a connected conn as the PacketConn of its one peer.
@@ -90,7 +81,8 @@ type udpExchange struct {
 	replies chan []byte
 	unread  []byte
 
-	// mu guards written, the bytes written not yet making a whole message, and queries, the queries sent by ID, kept to ask again a truncated reply.
+	// mu guards written, the bytes written not yet making a whole message, and queries, the queries sent by ID, kept to
+	// ask again a truncated reply.
 	mu      sync.Mutex
 	written []byte
 	queries map[uint16]sentQuery
@@ -129,7 +121,7 @@ func (e *udpExchange) receive() {
 		if err != nil {
 			return
 		}
-		if n < 12 || !e.from(from) {
+		if n < dnsHeaderLen || !e.from(from) {
 			continue
 		}
 		id := binary.BigEndian.Uint16(buf)
@@ -143,9 +135,9 @@ func (e *udpExchange) receive() {
 			continue
 		}
 		reply := append([]byte(nil), buf[:n]...)
-		if reply[2]&0x02 != 0 && e.retry != nil {
+		if reply[2]&dnsTruncated != 0 && e.retry != nil {
 			go func() {
-				if full, err := e.retry(e.ctx, query); err == nil && len(full) >= 12 {
+				if full, err := e.retry(e.ctx, query); err == nil && len(full) >= dnsHeaderLen {
 					reply = full
 				}
 				e.deliver(reply)
@@ -169,7 +161,7 @@ func (e *udpExchange) from(addr net.Addr) bool {
 
 // deliver hands Read reply, framed, unless the exchange ended.
 func (e *udpExchange) deliver(reply []byte) {
-	framed := append(binary.BigEndian.AppendUint16(nil, uint16(len(reply))), reply...)
+	framed := appendDNSFrame(nil, reply)
 	select {
 	case e.replies <- framed:
 	case <-e.ctx.Done():
@@ -204,20 +196,19 @@ func (e *udpExchange) Write(p []byte) (int, error) {
 			delete(e.queries, id)
 		}
 	}
-	for len(e.written) >= 2 {
-		size := int(binary.BigEndian.Uint16(e.written))
-		if len(e.written) < 2+size {
+	for {
+		message, rest, ok := nextDNSFrame(e.written)
+		if !ok {
 			break
 		}
-		message := e.written[2 : 2+size]
-		if size < 12 {
+		if len(message) < dnsHeaderLen {
 			return 0, errors.New("dns over udp: message too short")
 		}
 		e.queries[binary.BigEndian.Uint16(message)] = sentQuery{message: append([]byte(nil), message...), at: now}
 		if _, err := e.packet.WriteTo(message, net.UDPAddrFromAddrPort(e.server)); err != nil {
 			return 0, err
 		}
-		e.written = e.written[2+size:]
+		e.written = rest
 	}
 	return len(p), nil
 }

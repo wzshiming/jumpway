@@ -12,10 +12,12 @@ import (
 //go:embed config.yaml
 var defaultConfig string
 
+// Store reads and writes config.yaml in its directory, which also holds what JumpWay caches and logs.
 type Store struct {
 	dir, path string
 }
 
+// DefaultDir is the directory of the config, ~/.jumpway.
 func DefaultDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -24,18 +26,22 @@ func DefaultDir() (string, error) {
 	return filepath.Join(home, ".jumpway"), nil
 }
 
+// NewStore is the store of the config in dir.
 func NewStore(dir string) *Store {
 	return &Store{dir: dir, path: filepath.Join(dir, "config.yaml")}
 }
 
+// Dir is the directory of the config.
 func (s *Store) Dir() string {
 	return s.dir
 }
 
+// Path is the path of config.yaml.
 func (s *Store) Path() string {
 	return s.path
 }
 
+// Init writes the default config unless a non-empty one exists.
 func (s *Store) Init() error {
 	fi, err := os.Stat(s.path)
 	if err == nil && fi.Size() != 0 {
@@ -47,6 +53,7 @@ func (s *Store) Init() error {
 	return os.WriteFile(s.path, []byte(defaultConfig), 0644)
 }
 
+// Load reads and parses config.yaml; it does not validate it, see Validate.
 func (s *Store) Load() (*Config, error) {
 	data, err := readFile(s.path)
 	if err != nil {
@@ -60,6 +67,7 @@ func (s *Store) Load() (*Config, error) {
 	return &conf, nil
 }
 
+// Save writes conf as config.yaml, see SaveRaw.
 func (s *Store) Save(conf *Config) error {
 	out, err := yaml.Marshal(conf)
 	if err != nil {
@@ -68,10 +76,12 @@ func (s *Store) Save(conf *Config) error {
 	return s.SaveRaw(out)
 }
 
+// LoadRaw reads config.yaml as it is.
 func (s *Store) LoadRaw() ([]byte, error) {
 	return readFile(s.path)
 }
 
+// SaveRaw replaces config.yaml with data at once, through a temporary file of its directory.
 func (s *Store) SaveRaw(data []byte) error {
 	if err := os.MkdirAll(s.dir, 0755); err != nil {
 		return err
@@ -99,6 +109,7 @@ func (s *Store) SaveRaw(data []byte) error {
 	return renameFile(tmpFile.Name(), s.path)
 }
 
+// Edit opens config.yaml in the editor of the system.
 func (s *Store) Edit() error {
 	return browser.OpenFile(s.path)
 }

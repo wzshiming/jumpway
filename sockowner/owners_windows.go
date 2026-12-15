@@ -19,8 +19,14 @@ var (
 )
 
 const (
+	// tcpTableOwnerPIDConnections is TCP_TABLE_OWNER_PID_CONNECTIONS: connected TCP sockets with their PIDs.
 	tcpTableOwnerPIDConnections = 4
-	udpTableOwnerPID            = 1
+	// udpTableOwnerPID is UDP_TABLE_OWNER_PID: UDP sockets with their PIDs.
+	udpTableOwnerPID = 1
+	// mibTCPStateEstab is MIB_TCP_STATE_ESTAB, the State of an established TCP socket.
+	mibTCPStateEstab = 5
+	// readTableAttempts bounds the retries of a table that keeps outgrowing its buffer.
+	readTableAttempts = 5
 )
 
 type tcpRow struct {
@@ -58,7 +64,7 @@ type udp6Row struct {
 
 func readTable(ctx context.Context, proc *windows.LazyProc, family, class uint32) ([]byte, error) {
 	buffer := make([]byte, 4)
-	for attempt := 0; attempt < 5; attempt++ {
+	for range readTableAttempts {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -78,8 +84,8 @@ func readTable(ctx context.Context, proc *windows.LazyProc, family, class uint32
 	return nil, windows.ERROR_INSUFFICIENT_BUFFER
 }
 
-// readSockets calls visit for every established TCP socket with its owning PID.
-func readSockets(ctx context.Context, visit func(socket, uint32) bool) error {
+// readTCPSockets calls visit for every established TCP socket's local address with its owning PID.
+func readTCPSockets(ctx context.Context, visit func(netip.AddrPort, uint32)) error {
 	table4, err := readTable(ctx, getExtendedTCPTable, windows.AF_INET, tcpTableOwnerPIDConnections)
 	if err != nil {
 		return err
@@ -88,40 +94,20 @@ func readSockets(ctx context.Context, visit func(socket, uint32) bool) error {
 	if err != nil {
 		return err
 	}
-	if len(table4) >= 4+24 {
-		count := min(uint64(binary.LittleEndian.Uint32(table4[:4])), uint64((len(table4)-4)/24))
-		for _, row := range unsafe.Slice((*tcpRow)(unsafe.Pointer(&table4[4])), int(count)) {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if row.State != 5 {
-				continue
-			}
-			s := socket{
-				local:  netip.AddrPortFrom(netip.AddrFrom4(row.LocalAddr), networkPort(row.LocalPort)),
-				remote: netip.AddrPortFrom(netip.AddrFrom4(row.RemoteAddr), networkPort(row.RemotePort)),
-			}
-			if !visit(s, row.PID) {
-				return nil
-			}
+	for _, row := range rows[tcpRow](table4) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if row.State == mibTCPStateEstab {
+			visit(netip.AddrPortFrom(netip.AddrFrom4(row.LocalAddr), networkPort(row.LocalPort)), row.PID)
 		}
 	}
-	if len(table6) >= 4+56 {
-		count := min(uint64(binary.LittleEndian.Uint32(table6[:4])), uint64((len(table6)-4)/56))
-		for _, row := range unsafe.Slice((*tcp6Row)(unsafe.Pointer(&table6[4])), int(count)) {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if row.State != 5 {
-				continue
-			}
-			s := socket{
-				local:  netip.AddrPortFrom(netip.AddrFrom16(row.LocalAddr).Unmap(), networkPort(row.LocalPort)),
-				remote: netip.AddrPortFrom(netip.AddrFrom16(row.RemoteAddr).Unmap(), networkPort(row.RemotePort)),
-			}
-			if !visit(s, row.PID) {
-				return nil
-			}
+	for _, row := range rows[tcp6Row](table6) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if row.State == mibTCPStateEstab {
+			visit(netip.AddrPortFrom(netip.AddrFrom16(row.LocalAddr).Unmap(), networkPort(row.LocalPort)), row.PID)
 		}
 	}
 	return nil
@@ -196,36 +182,11 @@ func Owners(ctx context.Context) (map[Socket]Process, error) {
 		}
 		owners[Socket{network, local}] = Process{PID: int(pid), Name: name}
 	}
-	err := readSockets(ctx, func(s socket, pid uint32) bool {
-		add("tcp", s.local, pid)
-		return true
-	})
-	if err != nil {
+	if err := readTCPSockets(ctx, func(local netip.AddrPort, pid uint32) { add("tcp", local, pid) }); err != nil {
 		return nil, err
 	}
 	if err := readUDPSockets(ctx, func(local netip.AddrPort, pid uint32) { add("udp", local, pid) }); err != nil {
 		return nil, err
 	}
 	return owners, nil
-}
-
-// lookup always reports the PID, which the TCP table exposes for every user's
-// sockets; Name is empty when the process cannot be opened.
-func lookup(ctx context.Context, local, remote netip.AddrPort) (Process, error) {
-	var pid uint32
-	found := false
-	err := readSockets(ctx, func(s socket, owner uint32) bool {
-		if s.matches(local, remote) {
-			pid, found = owner, true
-			return false
-		}
-		return true
-	})
-	if err != nil {
-		return Process{}, err
-	}
-	if !found {
-		return Process{}, ErrNotFound
-	}
-	return Process{PID: int(pid), Name: processName(pid)}, nil
 }
