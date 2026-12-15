@@ -33,7 +33,7 @@ func (r Role) String() string {
 	return "Role(" + strconv.Itoa(int(r)) + ")"
 }
 
-// MaxTargets is how many targets a rule keeps; a new one evicts the least recently active.
+// MaxTargets is how many targets a rule keeps; a new one evicts the least recently active, preferring an idle one.
 const MaxTargets = 1000
 
 // Rule is the statistics of one configured rule, kept across reloads while its name stays.
