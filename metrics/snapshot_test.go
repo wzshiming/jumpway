@@ -18,8 +18,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
@@ -175,7 +175,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		closeOnCleanup(t, peer)
 		ctx := context.Background()
 		if client != nil {
-			ctx = jumpway.WithClientAddr(ctx, client)
+			ctx = proxy.WithClientAddr(ctx, client)
 		}
 		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 			return inner, nil
@@ -552,7 +552,7 @@ func TestLiveClients(t *testing.T) {
 		closeOnCleanup(t, peer)
 		ctx := context.Background()
 		if client != nil {
-			ctx = jumpway.WithClientAddr(ctx, client)
+			ctx = proxy.WithClientAddr(ctx, client)
 		}
 		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 			return inner, nil

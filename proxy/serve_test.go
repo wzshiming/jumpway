@@ -1,4 +1,4 @@
-package jumpway
+package proxy
 
 import (
 	"context"
@@ -57,11 +57,25 @@ func TestServeRelistensAfterServeReturns(t *testing.T) {
 		t.Fatalf("failure event = %v, want attempt 1 and backoff %v", events[1], initial)
 	}
 	for _, listener := range listeners {
-		conn, err := net.DialTimeout("tcp", listener.Addr().String(), 100*time.Millisecond)
-		if err == nil {
+		assertClosed(t, listener)
+	}
+}
+
+// assertClosed fails the test unless listener was closed. It asks the listener rather than dialing its address: once
+// closed, its port is free for another socket, or for the dial's own source port, and a dial to it may then succeed.
+func assertClosed(t *testing.T, listener net.Listener) {
+	t.Helper()
+	tcp := listener.(*net.TCPListener)
+	if err := tcp.SetDeadline(time.Now().Add(100 * time.Millisecond)); err == nil {
+		conn, err := tcp.Accept()
+		if conn != nil {
 			conn.Close()
-			t.Errorf("listener %s is still open", listener.Addr())
 		}
+		if !errors.Is(err, net.ErrClosed) {
+			t.Errorf("listener %s is still open: Accept() = %v", listener.Addr(), err)
+		}
+	} else if !errors.Is(err, net.ErrClosed) {
+		t.Errorf("listener %s: SetDeadline() = %v, want closed listener error", listener.Addr(), err)
 	}
 }
 
@@ -193,9 +207,5 @@ func TestServeClosesListenerOnCancel(t *testing.T) {
 	if err := <-accepted; !errors.Is(err, net.ErrClosed) {
 		t.Errorf("Accept() = %v, want closed listener error", err)
 	}
-	conn, err := net.DialTimeout("tcp", listener.Addr().String(), 100*time.Millisecond)
-	if err == nil {
-		conn.Close()
-		t.Fatal("listener is still open after cancellation")
-	}
+	assertClosed(t, listener)
 }

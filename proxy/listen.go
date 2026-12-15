@@ -1,4 +1,4 @@
-package jumpway
+package proxy
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"github.com/wzshiming/bridge/config"
 )
 
+// NewListenConfig listens at the far side of way, on this machine for an empty way. The first hop must be able to
+// bind a listener, which a SOCKS hop cannot.
 func NewListenConfig(ctx context.Context, base bridge.Dialer, way []config.Node, wrap HopWrapper) (bridge.ListenConfig, error) {
 	if len(way) == 0 {
 		return chain.Local, nil

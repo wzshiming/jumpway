@@ -22,6 +22,7 @@ import (
 	"github.com/wzshiming/systheme"
 )
 
+// App is the tray: its menu shows the engine's snapshot and drives the engine.
 type App struct {
 	engine  *engine.Engine
 	tray    *systray.SystemTray
@@ -124,6 +125,7 @@ func (a *App) Rebuild() error { return a.rebuildMenu() }
 // Update relabels the menu after a status change.
 func (a *App) Update() { a.updateStatus() }
 
+// Quit stops the engine and removes the tray.
 func (a *App) Quit() {
 	a.engine.Stop()
 	if a.tray != nil {
