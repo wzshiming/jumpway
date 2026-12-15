@@ -16,8 +16,8 @@ import (
 // Source lists the running rules' current connections and targets.
 type Source interface {
 	LiveClients() []metrics.LiveClient
-	// TargetAddresses is the set of every rule's target addresses.
-	TargetAddresses() map[metrics.TargetAddress]bool
+	// TUNAddresses are the TUN device's addresses.
+	TUNAddresses() []netip.Addr
 	// Host is the name a DNS reply last answered with an IP, or empty.
 	Host(netip.Addr) string
 	// Since is when the statistics were last reset, which also clears the observed targets.
@@ -110,6 +110,7 @@ func (s *ProcessesService) scan() error {
 		self:     s.self,
 		clients:  s.source.LiveClients(),
 		localIPs: s.localIPs(),
+		tun:      s.source.TUNAddresses(),
 		info: func(pid int32) Info {
 			seen[pid] = true
 			return s.info(ctx, pid)
@@ -117,7 +118,7 @@ func (s *ProcessesService) scan() error {
 	}
 	s.report = b.report(stats)
 	s.scanned = now
-	s.seen.record(now, s.source.Since(), b.direct, s.source.TargetAddresses(), s.source.Host)
+	s.seen.record(now, s.source.Since(), b.direct, s.source.Host)
 	for pid := range s.cache {
 		if !seen[pid] {
 			delete(s.cache, pid)

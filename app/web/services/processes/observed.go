@@ -4,8 +4,6 @@ import (
 	"net/netip"
 	"sort"
 	"time"
-
-	"github.com/wzshiming/jumpway/metrics"
 )
 
 // maxObserved is how many observed targets are kept; the one seen longest ago goes first.
@@ -72,9 +70,9 @@ type direct struct {
 	name string
 }
 
-// record adds the direct sockets of a scan at now. Rule targets are left out: a socket the TUN or
-// TPROXY entry captured reads as direct until the rule's dial completes, as the rule counts it only then.
-func (o *observed) record(now, since time.Time, sockets []direct, targets map[metrics.TargetAddress]bool, host func(netip.Addr) string) {
+// record adds the direct sockets of a scan at now. An address can also be a rule target: a process
+// may reach it directly while the TUN or TPROXY entry carries another process's traffic to it.
+func (o *observed) record(now, since time.Time, sockets []direct, host func(netip.Addr) string) {
 	if !since.Equal(o.since) {
 		o.since = since
 		o.entries = nil
@@ -84,22 +82,12 @@ func (o *observed) record(now, since time.Time, sockets []direct, targets map[me
 	if o.entries == nil {
 		o.entries = make(map[observedKey]*observedEntry)
 	}
-	ruleTarget := make(map[observedKey]bool, len(targets))
-	for target := range targets {
-		if addr, err := netip.ParseAddrPort(target.Address); err == nil {
-			ruleTarget[observedKey{target.Network, netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())}] = true
-		}
-	}
 	for _, entry := range o.entries {
 		entry.target.Open = 0
 	}
 	current := make(map[socketKey]bool, len(sockets))
 	for _, s := range sockets {
 		key := observedKey{s.proto, s.remote}
-		if ruleTarget[key] {
-			delete(o.entries, key)
-			continue
-		}
 		entry := o.entries[key]
 		if entry == nil {
 			if len(o.entries) >= maxObserved {
@@ -125,9 +113,6 @@ func (o *observed) record(now, since time.Time, sockets []direct, targets map[me
 			entry.target.Processes = append(entry.target.Processes, s.name)
 			sort.Strings(entry.target.Processes)
 		}
-	}
-	for key := range ruleTarget {
-		delete(o.entries, key)
 	}
 	o.sockets = current
 	for key, entry := range o.entries {

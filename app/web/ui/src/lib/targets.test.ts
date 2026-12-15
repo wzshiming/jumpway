@@ -180,6 +180,26 @@ describe('aggregateTargetHosts', () => {
 		]);
 	});
 
+	test('labels an address reached through rules and directly with both', () => {
+		const hosts = aggregateTargetHosts(rules, [
+			observed({ network: 'udp', address: '192.0.2.1:53', processes: ['dig'], connections: 2 })
+		]);
+		const host = hosts.find((entry) => entry.host === '192.0.2.1')!;
+		expect(host.rules).toEqual(['a']);
+		expect(host.endpoints).toHaveLength(1);
+		expect(host.endpoints[0]).toMatchObject({
+			uses: [{ rule: 'a', via: '' }],
+			stats: { up: 1, down: 1 },
+			observed: { processes: ['dig'], connections: 2 }
+		});
+		expect(filterTargetHosts(hosts, '', 'en', 'direct').map((entry) => entry.host)).toEqual([
+			'192.0.2.1'
+		]);
+		expect(filterTargetHosts(hosts, '', 'en', 'rules').map((entry) => entry.host)).toContain(
+			'192.0.2.1'
+		);
+	});
+
 	test('lists observed targets without rules', () => {
 		const hosts = aggregateTargetHosts(null, [observed({ address: '[2001:db8::2]:22' })]);
 		expect(hosts).toHaveLength(1);

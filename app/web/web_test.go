@@ -104,7 +104,7 @@ func (fake *fakeSource) LiveClients() []metrics.LiveClient {
 	return nil
 }
 
-func (fake *fakeSource) TargetAddresses() map[metrics.TargetAddress]bool {
+func (fake *fakeSource) TUNAddresses() []netip.Addr {
 	return nil
 }
 

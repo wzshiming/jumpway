@@ -19,7 +19,7 @@ type fakeSource []metrics.LiveClient
 
 func (f fakeSource) LiveClients() []metrics.LiveClient { return f }
 
-func (fakeSource) TargetAddresses() map[metrics.TargetAddress]bool { return nil }
+func (fakeSource) TUNAddresses() []netip.Addr { return nil }
 
 func (fakeSource) Host(netip.Addr) string { return "" }
 

@@ -671,6 +671,15 @@ test('#/targets adds the addresses local processes reach directly, with their pr
 				last_seen: '2026-09-19T08:59:50Z'
 			},
 			{
+				network: 'tcp',
+				address: '10.0.0.5:5432',
+				processes: ['psql'],
+				connections: 1,
+				open: 1,
+				first_seen: '2026-09-19T08:59:00Z',
+				last_seen: '2026-09-19T08:59:55Z'
+			},
+			{
 				network: 'udp',
 				address: '198.51.100.53:53',
 				processes: ['dig', 'systemd-resolved'],
@@ -714,11 +723,26 @@ test('#/targets adds the addresses local processes reach directly, with their pr
 	await expect(observedAddress.locator('[data-direct]')).toBeVisible();
 	await expect(observedAddress.locator('[data-use]')).toHaveCount(0);
 
+	// One address reached through a rule and directly carries both labels and keeps its traffic.
+	const both = rows.filter({ has: page.locator('[data-host-name]', { hasText: /^10\.0\.0\.5$/ }) });
+	await expect(both.locator('[data-usage]')).toContainText('mirror');
+	await expect(both.locator('[data-observed] [data-observed-process]')).toHaveText(['psql']);
+	await expect(both.locator('[data-stats]').first()).toBeVisible();
+	await both
+		.getByRole('button', { name: /10\.0\.0\.5/ })
+		.first()
+		.click();
+	const bothAddress = both.locator('[data-address-row]');
+	await expect(bothAddress).toHaveCount(1);
+	await expect(bothAddress.locator('[data-use]')).toContainText('mirror');
+	await expect(bothAddress.locator('[data-direct]')).toBeVisible();
+
 	const filter = page.locator('#targets-filter');
 	await filter.selectOption('direct');
-	await expect.poll(names).toEqual(['example.com', '198.51.100.53']);
+	await expect.poll(names).toEqual(['example.com', '10.0.0.5', '198.51.100.53']);
 	await filter.selectOption('rules');
 	await expect.poll(names).not.toContain('198.51.100.53');
+	await expect.poll(names).toContain('10.0.0.5');
 	await filter.selectOption('');
 	await page.getByRole('searchbox', { name: 'Search' }).fill('systemd');
 	await expect.poll(names).toEqual(['198.51.100.53']);

@@ -2257,7 +2257,7 @@
      "direct"
     ],
     "type": "string",
-    "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+    "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
    },
    "Rule": {
     "required": [
@@ -2488,7 +2488,7 @@
         "$ref": "#/components/schemas/Route"
        }
       ],
-      "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener with no matching rule connection,\nsuch as one to the web UI or one still being set up.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+      "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
      },
      "state": {
       "type": "string"

@@ -200,23 +200,15 @@ func (r *Registry) Since() time.Time {
 	return r.since
 }
 
-// TargetAddresses is the set of every rule's target addresses, keyed by transport (tcp or udp) and address.
-func (r *Registry) TargetAddresses() map[TargetAddress]bool {
+// TUNAddresses are the TUN device's addresses, the local addresses of the sockets it captures.
+func (r *Registry) TUNAddresses() []netip.Addr {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	set := make(map[TargetAddress]bool)
+	var addresses []netip.Addr
 	for _, rule := range r.rules {
-		for key := range rule.targets {
-			set[TargetAddress{Network: key.network, Address: key.address}] = true
-		}
+		addresses = append(addresses, rule.local...)
 	}
-	return set
-}
-
-// TargetAddress is a target address and its transport, tcp or udp.
-type TargetAddress struct {
-	Network string
-	Address string
+	return addresses
 }
 
 func (r *Registry) Rule(name string) *Rule {
