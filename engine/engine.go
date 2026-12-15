@@ -154,9 +154,7 @@ func (r ruleState) localProxy() bool { return r.view().LocalProxy() }
 // tunCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
 func (r ruleState) tunCapable() bool { return r.view().TUNCapable() }
 
-// displayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
-func (r ruleState) displayAddress() string { return r.view().DisplayAddress() }
-
+// view is the rule as a user interface shows it.
 func (r ruleState) view() Rule {
 	return Rule{
 		Name: r.name, ListenAddress: r.listenAddress, Address: r.address, Tun: r.tun, TProxy: r.tproxy, Target: r.target,
@@ -383,6 +381,8 @@ func (a *Engine) Snapshot() Snapshot {
 	return snapshot
 }
 
+// primaryAddress is the address of the first running local HTTP proxy rule, or else the dialable listen address of
+// the first one; only the tests call it.
 func (a *Engine) primaryAddress() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -425,6 +425,8 @@ func formatAddress(address string) string {
 // refresh tells the observer of a reload, after putting the system proxy back on the selected rule's address; an error
 // is recorded with the reload's.
 func (a *Engine) refresh() error {
+	// With no observer it returns before restoring the system proxy: the headless service, which has none, relies on
+	// this to leave the system proxy alone.
 	if a.observer == nil {
 		return nil
 	}
