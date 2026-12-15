@@ -2,11 +2,6 @@
     "language": "zh",
     "messages": [
         {
-            "id": "Keep Administrator Authorization",
-            "message": "Keep Administrator Authorization",
-            "translation": "保持管理员授权"
-        },
-        {
             "id": "System Proxy",
             "message": "System Proxy",
             "translation": "系统代理"

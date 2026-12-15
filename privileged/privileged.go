@@ -4,15 +4,16 @@
 // The TUN and TPROXY entries open through helpers, the jumpway executable run as `tun-helper` or `tproxy-elevated` with
 // the privileges. Launcher starts them, without the prompt when it can:
 //
-//   - through the privileged service, which Install installs behind one prompt and which then starts them for the user
-//     who installed it, across restarts of JumpWay, for the processes of that user that run the same build of jumpway;
+//   - through the privileged service, which Install installs and which then starts them for the user who installed it,
+//     across restarts of JumpWay, for the processes of that user that run the same build of jumpway;
 //     the service runs its own copy of the jumpway executable, in a directory only administrators can write to, and
 //     starts it through package github.com/wzshiming/elevate/broker;
 //   - otherwise through the privileged session, the jumpway executable run as `privileged-session` behind the prompt the
 //     first time JumpWay needs the privileges, which starts them over its connection to JumpWay until JumpWay quits:
 //     turning the TUN and TPROXY entries on and off, or switching between them, asks once per run of JumpWay.
 //
-// Installing and removing the service go through the session as well.
+// JumpWay installs the service by itself, through the session, the first time the session starts a helper, and installs
+// it again when it runs another build, as after an update; `jumpway privileged-service remove` removes it.
 package privileged
 
 import (
@@ -23,6 +24,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/kardianos/service"
 	"github.com/wzshiming/elevate"
@@ -45,24 +47,53 @@ const serviceName = jumpway.AppName + "Helper"
 var helperCommands = []string{tunelevated.Command, tproxyelevated.Command}
 
 // Launcher starts the TUN and TPROXY helpers through the service, and through the session, behind the administrator
-// prompt the first time, when the service is not installed or cannot start them.
+// prompt the first time, when the service is not installed, runs another build or cannot start them. Once the session
+// started one, the service is installed with this build through the session, which asks nothing more, so that later
+// runs of JumpWay start their helpers through it without the prompt.
 func Launcher() elevate.Launcher {
 	socket, err := socketPath()
 	if err != nil {
 		return defaultSession.Launch
 	}
 	client := broker.Client{Path: socket}
-	return elevate.Fallback(func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
-		p, err := client.Launch(ctx, exe, args)
-		if err != nil && IsInstalled() {
-			if errors.Is(err, broker.ErrMismatch) {
-				log.Warn("The privileged service runs another build of JumpWay; reinstall it to stop the prompts", "err", err)
-			} else {
-				log.Warn("The privileged service did not start the helper; starting it through the privileged session instead", "err", err)
+	l := &launcher{
+		service: func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+			p, err := client.Launch(ctx, exe, args)
+			if err != nil && IsInstalled() {
+				log.Info("The privileged service did not start the helper; starting it through the privileged session", "err", err)
 			}
+			return p, err
+		},
+		session: defaultSession.Launch,
+		install: installService,
+	}
+	return l.Launch
+}
+
+// launcher starts helpers with service, and with session when service fails, and then installs the service once.
+type launcher struct {
+	service, session elevate.Launcher
+	// install installs the service; it runs aside, once, after session started a helper.
+	install     func()
+	installOnce sync.Once
+}
+
+func (l *launcher) Launch(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+	return elevate.Fallback(l.service, func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+		p, err := l.session(ctx, exe, args)
+		if err == nil {
+			l.installOnce.Do(func() { go l.install() })
 		}
 		return p, err
-	}, defaultSession.Launch)
+	})(ctx, exe, args)
+}
+
+// installService installs the service with this build, through the session that runs already.
+func installService() {
+	log.Info("Installing the privileged service, so that JumpWay asks for administrator authorization no more")
+	if err := Install(context.Background()); err != nil {
+		log.Warn("Install the privileged service; JumpWay asks for administrator authorization once per run", "err", err)
+	}
 }
 
 // installedExecutable is the path of the service's copy of jumpway, in a directory of its own.

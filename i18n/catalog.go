@@ -39,97 +39,95 @@ func init() {
 }
 
 var messageKeyToIndex = map[string]int{
-	"%d/%d rules running":              14,
-	"About":                            23,
-	"Alert %s":                         33,
-	"Args":                             28,
-	"Connect":                          30,
-	"Copy Proxy Command":               15,
-	"Edit Config":                      20,
-	"Init Config":                      26,
-	"Keep Administrator Authorization": 0,
-	"Launch at Startup":                19,
-	"Listen %s":                        32,
-	"No enabled local rule":            6,
-	"No rules":                         13,
-	"Off":                              4,
-	"Open Config Folder":               17,
-	"Open File":                        29,
-	"Open Log":                         18,
-	"Open Web UI":                      11,
-	"Proxy Mode":                       5,
-	"Quit":                             24,
-	"Redirect Log":                     25,
-	"Reload Config":                    21,
-	"Remote":                           10,
-	"Retrying (%d)":                    8,
-	"Rules":                            12,
-	"Running":                          7,
-	"Settings":                         16,
-	"Stopped":                          9,
-	"System Proxy":                     1,
-	"TPROXY":                           3,
-	"TPROXY denied; re-select it in the TPROXY menu or reload config to retry":      37,
-	"TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry": 36,
-	"TUN": 2,
-	"TUN denied; re-select it in the TUN menu or reload config to retry":      34,
-	"TUN unavailable; re-select it in the TUN menu or reload config to retry": 35,
-	"Use Proxy":       31,
-	"Web UI":          22,
-	"Write Clipboard": 27,
+	"%d/%d rules running":   13,
+	"About":                 22,
+	"Alert %s":              32,
+	"Args":                  27,
+	"Connect":               29,
+	"Copy Proxy Command":    14,
+	"Edit Config":           19,
+	"Init Config":           25,
+	"Launch at Startup":     18,
+	"Listen %s":             31,
+	"No enabled local rule": 5,
+	"No rules":              12,
+	"Off":                   3,
+	"Open Config Folder":    16,
+	"Open File":             28,
+	"Open Log":              17,
+	"Open Web UI":           10,
+	"Proxy Mode":            4,
+	"Quit":                  23,
+	"Redirect Log":          24,
+	"Reload Config":         20,
+	"Remote":                9,
+	"Retrying (%d)":         7,
+	"Rules":                 11,
+	"Running":               6,
+	"Settings":              15,
+	"Stopped":               8,
+	"System Proxy":          0,
+	"TPROXY":                2,
+	"TPROXY denied; re-select it in the TPROXY menu or reload config to retry":      36,
+	"TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry": 35,
+	"TUN": 1,
+	"TUN denied; re-select it in the TUN menu or reload config to retry":      33,
+	"TUN unavailable; re-select it in the TUN menu or reload config to retry": 34,
+	"Use Proxy":       30,
+	"Web UI":          21,
+	"Write Clipboard": 26,
 }
 
-var enIndex = []uint32{ // 39 elements
+var enIndex = []uint32{ // 38 elements
 	// Entry 0 - 1F
-	0x00000000, 0x00000021, 0x0000002e, 0x00000032,
-	0x00000039, 0x0000003d, 0x00000048, 0x0000005e,
-	0x00000066, 0x00000077, 0x0000007f, 0x00000086,
-	0x00000092, 0x00000098, 0x000000a1, 0x000000bb,
-	0x000000ce, 0x000000d7, 0x000000ea, 0x000000f3,
-	0x00000105, 0x00000111, 0x0000011f, 0x00000126,
-	0x0000012c, 0x00000131, 0x0000013e, 0x0000014a,
-	0x0000015a, 0x0000015f, 0x00000169, 0x00000171,
+	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
+	0x0000001c, 0x00000027, 0x0000003d, 0x00000045,
+	0x00000056, 0x0000005e, 0x00000065, 0x00000071,
+	0x00000077, 0x00000080, 0x0000009a, 0x000000ad,
+	0x000000b6, 0x000000c9, 0x000000d2, 0x000000e4,
+	0x000000f0, 0x000000fe, 0x00000105, 0x0000010b,
+	0x00000110, 0x0000011d, 0x00000129, 0x00000139,
+	0x0000013e, 0x00000148, 0x00000150, 0x0000015a,
 	// Entry 20 - 3F
-	0x0000017b, 0x00000188, 0x00000194, 0x000001d7,
-	0x0000021f, 0x0000026d, 0x000002b6,
-} // Size: 180 bytes
+	0x00000167, 0x00000173, 0x000001b6, 0x000001fe,
+	0x0000024c, 0x00000295,
+} // Size: 176 bytes
 
-const enData string = "" + // Size: 694 bytes
-	"\x02Keep Administrator Authorization\x02System Proxy\x02TUN\x02TPROXY" +
-	"\x02Off\x02Proxy Mode\x02No enabled local rule\x02Running\x02Retrying (%" +
-	"[1]d)\x02Stopped\x02Remote\x02Open Web UI\x02Rules\x02No rules\x02%[1]d/" +
-	"%[2]d rules running\x02Copy Proxy Command\x02Settings\x02Open Config Fol" +
-	"der\x02Open Log\x02Launch at Startup\x02Edit Config\x02Reload Config\x02" +
-	"Web UI\x02About\x02Quit\x02Redirect Log\x02Init Config\x02Write Clipboar" +
-	"d\x02Args\x02Open File\x02Connect\x02Use Proxy\x02Listen %[1]s\x02Alert " +
-	"%[1]s\x02TUN denied; re-select it in the TUN menu or reload config to re" +
-	"try\x02TUN unavailable; re-select it in the TUN menu or reload config to" +
-	" retry\x02TPROXY unavailable; re-select it in the TPROXY menu or reload " +
-	"config to retry\x02TPROXY denied; re-select it in the TPROXY menu or rel" +
-	"oad config to retry"
+const enData string = "" + // Size: 661 bytes
+	"\x02System Proxy\x02TUN\x02TPROXY\x02Off\x02Proxy Mode\x02No enabled loc" +
+	"al rule\x02Running\x02Retrying (%[1]d)\x02Stopped\x02Remote\x02Open Web " +
+	"UI\x02Rules\x02No rules\x02%[1]d/%[2]d rules running\x02Copy Proxy Comma" +
+	"nd\x02Settings\x02Open Config Folder\x02Open Log\x02Launch at Startup" +
+	"\x02Edit Config\x02Reload Config\x02Web UI\x02About\x02Quit\x02Redirect " +
+	"Log\x02Init Config\x02Write Clipboard\x02Args\x02Open File\x02Connect" +
+	"\x02Use Proxy\x02Listen %[1]s\x02Alert %[1]s\x02TUN denied; re-select it" +
+	" in the TUN menu or reload config to retry\x02TUN unavailable; re-select" +
+	" it in the TUN menu or reload config to retry\x02TPROXY unavailable; re-" +
+	"select it in the TPROXY menu or reload config to retry\x02TPROXY denied;" +
+	" re-select it in the TPROXY menu or reload config to retry"
 
-var zhIndex = []uint32{ // 39 elements
+var zhIndex = []uint32{ // 38 elements
 	// Entry 0 - 1F
-	0x00000000, 0x00000016, 0x00000023, 0x00000027,
-	0x0000002e, 0x00000035, 0x00000042, 0x0000005e,
-	0x00000068, 0x0000007a, 0x00000084, 0x0000008b,
-	0x0000009e, 0x000000a5, 0x000000b2, 0x000000d1,
-	0x000000e4, 0x000000eb, 0x000000fe, 0x0000010b,
-	0x00000118, 0x00000125, 0x00000132, 0x0000013f,
-	0x00000146, 0x0000014d, 0x0000015d, 0x00000173,
-	0x00000186, 0x0000018d, 0x0000019a, 0x000001a1,
+	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
+	0x0000001f, 0x0000002c, 0x00000048, 0x00000052,
+	0x00000064, 0x0000006e, 0x00000075, 0x00000088,
+	0x0000008f, 0x0000009c, 0x000000bb, 0x000000ce,
+	0x000000d5, 0x000000e8, 0x000000f5, 0x00000102,
+	0x0000010f, 0x0000011c, 0x00000129, 0x00000130,
+	0x00000137, 0x00000147, 0x0000015d, 0x00000170,
+	0x00000177, 0x00000184, 0x0000018b, 0x00000198,
 	// Entry 20 - 3F
-	0x000001ae, 0x000001bb, 0x000001c8, 0x00000214,
-	0x0000025a, 0x000002a6, 0x000002f8,
-} // Size: 180 bytes
+	0x000001a5, 0x000001b2, 0x000001fe, 0x00000244,
+	0x00000290, 0x000002e2,
+} // Size: 176 bytes
 
-const zhData string = "" + // Size: 760 bytes
-	"\x02保持管理员授权\x02系统代理\x02TUN\x02TPROXY\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中" +
-	"\x02重试中 (%[1]d)\x02已停止\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运" +
-	"行中\x02复制代理命令\x02设置\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置\x02网页配置" +
-	"\x02关于\x02退出\x02重定向日志\x02初始化加载配置\x02导出到剪切板\x02参数\x02打开文件\x02连接\x02使用代理" +
-	"\x02监听 %[1]s\x02警告 %[1]s\x02TUN 授权被拒绝；在 TUN 菜单中重新选择或重载配置以重试\x02TUN 不可用；在" +
-	" TUN 菜单中重新选择或重载配置以重试\x02TPROXY 不可用；在 TPROXY 菜单中重新选择或重载配置以重试\x02TPROXY 授权" +
-	"被拒绝；在 TPROXY 菜单中重新选择或重载配置以重试"
+const zhData string = "" + // Size: 738 bytes
+	"\x02系统代理\x02TUN\x02TPROXY\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中\x02重试中 (%[1]" +
+	"d)\x02已停止\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运行中\x02复制代理命令" +
+	"\x02设置\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置\x02网页配置\x02关于\x02退出\x02" +
+	"重定向日志\x02初始化加载配置\x02导出到剪切板\x02参数\x02打开文件\x02连接\x02使用代理\x02监听 %[1]s\x02" +
+	"警告 %[1]s\x02TUN 授权被拒绝；在 TUN 菜单中重新选择或重载配置以重试\x02TUN 不可用；在 TUN 菜单中重新选择或重" +
+	"载配置以重试\x02TPROXY 不可用；在 TPROXY 菜单中重新选择或重载配置以重试\x02TPROXY 授权被拒绝；在 TPROXY" +
+	" 菜单中重新选择或重载配置以重试"
 
-	// Total table size 1814 bytes (1KiB); checksum: E61F09DB
+	// Total table size 1751 bytes (1KiB); checksum: 4E00F394

@@ -2,11 +2,6 @@
     "language": "en",
     "messages": [
         {
-            "id": "Keep Administrator Authorization",
-            "message": "Keep Administrator Authorization",
-            "translation": "Keep Administrator Authorization"
-        },
-        {
             "id": "System Proxy",
             "message": "System Proxy",
             "translation": "System Proxy"

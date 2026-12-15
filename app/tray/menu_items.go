@@ -1,16 +1,13 @@
 package tray
 
 import (
-	"context"
 	"errors"
-	"sync"
 
 	"github.com/gogpu/systray"
 	"github.com/pkg/browser"
 	"github.com/wzshiming/jumpway/daemon"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
-	"github.com/wzshiming/jumpway/privileged"
 )
 
 // openURL and openFile open a page in the browser and a file or folder with its application.
@@ -57,34 +54,6 @@ func (a *App) itemDaemon(menu *systray.Menu) {
 			}
 			item.SetChecked(daemon.IsInstalled())
 		})
-	})
-}
-
-// privilegedBusy is held while the privileged service is being installed or removed, which waits for the administrator
-// prompt: a second click meanwhile does nothing.
-var privilegedBusy sync.Mutex
-
-// itemPrivileged toggles the privileged service, which keeps the administrator authorization of the TUN and TPROXY
-// entries across restarts. It runs aside from the engine's actions, which the prompt would otherwise hold up.
-func (a *App) itemPrivileged(menu *systray.Menu) {
-	var item *systray.MenuItem
-	item = menu.AddCheckbox(i18n.KeepAuthorization(), privileged.IsInstalled(), func() {
-		if !privilegedBusy.TryLock() {
-			return
-		}
-		go func() {
-			defer privilegedBusy.Unlock()
-			var err error
-			if privileged.IsInstalled() {
-				err = privileged.Remove(context.Background())
-			} else {
-				err = privileged.Install(context.Background())
-			}
-			if err != nil {
-				log.Error(err, i18n.KeepAuthorization())
-			}
-			item.SetChecked(privileged.IsInstalled())
-		}()
 	})
 }
 
