@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/tun"
 )
 
@@ -37,7 +38,7 @@ func TestServeReturnsOpenError(test *testing.T) {
 }
 
 func TestServeCallsUpThenRelaysFlowsThroughHandlerUntilCtxEnds(test *testing.T) {
-	device := ttNewDevice()
+	device := testutil.NewDevice("tt9")
 	opened := &tun.Device{Device: device, Interface: "tt9"}
 	var ups []*tun.Device
 	var early bool
@@ -52,7 +53,7 @@ func TestServeCallsUpThenRelaysFlowsThroughHandlerUntilCtxEnds(test *testing.T) 
 			Up: func(dev *tun.Device) {
 				ups = append(ups, dev)
 				select {
-				case <-device.read:
+				case <-device.Reads:
 					early = true
 				default:
 				}
@@ -61,8 +62,8 @@ func TestServeCallsUpThenRelaysFlowsThroughHandlerUntilCtxEnds(test *testing.T) 
 			ListenConfig: ttRecordingListenConfig(calls),
 		})
 	}()
-	ttWithin(test, device.read, "the first read of the device")
-	device.inbound <- ttUDPPacket(ttClientAddr, netip.MustParseAddrPort("192.0.2.1:443"), ttDNSQuery())
+	ttWithin(test, device.Reads, "the first read of the device")
+	device.Inbound <- ttUDPPacket(ttClientAddr, netip.MustParseAddrPort("192.0.2.1:443"), testutil.DNSQuery())
 	if got, want := ttWithin(test, calls, "the listen of the flow"), (ttDial{network: "udp4", address: ":0", client: ttClientAddr.String()}); got != want {
 		test.Fatalf("served %+v, want %+v", got, want)
 	}
@@ -71,14 +72,14 @@ func TestServeCallsUpThenRelaysFlowsThroughHandlerUntilCtxEnds(test *testing.T) 
 	if len(ups) != 1 || ups[0] != opened || early {
 		test.Fatalf("Up got %v, read before Up = %v; want the opened device once, before the first read", ups, early)
 	}
-	if !device.isClosed() {
+	if !device.Closed() {
 		test.Fatal("the device is open after Serve returned, want it closed")
 	}
 }
 
 func TestServeEndsWhenDeviceFails(test *testing.T) {
-	device := ttNewDevice()
-	device.readErr = errors.New("tt device gone")
+	device := testutil.NewDevice("tt9")
+	device.ReadErr = errors.New("tt device gone")
 	done := make(chan error, 1)
 	go func() {
 		done <- Serve(context.Background(), Options{Config: ttConfig, Open: func(context.Context, tun.Config) (*tun.Device, error) { return &tun.Device{Device: device}, nil }})
@@ -89,7 +90,7 @@ func TestServeEndsWhenDeviceFails(test *testing.T) {
 }
 
 func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(test *testing.T) {
-	device := ttNewDevice()
+	device := testutil.NewDevice("tt9")
 	opened := &tun.Device{Device: device, Interface: "tt9"}
 	captured, passed := make(ttRecordingListenConfig, 1), make(ttRecordingListenConfig, 1)
 	var reconfigured []tun.Config
@@ -102,7 +103,7 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 	go func() {
 		done <- Serve(ctx, Options{
 			Config: ttConfig,
-			Rules:  ttRules(test, "pass->192.0.2.0/24", "udp"),
+			Rules:  testutil.Rules(test, "pass->192.0.2.0/24", "udp"),
 			Open:   func(context.Context, tun.Config) (*tun.Device, error) { return opened, nil },
 			Reconfigure: func(_ context.Context, dev *tun.Device, cfg tun.Config) ([]string, error) {
 				if dev != opened {
@@ -124,10 +125,10 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 	if c.Device() != opened {
 		test.Fatalf("Capture.Device() = %v, want the opened device", c.Device())
 	}
-	ttWithin(test, device.read, "the first read of the device")
+	ttWithin(test, device.Reads, "the first read of the device")
 	target := netip.MustParseAddrPort("192.0.2.1:443")
 	send := func(client netip.AddrPort) {
-		device.inbound <- ttUDPPacket(client, target, []byte("tt"))
+		device.Inbound <- ttUDPPacket(client, target, []byte("tt"))
 	}
 	send(ttClientAddr)
 	if got := ttWithin(test, passed, "the flow the rules let through"); got.client != ttClientAddr.String() {
@@ -138,19 +139,19 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 	fail = true
 	cfg := ttConfig
 	cfg.Routes = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
-	if _, err := c.Update(ctx, cfg, ttRules(test, "udp"), nil); !errors.Is(err, reconfigureErr) {
+	if _, err := c.Update(ctx, cfg, testutil.Rules(test, "udp"), nil); !errors.Is(err, reconfigureErr) {
 		test.Fatalf("Update = %v, want %v", err, reconfigureErr)
 	}
 	send(netip.MustParseAddrPort("198.18.0.2:50001"))
 	ttWithin(test, passed, "the flow the kept rules let through")
 
 	// Rules that do not check fail before the device is touched.
-	if _, err := c.Update(ctx, cfg, ttRules(test, "pass->@nowhere"), nil); err == nil || len(reconfigured) != 1 {
+	if _, err := c.Update(ctx, cfg, testutil.Rules(test, "pass->@nowhere"), nil); err == nil || len(reconfigured) != 1 {
 		test.Fatalf("Update with a missing set = %v after %d reconfigurations, want an error and none", err, len(reconfigured)-1)
 	}
 
 	fail = false
-	warnings, err := c.Update(ctx, cfg, ttRules(test, "udp"), nil)
+	warnings, err := c.Update(ctx, cfg, testutil.Rules(test, "udp"), nil)
 	if err != nil || !slices.Equal(warnings, []string{"tt: no IPv6"}) {
 		test.Fatalf("Update = %v, %v; want the warnings of Reconfigure", warnings, err)
 	}

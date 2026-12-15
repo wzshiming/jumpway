@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/flowtest"
 	"github.com/wzshiming/netflow/rule"
@@ -109,7 +110,7 @@ func TestServeTProxyServesFlowsThroughTheHandler(test *testing.T) {
 	test.Run("tcp relayed", func(test *testing.T) {
 		local, far := net.Pipe()
 		defer far.Close()
-		flow := flowtest.NewFlow("tcp", ttTCPEcho(test), client, local)
+		flow := flowtest.NewFlow("tcp", testutil.TCPEcho(test), client, local)
 		served := make(chan struct{})
 		go func() {
 			defer close(served)
@@ -142,7 +143,7 @@ func TestServeTProxyServesFlowsThroughTheHandler(test *testing.T) {
 		}
 	})
 	test.Run("udp relayed", func(test *testing.T) {
-		target := ttUDPEcho(test).AddrPort()
+		target := testutil.UDPEcho(test).AddrPort()
 		session := flowtest.NewSession(client, target)
 		defer session.Close()
 		ctx, cancel := context.WithCancel(context.Background())
@@ -168,10 +169,10 @@ func TestServeTProxyFallsBackToTCPAndSinglePortUDPWithoutUDPRelay(test *testing.
 		}
 		return nil
 	}
-	cfg := tproxy.Config{Rules: ttRules(test, "udp->53", "pass->@reserved", "capture:udp->3478,3479", "tcp->192.0.2.0/24:443", "capture->198.51.100.0/24", "udp")}
+	cfg := tproxy.Config{Rules: testutil.Rules(test, "udp->53", "pass->@reserved", "capture:udp->3478,3479", "tcp->192.0.2.0/24:443", "capture->198.51.100.0/24", "udp")}
 	_, logged := ttServeTProxy(test, capture, cfg)
 	requests := capture.recorded()
-	want := ttRules(test, "udp->53", "pass->@reserved", "tcp->192.0.2.0/24:443", "tcp->198.51.100.0/24")
+	want := testutil.Rules(test, "udp->53", "pass->@reserved", "tcp->192.0.2.0/24:443", "tcp->198.51.100.0/24")
 	if len(requests) != 2 || !reflect.DeepEqual(requests[0], cfg) || !reflect.DeepEqual(requests[1].Rules, want) {
 		test.Fatalf("opened %+v, want with every rule, then with %v", requests, want)
 	}
