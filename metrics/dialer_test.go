@@ -599,20 +599,3 @@ func TestRuleDialerPendingTUNClient(t *testing.T) {
 		})
 	}
 }
-
-func dialRulePipe(t *testing.T, rule *Rule, address string) (net.Conn, net.Conn) {
-	t.Helper()
-	inner, peer := net.Pipe()
-	closeOnCleanup(t, inner)
-	closeOnCleanup(t, peer)
-	wrapped := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
-		return inner, nil
-	}))
-	connected, err := wrapped.DialContext(context.Background(), "tcp", address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeOnCleanup(t, connected)
-	setDeadlines(t, connected, peer)
-	return connected, peer
-}
