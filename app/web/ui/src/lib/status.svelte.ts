@@ -1,9 +1,10 @@
 import { ApiError, configsApi } from './api';
+import { t } from './i18n.svelte';
 import { createPoller } from './polling.svelte';
 import type { Rule, RuleStatus, Status } from './types';
 
 export const STATUS_INTERVAL_MS = 10_000;
-export const STATUS_MAX_INTERVAL_MS = 60_000;
+const STATUS_MAX_INTERVAL_MS = 60_000;
 
 export const status = createPoller<Status>({
 	load: (signal) => configsApi.status(signal),
@@ -11,8 +12,8 @@ export const status = createPoller<Status>({
 	maxIntervalMs: STATUS_MAX_INTERVAL_MS
 });
 
-export type RuntimeState = 'running' | 'stopped' | 'unknown';
-export type RuleState = 'running' | 'retrying' | 'stopped';
+type RuntimeState = 'running' | 'stopped' | 'unknown';
+type RuleState = 'running' | 'retrying' | 'stopped';
 export type RuleCardState = RuleState | 'unknown' | 'disabled';
 
 // Unreachable overrides a stale snapshot: the dot goes back to unknown, as before.
@@ -32,7 +33,18 @@ export function cardState(rule: Pick<Rule, 'disabled'>, runtime: RuleStatus | nu
 	return ruleState(runtime);
 }
 
-export interface RuleStateCounts {
+// A rule's status chip: its card state and the label shown for it.
+export function ruleChip(
+	rule: Pick<Rule, 'disabled'>,
+	runtime: RuleStatus | null
+): { state: RuleCardState; label: string } {
+	const state = cardState(rule, runtime);
+	if (state === 'disabled') return { state, label: t('disabled') };
+	if (state === 'unknown') return { state, label: t('checking') };
+	return { state, label: t(state, { attempt: runtime?.attempt ?? 0 }) };
+}
+
+interface RuleStateCounts {
 	total: number;
 	running: number;
 	retrying: number;
