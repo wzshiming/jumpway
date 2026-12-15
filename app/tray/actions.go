@@ -10,27 +10,37 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
+// aboutURL is the page the About entry opens.
+const aboutURL = "https://github.com/wzshiming/jumpway"
+
 // openURL and openFile open a page in the browser and a file or folder with its application.
 var (
 	openURL  = browser.OpenURL
 	openFile = browser.OpenFile
 )
 
-// openWebUI opens the Web UI, from its menu entry and from a left click on the icon.
-func (a *App) openWebUI() {
+// action runs fn on the actions worker, like do, and logs its error under label.
+func (a *App) action(label string, fn func() error) {
 	a.do(func() {
-		url := a.engine.WebURL()
-		if url == "" {
-			log.Error(errors.New("the Web UI is not listening"), i18n.WebUI())
-			return
-		}
-		if err := openURL(url); err != nil {
-			log.Error(err, i18n.WebUI())
+		if err := fn(); err != nil {
+			log.Error(err, label)
 		}
 	})
 }
 
-// copyAddress copies the address of the named rule to the clipboard.
+// openWebUI opens the Web UI, from its menu entry and from a left click on the icon.
+func (a *App) openWebUI() {
+	a.action(i18n.WebUI(), func() error {
+		url := a.engine.WebURL()
+		if url == "" {
+			return errors.New("the Web UI is not listening")
+		}
+		return openURL(url)
+	})
+}
+
+// copyAddress copies the address of the named rule to the clipboard. The Rules submenu lists every rule, so this
+// does not use Snapshot.LocalProxyAddress, which knows only the local HTTP proxies.
 func (a *App) copyAddress(name string) {
 	for _, rule := range a.snapshot().Rules {
 		if rule.Name != name {
@@ -58,14 +68,7 @@ func (a *App) itemDaemon(menu *systray.Menu) {
 }
 
 func (a *App) itemEditConfig(menu *systray.Menu) {
-	menu.Add(i18n.EditConfig(), func() {
-		a.do(func() {
-			err := a.store.Edit()
-			if err != nil {
-				log.Error(err, i18n.EditConfig())
-			}
-		})
-	})
+	menu.Add(i18n.EditConfig(), func() { a.action(i18n.EditConfig(), a.store.Edit) })
 }
 
 func (a *App) itemReloadConfig(menu *systray.Menu) {
@@ -74,31 +77,19 @@ func (a *App) itemReloadConfig(menu *systray.Menu) {
 
 func (a *App) itemOpenConfigDir(menu *systray.Menu) {
 	menu.Add(i18n.OpenConfigFolder(), func() {
-		a.do(func() {
-			if err := openFile(a.store.Dir()); err != nil {
-				log.Error(err, i18n.OpenConfigFolder())
-			}
-		})
+		a.action(i18n.OpenConfigFolder(), func() error { return openFile(a.store.Dir()) })
 	})
 }
 
 func (a *App) itemLog(menu *systray.Menu) {
 	menu.Add(i18n.OpenLog(), func() {
-		a.do(func() {
-			if err := openFile(a.logPath); err != nil {
-				log.Error(err, i18n.OpenLog())
-			}
-		})
+		a.action(i18n.OpenLog(), func() error { return openFile(a.logPath) })
 	})
 }
 
 func (a *App) itemAbout(menu *systray.Menu) {
 	menu.Add(i18n.About(), func() {
-		a.do(func() {
-			if err := openURL("https://github.com/wzshiming/jumpway"); err != nil {
-				log.Error(err, i18n.About())
-			}
-		})
+		a.action(i18n.About(), func() error { return openURL(aboutURL) })
 	})
 }
 
