@@ -41,6 +41,7 @@ func Owner(owners map[Socket]Process, socket Socket) (Process, bool) {
 }
 
 // socket is one TCP or UDP socket seen from the local host; remote is invalid for an unconnected one.
+// Owners keys by local alone; the parsers still read remote, and skip a line whose remote is malformed.
 type socket struct {
 	local, remote netip.AddrPort
 }
