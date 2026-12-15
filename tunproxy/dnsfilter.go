@@ -54,29 +54,6 @@ func filterDNSReplies(f netflow.Flow, conn net.Conn, filter func([]byte) []byte)
 	return conn
 }
 
-// dnsFilterPacketConn is a UDP session whose datagrams from port 53 to its client pass through filter.
-type dnsFilterPacketConn struct {
-	net.Conn
-	packet net.PacketConn
-	filter func([]byte) []byte
-}
-
-func (c dnsFilterPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
-	return c.packet.ReadFrom(p)
-}
-
-func (c dnsFilterPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
-	if addr != nil {
-		if _, port, err := net.SplitHostPort(addr.String()); err == nil && port == "53" {
-			if _, err := c.packet.WriteTo(c.filter(p), addr); err != nil {
-				return 0, err
-			}
-			return len(p), nil
-		}
-	}
-	return c.packet.WriteTo(p, addr)
-}
-
 // dnsFilterStreamConn is a TCP connection carrying DNS, each message of two bytes of length and the message, whose
 // messages to its client pass through filter: it holds the bytes of a message until it has it whole.
 type dnsFilterStreamConn struct {
