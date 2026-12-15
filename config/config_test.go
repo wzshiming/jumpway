@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -555,6 +556,39 @@ func TestValidate(t *testing.T) {
 				{Name: "c", Disabled: true, Listen: Listen{Virtual: "x"}},
 			}},
 		},
+		{name: "udp_proxy_full_cone", conf: &Config{UDP: UDP{Mode: "proxy", NAT: "full-cone", Idle: 120}}},
+		{name: "udp_direct_symmetric", conf: &Config{UDP: UDP{Mode: "direct", NAT: "symmetric"}}},
+		{name: "udp_block_with_a_target_rule", conf: &Config{UDP: UDP{Mode: "block"}, Rules: []Rule{{Name: "c", Forward: Forward{Port: 5432}}}}},
+		{
+			name:      "unknown_udp_mode",
+			conf:      &Config{UDP: UDP{Mode: "x"}},
+			wantError: `udp.mode "x" is unknown`,
+		},
+		{
+			name:      "unknown_udp_nat",
+			conf:      &Config{UDP: UDP{NAT: "cone"}},
+			wantError: `udp.nat "cone" is unknown`,
+		},
+		{
+			name:      "udp_mode_upper_case",
+			conf:      &Config{UDP: UDP{Mode: "PROXY"}},
+			wantError: `udp.mode "PROXY" is unknown`,
+		},
+		{
+			name:      "udp_mode_leading_space",
+			conf:      &Config{UDP: UDP{Mode: " proxy"}},
+			wantError: `udp.mode " proxy" is unknown`,
+		},
+		{
+			name:      "udp_mode_auto",
+			conf:      &Config{UDP: UDP{Mode: "auto"}},
+			wantError: `udp.mode "auto" is unknown`,
+		},
+		{
+			name:      "udp_nat_underscore",
+			conf:      &Config{UDP: UDP{NAT: "full_cone"}},
+			wantError: `udp.nat "full_cone" is unknown`,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -667,6 +701,46 @@ func TestVirtualSchema(t *testing.T) {
 	}
 	if want := `{"name":"b","listen":{"host":"","port":1080},"forward":{}}`; string(plain) != want {
 		t.Fatalf("plain json = %s, want %s", plain, want)
+	}
+}
+
+func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
+	zero, err := yaml.Marshal(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"udp"} {
+		if strings.Contains(string(zero), "\n"+key+":") || strings.HasPrefix(string(zero), key+":") {
+			t.Errorf("zero config yaml = %q, want no %s", zero, key)
+		}
+	}
+	for _, testCase := range []struct {
+		name, in string
+		want     Config
+		// out is the yaml of want's section, whole: its unset keys are left out.
+		out string
+	}{
+		{
+			name: "udp",
+			in:   "udp: {mode: direct, nat: symmetric, idle: 120}\n",
+			want: Config{UDP: UDP{Mode: UDPModeDirect, NAT: NATSymmetric, Idle: 120}},
+			out:  "udp:\n    mode: direct\n    nat: symmetric\n    idle: 120\n",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			var loaded Config
+			if err := yaml.Unmarshal([]byte(testCase.in), &loaded); err != nil || !reflect.DeepEqual(loaded, testCase.want) {
+				t.Fatalf("loaded %+v, %v; want %+v", loaded, err, testCase.want)
+			}
+			out, err := yaml.Marshal(testCase.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, rest, found := strings.Cut(string(out), "\n"+testCase.out)
+			if !found || strings.HasPrefix(rest, " ") {
+				t.Fatalf("config yaml = %q, want the top-level section %q", out, testCase.out)
+			}
+		})
 	}
 }
 
@@ -1210,7 +1284,12 @@ func TestJSONTags(t *testing.T) {
 			name:    "config",
 			value:   Config{},
 			keys:    []string{"web_ui", "rules", "no_proxy"},
-			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy"},
+			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy", "udp", "UDP"},
+		},
+		{
+			name:  "config_with_udp",
+			value: Config{UDP: UDP{Idle: 1}},
+			keys:  []string{"web_ui", "rules", "no_proxy", "udp"},
 		},
 		{
 			name:    "enabled_rule",
@@ -1227,7 +1306,17 @@ func TestJSONTags(t *testing.T) {
 		{
 			name:    "direct_proxy_forward",
 			value:   Forward{},
-			omitted: []string{"host", "port", "way"},
+			omitted: []string{"host", "port", "way", "udp"},
+		},
+		{
+			name:    "empty_udp",
+			value:   UDP{},
+			omitted: []string{"mode", "nat", "idle"},
+		},
+		{
+			name:  "udp",
+			value: UDP{Mode: UDPModeDirect, NAT: NATSymmetric, Idle: 120},
+			keys:  []string{"mode", "nat", "idle"},
 		},
 		{
 			name:    "chained_proxy_forward",

@@ -134,7 +134,7 @@ func TestNewListenConfigSSHOverLayers(t *testing.T) {
 		server.Close()
 		<-done
 	})
-	listenConfig, err := NewListenConfig(ctx, []config.Node{{LB: []string{uri}}}, nil)
+	listenConfig, err := NewListenConfig(ctx, chain.Local, []config.Node{{LB: []string{uri}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

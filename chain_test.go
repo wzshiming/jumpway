@@ -8,13 +8,16 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/httpproxy"
 	"github.com/wzshiming/permuteproxy"
+	_ "github.com/wzshiming/permuteproxy/protocols/httpproxy"
 	"github.com/wzshiming/sshproxy"
 	"golang.org/x/crypto/ssh"
 )
@@ -297,4 +300,54 @@ func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 		t.Fatalf("rejected dial error = %v, want *ssh.OpenChannelError", err)
 	}
 	roundTrip("after rejected dial\n")
+}
+
+func TestNewChainDialerSOCKS5HopRelaysThroughBaseListenPacket(t *testing.T) {
+	ctx := context.Background()
+	hop, err := httpproxy.NewSimpleServer("http://127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hop.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { hop.Close() })
+	socksNode := config.Node{LB: []string{"socks5://" + startSOCKS5Proxy(t, chain.Local)}}
+	hopNode := config.Node{LB: []string{hop.ProxyURL()}}
+	for _, testCase := range []struct {
+		name string
+		way  []config.Node
+	}{
+		{name: "behind_http_hop", way: []config.Node{socksNode, hopNode}},
+		{name: "behind_two_http_hops", way: []config.Node{socksNode, hopNode, hopNode}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			var listens atomic.Int32
+			record := make(chan listenPacketCall, 4)
+			// Hiding each hop's methods, as metrics does, must not matter.
+			dialer, err := NewChainDialer(ctx, recordingDialer(&listens, record), testCase.way, func(index int, url string, dialer bridge.Dialer) bridge.Dialer {
+				return bridge.DialFunc(dialer.DialContext)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn, err := dialer.DialContext(ctx, "udp", startUDPEcho(t).String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			if _, err := conn.Write([]byte("datagram")); err != nil {
+				t.Fatal(err)
+			}
+			conn.SetReadDeadline(time.Now().Add(udpTestWait))
+			buf := make([]byte, 64)
+			n, err := conn.Read(buf)
+			if err != nil || !strings.HasPrefix(string(buf[:n]), "datagram|") {
+				t.Fatalf("read %q, %v; want the echoed datagram", buf[:n], err)
+			}
+			if call := receiveCall(t, record); listens.Load() != 1 || call.conn.LocalAddr().String() != conn.LocalAddr().String() {
+				t.Fatalf("base listened %d times, first at %v, want only the relay socket at %v", listens.Load(), call.conn.LocalAddr(), conn.LocalAddr())
+			}
+		})
+	}
 }

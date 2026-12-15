@@ -25,16 +25,27 @@
 	import { status } from '../lib/status.svelte';
 	import { toasts } from '../lib/toast.svelte';
 	import {
+		readUDP,
+		udpChanged,
+		udpDraftFrom,
+		udpSnapshot,
+		type UDPDraft,
+		type UDPErrors
+	} from '../lib/udpSettings';
+	import {
 		list,
 		type Address,
+		type Defaults,
 		type GeoDatabaseStatus,
 		type GeoSources,
 		type IPLocation,
 		type NoProxy,
-		type Rule
+		type Rule,
+		type UDP
 	} from '../lib/types';
 
-	// Three resources, three forms: saving one never touches another's draft or dirty state.
+	// Four resources, four forms: saving one never touches another's draft or dirty state. The UDP
+	// form shows the defaults in unset fields and saves only what differs.
 
 	interface AddressDraft {
 		host: string;
@@ -62,6 +73,7 @@
 	let addressBaseline = $state('');
 	let bypass = $state<BypassDraft>({ list: '', from_env: '', from_file: '' });
 	let bypassBaseline = $state('');
+	let defaults = $state.raw<Defaults>({ udp: {} });
 	let ip = $state<IPLocationDraft>({
 		enabled: true,
 		resolveProxyHosts: true,
@@ -76,6 +88,12 @@
 	// Proxy rules, which can download the databases.
 	let proxyRules = $state.raw<string[]>([]);
 	let database = $state.raw<GeoDatabaseStatus | null>(null);
+	let udp = $state<UDPDraft>(udpDraftFrom(null));
+	let udpBaseline = $state('');
+	let udpErrors = $state<UDPErrors>({});
+	let savingUDP = $state(false);
+	let udpFailure = $state<WriteFailure | null>(null);
+	let udpForm = $state<HTMLFormElement | null>(null);
 	let ready = $state(false);
 	let loading = $state(false);
 	let loadError = $state.raw<unknown>(null);
@@ -135,15 +153,26 @@
 	const addressDirty = $derived(ready && addressSnapshot(address) !== addressBaseline);
 	const bypassDirty = $derived(ready && bypassSnapshot(bypass) !== bypassBaseline);
 	const ipDirty = $derived(ready && ipSnapshot(ip) !== ipBaseline);
-	const dirty = $derived(addressDirty || bypassDirty || ipDirty);
+	const udpDirty = $derived(ready && udpSnapshot(udp, defaults.udp) !== udpBaseline);
+	const dirty = $derived(addressDirty || bypassDirty || udpDirty || ipDirty);
+	const udpMods = $derived(udpChanged(udp, defaults.udp));
+
+	// Reset puts a field's default back and clears the errors of the form.
+	function resetUDP(key: keyof UDPDraft) {
+		udp = { ...udp, [key]: udpDraftFrom(null, defaults.udp)[key] };
+		udpErrors = {};
+	}
 
 	function adopt(
 		web: Address,
 		noProxy: NoProxy,
+		storedUDP: UDP,
+		stored: Defaults,
 		ipLocation: IPLocation,
 		geoSources: GeoSources,
 		rules: Rule[]
 	) {
+		defaults = stored;
 		address = { host: web.host ?? '', port: String(web.port ?? 0) };
 		addressBaseline = addressSnapshot(address);
 		bypass = {
@@ -152,6 +181,8 @@
 			from_file: list(noProxy.from_file).join('\n')
 		};
 		bypassBaseline = bypassSnapshot(bypass);
+		udp = udpDraftFrom(storedUDP, defaults.udp);
+		udpBaseline = udpSnapshot(udp, defaults.udp);
 		sources = geoSources;
 		proxyRules = rules.filter((rule) => !isForward(rule)).map((rule) => rule.name);
 		ip = {
@@ -176,13 +207,16 @@
 		Promise.all([
 			configsApi.getWebUI(own.signal),
 			configsApi.getNoProxy(own.signal),
+			configsApi.getUDP(own.signal),
+			configsApi.getDefaults(own.signal),
 			configsApi.getIPLocation(own.signal),
 			geoApi.sources(own.signal),
 			configsApi.listRules(own.signal)
 		])
 			.then(
-				([web, noProxy, ipLocation, geoSources, rules]) => {
-					if (controller === own) adopt(web, noProxy, ipLocation, geoSources, list(rules));
+				([web, noProxy, storedUDP, storedDefaults, ipLocation, geoSources, rules]) => {
+					if (controller === own)
+						adopt(web, noProxy, storedUDP, storedDefaults, ipLocation, geoSources, list(rules));
 				},
 				(reason: unknown) => {
 					if (controller === own && !isAborted(reason)) loadError = reason;
@@ -289,6 +323,55 @@
 		void status.refresh();
 	}
 
+	// writeSection saves one global section with put; once saved, applied or not, rebaseline marks the form clean.
+	async function writeSection(
+		put: () => Promise<unknown>,
+		setSaving: (saving: boolean) => void,
+		setFailure: (failure: WriteFailure | null) => void,
+		rebaseline: () => void
+	) {
+		setFailure(null);
+		let applied = true;
+		setSaving(true);
+		try {
+			await busy.run(put);
+		} catch (reason) {
+			setSaving(false);
+			if (!(reason instanceof ApiError && reason.saved)) {
+				setFailure(writeFailure(reason));
+				return;
+			}
+			applied = false;
+			toasts.warning(errorMessage(reason));
+		}
+		setSaving(false);
+		rebaseline();
+		if (applied) toasts.success(t('saved'));
+		void status.refresh();
+	}
+
+	// focusInvalid focuses the first invalid control of form once the errors just marked render.
+	async function focusInvalid(form: HTMLElement | null) {
+		await tick();
+		form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+	}
+
+	async function saveUDP() {
+		if (!ready || busy.value || loading) return;
+		const result = readUDP(udp, defaults.udp);
+		if (!result.ok) {
+			udpErrors = result.errors;
+			await focusInvalid(udpForm);
+			return;
+		}
+		await writeSection(
+			() => configsApi.updateUDP(result.udp),
+			(saving) => (savingUDP = saving),
+			(failure) => (udpFailure = failure),
+			() => (udpBaseline = udpSnapshot(udp, defaults.udp))
+		);
+	}
+
 	async function saveIP() {
 		if (!ready || busy.value || loading) return;
 		ipFailure = null;
@@ -317,15 +400,16 @@
 	// Ctrl/Cmd+S saves the form owning the focus, else the only dirty one; ambiguity saves nothing.
 	function saveFocused() {
 		const active = document.activeElement;
-		const forms = [
-			{ form: addressForm, dirty: addressDirty },
-			{ form: bypassForm, dirty: bypassDirty },
-			{ form: ipForm, dirty: ipDirty }
+		const forms: [HTMLFormElement | null, boolean][] = [
+			[addressForm, addressDirty],
+			[bypassForm, bypassDirty],
+			[udpForm, udpDirty],
+			[ipForm, ipDirty]
 		];
-		const focused = forms.find(({ form }) => form && active && form.contains(active));
-		const dirtyForms = forms.filter((entry) => entry.dirty);
-		const target = focused ?? (dirtyForms.length === 1 ? dirtyForms[0] : null);
-		target?.form?.requestSubmit();
+		const focused = forms.find(([form]) => form && active && form.contains(active))?.[0];
+		const dirtyForms = forms.filter(([form, isDirty]) => form && isDirty);
+		const target = focused ?? (dirtyForms.length === 1 ? dirtyForms[0][0] : null);
+		target?.requestSubmit();
 	}
 </script>
 
@@ -439,6 +523,92 @@
 					</Field>
 				</div>
 				<FormActions dirty={bypassDirty} disabled={busy.value} saving={savingBypass} />
+			</fieldset>
+		</form>
+
+		<form
+			bind:this={udpForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="udp-heading"
+			aria-describedby="udp-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveUDP();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="udp-heading" class="band-title">{t('udp')}</legend>
+				<p id="udp-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('udpScope')}</p>
+				{#if udpFailure}
+					<Banner kind="error" title={udpFailure.title} message={udpFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-3">
+					<Field
+						id="udp-mode"
+						changed={udpMods.mode}
+						onreset={() => resetUDP('mode')}
+						label={t('udpMode')}
+						help={t('udpModeHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="udp-mode"
+								class="input"
+								bind:value={udp.mode}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('optionDefault')}</option>
+								<option value="proxy">{t('udpMode.proxy')}</option>
+								<option value="direct">{t('udpMode.direct')}</option>
+								<option value="block">{t('udpMode.block')}</option>
+							</select>
+						{/snippet}
+					</Field>
+					<Field
+						id="udp-nat"
+						changed={udpMods.nat}
+						onreset={() => resetUDP('nat')}
+						label={t('udpNat')}
+						help={t('udpNatHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="udp-nat"
+								class="input"
+								bind:value={udp.nat}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('udpNat.auto')}</option>
+								<option value="full-cone">{t('udpNat.fullCone')}</option>
+								<option value="symmetric">{t('udpNat.symmetric')}</option>
+							</select>
+						{/snippet}
+					</Field>
+					<Field
+						id="udp-idle"
+						changed={udpMods.idle}
+						onreset={() => resetUDP('idle')}
+						label={t('udpIdle')}
+						help={t('udpIdleHelp')}
+						error={udpErrors.udpIdle ? t(udpErrors.udpIdle) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<input
+								id="udp-idle"
+								class="input font-mono text-[13px]"
+								type="text"
+								inputmode="numeric"
+								bind:value={udp.idle}
+								oninput={() => (udpErrors.udpIdle = undefined)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={udpDirty} disabled={busy.value} saving={savingUDP} />
 			</fieldset>
 		</form>
 
@@ -618,6 +788,14 @@
 					{@render fieldSkeleton('h-44')}
 					{@render fieldSkeleton('h-44')}
 					{@render fieldSkeleton('h-44')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-3">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
 				</div>
 			</div>
 			<div class="band">

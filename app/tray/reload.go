@@ -18,15 +18,20 @@ import (
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/permuteproxy"
 )
 
 // firstEventTimeout bounds how long reload waits for new rules to report their first listen result.
 const firstEventTimeout = 2 * time.Second
 
-// exit is the shared outbound policy of one reload: the no-proxy list and its matcher.
+// exit is the shared outbound policy of one reload: the no-proxy list, its matcher, the first-hop base dialer and how
+// the SOCKS5 listeners carry UDP.
 type exit struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
+	base    permuteproxy.Network
+	// udp is, once its mode is set, how every SOCKS5 listener carries its associations.
+	udp config.UDP
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -51,8 +56,8 @@ func (a *App) reload() error {
 
 	a.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(a.store.Dir())
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy)}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy)
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP}
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP)
 	a.stopStaleRules(fingerprints)
 	rules := a.syncRuleStates(enabled)
 
@@ -97,11 +102,12 @@ func (a *App) failReload(err error) error {
 }
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list so that changing it restarts them too.
-func enabledRules(rules []config.Rule, noProxy []string) ([]config.Rule, map[string]string) {
+// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too.
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP) ([]config.Rule, map[string]string) {
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
 	noProxyJSON, _ := json.Marshal(noProxy)
+	udpJSON, _ := json.Marshal(udp)
 	for _, rule := range rules {
 		if rule.Disabled {
 			continue
@@ -110,7 +116,7 @@ func enabledRules(rules []config.Rule, noProxy []string) ([]config.Rule, map[str
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
 		if rule.Forward.IsProxy() {
-			fingerprint += string(noProxyJSON)
+			fingerprint += string(noProxyJSON) + string(udpJSON)
 		}
 		fingerprints[rule.Name] = fingerprint
 	}
@@ -236,7 +242,7 @@ func (a *App) ruleReporter(ctx context.Context, rule config.Rule, state *ruleSta
 // buildRule assembles the entry listener and the connection handler of one rule.
 func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, err error) {
 	rs := a.metrics.Rule(rule.Name)
-	listenConfig, err := jumpway.NewListenConfig(ctx, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
+	listenConfig, err := jumpway.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -254,10 +260,15 @@ func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (lis
 	}
 	target := rule.Forward.Target()
 	schemes := ruleSchemes(rule.Listen.Schemes())
+	proxyDialer := dialer
+	if target == "" && policy.udp.Mode != "" {
+		// RunProxy takes each SOCKS5 UDP association's target socket from its dialer's ListenPacket.
+		proxyDialer = jumpway.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn)}
+	}
 	serve = func(ctx context.Context, listener net.Listener) error {
 		listener = rs.WrapListener(listener)
 		if target == "" {
-			return jumpway.RunProxy(ctx, listener, dialer, schemes)
+			return jumpway.RunProxy(ctx, listener, proxyDialer, schemes)
 		}
 		return jumpway.RunForward(ctx, listener, dialer, target)
 	}
@@ -272,7 +283,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 		hops = rs.HopWrapper(metrics.Forward)
 	}
 	target := rule.Forward.Target()
-	dialer := jumpway.NewLogDialer(chain.Local, func(ctx context.Context, network, address string) {
+	dialer := jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
 		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
 	})
 	if rule.Forward.Virtual != "" {
@@ -283,7 +294,13 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 		return nil, err
 	}
 	if target == "" && len(rule.Forward.Way) > 0 {
-		dialer = chain.NewEnvDialer(dialer)
+		// chain.NewEnvDialer's shunts, direct through policy.base, whose udp conns are connected to their peer as chain.Local's are not.
+		if chain.OnlyProxy != nil {
+			dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
+		}
+		if chain.NoProxy != nil {
+			dialer = chain.NewShuntDialer(dialer, policy.base, chain.NoProxy)
+		}
 	}
 	dialer = jumpway.NewRetryDialer(dialer, jumpway.DefaultDialRetries, jumpway.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name, "attempt", attempt, "err", err)
@@ -294,7 +311,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 
 	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.
 	if target == "" && len(policy.noProxy) != 0 {
-		subDialer := jumpway.NewLogDialer(chain.Local, func(ctx context.Context, network, address string) {
+		subDialer := jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
 			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
 		})
 		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)

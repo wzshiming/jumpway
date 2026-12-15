@@ -31,10 +31,17 @@ type RuleStatus struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// Defaults are the values the absent fields of the global options stand for on this machine.
+// A field whose absence means something no value says, as udp.mode or udp.nat, is left out.
+type Defaults struct {
+	UDP config.UDP `json:"udp"`
+}
+
 // Runtime is the running proxy the service reloads and inspects.
 type Runtime interface {
 	Reload() error
 	Status() Status
+	Defaults() Defaults
 }
 
 // ConfigsService
@@ -254,6 +261,35 @@ func (s *ConfigsService) UpdateIPLocation(ipLocation *config.IPLocation) (err er
 		conf.IPLocation = *ipLocation
 		return nil
 	})
+}
+
+// GetUDP returns how the SOCKS5 listeners carry UDP
+// #route:"GET /udp"#
+func (s *ConfigsService) GetUDP() (udp *config.UDP, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.UDP, nil
+}
+
+// UpdateUDP replaces how the SOCKS5 listeners carry UDP
+// #route:"PUT /udp"#
+func (s *ConfigsService) UpdateUDP(udp *config.UDP) (err error) {
+	if udp == nil {
+		return errors.New("udp is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.UDP = *udp
+		return nil
+	})
+}
+
+// GetDefaults returns the values the absent fields of the global options stand for on this machine
+// #route:"GET /defaults"#
+func (s *ConfigsService) GetDefaults() (defaults *Defaults, err error) {
+	d := s.runtime.Defaults()
+	return &d, nil
 }
 
 // RawConfig carries config.yaml verbatim.

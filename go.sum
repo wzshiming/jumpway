@@ -107,6 +107,10 @@ github.com/wzshiming/httpseek v0.8.0 h1:LhzIMco10BldlL1Yoxcs8CydlTjiFjhjqAohM+Cu
 github.com/wzshiming/httpseek v0.8.0/go.mod h1:YoZhlLIwNjTBDXIT8NpK5zRjOgZouRXPaBfjVXdqMMs=
 github.com/wzshiming/iplocation v0.3.0 h1:TT/GRZJcpEzDhPF8wFvdD/exDBRQGv2jHVke+i2t4U4=
 github.com/wzshiming/iplocation v0.3.0/go.mod h1:PCJH6HEoGYIfWLXdOkaNdZlJ+WijTxqPtiLINqZBIw0=
+github.com/wzshiming/netflow v0.0.0-20261215032917-e264112ec9c5 h1:as6BZtw11LbXG1xDqTL/vVem73ywRw1xeBHV/QJJmqs=
+github.com/wzshiming/netflow v0.0.0-20261215032917-e264112ec9c5/go.mod h1:G8EXTht7QWHqM3hnAQZK4lDSZKCJpOiYaeJtYbPEh74=
+github.com/wzshiming/netflow/netset v0.0.0-20261214073550-19e61a677941 h1:iZRS1dlql1sYajRXcQsyffIH+L4U/DdP3qwgSCiQTgk=
+github.com/wzshiming/netflow/netset v0.0.0-20261214073550-19e61a677941/go.mod h1:0bB53bvSuBzNihkKmqYm5mBs+ZM2To5ROPIPmt9b6FQ=
 github.com/wzshiming/notify v0.1.1 h1:rJXoszrkNglhCVyn/IfW500f5cW03q1q7YzL8hsLchI=
 github.com/wzshiming/notify v0.1.1/go.mod h1:SFhsQKZJznzsDcj/Qfo9A65k5IRcpUrpgbLRzZEa/DI=
 github.com/wzshiming/openapiui/v2 v2.0.0 h1:tE/aDJo7/he03lYbPMBqsshjvxP1Jg1twghEHDR2ZfY=

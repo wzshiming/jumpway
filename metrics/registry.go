@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strings"
@@ -105,7 +106,8 @@ type live struct {
 	path          []PathHop
 	started       time.Time
 	count         *counter
-	conn          *conn
+	// conn is what Registry.Disconnect closes: the connection, or the whole UDP session of a peer.
+	conn io.Closer
 }
 
 func NewRegistry() *Registry {

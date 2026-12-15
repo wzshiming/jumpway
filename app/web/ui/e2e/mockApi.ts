@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type {
 	Address,
+	Defaults,
 	GeoDatabaseStatus,
 	GeoLocation,
 	IPLocation,
@@ -11,9 +12,11 @@ import type {
 	RuleStatus,
 	Snapshot,
 	Stats,
-	Status
+	Status,
+	UDP
 } from '../src/lib/types.ts';
 import {
+	defaultsFixture,
 	geoSourcesFixture,
 	ipLocationFixture,
 	noProxyFixture,
@@ -23,6 +26,7 @@ import {
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	udpFixture,
 	webUIFixture
 } from './fixtures/api.ts';
 
@@ -44,6 +48,8 @@ export interface MockApi {
 	webUI: Address;
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
+	udp: UDP;
+	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
 	stopOnMove: boolean;
@@ -125,6 +131,8 @@ export async function installMockApi(
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
 		ipLocation: structuredClone(ipLocationFixture),
+		udp: structuredClone(udpFixture),
+		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
 		bindFails: false,
@@ -244,6 +252,10 @@ export async function installMockApi(
 					return json(api.webUI);
 				case '/apis/configs/no-proxy':
 					return json(api.noProxy);
+				case '/apis/configs/udp':
+					return json(api.udp);
+				case '/apis/configs/defaults':
+					return json(api.defaults);
 				case '/apis/configs/raw':
 					return json(api.raw);
 				case '/apis/configs/ip-location':
@@ -274,6 +286,9 @@ export async function installMockApi(
 			error = updateWebUI(body as Address);
 		else if (method === 'PUT' && path === '/apis/configs/no-proxy') {
 			api.noProxy = body as NoProxy;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/udp') {
+			api.udp = body as UDP;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;

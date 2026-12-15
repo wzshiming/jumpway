@@ -361,6 +361,19 @@ func TestRegistryDisconnect(t *testing.T) {
 			t.Fatalf("Disconnect(%d) = %v, want not found", unknown, err)
 		}
 	}
+	inner := &ttPacketConn{reads: make(chan ttPacket)}
+	packet := registry.Rule("rule").WrapPacketConn(context.Background(), inner)
+	if _, err := packet.WriteTo([]byte("x"), &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 53}); err != nil {
+		t.Fatal(err)
+	}
+	if connections := registry.Snapshot().Rules[0].Connections; len(connections) != 1 {
+		t.Fatalf("connections = %+v, want the packet conn", connections)
+	} else if err := registry.Disconnect(connections[0].ID); err != nil || !inner.closed {
+		t.Fatalf("Disconnect = %v, inner closed = %v; want nil and closed", err, inner.closed)
+	}
+	if connections := registry.Snapshot().Rules[0].Connections; len(connections) != 0 {
+		t.Fatalf("connections after Disconnect = %+v, want none", connections)
+	}
 }
 
 func TestRegistryResetKeepsConnections(t *testing.T) {

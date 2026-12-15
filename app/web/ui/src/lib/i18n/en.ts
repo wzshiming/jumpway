@@ -49,6 +49,25 @@ export const en = {
 	cipher: 'Cipher',
 	cipherRequired: 'Shadowsocks needs a cipher.',
 	passwordRequired: 'Shadowsocks needs a password.',
+	udp: 'UDP',
+	optionDefault: 'Default',
+	reset: 'Reset',
+	resetField: 'Reset {field} to its default',
+	udpMode: 'UDP mode',
+	'udpMode.proxy': 'Through the exit chain',
+	'udpMode.direct': 'Direct',
+	'udpMode.block': 'Block',
+	udpModeHelp:
+		"Through the exit chain: sent via the rule's exit chain. Direct: sent from this machine. Block: dropped, and UDP ASSOCIATE is refused. Default: the SOCKS5 listener relays UDP ASSOCIATE from its own socket, not through the exit chain.",
+	udpNat: 'UDP NAT',
+	'udpNat.auto': 'Automatic',
+	'udpNat.fullCone': 'Full cone',
+	'udpNat.symmetric': 'Symmetric',
+	udpNatHelp:
+		'Full cone: one socket for all destinations, accepting replies from any source. Symmetric: one connection per destination. Automatic: full cone, unless the rule sends some destinations directly.',
+	udpIdle: 'UDP idle timeout (s)',
+	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
+	udpScope: "For every rule's SOCKS5 UDP ASSOCIATE, once a mode is set.",
 	listenThroughHint:
 		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh:// (also over layers, such as ssh+tls://), cmd:, nc: and exec: hops can bind.',
 	deleteRule: 'Delete',
@@ -338,7 +357,7 @@ export const en = {
 	'help.page.hosts':
 		'Every proxy host named by a listen or exit hop, added up over all its URLs and rules. Summed peaks are an upper bound; the average latency is weighted by successful dials.',
 	'help.page.connections':
-		'Connections open right now, one per client connection, with the rule it uses and the route it took; at most 200 are listed.',
+		'Connections open right now, one per client connection or UDP session, marked TCP or UDP, with the rule it uses and the route it took; at most 200 are listed.',
 	'help.kpi.rules':
 		'Rules whose listener is running right now, out of all configured rules; the rest are retrying (listen keeps failing, still trying), stopped, disabled, or of unknown state while the status has not loaded.',
 	'help.kpi.active':
@@ -400,6 +419,7 @@ export const en = {
 	passwordNeedsUsername: 'Set a username for this password.',
 	hopUrlEmpty: 'Enter a proxy URL.',
 	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
+	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
 	ruleNotFound: 'Rule "{name}" was not found.',
 	breadcrumb: 'Breadcrumb',
 	chain: 'Chain',

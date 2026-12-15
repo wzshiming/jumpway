@@ -100,6 +100,38 @@
     }
    }
   },
+  "/configs/defaults": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetDefaults returns the values the absent fields of the global options stand for on this machine",
+    "description": "GetDefaults returns the values the absent fields of the global options stand for on this machine\n\n\n#route:\"GET /defaults\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Defaults"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/ip-location": {
    "get": {
     "tags": [
@@ -431,6 +463,61 @@
        }
       }
      },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/udp": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetUDP returns how the SOCKS5 listeners carry UDP",
+    "description": "GetUDP returns how the SOCKS5 listeners carry UDP\n\n\n#route:\"GET /udp\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UDP"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateUDP replaces how the SOCKS5 listeners carry UDP",
+    "description": "UpdateUDP replaces how the SOCKS5 listeners carry UDP\n\n\n#route:\"PUT /udp\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/udp_body"
+    },
+    "responses": {
      "400": {
       "description": "Response code is 400",
       "content": {
@@ -777,6 +864,14 @@
        "$ref": "#/components/schemas/Rule.1"
       }
      },
+     "udp": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/UDP.1"
+       }
+      ],
+      "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\nUDP is, once its mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.\n"
+     },
      "web_ui": {
       "allOf": [
        {
@@ -921,6 +1016,23 @@
      }
     },
     "description": "DatabaseStatus is the state of the databases in use.\n"
+   },
+   "Defaults": {
+    "required": [
+     "udp"
+    ],
+    "type": "object",
+    "properties": {
+     "udp": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/UDP"
+       }
+      ],
+      "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
+     }
+    },
+    "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out.\n"
    },
    "Forward": {
     "type": "object",
@@ -1832,6 +1944,44 @@
      }
     }
    },
+   "UDP": {
+    "type": "object",
+    "properties": {
+     "idle": {
+      "type": "integer",
+      "description": "Idle is the seconds without datagrams after which a session or destination connection ends; 0 means 60.\n",
+      "format": "uint32"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode is where UDP goes: proxy (through Way, the default), direct (from this machine) or block.\n"
+     },
+     "nat": {
+      "type": "string",
+      "description": "NAT is full-cone (one socket per client session) or symmetric (one connection per destination); empty picks automatically.\n"
+     }
+    },
+    "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
+   },
+   "UDP.1": {
+    "type": "object",
+    "properties": {
+     "idle": {
+      "type": "integer",
+      "description": "Idle is the seconds without datagrams after which a session or destination connection ends; 0 means 60.\n",
+      "format": "uint32"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode is where UDP goes: proxy (through Way, the default), direct (from this machine) or block.\n"
+     },
+     "nat": {
+      "type": "string",
+      "description": "NAT is full-cone (one socket per client session) or symmetric (one connection per destination); empty picks automatically.\n"
+     }
+    },
+    "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
+   },
    "URLStats": {
     "required": [
      "url",
@@ -1869,6 +2019,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Config"
+      }
+     }
+    }
+   },
+   "defaults_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Defaults"
       }
      }
     }
@@ -2029,6 +2189,16 @@
       }
      }
     }
+   },
+   "udp_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/UDP"
+      }
+     }
+    }
    }
   },
   "parameters": {
@@ -2113,6 +2283,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "udp_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/UDP"
       }
      }
     }

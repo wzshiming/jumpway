@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -152,6 +153,23 @@ func TestRetryDialerDoesNotDuplicateContextError(t *testing.T) {
 	}
 }
 
+func TestLogDialerKeepsListenPacket(t *testing.T) {
+	var listens atomic.Int32
+	record := make(chan listenPacketCall, 1)
+	dialer, ok := NewLogDialer(recordingDialer(&listens, record), func(context.Context, string, string) {}).(bridge.ListenPacketConfig)
+	if !ok {
+		t.Fatal("NewLogDialer hides the dialer's ListenPacket")
+	}
+	conn, err := dialer.ListenPacket(context.Background(), "udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if call := receiveCall(t, record); listens.Load() != 1 || net.PacketConn(call.conn) != conn {
+		t.Fatalf("base listened %d times, first %v, want only %v", listens.Load(), call.conn, conn)
+	}
+}
+
 func TestRetryDialerNilOnRetry(t *testing.T) {
 	sentinel := errors.New("dial failed")
 	calls := 0
@@ -205,29 +223,36 @@ func TestRetryDialerNonPositiveRetries(t *testing.T) {
 	}
 }
 
-func TestRetryDialerReturnsAHopsRefusalAtOnce(t *testing.T) {
+func TestRetryDialerReturnsPermanentErrorsAtOnce(t *testing.T) {
+	refusal := func(reason ssh.RejectionReason) error {
+		return fmt.Errorf("hop: %w", &ssh.OpenChannelError{Reason: reason, Message: "connect failed (Network is unreachable)"})
+	}
 	for _, scenario := range []struct {
-		reason ssh.RejectionReason
-		calls  int
+		name  string
+		err   error
+		calls int
 	}{
-		{ssh.ConnectionFailed, 1},
-		{ssh.Prohibited, 1},
-		{ssh.UnknownChannelType, 1},
-		{ssh.ResourceShortage, 4},
+		{"unsupported", fmt.Errorf("unsupported network: %w", errors.ErrUnsupported), 1},
+		{"permuteproxy_unsupported", fmt.Errorf("unsupported network: %w", permuteproxy.ErrUnsupported), 1},
+		{"connection_failed", refusal(ssh.ConnectionFailed), 1},
+		{"prohibited", refusal(ssh.Prohibited), 1},
+		{"unknown_channel_type", refusal(ssh.UnknownChannelType), 1},
+		{"resource_shortage", refusal(ssh.ResourceShortage), 4},
 	} {
-		refusal := fmt.Errorf("hop: %w", &ssh.OpenChannelError{Reason: scenario.reason, Message: "connect failed (Network is unreachable)"})
 		calls := 0
+		var attempts []int
 		dialer := NewRetryDialer(bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
 			calls++
-			return nil, refusal
-		}), 3, time.Millisecond, nil)
+			return nil, scenario.err
+		}), 3, time.Millisecond, func(ctx context.Context, network, address string, attempt int, err error) {
+			attempts = append(attempts, attempt)
+		})
 		conn, err := dialer.DialContext(context.Background(), "tcp", "[2001::1]:443")
-		var open *ssh.OpenChannelError
-		if conn != nil || !errors.As(err, &open) {
-			t.Fatalf("%v: DialContext = (%v, %v), want the refusal", scenario.reason, conn, err)
+		if conn != nil || !errors.Is(err, errors.Unwrap(scenario.err)) {
+			t.Fatalf("%s: DialContext = (%v, %v), want %v", scenario.name, conn, err, scenario.err)
 		}
-		if calls != scenario.calls {
-			t.Errorf("%v: dial calls = %d, want %d", scenario.reason, calls, scenario.calls)
+		if calls != scenario.calls || len(attempts) != calls {
+			t.Errorf("%s: dial calls = %d with retry attempts %v, want %d", scenario.name, calls, attempts, scenario.calls)
 		}
 	}
 }

@@ -34,6 +34,21 @@ export interface Listen {
 	protocols?: Nullable<Protocol[]>;
 }
 
+// How UDP is carried through a rule's way, for every rule: once mode is set, the SOCKS5 listeners'
+// associations. Every field is optional and absent when unset; an absent field keeps the built-in behaviour.
+export interface UDP {
+	mode?: 'proxy' | 'direct' | 'block';
+	nat?: 'full-cone' | 'symmetric';
+	// Whole seconds; absent or 0 means 60.
+	idle?: number;
+}
+
+// What the absent fields of the global options stand for on the machine JumpWay runs on; a field
+// whose absence means something no value says, as udp.mode or udp.nat, is absent here as well.
+export interface Defaults {
+	udp: UDP;
+}
+
 // port 0 or absent means proxy mode: clients pick their own target; virtual is always a forward.
 export interface Forward {
 	host?: string;

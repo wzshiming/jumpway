@@ -50,6 +50,25 @@ export const zh = {
 	cipher: '加密方式',
 	cipherRequired: 'Shadowsocks 需要加密方式。',
 	passwordRequired: 'Shadowsocks 需要密码。',
+	udp: 'UDP',
+	reset: '重置',
+	resetField: '将{field}恢复为默认值',
+	optionDefault: '默认',
+	udpMode: 'UDP 模式',
+	'udpMode.proxy': '经由出口链路',
+	'udpMode.direct': '直连',
+	'udpMode.block': '阻止',
+	udpModeHelp:
+		'经由出口链路：通过规则的出口链路发出。直连：由本机直接发出。阻止：丢弃，并拒绝 UDP ASSOCIATE。默认：SOCKS5 监听器从自己的套接字中继 UDP ASSOCIATE，不经出口链路。',
+	udpNat: 'UDP NAT 类型',
+	'udpNat.auto': '自动',
+	'udpNat.fullCone': '全锥形',
+	'udpNat.symmetric': '对称型',
+	udpNatHelp:
+		'全锥形：所有目标共用一个套接字，接收任意来源的回复。对称型：每个目标一条连接。自动：全锥形，规则把部分目标直连时除外。',
+	udpIdle: 'UDP 空闲超时（秒）',
+	udpIdleHelp: '多少秒无数据报后关闭 UDP 会话。',
+	udpScope: '设置模式后用于每条规则的 SOCKS5 UDP ASSOCIATE。',
 	listenThroughHint:
 		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://（包括叠加了其他层的，例如 ssh+tls://）、cmd:、nc: 和 exec: 节点支持监听。',
 	deleteRule: '删除',
@@ -332,7 +351,7 @@ export const zh = {
 	'help.page.hosts':
 		'监听或出口链路中出现的每台跳板主机，汇总其所有 URL 和规则。峰值合计为上界；平均延迟按成功建连次数加权。',
 	'help.page.connections':
-		'当前打开的连接，每条对应一个客户端连接，显示所用规则和实际路径；最多列出 200 条。',
+		'当前打开的连接，每条对应一个客户端连接或 UDP 会话，标明 TCP 或 UDP，显示所用规则和实际路径；最多列出 200 条。',
 	'help.kpi.rules':
 		'监听正在运行的规则数；其余规则为重试中（监听失败、仍在尝试）、已停止、已禁用，状态尚未加载时显示为状态未知。',
 	'help.kpi.active':
@@ -392,6 +411,7 @@ export const zh = {
 	passwordNeedsUsername: '请为该密码设置用户名。',
 	hopUrlEmpty: '请输入代理地址。',
 	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
+	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	ruleNotFound: '未找到规则“{name}”。',
 	breadcrumb: '面包屑导航',
 	chain: '链路',
