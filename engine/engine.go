@@ -207,10 +207,10 @@ func New(store *config.Store, options Options) *Engine {
 		geo:         geoip.NewResolver(),
 		geoDownload: newDownloadTransport(),
 		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
-			return tunelevated.OpenWith(ctx, options.Launcher, cfg)
+			return tunelevated.Open(ctx, options.Launcher, cfg)
 		},
 		runTPROXY: func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error {
-			return tproxyelevated.RunWith(ctx, options.Launcher, args, out, run)
+			return tproxyelevated.Run(ctx, options.Launcher, args, out, run)
 		},
 		noSystemProxy: options.NoSystemProxy,
 	}

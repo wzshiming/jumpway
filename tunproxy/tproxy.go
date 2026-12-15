@@ -12,7 +12,7 @@ import (
 type TProxyOptions struct {
 	// Config is the capture to open.
 	Config tproxy.Config
-	// Run runs the capture side, elevated.RunRelay with the arguments it is given; nil means elevated.Run, which prompts for administrator privileges and runs it in a child with them unless JumpWay has them.
+	// Run runs the capture side, elevated.RunRelay with the arguments it is given; nil means elevated.Run with no launcher, which prompts for administrator privileges and runs it in a child with them unless JumpWay has them.
 	Run func(ctx context.Context, args []string, out io.Writer, run elevated.RunFunc) error
 	// Escape, unless nil, opens JumpWay's own sockets through the capture side while it is up.
 	Escape *elevated.Escape
