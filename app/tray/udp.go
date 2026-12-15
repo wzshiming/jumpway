@@ -5,20 +5,26 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
+	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/udp"
+	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/permuteproxy"
+	"github.com/wzshiming/tun/bypass"
 )
 
 // localNetwork reaches the networks of this machine by name, as cmd runs the commands of cmd: and nc: hops.
 var localNetwork = chain.Local
 
-// directBase is the first-hop base; its net.Dialer connects a udp conn to its peer, as chain.Local does not.
+// directBase is the first-hop base without a TUN; its net.Dialer connects a udp conn to its peer, as chain.Local does not.
 var directBase permuteproxy.Network = localBase{Network: localNetwork, dialer: &net.Dialer{}, packet: localNetwork}
 
 // localBase dials tcp and udp through dialer and opens udp sockets through packet; stream listens and every other
@@ -45,14 +51,16 @@ func (base localBase) ListenPacket(ctx context.Context, network, address string)
 	return base.Network.ListenPacket(ctx, network, address)
 }
 
-// newDirectUDP gives each direct UDP session one socket of this machine.
-var newDirectUDP = func() netflow.PacketListener {
-	return &net.ListenConfig{}
+// newDirectUDP gives each UDP session one socket, bound outside the TUN that routes capture when its first destination is captured.
+var newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
+	routes := netset.PrefixesOf(capture...)
+	return bypass.NewPacketListener(func() netset.Prefixes { return routes })
 }
 
 // newUDPListenConfig opens the sockets of rule's UDP sessions by policy's udp options: through dialer, its TCP
 // dialer, for mode proxy; from policy's base for mode direct or without a way, accounted by account unless nil; or none.
-func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn) netflow.PacketListener {
+// captured tells the sessions the TUN entry captures from those of the rule's SOCKS5 listener.
+func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn, captured bool) netflow.PacketListener {
 	options := policy.udp
 	idle := time.Duration(options.Idle) * time.Second
 	switch {
@@ -62,14 +70,43 @@ func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, acc
 		if options.NAT == config.NATSymmetric {
 			return udpListenConfig{PacketListener: udp.Proxied(policy.base, udp.ProxiedOptions{Symmetric: true, IdleTimeout: idle}), account: account}
 		}
-		return udpListenConfig{PacketListener: newDirectUDP(), account: account}
+		return udpListenConfig{PacketListener: policy.directUDP(), account: account}
 	case rule.Forward.Target() != "":
 		return udpUnsupported(rule.Name)
 	}
-	// buildDialer shunts these rules per destination, so by default their UDP stays symmetric to follow it.
+	// buildDialer shunts these rules per destination, so by default their UDP stays symmetric to follow it. Any
+	// no_proxy entry can match the destination of a SOCKS5 association, a domain as an IP; a captured flow's is an IP.
+	shunted := len(policy.noProxy) != 0
+	if captured {
+		shunted = noProxyMatchesCaptured(policy.noProxy)
+	}
 	symmetric := options.NAT == config.NATSymmetric ||
-		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || len(policy.noProxy) != 0)
+		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted)
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
+}
+
+// directUDP opens the sockets of direct UDP sessions, one per session bound out of the TUN's capture.
+func (policy exit) directUDP() netflow.PacketListener {
+	return newDirectUDP(policy.capture)
+}
+
+// noProxyMatchesCaptured reports whether a "*" or IP:port no_proxy entry can match a captured address.
+func noProxyMatchesCaptured(list []string) bool {
+	return slices.ContainsFunc(list, func(entry string) bool {
+		entry = strings.TrimSpace(entry)
+		if entry == "*" {
+			return true
+		}
+		if strings.Contains(entry, "/") {
+			return false
+		}
+		host, _, err := net.SplitHostPort(entry)
+		if err != nil {
+			return false
+		}
+		_, err = netip.ParseAddr(host)
+		return err == nil
+	})
 }
 
 // udpListenConfig gives each UDP session of a rule one socket from PacketListener, accounted by account unless nil.
@@ -78,7 +115,11 @@ type udpListenConfig struct {
 	account func(context.Context, net.PacketConn) net.PacketConn
 }
 
+// ListenPacket hands a TUN session's client to the rule, so that metrics attribute it to its process; other consumers keep theirs.
 func (l udpListenConfig) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
+	if client := netflow.ClientAddr(ctx); client != nil {
+		ctx = jumpway.WithClientAddr(ctx, client)
+	}
 	conn, err := l.PacketListener.ListenPacket(ctx, network, address)
 	if err != nil || l.account == nil {
 		return conn, err

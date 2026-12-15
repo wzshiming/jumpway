@@ -318,8 +318,8 @@ func TestEnabledRulesFoldUDPIntoProxyRules(test *testing.T) {
 		{Name: "proxy"},
 		{Name: "forward", Forward: config.Forward{Host: "127.0.0.1", Port: 5432}},
 	}
-	_, before := enabledRules(rules, nil, config.UDP{})
-	_, after := enabledRules(rules, nil, config.UDP{Mode: config.UDPModeDirect})
+	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", nil)
+	_, after := enabledRules(rules, nil, config.UDP{Mode: config.UDPModeDirect}, config.DNS{}, config.IP{}, "", "", nil)
 	if before["proxy"] == after["proxy"] || before["forward"] != after["forward"] {
 		test.Fatalf("fingerprints %q then %q, want only the proxy rule's changed", before, after)
 	}

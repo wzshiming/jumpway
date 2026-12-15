@@ -59,10 +59,16 @@ for (const [width, label] of [
 
 		const lan = connection(page, '10.1.2.3:8080');
 		await expect(lan.locator('[data-geo-scope="private"]')).toHaveText('LAN');
-		await lan.locator('[data-geo-scope="private"]').hover();
-		await expect(page.locator('#tooltip')).toHaveText(
-			'Private network address (10/8, 172.16/12, 192.168/16, fc00::/7)'
-		);
+		// Hovering scrolls the tag into view, and the scroll event hides tooltips: under load it
+		// can land after pointerenter, so hover again until the tooltip stays.
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			await lan.locator('[data-geo-scope="private"]').hover();
+			await expect(page.locator('#tooltip')).toHaveText(
+				'Private network address (10/8, 172.16/12, 192.168/16, fc00::/7)',
+				{ timeout: 1000 }
+			);
+		}).toPass();
 
 		const overflow = await page.evaluate(() => {
 			const main = document.getElementById('main')!;

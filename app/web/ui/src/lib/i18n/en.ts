@@ -49,7 +49,10 @@ export const en = {
 	cipher: 'Cipher',
 	cipherRequired: 'Shadowsocks needs a cipher.',
 	passwordRequired: 'Shadowsocks needs a password.',
+	tun: 'TUN',
 	udp: 'UDP',
+	dns: 'DNS',
+	ip: 'IP',
 	optionDefault: 'Default',
 	reset: 'Reset',
 	resetField: 'Reset {field} to its default',
@@ -58,7 +61,7 @@ export const en = {
 	'udpMode.direct': 'Direct',
 	'udpMode.block': 'Block',
 	udpModeHelp:
-		"Through the exit chain: sent via the rule's exit chain. Direct: sent from this machine. Block: dropped, and UDP ASSOCIATE is refused. Default: the SOCKS5 listener relays UDP ASSOCIATE from its own socket, not through the exit chain.",
+		'Through the exit chain: sent via the exit chain of the rule carrying it. Direct: sent from this machine, bypassing the TUN capture. Block: dropped, and UDP ASSOCIATE is refused. Default: TUN UDP goes through the exit chain, while the SOCKS5 listener relays UDP ASSOCIATE from its own socket, not through the exit chain. Captured DNS queries (port 53) follow the DNS mode instead.',
 	udpNat: 'UDP NAT',
 	'udpNat.auto': 'Automatic',
 	'udpNat.fullCone': 'Full cone',
@@ -67,7 +70,75 @@ export const en = {
 		'Full cone: one socket for all destinations, accepting replies from any source. Symmetric: one connection per destination. Automatic: full cone, unless the rule sends some destinations directly.',
 	udpIdle: 'UDP idle timeout (s)',
 	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
-	udpScope: "For every rule's SOCKS5 UDP ASSOCIATE, once a mode is set.",
+	dnsMode: 'DNS mode',
+	'dnsMode.tcp': 'DNS over TCP',
+	'dnsMode.udp': 'UDP',
+	dnsModeHelp:
+		"DNS over TCP: DNS queries captured by the TUN entry (UDP port 53) are relayed over TCP through the exit chain of the rule carrying it. UDP: handled like that rule's other UDP.",
+	dnsServer: 'DNS server',
+	dnsServerPlaceholder: 'Server the query was sent to',
+	dnsServerHelp:
+		'Send every query to this host:port instead of its original server. DNS over TCP only.',
+	dnsIdle: 'DNS idle timeout (s)',
+	dnsIdleHelp: 'Seconds without queries before a DNS session closes. DNS over TCP only.',
+	ipFamily: 'IP families',
+	'ipFamily.both': 'IPv4 and IPv6',
+	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
+	'ipFamily.ipv6': 'IPv6 only (disable IPv4)',
+	ipFamilyHelp:
+		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and with DNS over TCP the answers lose its addresses. DNS queries (port 53) are never refused.',
+	udpScope:
+		"For the UDP the TUN entry captures, whichever rule carries it, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
+	ipScope: 'For the connections the TUN entry captures, whichever rule carries it.',
+	dnsScope: 'For the DNS queries the TUN entry captures, whichever rule carries it.',
+	tunScope:
+		"For the virtual network interface the TUN entry opens. Fields left at this machine's defaults are not saved.",
+	tunName: 'Interface name',
+	tunNameHelp:
+		'Name of the virtual interface: jumpway0 and up on Linux, JumpWay on Windows by default. Linux appends a number unless the name holds %d. macOS ignores it and picks a utunN.',
+	tunAddresses: 'Interface addresses',
+	tunAddressesHelp:
+		"The interface's own addresses with their prefix length, one per line and at most one per IP family. Default: 198.18.0.1/30 and fd00:6a77:7761::1/64.",
+	tunMTU: 'MTU',
+	tunMTUHelp: 'MTU of the interface, from 1280 to 65535. Default: 1500.',
+	tunStrictRoutes: 'Route priority',
+	'tunStrictRoutes.off': 'Keep LAN and VPN routes',
+	'tunStrictRoutes.on': 'Take every route (strict)',
+	tunStrictRoutesHelp:
+		"Linux only. By default a route narrower than a default one, such as the LAN's or a VPN's, keeps its destinations out of the TUN. Strict takes every destination the rules route all the same.",
+	tunRules: 'Rules',
+	tunRulesHelp:
+		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those of Sets. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass the overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48 and @no_proxy, capture all other TCP and UDP.',
+	tunSets: 'Sets',
+	tunSetsHelp:
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',
+	tunExplain: 'Generated routes',
+	tunExplainHelp:
+		'What these settings, unsaved edits included, route into the TUN, generated from the rules, and the rules JumpWay still decides the routed flows by. Nothing is applied.',
+	tunExplainProcessNone: 'None: every flow the routes take goes through the rule.',
+	explainRun: 'Explain',
+	explainAgain: 'Explain again',
+	explainStale: 'The settings changed since; explain again to see them.',
+	explainRoutes: '{count} routes',
+	explainNone: 'None.',
+	explainProcess: 'Decided by JumpWay',
+	explainProcessHint:
+		'Matched in order by netflow rule in JumpWay; the first that matches a flow decides.',
+	explainColumnRule: 'Rule',
+	explainColumnAction: 'Action',
+	explainColumnMatch: 'Matches',
+	'explainAction.capture': 'Through the way',
+	'explainAction.pass': 'Direct',
+	'explainAction.reject': 'Reject',
+	explainAnyNetwork: 'TCP and UDP',
+	explainPorts: 'Ports {list}',
+	explainTo: 'To {list}',
+	explainFrom: 'From {list}',
+	explainSourcePorts: 'Source ports {list}',
+	explainSniffs: 'Reads the first bytes for the protocol or the domain before deciding',
+	explainOtherwise: 'Anything else',
+	explainOtherwiseMatch: 'No rule matches',
+	explainSets: 'Sets',
 	listenThroughHint:
 		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh:// (also over layers, such as ssh+tls://), cmd:, nc: and exec: hops can bind.',
 	deleteRule: 'Delete',
@@ -378,6 +449,8 @@ export const en = {
 		'Target: where connections end, reached from the last hop of the exit chain. A port-forward rule pipes every connection to one host:port; a proxy rule takes the host:port each client asks for; a virtual channel hands connections to the rule listening on it.',
 	'help.route.exitChain':
 		'Exit chain: the proxies connections leave through, in the order they pass through them. The first is dialed from this machine; the last is the exit node that reaches the target. Direct means no proxy.',
+	'help.tun':
+		"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.",
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':
@@ -420,6 +493,9 @@ export const en = {
 	hopUrlEmpty: 'Enter a proxy URL.',
 	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
 	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
+	dnsServerInvalid: 'Enter host:port with a host and a port between 1 and 65535.',
+	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
+	setsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',
 	ruleNotFound: 'Rule "{name}" was not found.',
 	breadcrumb: 'Breadcrumb',
 	chain: 'Chain',
@@ -471,7 +547,7 @@ export const en = {
 	'socketRoute.listen': 'Listening',
 	'socketRoute.self': 'JumpWay\u2019s own',
 	'help.socketRoute.proxied':
-		'Proxied: a connection to a JumpWay listener that a rule is carrying right now; the rule and target are shown beside it.',
+		'Proxied: a connection a rule is carrying right now, made to a JumpWay listener or captured by the TUN entry, including a UDP socket whose datagrams it captures; the rule and target are shown beside it.',
 	'help.socketRoute.jumpway':
 		'To JumpWay: a connection to a JumpWay listener that no rule connection matches, such as this page or one still being set up.',
 	'help.socketRoute.direct':

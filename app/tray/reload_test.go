@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -123,10 +124,7 @@ func TestReloadAllRulesAndAuth(test *testing.T) {
 	if app.primaryAddress() != status.Rules[0].Address || app.webURL() != "http://"+status.Address {
 		test.Fatal("menu helpers did not use their respective listeners")
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		io.WriteString(writer, "target")
-	}))
-	test.Cleanup(target.Close)
+	target := ttHTTPTarget(test)
 	for _, scenario := range []struct {
 		name    string
 		address string
@@ -180,25 +178,9 @@ func TestReloadCountsProxyTraffic(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		io.WriteString(writer, "target")
-	}))
-	test.Cleanup(target.Close)
-	proxyURL := &url.URL{Scheme: "http", Host: app.Status().Rules[0].Address}
-	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL), DisableKeepAlives: true}
-	test.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: time.Second}
-	response, err := client.Get(target.URL)
-	if err != nil {
-		test.Fatal(err)
-	}
-	body, err := io.ReadAll(response.Body)
-	response.Body.Close()
-	if err != nil {
-		test.Fatal(err)
-	}
-	if response.StatusCode != http.StatusOK || string(body) != "target" {
-		test.Fatalf("proxy response = %s, %q", response.Status, body)
+	target := ttHTTPTarget(test)
+	if code, err := requestThrough(test, &url.URL{Scheme: "http", Host: app.Status().Rules[0].Address}, target.URL); err != nil || code != http.StatusOK {
+		test.Fatalf("proxy response = %d, %v; want 200", code, err)
 	}
 	snapshot := waitForSnapshot(test, app, func(snapshot metrics.Snapshot) bool {
 		if len(snapshot.Rules) != 1 {
@@ -209,7 +191,8 @@ func TestReloadCountsProxyTraffic(test *testing.T) {
 			len(rule.Targets) == 1 && rule.Targets[0].Stats.Active == 0
 	})
 	rule := snapshot.Rules[0]
-	if rule.Name != "direct" || rule.Stats.Dials != 1 || rule.Stats.DialFailures != 0 || rule.Stats.LatencyMs <= 0 {
+	// The coarse Windows monotonic clock can measure a loopback dial as 0 ms.
+	if rule.Name != "direct" || rule.Stats.Dials != 1 || rule.Stats.DialFailures != 0 || (runtime.GOOS != "windows" && rule.Stats.LatencyMs <= 0) {
 		test.Fatalf("unexpected proxy statistics: %+v", rule)
 	}
 	entry := rule.Targets[0]
@@ -224,44 +207,6 @@ func TestReloadCountsProxyTraffic(test *testing.T) {
 		return rule.Stats.RateUp > 0 && rule.Stats.RateDown > 0 &&
 			rule.Targets[0].Stats.RateUp > 0 && rule.Targets[0].Stats.RateDown > 0
 	})
-}
-
-func TestReloadForwardRule(test *testing.T) {
-	target := startEchoServer(test)
-	app := newTestApp(test, &config.Config{Rules: []config.Rule{{
-		Name:    "fwd",
-		Listen:  config.Listen{Host: "127.0.0.1"},
-		Forward: config.Forward{Host: "127.0.0.1", Port: uint32(target.Addr().(*net.TCPAddr).Port)},
-	}}})
-	if err := app.Reload(); err != nil {
-		test.Fatal(err)
-	}
-	status := app.Status()
-	if len(status.Rules) != 1 || status.Rules[0].Name != "fwd" || !status.Rules[0].Running {
-		test.Fatalf("unexpected forward status: %+v", status)
-	}
-	connection, err := net.DialTimeout("tcp", status.Rules[0].Address, time.Second)
-	if err != nil {
-		test.Fatal(err)
-	}
-	defer connection.Close()
-	if err := connection.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
-		test.Fatal(err)
-	}
-	payload := "forward payload\n"
-	if _, err := io.WriteString(connection, payload); err != nil {
-		test.Fatal(err)
-	}
-	reply := make([]byte, len(payload))
-	if _, err := io.ReadFull(connection, reply); err != nil {
-		test.Fatalf("read forwarded payload: %v", err)
-	}
-	if string(reply) != payload {
-		test.Fatalf("forwarded payload = %q, want %q", reply, payload)
-	}
-	if status.Rules[0].Target != target.Addr().String() {
-		test.Fatalf("forward target = %q, want %q", status.Rules[0].Target, target.Addr().String())
-	}
 }
 
 func TestReloadKeepsUnchangedRuleConnections(test *testing.T) {
@@ -457,7 +402,11 @@ func TestReloadCountsForwardTraffic(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	connection, err := net.DialTimeout("tcp", app.Status().Rules[0].Address, time.Second)
+	status := app.Status()
+	if len(status.Rules) != 1 || status.Rules[0].Name != "fwd" || !status.Rules[0].Running || status.Rules[0].Target != target.Addr().String() {
+		test.Fatalf("forward status = %+v, want fwd running to %s", status, target.Addr())
+	}
+	connection, err := net.DialTimeout("tcp", status.Rules[0].Address, time.Second)
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -618,25 +567,9 @@ func TestReloadCountsNoProxyAsDirect(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		io.WriteString(writer, "target")
-	}))
-	test.Cleanup(target.Close)
-	proxyURL := &url.URL{Scheme: "http", Host: app.Status().Rules[0].Address}
-	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL), DisableKeepAlives: true}
-	test.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: time.Second}
-	response, err := client.Get(target.URL)
-	if err != nil {
-		test.Fatal(err)
-	}
-	body, err := io.ReadAll(response.Body)
-	response.Body.Close()
-	if err != nil {
-		test.Fatal(err)
-	}
-	if response.StatusCode != http.StatusOK || string(body) != "target" {
-		test.Fatalf("no_proxy response = %s, %q", response.Status, body)
+	target := ttHTTPTarget(test)
+	if code, err := requestThrough(test, &url.URL{Scheme: "http", Host: app.Status().Rules[0].Address}, target.URL); err != nil || code != http.StatusOK {
+		test.Fatalf("no_proxy response = %d, %v; want 200", code, err)
 	}
 	snapshot := waitForSnapshot(test, app, func(snapshot metrics.Snapshot) bool {
 		if len(snapshot.Rules) != 1 || len(snapshot.Rules[0].Targets) != 1 {
@@ -731,26 +664,10 @@ func TestReloadRetainsStatsAcrossReload(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		io.WriteString(writer, "target")
-	}))
-	test.Cleanup(target.Close)
+	target := ttHTTPTarget(test)
 	for _, rule := range app.Status().Rules {
-		proxyURL := &url.URL{Scheme: "http", Host: rule.Address}
-		transport := &http.Transport{Proxy: http.ProxyURL(proxyURL), DisableKeepAlives: true}
-		test.Cleanup(transport.CloseIdleConnections)
-		client := &http.Client{Transport: transport, Timeout: time.Second}
-		response, err := client.Get(target.URL)
-		if err != nil {
-			test.Fatal(err)
-		}
-		_, err = io.Copy(io.Discard, response.Body)
-		response.Body.Close()
-		if err != nil {
-			test.Fatal(err)
-		}
-		if response.StatusCode != http.StatusOK {
-			test.Fatalf("rule %q response = %s", rule.Name, response.Status)
+		if code, err := requestThrough(test, &url.URL{Scheme: "http", Host: rule.Address}, target.URL); err != nil || code != http.StatusOK {
+			test.Fatalf("rule %q response = %d, %v; want 200", rule.Name, code, err)
 		}
 	}
 	before := waitForSnapshot(test, app, func(snapshot metrics.Snapshot) bool {
@@ -929,9 +846,9 @@ func TestReloadBindFailuresRetryIndependently(test *testing.T) {
 	if app.primaryAddress() != status.Rules[1].Address {
 		test.Fatal("failed first rule masked a running local rule")
 	}
-	waitForStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 2 })
+	ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 2 })
 	occupied.Close()
-	status = waitForStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+	status = ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
 	if status.Rules[0].Attempt != 0 || status.Rules[0].Error != "" || app.primaryAddress() != occupied.Addr().String() {
 		test.Fatalf("retry did not recover: %+v", status)
 	}
@@ -946,9 +863,9 @@ func TestReloadAlertsOnceOnBindFailure(test *testing.T) {
 		if err := app.Reload(); err == nil {
 			test.Fatal("reload bound an occupied port")
 		}
-		waitForStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 3 })
+		ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Attempt >= 3 })
 		occupied.Close()
-		waitForStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+		ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
 		return
 	}
 	// The logger writes to the process's stderr, so the episode runs in a child test binary.
@@ -1092,7 +1009,7 @@ func TestReloadReusesRemoteListenConfig(test *testing.T) {
 	if err := app.Reload(); err == nil || err.Error() != `rule "remote": temporary bind failure` {
 		test.Fatalf("initial remote failure = %v", err)
 	}
-	status := waitForStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
+	status := ttWaitStatus(test, app, func(status configs.Status) bool { return status.Rules[0].Running })
 	if attempts.Load() != 2 || bridger.builds.Load() != 1 || !status.Rules[0].Remote || app.primaryAddress() != "" {
 		test.Fatalf("remote listener was not reused: attempts=%d, builds=%d, status=%+v", attempts.Load(), bridger.builds.Load(), status)
 	}
@@ -1359,10 +1276,7 @@ func TestReloadProtocolSelection(test *testing.T) {
 		test.Fatalf("unexpected status: %+v", status)
 	}
 	multi, socks := status.Rules[0].Address, status.Rules[1].Address
-	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		io.WriteString(writer, "target")
-	}))
-	test.Cleanup(target.Close)
+	target := ttHTTPTarget(test)
 	alice, bob := url.UserPassword("alice", "shared"), url.UserPassword("bob", "bob-secret")
 	for _, scenario := range []struct {
 		name  string
@@ -1496,6 +1410,15 @@ func occupyPort(test *testing.T) net.Listener {
 	return listener
 }
 
+// ttHTTPTarget serves "target" over HTTP until the test ends.
+func ttHTTPTarget(test *testing.T) *httptest.Server {
+	target := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		io.WriteString(writer, "target")
+	}))
+	test.Cleanup(target.Close)
+	return target
+}
+
 func startEchoServer(test *testing.T) net.Listener {
 	test.Helper()
 	listener := occupyPort(test)
@@ -1566,25 +1489,6 @@ func assertListenerClosed(test *testing.T, address string) {
 	if err == nil {
 		connection.Close()
 		test.Errorf("stale listener at %s", address)
-	}
-}
-
-func waitForStatus(test *testing.T, app *App, ready func(configs.Status) bool) configs.Status {
-	test.Helper()
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		status := app.Status()
-		if ready(status) {
-			return status
-		}
-		select {
-		case <-deadline.C:
-			test.Fatalf("status did not converge: %+v", status)
-		case <-ticker.C:
-		}
 	}
 }
 

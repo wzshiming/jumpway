@@ -34,8 +34,9 @@ export interface Listen {
 	protocols?: Nullable<Protocol[]>;
 }
 
-// How UDP is carried through a rule's way, for every rule: once mode is set, the SOCKS5 listeners'
-// associations. Every field is optional and absent when unset; an absent field keeps the built-in behaviour.
+// How UDP is carried through a rule's way, for every rule: the UDP the TUN entry captures
+// and, once mode is set, the SOCKS5 listeners' associations.
+// Every field is optional and absent when unset; an absent field keeps the built-in behaviour.
 export interface UDP {
 	mode?: 'proxy' | 'direct' | 'block';
 	nat?: 'full-cone' | 'symmetric';
@@ -43,10 +44,75 @@ export interface UDP {
 	idle?: number;
 }
 
+// How the TUN entry serves the DNS queries it captures, for every rule.
+// Every field is optional and absent when unset; all but mode apply to tcp mode only.
+export interface DNS {
+	mode?: 'tcp' | 'udp';
+	server?: string;
+	// Whole seconds; absent or 0 means 10.
+	idle?: number;
+}
+
+// The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are
+// refused at once and, with DNS over TCP, the answers lose its records. Never both set.
+export interface IP {
+	disable_ipv4?: boolean;
+	disable_ipv6?: boolean;
+}
+
+// The device the TUN entry opens; every field is optional and absent when unset, keeping its default.
+export interface TUN {
+	name?: string;
+	// Addresses with their prefix length, at most one per family.
+	addresses?: Nullable<string[]>;
+	// 1280 to 65535; absent or 0 means 1500.
+	mtu?: number;
+	// Rules in the order they apply, as [NAME=][pass:|capture:|reject:][tcp|udp|PROTOCOL][->DESTS][<-SOURCES]; the TUN
+	// routes the destinations they may capture or reject and decides the flows of the routes by them. Absent means the defaults.
+	rules?: Nullable<string[]>;
+	// Named sets of IPs and CIDRs the rules match by name.
+	sets?: Nullable<Record<string, Nullable<string[]>>>;
+	// Linux: take the routes even where a narrower route of the main table would keep them.
+	strict_routes?: boolean;
+}
+
+// How a TUN of some settings splits its traffic: the routes its rules generate, which take traffic into
+// the TUN by its destination alone, and the rules JumpWay still decides those flows by, in order.
+export interface TUNExplanation {
+	routes: string[];
+	process: ProcessRules;
+}
+
+// The rules JumpWay matches flows by in its own process (netflow's rule), in order: the first that matches
+// decides and a flow none matches passes; with the sets they name and their networks.
+export interface ProcessRules {
+	rules: ProcessRule[];
+	sets: { name: string; networks: string[] }[];
+}
+
+export interface ProcessRule {
+	rule: string;
+	action: 'capture' | 'pass' | 'reject';
+	name?: string;
+	// Absent matches TCP and UDP.
+	network?: 'tcp' | 'udp';
+	protocol?: string;
+	ports?: string[];
+	// Networks, domains and sets after @; absent matches every destination.
+	destinations?: string[];
+	source_ports?: string[];
+	sources?: string[];
+	// The flow is read first, for its protocol or domain, before the rule decides.
+	sniffs?: boolean;
+}
+
 // What the absent fields of the global options stand for on the machine JumpWay runs on; a field
 // whose absence means something no value says, as udp.mode or udp.nat, is absent here as well.
 export interface Defaults {
 	udp: UDP;
+	dns: DNS;
+	ip: IP;
+	tun: TUN;
 }
 
 // port 0 or absent means proxy mode: clients pick their own target; virtual is always a forward.
@@ -82,6 +148,8 @@ export interface RuleStatus {
 	running: boolean;
 	attempt?: number;
 	error?: string;
+	// The tun interface name while it runs.
+	tun?: string;
 }
 
 export interface Status {
@@ -129,6 +197,8 @@ export interface Target {
 	// Absent from a JumpWay that predates it.
 	network?: Network;
 	address: string;
+	// The name a DNS reply through the TUN answered with the address's IP.
+	host?: string;
 	via: string;
 	stats: Stats;
 }
@@ -152,6 +222,7 @@ export interface Connection {
 	client?: string;
 	process?: Process;
 	target: string;
+	host?: string;
 	via: string;
 	path: Nullable<PathHop[]>;
 	started: string;

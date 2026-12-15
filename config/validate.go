@@ -2,11 +2,17 @@ package config
 
 import (
 	"fmt"
+	"maps"
+	"net"
+	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/shadowsocks"
 	_ "github.com/wzshiming/shadowsocks/init"
 )
@@ -25,6 +31,15 @@ func Validate(conf *Config) error {
 		return err
 	}
 	if err := validateUDP("udp", conf.UDP); err != nil {
+		return err
+	}
+	if err := validateDNS("dns", conf.DNS); err != nil {
+		return err
+	}
+	if err := validateIP("ip", conf.IP); err != nil {
+		return err
+	}
+	if err := validateTUN("tun", conf.TUN); err != nil {
 		return err
 	}
 	names := make(map[string]struct{}, len(conf.Rules))
@@ -193,6 +208,44 @@ func validateUDP(prefix string, udp UDP) error {
 	return nil
 }
 
+// validateIP checks the global ip settings.
+func validateIP(prefix string, ip IP) error {
+	if ip.DisableIPv4 && ip.DisableIPv6 {
+		return fmt.Errorf("%s.disable_ipv4 and %s.disable_ipv6 cannot both be set: no address would be left", prefix, prefix)
+	}
+	return nil
+}
+
+// validateDNS checks the global dns settings.
+func validateDNS(prefix string, dns DNS) error {
+	switch dns.Mode {
+	case "", DNSModeTCP:
+	case DNSModeUDP:
+		switch {
+		case dns.Server != "":
+			return fmt.Errorf("%s.server is only used by mode tcp", prefix)
+		case dns.Idle != 0:
+			return fmt.Errorf("%s.idle is only used by mode tcp", prefix)
+		}
+	default:
+		return fmt.Errorf("%s.mode %q is unknown", prefix, dns.Mode)
+	}
+	if dns.Server == "" {
+		return nil
+	}
+	if strings.TrimSpace(dns.Server) != dns.Server {
+		return fmt.Errorf("%s.server %q must not start or end with whitespace", prefix, dns.Server)
+	}
+	host, port, err := net.SplitHostPort(dns.Server)
+	if err != nil || host == "" {
+		return fmt.Errorf("%s.server %q must be host:port", prefix, dns.Server)
+	}
+	if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+		return fmt.Errorf("%s.server %q port must be a number from 1 to 65535", prefix, dns.Server)
+	}
+	return nil
+}
+
 func validateWay(prefix string, way []bridgeconfig.Node) error {
 	for nodeIndex, node := range way {
 		if len(node.LB) == 0 {
@@ -212,4 +265,103 @@ func validateWay(prefix string, way []bridgeconfig.Node) error {
 		}
 	}
 	return nil
+}
+
+// validateTUN checks the global tun settings.
+func validateTUN(prefix string, tun TUN) error {
+	if strings.TrimSpace(tun.Name) != tun.Name || strings.ContainsAny(tun.Name, "/\\") {
+		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
+	}
+	var families [2]bool
+	for index, address := range tun.Addresses {
+		prefixed, err := netip.ParsePrefix(address)
+		if err != nil || prefixed.Addr().Zone() != "" {
+			return fmt.Errorf("%s.addresses[%d] %q must be an address with its prefix length, as 198.18.0.1/30", prefix, index, address)
+		}
+		family := 0
+		if prefixed.Addr().Is6() {
+			family = 1
+		}
+		if families[family] {
+			return fmt.Errorf("%s.addresses[%d] %q is the second address of its family, one per family is allowed", prefix, index, address)
+		}
+		families[family] = true
+	}
+	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
+		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
+	}
+	return validateRules(prefix, tun.Rules, tun.Sets)
+}
+
+// noProxyPlaceholder stands for the networks of the set no_proxy while the rules are checked, which the config does not know:
+// 100::/64, the discard prefix, which no rule names.
+var noProxyPlaceholder = netip.MustParsePrefix("100::/64")
+
+// validateRules checks the rules of the TUN entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
+// sets they name: a rule that does not parse, names a set sets has not, or is never reached, and rules that capture nothing.
+func validateRules(prefix string, rules []string, sets map[string][]string) error {
+	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		if name == NoProxySet {
+			return fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
+		}
+		if err := rule.CheckName(name); err != nil {
+			return fmt.Errorf("%s.sets: %w", prefix, err)
+		}
+		if len(sets[name]) == 0 {
+			return fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
+		}
+		if err := validateNetworks(prefix+".sets."+name, sets[name]); err != nil {
+			return err
+		}
+		for _, entry := range sets[name] {
+			network, _ := ParseNetwork(entry)
+			resolved[name] = append(resolved[name], network)
+		}
+	}
+	if err := resolved.Check(); err != nil {
+		return fmt.Errorf("%s.sets: %w", prefix, err)
+	}
+	parsed := make([]rule.Rule, 0, len(rules))
+	for index, text := range rules {
+		r, err := rule.Parse(text)
+		if err != nil {
+			return fmt.Errorf("%s.rules[%d]: %w", prefix, index, err)
+		}
+		for _, name := range slices.Concat(r.Sets, r.SourceSets) {
+			if _, ok := resolved[name]; !ok && name != rule.Reserved {
+				return fmt.Errorf("%s.rules[%d] %q names the set %q, which sets has not", prefix, index, text, name)
+			}
+		}
+		parsed = append(parsed, r)
+	}
+	if len(parsed) == 0 {
+		return nil
+	}
+	if err := rule.Check(parsed, resolved); err != nil {
+		return fmt.Errorf("%s.rules: %w", prefix, err)
+	}
+	return nil
+}
+
+// validateNetworks checks that every entry is an IP or a CIDR.
+func validateNetworks(prefix string, list []string) error {
+	for index, entry := range list {
+		if _, err := ParseNetwork(entry); err != nil {
+			return fmt.Errorf("%s[%d] %q must be an IP or a CIDR", prefix, index, entry)
+		}
+	}
+	return nil
+}
+
+// ParseNetwork reads an IP, as the network of that one address, or a CIDR, masked to its network.
+func ParseNetwork(entry string) (netip.Prefix, error) {
+	if addr, err := netip.ParseAddr(entry); err == nil && addr.Zone() == "" {
+		return netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	prefix, err := netip.ParsePrefix(entry)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	return prefix.Masked(), nil
 }

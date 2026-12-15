@@ -48,6 +48,13 @@ type fakeRuntime struct {
 	reloads int
 	err     error
 	status  configs.Status
+	// explained are the settings ExplainTUN was asked about.
+	explained []any
+}
+
+func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (configs.TUNExplanation, error) {
+	fake.explained = append(fake.explained, settings)
+	return configs.TUNExplanation{Routes: []string{"0.0.0.0/0"}, Process: configs.ProcessRules{Rules: []configs.ProcessRule{{Rule: "udp->53", Action: "capture", Network: "udp", Ports: []string{"53"}}}, Sets: []configs.ProcessSet{}}}, nil
 }
 
 func (fake *fakeRuntime) Reload() error {
@@ -62,6 +69,8 @@ func (fake *fakeRuntime) Status() configs.Status {
 func (fake *fakeRuntime) Defaults() configs.Defaults {
 	return configs.Defaults{
 		UDP: config.UDP{Idle: config.DefaultUDPIdle},
+		DNS: config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
+		TUN: config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
 	}
 }
 
@@ -1263,6 +1272,16 @@ func TestTopLevelSections(t *testing.T) {
 		saved                                      func(config.Config) any
 	}{
 		{
+			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"mode":"tcp","idle":30}`,
+			invalid: `{"mode":"udp","server":"1.1.1.1:53"}`, invalidError: "dns.server is only used by mode tcp",
+			saved: func(conf config.Config) any { return conf.DNS },
+		},
+		{
+			key: "ip", seed: "disable_ipv6: true", get: `{"disable_ipv6":true}`, put: `{"disable_ipv4":true}`,
+			invalid: `{"disable_ipv4":true,"disable_ipv6":true}`, invalidError: "ip.disable_ipv4 and ip.disable_ipv6 cannot both be set",
+			saved: func(conf config.Config) any { return conf.IP },
+		},
+		{
 			key: "udp", seed: "nat: symmetric", get: `{"nat":"symmetric"}`, put: `{"mode":"direct","idle":30}`,
 			invalid: `{"mode":"auto"}`, invalidError: `udp.mode "auto" is unknown`,
 			saved: func(conf config.Config) any { return conf.UDP },
@@ -1311,12 +1330,60 @@ func TestTopLevelSections(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
-	want := `{"udp":{"idle":60}}`
+	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500}}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("defaults = %s, want %s", got, want)
 	}
 	if fake.reloads != 0 {
 		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+}
+
+func TestTUN(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "tun:\n  mtu: 1400\n")); err != nil {
+		t.Fatal(err)
+	}
+	var tunSettings config.TUN
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/tun", "", http.StatusOK)
+	if err := json.Unmarshal(response.Body.Bytes(), &tunSettings); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tunSettings, config.TUN{MTU: 1400}) {
+		t.Fatalf("tun = %#v, want the seeded mtu", tunSettings)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}}); !reflect.DeepEqual(conf.TUN, want) {
+		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
+	}
+	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
+	}
+
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"mtu":100}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.mtu 100 is out of range (1280-65535)`) {
+		t.Fatalf("invalid tun = %q, want the validation error", response.Body.String())
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"rules":["tcp->@lan"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.rules[0] "tcp->@lan" names the set "lan", which sets has not`) || fake.reloads != 1 {
+		t.Fatalf("invalid tun = %q with %d reloads, want the validation error and no reload", response.Body.String(), fake.reloads)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "tun") {
+		t.Fatalf("config.yaml after clearing = %q, want no tun key", raw)
 	}
 }
 
@@ -1366,7 +1433,10 @@ func TestConfigResourceNullBody(t *testing.T) {
 		{target: "/web-ui", wantError: "web_ui is nil"},
 		{target: "/no-proxy", wantError: "no-proxy is nil"},
 		{target: "/ip-location", wantError: "ip-location is nil"},
+		{target: "/dns", wantError: "dns is nil"},
+		{target: "/ip", wantError: "ip is nil"},
 		{target: "/udp", wantError: "udp is nil"},
+		{target: "/tun", wantError: "tun is nil"},
 	} {
 		t.Run(test.target, func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
@@ -1632,5 +1702,38 @@ func TestConfigAPIIsolation(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("status = %#v, want %#v", got, want)
 		}
+	}
+}
+
+func TestTUNExplainsTheDraftWithoutSavingIt(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML)); err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodPost, "/apis/configs/tun/explain", `{"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]}}`, http.StatusOK)
+	if got, want := strings.TrimSpace(response.Body.String()), `{"routes":["0.0.0.0/0"],"process":{"rules":[{"rule":"udp-\u003e53","action":"capture","network":"udp","ports":["53"]}],"sets":[]}}`; got != want {
+		t.Fatalf("tun explanation = %s, want %s", got, want)
+	}
+	want := []any{
+		config.TUN{Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}},
+	}
+	if !reflect.DeepEqual(fake.explained, want) {
+		t.Fatalf("explained %#v, want %#v", fake.explained, want)
+	}
+	// Invalid settings are refused before the runtime is asked, and nothing is saved or reloaded.
+	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/tun/explain", `{"rules":["tcp","tcp->443"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `tun.rules: rule 2 "tcp->443" is never reached`) {
+		t.Fatalf("invalid tun explain = %s", response.Body.String())
+	}
+	after, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.explained) != 1 || fake.reloads != 0 || !reflect.DeepEqual(before, after) {
+		t.Fatalf("explained %d, reloads %d, config %#v, want nothing more asked, reloaded or saved", len(fake.explained), fake.reloads, after)
 	}
 }

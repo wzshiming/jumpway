@@ -100,6 +100,15 @@
 		</div>
 	</header>
 	<RoutePath {rule} {rules} {address} {target} />
+	{#if runtime?.tun}
+		<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm" data-capture>
+			<dt class="flex items-center gap-1 text-fg-muted">
+				{t('tun')}
+				<HelpTip concept={t('tun')} text={t('help.tun')} />
+			</dt>
+			<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tun}</dd>
+		</dl>
+	{/if}
 	{#if runtime?.error}
 		<p class="line-clamp-2 text-xs break-words text-danger">{redactCredentials(runtime.error)}</p>
 	{/if}

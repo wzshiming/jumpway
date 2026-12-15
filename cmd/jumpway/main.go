@@ -13,9 +13,13 @@ import (
 	"github.com/wzshiming/jumpway/daemon"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/tun/elevated"
 )
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == elevated.Command {
+		os.Exit(elevated.Helper(os.Args[2:]))
+	}
 	log.Info(i18n.Args(), "list", os.Args)
 	if len(os.Args) == 2 {
 		daemon.Exec(os.Args[1])

@@ -2,8 +2,10 @@ import type { Page } from '@playwright/test';
 import type {
 	Address,
 	Defaults,
+	DNS,
 	GeoDatabaseStatus,
 	GeoLocation,
+	IP,
 	IPLocation,
 	NoProxy,
 	ProcessReport,
@@ -13,11 +15,14 @@ import type {
 	Snapshot,
 	Stats,
 	Status,
+	TUN,
 	UDP
 } from '../src/lib/types.ts';
 import {
 	defaultsFixture,
+	dnsFixture,
 	geoSourcesFixture,
+	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
 	processesFixture,
@@ -26,6 +31,8 @@ import {
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	tunExplanationFixture,
+	tunFixture,
 	udpFixture,
 	webUIFixture
 } from './fixtures/api.ts';
@@ -49,6 +56,9 @@ export interface MockApi {
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
 	udp: UDP;
+	dns: DNS;
+	ip: IP;
+	tun: TUN;
 	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
@@ -67,6 +77,8 @@ export interface MockApi {
 	requests: string[];
 	// Every POST/PUT/DELETE with its JSON body, in order.
 	writes: Write[];
+	// The explain requests, which change nothing and so are no writes.
+	explained: Write[];
 	// `${method} ${path}` → 400 text/plain answer. A "saved, but " text still applies the write first.
 	fail: Map<string, string>;
 }
@@ -132,6 +144,9 @@ export async function installMockApi(
 		noProxy: structuredClone(noProxyFixture),
 		ipLocation: structuredClone(ipLocationFixture),
 		udp: structuredClone(udpFixture),
+		dns: structuredClone(dnsFixture),
+		ip: structuredClone(ipFixture),
+		tun: structuredClone(tunFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
@@ -141,6 +156,7 @@ export async function installMockApi(
 		delay: new Map(),
 		requests: [],
 		writes: [],
+		explained: [],
 		fail: new Map(),
 		...overrides
 	};
@@ -230,6 +246,11 @@ export async function installMockApi(
 			return json({ locations });
 		}
 		const injected = api.fail.get(`${method} ${path}`);
+		if (method === 'POST' && path.endsWith('/explain')) {
+			api.explained.push({ method, path, body: request.postDataJSON() });
+			if (injected !== undefined) return route.fulfill(text(400, injected));
+			if (path === '/apis/configs/tun/explain') return json(tunExplanationFixture);
+		}
 		if (method !== 'GET') {
 			api.writes.push({
 				method,
@@ -254,6 +275,12 @@ export async function installMockApi(
 					return json(api.noProxy);
 				case '/apis/configs/udp':
 					return json(api.udp);
+				case '/apis/configs/dns':
+					return json(api.dns);
+				case '/apis/configs/ip':
+					return json(api.ip);
+				case '/apis/configs/tun':
+					return json(api.tun);
 				case '/apis/configs/defaults':
 					return json(api.defaults);
 				case '/apis/configs/raw':
@@ -289,6 +316,19 @@ export async function installMockApi(
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/udp') {
 			api.udp = body as UDP;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/dns') {
+			api.dns = body as DNS;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/ip') {
+			const ip = body as IP;
+			error =
+				ip.disable_ipv4 && ip.disable_ipv6
+					? 'ip.disable_ipv4 and ip.disable_ipv6 cannot both be set: no address would be left'
+					: null;
+			if (!error) api.ip = ip;
+		} else if (method === 'PUT' && path === '/apis/configs/tun') {
+			api.tun = body as TUN;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;

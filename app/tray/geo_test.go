@@ -34,7 +34,7 @@ func TestGeoDownloadThroughRule(test *testing.T) {
 	if err := app.Reload(); err != nil {
 		test.Fatal(err)
 	}
-	exitAddress := waitForStatus(test, app, func(status configs.Status) bool {
+	exitAddress := ttWaitStatus(test, app, func(status configs.Status) bool {
 		return len(status.Rules) == 1 && status.Rules[0].Running
 	}).Rules[0].Address
 

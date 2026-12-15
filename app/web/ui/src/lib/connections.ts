@@ -52,6 +52,7 @@ export function filterConnections(
 				[
 					connection.target,
 					connection.network,
+					connection.host,
 					connection.client,
 					connection.rule,
 					connection.process?.name

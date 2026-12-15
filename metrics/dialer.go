@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -96,6 +97,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		// A client of a stream transport, such as tcp4 or unix, counts as tcp.
 		clientNetwork: transport(clientNetwork(ctx)),
 		target:        address,
+		host:          registry.hosts.host(address),
 		via:           key.via,
 		path:          d.rule.path(trace.urls),
 		started:       now,
@@ -142,7 +144,7 @@ func (r *Rule) pending(network, client string) sockowner.Socket {
 		return sockowner.Socket{}
 	}
 	network = transport(network)
-	if ip := addr.Addr().Unmap(); ip.IsLoopback() {
+	if ip := addr.Addr().Unmap(); ip.IsLoopback() || slices.Contains(r.local, ip) {
 		return sockowner.Socket{Network: network, Addr: netip.AddrPortFrom(ip, addr.Port())}
 	}
 	return sockowner.Socket{}

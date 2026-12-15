@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -18,20 +19,29 @@ import (
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/permuteproxy"
 )
 
 // firstEventTimeout bounds how long reload waits for new rules to report their first listen result.
 const firstEventTimeout = 2 * time.Second
 
-// exit is the shared outbound policy of one reload: the no-proxy list, its matcher, the first-hop base dialer and how
-// the SOCKS5 listeners carry UDP.
+// exit is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
+// destinations a TUN captures, and whether the rule serves the TUN entry.
 type exit struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
 	base    permuteproxy.Network
-	// udp is, once its mode is set, how every SOCKS5 listener carries its associations.
+	capture []netip.Prefix
+	// udp is how the TUN entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
 	udp config.UDP
+	// dns is how the TUN entry serves the DNS queries it captures.
+	dns config.DNS
+	// ip is the IP families the traffic the TUN entry captures uses.
+	ip config.IP
+	// tunSettings configure the TUN.
+	tunSettings config.TUN
+	tun         bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -56,10 +66,22 @@ func (a *App) reload() error {
 
 	a.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(a.store.Dir())
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP)
+	a.mu.Lock()
+	a.noProxy = noProxy
+	a.mu.Unlock()
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, tunSettings: conf.TUN}
+	tunRule := a.syncTUNSelection(conf.Rules)
+	var capture []netip.Prefix
+	var captureSettings []byte
+	if tunRule != "" {
+		capture = tunConfig(noProxy, conf.TUN).Routes
+		policy.base = bypassBase(capture)
+		policy.capture = capture
+		captureSettings, _ = json.Marshal(conf.TUN)
+	}
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, tunRule, string(captureSettings), capture)
 	a.stopStaleRules(fingerprints)
-	rules := a.syncRuleStates(enabled)
+	rules := a.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
@@ -68,7 +90,9 @@ func (a *App) reload() error {
 		if _, ok := a.runtimes[rule.Name]; ok {
 			continue
 		}
-		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], policy)
+		rulePolicy := policy
+		rulePolicy.tun = rule.Name == tunRule
+		firsts[index] = a.startRule(rule, rules[index], fingerprints[rule.Name], rulePolicy)
 	}
 	failures := collectFirstErrors(enabled, firsts, timer.C)
 	if err := a.configureGeo(conf, policy); err != nil {
@@ -88,6 +112,11 @@ func (a *App) reload() error {
 	return errors.Join(failures...)
 }
 
+// configError marks a reload that applied nothing because the stored config failed to load or validate.
+type configError struct{ error }
+
+func (e configError) Unwrap() error { return e.error }
+
 // failReload records a config error and refreshes the menu while the previous rules keep running.
 func (a *App) failReload(err error) error {
 	log.Error(err, i18n.ReloadConfig())
@@ -98,16 +127,23 @@ func (a *App) failReload(err error) error {
 		err = errors.Join(err, menuErr)
 	}
 	a.updateStatus()
-	return err
+	return configError{err}
 }
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP) ([]config.Rule, map[string]string) {
+// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN rule (captureRule)
+// selected every rule also folds in the list and capture, and the selected rule the TUN settings (captureSettings).
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureSettings string, capture []netip.Prefix) ([]config.Rule, map[string]string) {
+	tun := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
 	noProxyJSON, _ := json.Marshal(noProxy)
+	captureJSON, _ := json.Marshal(capture)
 	udpJSON, _ := json.Marshal(udp)
+	dnsJSON, _ := json.Marshal(struct {
+		DNS config.DNS
+		IP  config.IP
+	}{dns, ip})
 	for _, rule := range rules {
 		if rule.Disabled {
 			continue
@@ -115,8 +151,18 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP) ([]conf
 		enabled = append(enabled, rule)
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
-		if rule.Forward.IsProxy() {
-			fingerprint += string(noProxyJSON) + string(udpJSON)
+		if rule.Forward.IsProxy() || tun {
+			fingerprint += string(noProxyJSON)
+		}
+		if rule.Forward.IsProxy() || rule.Name == captureRule {
+			fingerprint += string(udpJSON)
+		}
+		if tun {
+			fingerprint += string(captureJSON)
+		}
+		if rule.Name == captureRule {
+			// The rule carrying the capture opens it with its settings and serves its UDP and DNS queries, by the IP families.
+			fingerprint += captureSettings + string(dnsJSON)
 		}
 		fingerprints[rule.Name] = fingerprint
 	}
@@ -143,7 +189,7 @@ func (a *App) stopStaleRules(fingerprints map[string]string) {
 }
 
 // syncRuleStates publishes the state of every enabled rule, reusing the state of runtimes that survived.
-func (a *App) syncRuleStates(enabled []config.Rule) []*ruleState {
+func (a *App) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
 	rules := make([]*ruleState, 0, len(enabled))
 	for _, rule := range enabled {
 		if runtime, ok := a.runtimes[rule.Name]; ok {
@@ -152,7 +198,7 @@ func (a *App) syncRuleStates(enabled []config.Rule) []*ruleState {
 		}
 		rules = append(rules, newRuleState(rule))
 	}
-	a.metrics.Sync(enabled)
+	a.metrics.Sync(enabled, tunRule, addresses)
 	a.mu.Lock()
 	a.rules = rules
 	a.mu.Unlock()
@@ -160,10 +206,11 @@ func (a *App) syncRuleStates(enabled []config.Rule) []*ruleState {
 }
 
 func newRuleState(rule config.Rule) *ruleState {
+	address := rule.Listen.Address()
 	return &ruleState{
 		name:          rule.Name,
-		listenAddress: rule.Listen.Address(),
-		address:       rule.Listen.Address(),
+		listenAddress: address,
+		address:       address,
 		target:        rule.Forward.Target(),
 		remote:        rule.Listen.Remote(),
 		virtual:       rule.Listen.Virtual != "",
@@ -186,18 +233,44 @@ func (a *App) startRule(rule config.Rule, state *ruleState, fingerprint string, 
 	}
 	first := make(chan error, 1)
 	report := a.ruleReporter(ctx, rule, state, first)
-	listen, serve, err := a.buildRule(ctx, rule, policy)
+	listen, serve, dialer, err := a.buildRule(ctx, rule, policy)
+	var udpListen netflow.PacketListener
+	if err == nil && policy.tun {
+		udpListen = newUDPListenConfig(rule, policy, dialer, a.metrics.Rule(rule.Name).WrapPacketConn, true)
+	}
 	if err != nil {
 		report(jumpway.Event{Err: err})
 		cancel()
 		close(done)
 		return first
 	}
+	// Read on the actions worker so that replacing openTUN between reloads cannot race.
+	open := a.openTUN
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
 		defer close(done)
-		jumpway.Serve(ctx, listen, serve, report)
+		tcpCtx, stopTCP := context.WithCancel(ctx)
+		defer stopTCP()
+		tcpDone := make(chan struct{})
+		var tun sync.WaitGroup
+		if policy.tun {
+			tun.Go(func() {
+				err := a.serveTUN(ctx, open, rule, state, dialer, udpListen, policy)
+				if ctx.Err() != nil {
+					return
+				}
+				// The TCP half ends first so that a late listen event cannot mask the failure.
+				stopTCP()
+				<-tcpDone
+				// Attempt 0: nothing retries until the entry is re-selected or the config reloaded.
+				report(jumpway.Event{Err: err, Attempt: 0})
+				cancel()
+			})
+		}
+		jumpway.Serve(tcpCtx, listen, serve, report)
+		close(tcpDone)
+		tun.Wait()
 	}()
 	return first
 }
@@ -239,16 +312,18 @@ func (a *App) ruleReporter(ctx context.Context, rule config.Rule, state *ruleSta
 	}
 }
 
-// buildRule assembles the entry listener and the connection handler of one rule.
-func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, err error) {
+var runProxy = jumpway.RunProxy
+
+// buildRule assembles the entry listener, the connection handler and the outermost dialer of one rule.
+func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, dialer bridge.Dialer, err error) {
 	rs := a.metrics.Rule(rule.Name)
 	listenConfig, err := jumpway.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	dialer, err := a.buildDialer(ctx, rule, rs, policy)
+	dialer, err = a.buildDialer(ctx, rule, rs, policy)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	listen = func(ctx context.Context) (net.Listener, error) {
 		return listenConfig.Listen(ctx, "tcp", rule.Listen.Address())
@@ -263,16 +338,16 @@ func (a *App) buildRule(ctx context.Context, rule config.Rule, policy exit) (lis
 	proxyDialer := dialer
 	if target == "" && policy.udp.Mode != "" {
 		// RunProxy takes each SOCKS5 UDP association's target socket from its dialer's ListenPacket.
-		proxyDialer = jumpway.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn)}
+		proxyDialer = jumpway.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn, false)}
 	}
 	serve = func(ctx context.Context, listener net.Listener) error {
 		listener = rs.WrapListener(listener)
 		if target == "" {
-			return jumpway.RunProxy(ctx, listener, proxyDialer, schemes)
+			return runProxy(ctx, listener, proxyDialer, schemes)
 		}
 		return jumpway.RunForward(ctx, listener, dialer, target)
 	}
-	return listen, serve, nil
+	return listen, serve, dialer, nil
 }
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
@@ -294,7 +369,7 @@ func (a *App) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rul
 		return nil, err
 	}
 	if target == "" && len(rule.Forward.Way) > 0 {
-		// chain.NewEnvDialer's shunts, direct through policy.base, whose udp conns are connected to their peer as chain.Local's are not.
+		// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.
 		if chain.OnlyProxy != nil {
 			dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
 		}
