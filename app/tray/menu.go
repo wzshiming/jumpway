@@ -2,11 +2,8 @@ package tray
 
 import (
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/gogpu/systray"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
@@ -46,170 +43,58 @@ type menuItems struct {
 	noLocalRule *systray.MenuItem
 }
 
-// menuSnapshot is what the menu and the tooltip show of an engine snapshot.
-type menuSnapshot struct {
-	// header is the first line of the menu: the rules running, or the error of the last reload.
-	header string
-	// web labels the Web UI entry, webReady tells whether it can be opened.
-	web      string
-	webReady bool
-	// proxy, tunLabel and tproxyLabel label the submenus of the three modes with their selection.
-	proxy, tunLabel, tproxyLabel string
-	tooltip                      string
-	rules                        []ruleMenuEntry
-	// selected, tun and tproxy name the rules the modes run from, empty when off or when the menu does not list it.
-	selected, tun, tproxy string
-	tunRules              []string
-	items                 *menuItems
-}
-
-type ruleMenuEntry struct {
-	name       string
-	address    string
-	label      string
-	status     string
-	running    bool
-	localProxy bool
-}
-
-// maxLabel is how many characters of an error a menu label shows; the log has the rest.
-const maxLabel = 64
-
-const (
-	glyphRunning  = "●" // ●
-	glyphRetrying = "◐" // ◐
-	glyphStopped  = "○" // ○
-	sep           = " · "
-)
-
-func menuModel(rules []engine.Rule) []ruleMenuEntry {
-	entries := make([]ruleMenuEntry, 0, len(rules))
-	for _, rule := range rules {
-		address := rule.DisplayAddress()
-		glyph, state := glyphStopped, i18n.Stopped()
-		if rule.Running {
-			glyph, state = glyphRunning, i18n.Running()
-		} else if rule.Attempt > 0 {
-			glyph, state = glyphRetrying, i18n.Retrying(rule.Attempt)
-		}
-		status := glyph + " " + rule.Name + sep + address
-		if rule.Target != "" {
-			status += " → " + rule.Target
-		}
-		status += sep + state
-		if rule.Remote {
-			status += sep + i18n.Remote()
-		}
-		entries = append(entries, ruleMenuEntry{
-			name:       rule.Name,
-			address:    address,
-			label:      rule.Name + " (" + address + ")",
-			status:     status,
-			running:    rule.Running,
-			localProxy: rule.LocalProxy(),
-		})
-	}
-	return entries
-}
-
-func (a *App) menuSnapshot() menuSnapshot {
-	state := a.snapshot()
-	a.mu.Lock()
-	items := a.menuItems
-	a.mu.Unlock()
-
-	rules := menuModel(state.Rules)
-	snapshot := menuSnapshot{rules: rules, items: items}
-	running, locals := 0, 0
-	for _, rule := range rules {
-		if rule.running {
-			running++
-		}
-		if rule.localProxy && rule.name == state.SystemProxyRule {
-			snapshot.selected = rule.name
-		}
-	}
-	for _, rule := range state.Rules {
-		if rule.TUNCapable() {
-			snapshot.tunRules = append(snapshot.tunRules, rule.Name)
-		}
-		if rule.LocalProxy() {
-			locals++
-		}
-	}
-	snapshot.tun = snapshot.listed(state.TUNRule)
-	snapshot.tproxy = snapshot.listed(state.TPROXYRule)
-
-	summary := i18n.NoRules()
-	if len(rules) != 0 {
-		summary = i18n.RulesRunning(running, len(rules))
-	}
-	snapshot.header = jumpway.AppName + sep + summary
-	if state.LastErr != nil {
-		snapshot.header = "⚠ " + truncate(state.LastErr.Error())
-	}
-
-	switch {
-	case state.WebErr != nil:
-		snapshot.web = i18n.WebUI() + sep + truncate(state.WebErr.Error())
-	case state.WebAddress != "":
-		snapshot.web = i18n.OpenWebUI() + sep + state.WebAddress
-		snapshot.webReady = true
-	default:
-		snapshot.web = i18n.OpenWebUI()
-	}
-
-	snapshot.proxy = i18n.SystemProxy() + sep + orOff(snapshot.selected)
-	snapshot.tunLabel = i18n.TUN() + sep + orOff(snapshot.tun)
-	snapshot.tproxyLabel = i18n.TPROXY() + sep + orOff(snapshot.tproxy)
-
-	lines := []string{jumpway.AppName + sep + summary}
-	for _, err := range []error{state.LastErr, state.WebErr} {
-		if err != nil {
-			lines = append(lines, "⚠ "+truncate(err.Error()))
-		}
-	}
-	if locals != 0 || snapshot.selected != "" {
-		lines = append(lines, i18n.SystemProxy()+": "+orOff(snapshot.selected))
-	}
-	if tunSupported() {
-		lines = append(lines, i18n.TUN()+": "+orOff(snapshot.tun))
-	}
-	if tproxySupported() {
-		lines = append(lines, i18n.TPROXY()+": "+orOff(snapshot.tproxy))
-	}
-	snapshot.tooltip = strings.Join(lines, "\n")
-	return snapshot
-}
-
-func (a *App) buildMenu() *systray.Menu {
-	snapshot := a.menuSnapshot()
-	menu := systray.NewMenu()
-	items := &menuItems{
+// newMenuItems returns the items of a menu yet to be built.
+func newMenuItems() *menuItems {
+	return &menuItems{
 		rules:   make(map[string]*systray.MenuItem),
 		proxies: make(map[string]*systray.MenuItem),
 		tun:     make(map[string]*systray.MenuItem),
 		tproxy:  make(map[string]*systray.MenuItem),
 		exports: make(map[string]*systray.MenuItem),
 	}
+}
 
-	items.header = menu.Add(snapshot.header, nil)
-	items.header.SetDisabled(true)
-	items.web = menu.Add(snapshot.web, a.openWebUI)
-	items.web.SetDisabled(!snapshot.webReady)
+// buildMenu builds the menu of the engine's state and routes status updates to its items.
+func (a *App) buildMenu() *systray.Menu {
+	v := a.view()
+	locals := v.localProxies()
+	menu := systray.NewMenu()
+	items := newMenuItems()
+
+	a.addHeader(menu, items, v)
 	menu.AddSeparator()
+	a.addSystemProxyMenu(menu, items, v, locals)
+	a.addCaptureMenus(menu, items, v)
+	menu.AddSeparator()
+	a.addRulesMenu(menu, items, v)
+	a.addExportMenu(menu, items, locals)
+	menu.AddSeparator()
+	a.addSettingsMenu(menu)
+	a.itemAbout(menu)
+	a.itemQuit(menu)
 
+	a.mu.Lock()
+	a.menuItems = items
+	a.mu.Unlock()
+	return menu
+}
+
+// addHeader adds the status line and the Web UI entry.
+func (a *App) addHeader(menu *systray.Menu, items *menuItems, v menuView) {
+	items.header = menu.Add(v.header, nil)
+	items.header.SetDisabled(true)
+	items.web = menu.Add(v.web, a.openWebUI)
+	items.web.SetDisabled(!v.webReady)
+}
+
+// addSystemProxyMenu adds the System Proxy submenu: Off, then a checkbox per local proxy.
+func (a *App) addSystemProxyMenu(menu *systray.Menu, items *menuItems, v menuView, locals []ruleEntry) {
 	proxies := systray.NewMenu()
-	items.manual = proxies.AddCheckbox(i18n.Off(), snapshot.selected == "", func() {
+	items.manual = proxies.AddCheckbox(i18n.Off(), v.selected == "", func() {
 		a.engine.SelectSystemProxy("")
 	})
-	var locals []ruleMenuEntry
-	for _, rule := range snapshot.rules {
-		if !rule.localProxy {
-			continue
-		}
-		locals = append(locals, rule)
-		items.proxies[rule.name] = proxies.AddCheckbox(rule.label, snapshot.selected == rule.name, func() {
+	for _, rule := range locals {
+		items.proxies[rule.name] = proxies.AddCheckbox(rule.label, v.selected == rule.name, func() {
 			a.engine.SelectSystemProxy(rule.name)
 		})
 	}
@@ -218,24 +103,33 @@ func (a *App) buildMenu() *systray.Menu {
 		items.noLocalRule = proxies.Add(i18n.NoLocalRule(), nil)
 		items.noLocalRule.SetDisabled(true)
 	}
-	items.proxy = menu.AddSubmenu(snapshot.proxy, proxies)
+	items.proxy = menu.AddSubmenu(v.proxy, proxies)
+}
+
+// addCaptureMenus adds the TUN and the TPROXY submenus this platform offers.
+func (a *App) addCaptureMenus(menu *systray.Menu, items *menuItems, v menuView) {
 	if tunSupported() {
-		items.tunMenu, items.tunOff = addCaptureMenu(menu, snapshot.tunLabel, snapshot.tun, snapshot.tunRules, items.tun, a.engine.SelectTUN)
+		items.tunMenu, items.tunOff = addCaptureMenu(menu, v.tunLabel, v.tun, v.captureRules, items.tun, a.engine.SelectTUN)
 	}
 	if tproxySupported() {
-		items.tproxyMenu, items.tproxyOff = addCaptureMenu(menu, snapshot.tproxyLabel, snapshot.tproxy, snapshot.tunRules, items.tproxy, a.engine.SelectTPROXY)
+		items.tproxyMenu, items.tproxyOff = addCaptureMenu(menu, v.tproxyLabel, v.tproxy, v.captureRules, items.tproxy, a.engine.SelectTPROXY)
 	}
-	menu.AddSeparator()
+}
 
+// addRulesMenu adds the Rules submenu: a line per rule, which copies its address.
+func (a *App) addRulesMenu(menu *systray.Menu, items *menuItems, v menuView) {
 	rules := systray.NewMenu()
-	for _, rule := range snapshot.rules {
+	for _, rule := range v.rules {
 		items.rules[rule.name] = rules.Add(rule.status, func() { a.do(func() { a.copyAddress(rule.name) }) })
 	}
-	if len(snapshot.rules) == 0 {
+	if len(v.rules) == 0 {
 		rules.Add(i18n.NoRules(), nil).SetDisabled(true)
 	}
 	menu.AddSubmenu(i18n.Rules(), rules)
+}
 
+// addExportMenu adds the Copy Proxy Command submenu of the local proxies.
+func (a *App) addExportMenu(menu *systray.Menu, items *menuItems, locals []ruleEntry) {
 	exports := systray.NewMenu()
 	switch len(locals) {
 	case 0:
@@ -249,8 +143,10 @@ func (a *App) buildMenu() *systray.Menu {
 		}
 	}
 	menu.AddSubmenu(i18n.CopyProxyCommand(), exports)
-	menu.AddSeparator()
+}
 
+// addSettingsMenu adds the Settings submenu: the config, the log and launching at startup.
+func (a *App) addSettingsMenu(menu *systray.Menu) {
 	settings := systray.NewMenu()
 	a.itemEditConfig(settings)
 	a.itemReloadConfig(settings)
@@ -260,15 +156,9 @@ func (a *App) buildMenu() *systray.Menu {
 	settings.AddSeparator()
 	a.itemDaemon(settings)
 	menu.AddSubmenu(i18n.Settings(), settings)
-	a.itemAbout(menu)
-	a.itemQuit(menu)
-
-	a.mu.Lock()
-	a.menuItems = items
-	a.mu.Unlock()
-	return menu
 }
 
+// rebuildMenu installs a menu built anew. When the tray refuses it, the installed menu and its items stay.
 func (a *App) rebuildMenu() error {
 	if a.tray == nil {
 		return nil
@@ -279,7 +169,7 @@ func (a *App) rebuildMenu() error {
 	menu := a.buildMenu()
 	err := runOnMain(func() { a.tray.SetMenu(menu) })
 	if err == nil {
-		a.updateTooltip(a.menuSnapshot().tooltip)
+		a.updateTooltip(a.view().tooltip)
 		return nil
 	}
 	err = fmt.Errorf("rebuild tray menu: %w", err)
@@ -291,31 +181,32 @@ func (a *App) rebuildMenu() error {
 	return err
 }
 
+// updateStatus relabels and rechecks the items of the installed menu, and updates the tooltip.
 func (a *App) updateStatus() {
-	snapshot := a.menuSnapshot()
-	a.updateTooltip(snapshot.tooltip)
-	items := snapshot.items
+	v := a.view()
+	a.updateTooltip(v.tooltip)
+	items := v.items
 	if items == nil {
 		return
 	}
-	setLabel(items.header, snapshot.header)
-	setLabel(items.web, snapshot.web)
+	setLabel(items.header, v.header)
+	setLabel(items.web, v.web)
 	if items.web != nil {
-		items.web.SetDisabled(!snapshot.webReady)
+		items.web.SetDisabled(!v.webReady)
 	}
-	setLabel(items.proxy, snapshot.proxy)
-	setLabel(items.tunMenu, snapshot.tunLabel)
-	setLabel(items.tproxyMenu, snapshot.tproxyLabel)
-	for _, rule := range snapshot.rules {
+	setLabel(items.proxy, v.proxy)
+	setLabel(items.tunMenu, v.tunLabel)
+	setLabel(items.tproxyMenu, v.tproxyLabel)
+	for _, rule := range v.rules {
 		setLabel(items.rules[rule.name], rule.status)
 		if rule.localProxy {
 			setLabel(items.proxies[rule.name], rule.label)
 			setLabel(items.exports[rule.name], rule.label)
 		}
 	}
-	checkCapture(items.manual, items.proxies, snapshot.selected)
-	checkCapture(items.tunOff, items.tun, snapshot.tun)
-	checkCapture(items.tproxyOff, items.tproxy, snapshot.tproxy)
+	checkCapture(items.manual, items.proxies, v.selected)
+	checkCapture(items.tunOff, items.tun, v.tun)
+	checkCapture(items.tproxyOff, items.tproxy, v.tproxy)
 }
 
 // updateTooltip sets the tooltip of the tray icon when it changed.
@@ -338,14 +229,6 @@ var (
 	tunSupported    = engine.TUNSupported
 	tproxySupported = engine.TPROXYSupported
 )
-
-// listed is name when it is a rule the capture entries offer, else empty.
-func (s menuSnapshot) listed(name string) string {
-	if slices.Contains(s.tunRules, name) {
-		return name
-	}
-	return ""
-}
 
 // addCaptureMenu adds the submenu of a capture entry: Off, then one checkbox per rule into items, selected checked;
 // it returns the entry and its Off item.
@@ -378,24 +261,4 @@ func setLabel(item *systray.MenuItem, label string) {
 	if item != nil {
 		setItemLabel(item, label)
 	}
-}
-
-// orOff is name, or Off when it is empty.
-func orOff(name string) string {
-	if name == "" {
-		return i18n.Off()
-	}
-	return name
-}
-
-// truncate shortens text to one line of at most maxLabel characters.
-func truncate(text string) string {
-	if line, _, found := strings.Cut(text, "\n"); found {
-		text = line + "…"
-	}
-	runes := []rune(text)
-	if len(runes) <= maxLabel {
-		return text
-	}
-	return string(runes[:maxLabel-1]) + "…"
 }

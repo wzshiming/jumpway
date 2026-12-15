@@ -3,12 +3,15 @@ package tray
 
 import (
 	"context"
-	"github.com/wzshiming/elevate"
 	"path/filepath"
 	"sync"
 	"syscall"
 
 	"github.com/gogpu/systray"
+	"github.com/wzshiming/elevate"
+	"github.com/wzshiming/notify"
+	"github.com/wzshiming/systheme"
+
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/config"
@@ -18,10 +21,9 @@ import (
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/watchdog"
-	"github.com/wzshiming/notify"
-	"github.com/wzshiming/systheme"
 )
 
+// App is the tray: its menu shows the engine's snapshot and drives the engine.
 type App struct {
 	engine  *engine.Engine
 	tray    *systray.SystemTray
@@ -85,19 +87,22 @@ func (a *App) Run() error {
 	return err
 }
 
-func (a *App) onReady() {
-	ico := icon.Black
-	switch t, _ := systheme.GetTheme(); t {
-	case systheme.Light:
-		ico = icon.Black
+// themeIcon is the tray icon for the system theme: black on a light one, white on a dark one, gray when unknown.
+func themeIcon() []byte {
+	switch theme, _ := systheme.GetTheme(); theme {
 	case systheme.Dark:
-		ico = icon.White
+		return icon.White
 	case systheme.Unknown:
-		ico = icon.Gray
+		return icon.Gray
+	default:
+		return icon.Black
 	}
+}
 
+func (a *App) onReady() {
+	ico := themeIcon()
 	menu := a.buildMenu()
-	tooltip := a.menuSnapshot().tooltip
+	tooltip := a.view().tooltip
 	a.mu.Lock()
 	a.tooltip = tooltip
 	a.mu.Unlock()
@@ -124,6 +129,7 @@ func (a *App) Rebuild() error { return a.rebuildMenu() }
 // Update relabels the menu after a status change.
 func (a *App) Update() { a.updateStatus() }
 
+// Quit stops the engine and removes the tray.
 func (a *App) Quit() {
 	a.engine.Stop()
 	if a.tray != nil {
