@@ -2,6 +2,7 @@
 package tray
 
 import (
+	"github.com/wzshiming/elevate"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -31,8 +32,10 @@ type App struct {
 
 var _ engine.Observer = (*App)(nil)
 
-func NewApp(store *config.Store) *App {
-	e := engine.New(store, engine.Options{})
+// NewApp returns the tray of the config in store, which starts the TUN and TPROXY helpers with launcher, see
+// engine.Options.
+func NewApp(store *config.Store, launcher elevate.Launcher) *App {
+	e := engine.New(store, engine.Options{Launcher: launcher})
 	a := &App{engine: e, store: store, snapshot: e.Snapshot}
 	e.SetObserver(a)
 	notify.On(syscall.SIGINT, a.Quit)

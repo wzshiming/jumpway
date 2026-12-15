@@ -19,7 +19,7 @@ func TestServerServesTheRulesAndTheWebUI(test *testing.T) {
 	if err := store.Save(&config.Config{Rules: []config.Rule{{Name: "alpha", Listen: config.Listen{Host: "127.0.0.1"}}}}); err != nil {
 		test.Fatal(err)
 	}
-	server := New(store)
+	server := New(store, nil)
 	server.logDir = test.TempDir()
 	if err := server.Start(); err != nil {
 		test.Fatal(err)

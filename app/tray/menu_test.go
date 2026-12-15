@@ -273,7 +273,7 @@ func TestBuildMenuTPROXYItems(test *testing.T) {
 }
 
 func TestQuitStopsTheEngine(test *testing.T) {
-	app := NewApp(config.NewStore(test.TempDir()))
+	app := NewApp(config.NewStore(test.TempDir()), nil)
 	app.Quit()
 	if !app.engine.Stopped() {
 		test.Fatal("Quit left the engine running")
@@ -311,7 +311,7 @@ func ttAssertCaptureMenu(test *testing.T, label string, off *systray.MenuItem, i
 
 func TestSIGTERMQueuesQuit(test *testing.T) {
 	if os.Getenv("JUMPWAY_TEST_SIGTERM_CHILD") != "" {
-		app := NewApp(config.NewStore(test.TempDir()))
+		app := NewApp(config.NewStore(test.TempDir()), nil)
 		app.engine.Init()
 		entered, release := make(chan struct{}), make(chan struct{})
 		finished := make(chan bool)

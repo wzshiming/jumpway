@@ -43,9 +43,6 @@ func main() {
 		return
 	}
 
-	// The helpers above start through the privileged service when it is installed, without a prompt.
-	privileged.Enable()
-
 	dir, err := config.DefaultDir()
 	if err != nil {
 		log.Error(err, "Get User Home Directory")
@@ -54,14 +51,14 @@ func main() {
 	store := config.NewStore(dir)
 	if headlessMode(store, daemon.NoDesktop()) {
 		// The runtime and its web UI without a tray, until the OS service stops or a signal.
-		server := headless.New(store)
+		server := headless.New(store, privileged.Launcher())
 		if err := daemon.Run(server.Start, server.Stop); err != nil {
 			log.Error(err, "Run headless")
 			os.Exit(1)
 		}
 		return
 	}
-	a := tray.NewApp(store)
+	a := tray.NewApp(store, privileged.Launcher())
 	a.Run()
 }
 

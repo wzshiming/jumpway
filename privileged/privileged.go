@@ -37,14 +37,15 @@ const serviceName = jumpway.AppName + "Helper"
 // helperCommands are the helpers the service starts.
 var helperCommands = []string{tunelevated.Command, tproxyelevated.Command}
 
-// Enable has the TUN and TPROXY helpers start through the service when it is installed, before they prompt.
-func Enable() {
+// Launcher starts the TUN and TPROXY helpers through the service, and behind the administrator prompt when the
+// service is not installed or cannot start them.
+func Launcher() elevate.Launcher {
 	socket, err := socketPath()
 	if err != nil {
-		return
+		return elevate.Prompt()
 	}
 	client := broker.Client{Path: socket}
-	elevate.SetBroker(func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+	return elevate.Fallback(func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
 		p, err := client.Launch(ctx, exe, args)
 		if err != nil && IsInstalled() {
 			if errors.Is(err, broker.ErrMismatch) {
@@ -54,7 +55,7 @@ func Enable() {
 			}
 		}
 		return p, err
-	})
+	}, elevate.Prompt())
 }
 
 // installedExecutable is the path of the service's copy of jumpway, in a directory of its own.

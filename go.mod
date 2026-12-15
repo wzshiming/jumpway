@@ -18,7 +18,7 @@ require (
 	github.com/wzshiming/anyproxy v0.10.0
 	github.com/wzshiming/bridge v0.15.0
 	github.com/wzshiming/cmux v0.6.0
-	github.com/wzshiming/elevate v0.0.0-20261215103614-a60e48989398
+	github.com/wzshiming/elevate v0.0.0-20261215104939-4b2580eafc34
 	github.com/wzshiming/hostmatcher v0.0.3
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
@@ -36,8 +36,8 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
-	github.com/wzshiming/tproxy v0.0.0-20261215063401-c5b228269197
-	github.com/wzshiming/tun v0.0.0-20261215063342-e8b6f20eea5b
+	github.com/wzshiming/tproxy v0.0.0-20261215105423-f074869544e6
+	github.com/wzshiming/tun v0.0.0-20261215105233-9f5760392f90
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
