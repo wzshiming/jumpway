@@ -83,7 +83,7 @@ func (fake *fakeRuntime) Status() api.Status {
 func (fake *fakeRuntime) Defaults() api.Defaults {
 	return api.Defaults{
 		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
-		DNS:    config.DNS{Mode: config.DNSModeTCP, Idle: config.DefaultDNSIdle},
+		DNS:    config.DNS{Idle: config.DefaultDNSIdle},
 		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
 		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
 	}
@@ -1299,8 +1299,8 @@ func TestTopLevelSections(t *testing.T) {
 		saved                                      func(config.Config) any
 	}{
 		{
-			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"mode":"tcp","idle":30}`,
-			invalid: `{"mode":"udp","server":"1.1.1.1:53"}`, invalidError: "dns.server is only used by mode tcp",
+			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}`,
+			invalid: `{"rule":"a","direct":true}`, invalidError: "dns.rule and dns.direct cannot both be set",
 			saved: func(conf config.Config) any { return conf.DNS },
 		},
 		{
@@ -1362,7 +1362,7 @@ func TestTopLevelSections(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
-	want := `{"udp":{"idle":60},"dns":{"mode":"tcp","idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
+	want := `{"udp":{"idle":60},"dns":{"idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("defaults = %s, want %s", got, want)
 	}

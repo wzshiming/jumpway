@@ -45,12 +45,22 @@ export interface UDP {
 }
 
 // How the TUN and TPROXY entries serve the DNS queries they capture, for every rule.
-// Every field is optional and absent when unset; all but mode apply to tcp mode only.
+// Every field is optional and absent when unset.
 export interface DNS {
-	mode?: 'tcp' | 'udp';
-	server?: string;
+	// Asked in turn, the next when one fails: host:port or udp://host[:port] for DNS over UDP to an IP,
+	// tcp://host[:port] for DNS over TCP, tls://host[:port][?sni=name] for DNS over TLS. None asks the
+	// server each query was sent to, over TCP.
+	servers?: string[];
+	// The proxy rule whose way carries the queries; absent means the rule carrying the capture.
+	rule?: string;
+	// The queries leave from this machine, through no way. Never set with rule.
+	direct?: boolean;
 	// Whole seconds; absent or 0 means 10.
 	idle?: number;
+	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
+	server?: string;
+	// udp, of an earlier configuration, leaves the queries alone; the Settings page keeps it only while nothing else is set.
+	mode?: 'tcp' | 'udp';
 }
 
 // The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are

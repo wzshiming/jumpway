@@ -561,7 +561,7 @@ export const tproxyFixture: TPROXY = {};
 // The defaults of JumpWay on Linux, as GET /defaults reports them.
 export const defaultsFixture: Defaults = {
 	udp: { idle: 60 },
-	dns: { mode: 'tcp', idle: 10 },
+	dns: { idle: 10 },
 	ip: {},
 	tun: {
 		name: 'jumpway',

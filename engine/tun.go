@@ -139,7 +139,10 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 	up := false
 	plan := policy.plan
 	direct := newLiveDNSDirect(plan.rules, plan.sets)
-	opts := a.flowOptions(rule, dialer, listen, policy, direct.match, policy.base)
+	opts, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, policy.base)
+	if err != nil {
+		return captureError(false, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied())
+	}
 	opts.Config = plan.tun
 	opts.Stack = plan.stack
 	opts.Rules, opts.Sets = plan.rules, plan.sets
@@ -170,7 +173,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 		a.mu.Unlock()
 		a.updateStatus()
 	}
-	err := serveTUNDevice(ctx, opts)
+	err = serveTUNDevice(ctx, opts)
 	live.down()
 	if up {
 		a.mu.Lock()
@@ -182,22 +185,60 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, and counted in its metrics; direct tells the DNS servers queried from this machine with directDialer.
-func (a *Engine) flowOptions(rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) tunproxy.Options {
+// The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct.
+func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
 	udp, dns := policy.udp, policy.dns
+	dnsDialer, dnsListen, err := a.dnsWay(ctx, rule, policy, directDialer)
+	if err != nil {
+		return tunproxy.Options{}, err
+	}
 	return tunproxy.Options{
 		Dialer:       tunDialer{inner: dialer},
 		ListenConfig: listen,
 		TunnelUDP:    policy.directUDP(),
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
 		DNS: tunproxy.DNS{
-			AsUDP: dns.Mode == config.DNSModeUDP, Server: dns.Server, Idle: time.Duration(dns.Idle) * time.Second,
-			Direct: direct, DirectDialer: directDialer,
+			AsUDP: dns.Mode == config.DNSModeUDP, Servers: dnsServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
+			Dialer: dnsDialer, ListenConfig: dnsListen,
+			Direct: direct, DirectDialer: directDialer, DirectListenConfig: policy.directUDP(),
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
 		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
 		DNSReply: a.metrics.RecordDNS,
+	}, nil
+}
+
+// dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks: from this machine
+// with dns.direct, through directDialer and the direct UDP sockets; through the way of dns.rule, built with ctx, its UDP
+// as udp.mode says; or nil for those of rule itself.
+func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
+	switch {
+	case policy.dns.Direct:
+		return directDialer, policy.directUDP(), nil
+	case policy.dnsRule == nil || policy.dnsRule.Name == rule.Name:
+		return nil, nil, nil
 	}
+	via := *policy.dnsRule
+	metrics := a.metrics.Rule(via.Name)
+	dialer, err := a.buildDialer(ctx, via, metrics, policy)
+	if err != nil {
+		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
+	}
+	var account func(context.Context, net.PacketConn) net.PacketConn
+	if metrics != nil {
+		account = metrics.WrapPacketConn
+	}
+	return tunDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, account, true), nil
+}
+
+// dnsServers are the servers of dns, which Validate checked.
+func dnsServers(dns config.DNS) []tunproxy.DNSServer {
+	var servers []tunproxy.DNSServer
+	for _, server := range dns.DNSServers() {
+		servers = append(servers, tunproxy.DNSServer{Address: server.Address, Protocol: server.Protocol, ServerName: server.ServerName})
+	}
+	return servers
 }
 
 // captureError explains why a capture entry stopped: it never came up, denied privileges or not, or it failed later.

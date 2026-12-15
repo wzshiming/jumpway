@@ -41,8 +41,9 @@ type exit struct {
 	packet netflow.PacketListener
 	// udp is how the TUN or TPROXY entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
 	udp config.UDP
-	// dns is how the TUN or TPROXY entry serves the DNS queries it captures.
-	dns config.DNS
+	// dns is how the TUN or TPROXY entry serves the DNS queries it captures, and dnsRule the rule dns.rule names, if any.
+	dns     config.DNS
+	dnsRule *config.Rule
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
 	ip     config.IP
 	tun    bool
@@ -75,6 +76,9 @@ func (a *Engine) reload() error {
 	a.noProxy = noProxy
 	a.mu.Unlock()
 	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
+	if rule, ok := conf.DNSRule(); ok {
+		policy.dnsRule = &rule
+	}
 	tunRule, tproxyRule := a.syncCapture(conf.Capture, conf.Rules)
 	captureRule, captureMode, label := "", "", ""
 	var routes netset.Prefixes
@@ -159,10 +163,18 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 	fingerprints := make(map[string]string, len(rules))
 	noProxyJSON, _ := json.Marshal(noProxy)
 	udpJSON, _ := json.Marshal(udp)
+	// The DNS queries go through the way of the rule dns.rule names, which changes with it.
+	var dnsForward *config.Forward
+	for _, rule := range rules {
+		if dns.Rule != "" && rule.Name == dns.Rule {
+			dnsForward = &rule.Forward
+		}
+	}
 	dnsJSON, _ := json.Marshal(struct {
-		DNS config.DNS
-		IP  config.IP
-	}{dns, ip})
+		DNS        config.DNS
+		DNSForward *config.Forward
+		IP         config.IP
+	}{dns, dnsForward, ip})
 	for _, rule := range rules {
 		if rule.Disabled {
 			continue

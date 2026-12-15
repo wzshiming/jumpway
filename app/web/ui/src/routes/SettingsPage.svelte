@@ -205,6 +205,7 @@
 		<DNSSection
 			stored={stored.dns}
 			defaults={stored.defaults.dns}
+			proxyRules={stored.proxyRules}
 			family={keptFamily}
 			shown={section === 'dns'}
 			bind:dirty={dirtyBy.dns}
