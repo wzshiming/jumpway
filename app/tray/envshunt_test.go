@@ -80,7 +80,7 @@ func envShuntDial(test *testing.T, hop, target string) []string {
 	test.Helper()
 	rule := config.Rule{Name: "envshunt", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"http://" + hop}}}}}
 	registry := metrics.NewRegistry()
-	registry.Sync([]config.Rule{rule})
+	registry.Sync([]config.Rule{rule}, "", nil)
 	recorder := &envShuntBase{}
 	base := localBase{Network: localNetwork, dialer: recorder, packet: localNetwork}
 	dialer, err := (&App{}).buildDialer(context.Background(), rule, registry.Rule(rule.Name), exit{base: base})

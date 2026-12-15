@@ -72,6 +72,9 @@ func TestNewChainDialerHopOrder(t *testing.T) {
 			mu.Lock()
 			calls = append(calls, url)
 			mu.Unlock()
+			if address == "down" {
+				return nil, errors.New("hop down")
+			}
 			return previous.DialContext(ctx, network, target)
 		}}, nil
 	})
@@ -107,6 +110,14 @@ func TestNewChainDialerHopOrder(t *testing.T) {
 			wrap:      true,
 			dials:     4,
 			wantCalls: slices.Repeat([]string{"testhop://a", "base", "testhop://b", "base"}, 2),
+		},
+		{
+			// The failed URL counts as nine uses, so the dials after the failover stay on the other.
+			name:      "failover_to_the_least_used_url",
+			way:       []config.Node{{LB: []string{"testhop://down", "testhop://up"}}},
+			wrap:      true,
+			dials:     3,
+			wantCalls: append([]string{"testhop://down"}, slices.Repeat([]string{"testhop://up", "base"}, 3)...),
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

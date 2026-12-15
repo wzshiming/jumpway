@@ -58,21 +58,25 @@ type Target struct {
 	// Network is the transport of the traffic to Address: tcp or udp.
 	Network string `json:"network"`
 	Address string `json:"address"`
-	Via     string `json:"via"`
-	Stats   Stats  `json:"stats"`
+	// Host is the name a DNS reply through the TUN last answered with Address's IP.
+	Host  string `json:"host,omitempty"`
+	Via   string `json:"via"`
+	Stats Stats  `json:"stats"`
 }
 
 type Connection struct {
 	ID uint64 `json:"id"`
-	// Network is the transport the connection was dialed over: tcp or udp.
+	// Network is the transport the connection was dialed over, through the way or directly: tcp or udp.
 	Network string             `json:"network"`
 	Client  string             `json:"client,omitempty"`
 	Process *sockowner.Process `json:"process,omitempty"`
 	Target  string             `json:"target"`
-	Via     string             `json:"via"`
-	Path    []PathHop          `json:"path"`
-	Started string             `json:"started"`
-	Stats   Stats              `json:"stats"`
+	// Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.
+	Host    string    `json:"host,omitempty"`
+	Via     string    `json:"via"`
+	Path    []PathHop `json:"path"`
+	Started string    `json:"started"`
+	Stats   Stats     `json:"stats"`
 }
 
 // PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
@@ -135,6 +139,7 @@ func (r *Registry) Snapshot() Snapshot {
 			Network: entry.network,
 			Client:  entry.client,
 			Target:  entry.target,
+			Host:    entry.host,
 			Via:     entry.via,
 			Path:    append([]PathHop{}, entry.path...),
 			Started: entry.started.UTC().Format(time.RFC3339Nano),
@@ -158,7 +163,7 @@ func (r *Registry) Snapshot() Snapshot {
 			Stats:          rule.count.snapshot().stats,
 			Listen:         snapshotWay(rule.ways[Listen]),
 			Forward:        snapshotWay(rule.ways[Forward]),
-			Targets:        snapshotTargets(rule.targets),
+			Targets:        snapshotTargets(rule.targets, &r.hosts),
 			Connections:    current,
 			TargetsEvicted: rule.targetsEvicted,
 		})
@@ -188,10 +193,10 @@ func snapshotWay(way []hop) []Hop {
 	return hops
 }
 
-func snapshotTargets(targets map[targetKey]*counter) []Target {
+func snapshotTargets(targets map[targetKey]*counter, hosts *hosts) []Target {
 	result := make([]Target, 0, len(targets))
 	for key, count := range targets {
-		result = append(result, Target{Network: key.network, Address: key.address, Via: key.via, Stats: count.snapshot().stats})
+		result = append(result, Target{Network: key.network, Address: key.address, Host: hosts.host(key.address), Via: key.via, Stats: count.snapshot().stats})
 	}
 	sort.Slice(result, func(left, right int) bool {
 		first, second := result[left], result[right]

@@ -3,7 +3,7 @@ import { noProxyFixture, rawFixture } from './fixtures/api.ts';
 import { expect, test } from './fixtures/test.ts';
 import type { MockApi } from './mockApi.ts';
 
-// Settings (web UI address, no-proxy and UDP, saved independently) and Advanced YAML in real Chrome
+// Settings (web UI address, no-proxy, UDP, DNS, TUN and TPROXY, saved independently) and Advanced YAML in real Chrome
 // against the stateful mock. The preview serves the page from 127.0.0.1:4173, so saving that
 // address is not a move while any other port is.
 
@@ -11,6 +11,10 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const addressForm = (page: Page) => page.getByRole('form', { name: /Web UI|网页配置/ });
 const bypassForm = (page: Page) => page.getByRole('form', { name: /No proxy|不走代理/ });
 const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exact: true });
+const ipForm = (page: Page) => page.getByRole('form', { name: 'IP', exact: true });
+const dnsForm = (page: Page) => page.getByRole('form', { name: 'DNS', exact: true });
+const tunForm = (page: Page) => page.getByRole('form', { name: 'TUN', exact: true });
+const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exact: true });
 const yamlForm = (page: Page) => page.getByRole('form', { name: 'Advanced YAML' });
 const unsaved = (root: ReturnType<Page['getByRole']>) =>
 	root.getByRole('status').filter({ hasText: /Unsaved changes|未保存的修改/ });
@@ -40,7 +44,7 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 4, false]
+			['settings', 8, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');
@@ -508,7 +512,7 @@ test('UDP: the defaults load filled in and are explained; edits are tracked and 
 	await expect(idle).toHaveValue('60');
 	await expect(form.locator('[data-reset]')).toHaveCount(0);
 	await expect(form).toHaveAccessibleDescription(
-		"For every rule's SOCKS5 UDP ASSOCIATE, once a mode is set."
+		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE."
 	);
 	// The explanations sit in tooltips beside the labels, not as text under the controls.
 	await expect(mode).toHaveAccessibleDescription('');
@@ -518,6 +522,7 @@ test('UDP: the defaults load filled in and are explained; edits are tracked and 
 	await help.hover();
 	await expect(page.locator('#tooltip')).toContainText('Block: dropped');
 	await expect(page.locator('#tooltip')).toContainText('not through the exit chain');
+	await expect(page.locator('#tooltip')).toContainText('follow the DNS mode');
 	await expect(unsaved(form)).toHaveCount(0);
 
 	// Keyboard order follows the layout; each label's help button sits just before its control.
@@ -531,7 +536,7 @@ test('UDP: the defaults load filled in and are explained; edits are tracked and 
 
 	await mode.selectOption('block');
 	await expect(unsaved(form)).toBeVisible();
-	await expect(unsaved(bypassForm(page))).toHaveCount(0);
+	await expect(unsaved(dnsForm(page))).toHaveCount(0);
 	await mode.selectOption('');
 	await expect(unsaved(form)).toHaveCount(0);
 
@@ -596,6 +601,268 @@ test('UDP: stored settings load and resetting them sends an empty object; the fo
 	await expect(zh.getByRole('button', { name: '将UDP 空闲超时（秒）恢复为默认值' })).toHaveText(
 		'重置'
 	);
+});
+
+test('DNS: the defaults load filled in and are explained; edits are tracked and saved alone; an invalid server or idle is marked and focused, nothing is sent until fixed', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/settings');
+	const form = dnsForm(page);
+	const mode = form.getByLabel('DNS mode', { exact: true });
+	const server = form.getByLabel('DNS server', { exact: true });
+	const idle = form.getByLabel('DNS idle timeout (s)', { exact: true });
+	await expect(mode.locator('option:checked')).toHaveText('DNS over TCP');
+	await expect(mode.locator('option')).toHaveText(['DNS over TCP', 'UDP']);
+	await expect(server).toHaveValue('');
+	await expect(server).toHaveAttribute('placeholder', 'Server the query was sent to');
+	await expect(idle).toHaveValue('10');
+	await expect(form).toHaveAccessibleDescription(
+		'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.'
+	);
+	await expect(form.getByRole('button', { name: 'About DNS mode' })).toBeVisible();
+	await expect(unsaved(form)).toHaveCount(0);
+
+	await idle.fill('5');
+	await expect(unsaved(form)).toBeVisible();
+	await expect(unsaved(addressForm(page))).toHaveCount(0);
+	await expect(unsaved(bypassForm(page))).toHaveCount(0);
+	await idle.fill('');
+	await expect(unsaved(form)).toHaveCount(0);
+	await idle.fill('10');
+
+	await server.fill('dns.example');
+	await idle.fill('4294967296');
+	await mode.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(server).toBeFocused();
+	await expect(server).toHaveAttribute('aria-invalid', 'true');
+	await expect(form.locator('#dns-server-error')).toHaveText(
+		'Enter host:port with a host and a port between 1 and 65535.'
+	);
+	await expect(idle).toHaveAttribute('aria-invalid', 'true');
+	await expect(form.locator('#dns-idle-error')).toHaveText(
+		'Enter a whole number of seconds from 0 to 4294967295.'
+	);
+	expect(api.writes).toEqual([]);
+
+	// Mode UDP takes the tcp-only fields out of the save, keeping their drafts.
+	await mode.selectOption('udp');
+	await expect(server).toBeDisabled();
+	await expect(idle).toBeDisabled();
+	await expect(form.locator('#dns-server-error')).toHaveCount(0);
+	await expect(server).toHaveValue('dns.example');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.writes).toEqual([{ method: 'PUT', path: '/apis/configs/dns', body: { mode: 'udp' } }]);
+	await expect(toast(page, 'Saved and applied.')).toBeVisible();
+
+	await mode.selectOption('tcp');
+	await server.fill(' [2606:4700::1111]:53 ');
+	await idle.fill('7');
+	await server.focus();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.writes[1]).toEqual({
+		method: 'PUT',
+		path: '/apis/configs/dns',
+		body: { server: '[2606:4700::1111]:53', idle: 7 }
+	});
+	expect(api.dns).toEqual({ server: '[2606:4700::1111]:53', idle: 7 });
+	expect(writes(api)).toEqual(['PUT /apis/configs/dns', 'PUT /apis/configs/dns']);
+});
+
+test('IP: the IP families select keeps one family by disabling the other, loads stored flags and speaks Chinese', async ({
+	page,
+	api,
+	failures
+}) => {
+	failures.allow = expectedFailure;
+	api.ip = { disable_ipv6: true };
+	await page.goto('/#/settings');
+	const form = ipForm(page);
+	const family = form.getByLabel('IP families', { exact: true });
+	await expect(family.locator('option')).toHaveText([
+		'IPv4 and IPv6',
+		'IPv4 only (disable IPv6)',
+		'IPv6 only (disable IPv4)'
+	]);
+	await expect(family.locator('option:checked')).toHaveText('IPv4 only (disable IPv6)');
+	await expect(form.getByRole('button', { name: 'About IP families' })).toBeVisible();
+	await expect(unsaved(form)).toHaveCount(0);
+
+	await family.selectOption('ipv6');
+	await expect(unsaved(form)).toBeVisible();
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.ip).toEqual({ disable_ipv4: true });
+	expect(writes(api)).toEqual(['PUT /apis/configs/ip']);
+
+	// DNS mode UDP leaves the IP families alone: they apply to every captured connection.
+	const dns = dnsForm(page);
+	await dns.getByLabel('DNS mode', { exact: true }).selectOption('udp');
+	await expect(family).toBeEnabled();
+	await dns.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(dns)).toHaveCount(0);
+	expect(api.dns).toEqual({ mode: 'udp' });
+	expect(api.ip).toEqual({ disable_ipv4: true });
+
+	await family.selectOption('');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.ip).toEqual({});
+
+	await page.goto('/?lang=zh#/settings');
+	const zh = ipForm(page).getByLabel('IP 协议', { exact: true });
+	await expect(zh.locator('option')).toHaveText([
+		'IPv4 和 IPv6',
+		'仅 IPv4（禁用 IPv6）',
+		'仅 IPv6（禁用 IPv4）'
+	]);
+});
+
+test('DNS: stored settings load, clearing them sends an empty object, a 400 keeps the draft, and the form speaks Chinese', async ({
+	page,
+	api,
+	failures
+}) => {
+	failures.allow = expectedFailure;
+	api.dns = { server: '1.1.1.1:53', idle: 30 };
+	await page.goto('/#/settings');
+	const form = dnsForm(page);
+	await expect(form.getByLabel('DNS mode', { exact: true })).toHaveValue('tcp');
+	await expect(form.getByLabel('DNS server', { exact: true })).toHaveValue('1.1.1.1:53');
+	await expect(form.getByLabel('DNS idle timeout (s)', { exact: true })).toHaveValue('30');
+
+	api.fail.set('PUT /apis/configs/dns', 'dns.server "1.1.1.1:5300" is refused');
+	await form.getByLabel('DNS server', { exact: true }).fill('1.1.1.1:5300');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(form.getByRole('alert')).toContainText('is refused');
+	await expect(unsaved(form)).toBeVisible();
+	api.fail.clear();
+
+	await form.getByLabel('DNS server', { exact: true }).fill('');
+	await form.getByLabel('DNS idle timeout (s)', { exact: true }).fill('0');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.dns).toEqual({});
+
+	await page.goto('/?lang=zh#/settings');
+	const zh = dnsForm(page);
+	await expect(zh.getByLabel('DNS 模式', { exact: true }).locator('option:checked')).toHaveText(
+		'DNS over TCP'
+	);
+	await expect(zh.getByLabel('DNS 服务器', { exact: true })).toBeVisible();
+	await expect(zh.getByLabel('DNS 空闲超时（秒）', { exact: true })).toHaveValue('10');
+	await zh.getByLabel('DNS 服务器', { exact: true }).fill('x');
+	await zh.getByRole('button', { name: '保存并应用' }).click();
+	await expect(zh.locator('#dns-server-error')).toHaveText(
+		'请输入主机:端口，主机不能为空，端口须为 1 到 65535。'
+	);
+});
+
+test('TUN: the defaults of this machine load filled in; edits are saved alone and can be reset; a bad MTU is marked and focused, nothing is sent until fixed', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/settings');
+	const form = tunForm(page);
+	await expect(form).toHaveAccessibleDescription(/virtual network interface the TUN entry opens/);
+	const mtu = form.getByLabel('MTU', { exact: true });
+	await expect(form.getByLabel('Interface name', { exact: true })).toHaveValue('jumpway');
+	await expect(mtu).toHaveValue('1500');
+	await expect(form.getByLabel('Interface addresses', { exact: true })).toHaveValue(
+		'198.18.0.1/30\nfd00:6a77:7761::1/64'
+	);
+	await expect(form.getByLabel('Rules', { exact: true })).toHaveValue(
+		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
+	);
+	await expect(form.getByLabel('Sets', { exact: true })).toHaveValue('');
+	await expect(form.getByLabel('Route priority', { exact: true })).toHaveValue('');
+	await expect(form.locator('[data-reset]')).toHaveCount(0);
+	await expect(unsaved(form)).toHaveCount(0);
+
+	await mtu.fill('9');
+	await expect(unsaved(form)).toHaveCount(1);
+	await expect(unsaved(tproxyForm(page))).toHaveCount(0);
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(mtu).toHaveAttribute('aria-invalid', 'true');
+	await expect(mtu).toBeFocused();
+	await expect(
+		form.getByText('Enter a whole number from 1280 to 65535, or leave it empty.')
+	).toBeVisible();
+	expect(writes(api)).toEqual([]);
+
+	await mtu.fill('1400');
+	await form.getByLabel('Rules', { exact: true }).fill('pass->@office\nreject:quic\ntcp\nudp\n');
+	await form.getByLabel('Sets', { exact: true }).fill('office = 10.8.0.0/16');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(writes(api)).toEqual(['PUT /apis/configs/tun']);
+	expect(api.tun).toEqual({
+		mtu: 1400,
+		rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16'] }
+	});
+
+	// A saved change can be reset as well: the default comes back and is no longer stored.
+	const reset = form.getByRole('button', { name: 'Reset MTU to its default' });
+	await expect(reset).toHaveText('Reset');
+	await reset.click();
+	await expect(mtu).toHaveValue('1500');
+	await expect(mtu).toBeFocused();
+	await expect(reset).toHaveCount(0);
+	await expect(unsaved(form)).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.tun).toEqual({
+		rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16'] }
+	});
+});
+
+test('TPROXY: stored settings load; the default rules show and a set of the office can be passed; bad sets are refused; the form speaks Chinese', async ({
+	page,
+	api
+}) => {
+	api.tproxy = { backend: 'pf', sets: { office: ['10.8.0.0/16'] } };
+	await page.goto('/#/settings');
+	const form = tproxyForm(page);
+	const rules = form.getByLabel('Rules', { exact: true });
+	const sets = form.getByLabel('Sets', { exact: true });
+	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('pf');
+	await expect(rules).toHaveValue(
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
+	);
+	await expect(sets).toHaveValue('office = 10.8.0.0/16');
+
+	await sets.fill('office 10.8.0.0/16');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(sets).toHaveAttribute('aria-invalid', 'true');
+	await expect(sets).toBeFocused();
+	expect(writes(api)).toEqual([]);
+
+	await sets.fill('office = 10.8.0.0/16');
+	await form.getByRole('button', { name: 'Reset Backend to its default' }).click();
+	await expect(form.getByLabel('Backend', { exact: true })).toHaveValue('iptables');
+	await rules.fill('udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp');
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(writes(api)).toEqual(['PUT /apis/configs/tproxy']);
+	expect(api.tproxy).toEqual({
+		rules: ['udp->53', 'pass->@reserved,@local,@no_proxy,@office', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16'] }
+	});
+
+	await page.goto('/?lang=zh#/settings');
+	const zh = tproxyForm(page);
+	await expect(zh.getByLabel('后端', { exact: true }).locator('option:checked')).toHaveText(
+		'iptables（Linux）'
+	);
+	await expect(zh.getByLabel('规则', { exact: true })).toHaveValue(
+		'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp'
+	);
+	await expect(tunForm(page).getByLabel('网卡名称', { exact: true })).toHaveValue('jumpway');
 });
 
 test('a refused address write keeps the draft and offers the candidate link; the retry lands', async ({
@@ -910,4 +1177,67 @@ test.describe('screenshots', () => {
 		);
 		await shoot(page, 'mobile-yaml-en');
 	});
+});
+
+test('TUN and TPROXY: the routes and system rules the draft generates are explained without saving it', async ({
+	page,
+	api,
+	failures
+}) => {
+	failures.allow = (entry) =>
+		/http 400: .*\/apis\/configs\/tun\/explain$|status of 400/.test(entry);
+	await page.goto('/#/settings');
+	const tun = page.getByRole('region', { name: 'Generated routes' });
+	await tunForm(page).getByLabel('Rules', { exact: true }).fill('pass->@reserved\ntcp\nudp');
+	await tun.getByRole('button', { name: 'Explain' }).click();
+	await expect(tun.getByRole('heading', { name: '39 routes' })).toBeVisible();
+	// The rules JumpWay matches itself, in order, what each does and matches, then what no rule matches.
+	const rows = tun.locator('[data-process-rule]');
+	await expect(rows).toHaveCount(9);
+	await expect(rows.nth(2)).toContainText('office=tcp->@office');
+	await expect(rows.nth(2)).toContainText('Through the way');
+	await expect(rows.nth(2)).toContainText('To @office');
+	await expect(rows.nth(4)).toContainText('Reject');
+	await expect(rows.nth(4)).toContainText('UDP · quic');
+	await expect(rows.nth(4)).toContainText('Reads the first bytes');
+	await expect(rows.nth(5)).toContainText('To *.example.com');
+	await expect(rows.last()).toHaveText(/Anything else\s*Direct\s*No rule matches/);
+	const sets = tun.locator('[data-process-sets]');
+	await expect(sets).toContainText('@office');
+	await expect(sets).toContainText('10.8.0.0/16, 192.0.2.10/32');
+	await expect(sets).toContainText('@no_proxy');
+	expect(api.explained).toEqual([
+		{
+			method: 'POST',
+			path: '/apis/configs/tun/explain',
+			body: { rules: ['pass->@reserved', 'tcp', 'udp'] }
+		}
+	]);
+	expect(writes(api)).toEqual([]);
+	await tunForm(page).getByLabel('Rules', { exact: true }).fill('tcp');
+	await expect(tun.getByRole('status')).toHaveText(/The settings changed since/);
+
+	const tproxy = page.getByRole('region', { name: 'Generated system rules' });
+	await tproxyForm(page).getByLabel('Backend', { exact: true }).selectOption('nftables');
+	await tproxy.getByRole('button', { name: 'Explain' }).click();
+	await expect(tproxy.getByText('Backend: nftables')).toBeVisible();
+	await expect(tproxy.locator('[data-explain-family="IPv4"]')).toContainText(
+		'udp socket of the datagrams to port 53 on port 65003'
+	);
+	await expect(tproxy.locator('[data-explain-system]').first()).toContainText(':TPROXY_OUTPUT');
+	// The reserved blocks pass in the packet filter; JumpWay matches the rules from the first that sniffs on.
+	await expect(
+		tproxy.locator('[data-explain-family="IPv4"] [data-process-rule]').first()
+	).toContainText('udp->53');
+	await expect(tproxy.locator('[data-explain-family="IPv4"] [data-process-rule]')).toHaveCount(7);
+	expect(writes(api)).toEqual([]);
+
+	api.fail.set(
+		'POST /apis/configs/tun/explain',
+		'tun.rules: no rule captures or rejects any traffic'
+	);
+	await tun.getByRole('button', { name: 'Explain again' }).click();
+	await expect(tun.getByRole('alert')).toHaveText(
+		'tun.rules: no rule captures or rejects any traffic'
+	);
 });

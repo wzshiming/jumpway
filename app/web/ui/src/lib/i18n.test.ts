@@ -36,6 +36,10 @@ describe('dictionaries', () => {
 		expect(zh.showingConnections).toBe('显示 {total} 个连接中的 {shown} 个');
 		expect(en['field.encrypto']).toBe('Encryption method');
 	});
+
+	test('the zh DNS server invalid text writes 主机:端口 without a stray space', () => {
+		expect(zh.dnsServerInvalid).toBe('请输入主机:端口，主机不能为空，端口须为 1 到 65535。');
+	});
 });
 
 describe('resolveLanguage', () => {

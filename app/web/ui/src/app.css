@@ -171,6 +171,10 @@
 	.textarea {
 		@apply block w-full min-w-0 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm text-fg placeholder:text-fg-subtle focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-60;
 	}
+	/* Generated, read-only text, such as the routes and the packet filter rules of a capture. */
+	.explain-text {
+		@apply overflow-auto rounded-md border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-[12px] whitespace-pre text-fg;
+	}
 	.field-label {
 		@apply mb-1 block text-xs font-medium text-fg-muted;
 	}

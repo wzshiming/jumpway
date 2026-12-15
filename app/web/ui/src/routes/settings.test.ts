@@ -2,12 +2,16 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	defaultsFixture,
+	dnsFixture,
 	geoSourcesFixture,
+	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
 	rawFixture,
 	snapshotFixture,
 	statusFixture,
+	tproxyFixture,
+	tunFixture,
 	udpFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
@@ -16,9 +20,20 @@ import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
 import { status } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, Defaults, IPLocation, NoProxy, RawConfig, UDP } from '../lib/types';
+import type {
+	Address,
+	Defaults,
+	DNS,
+	IP,
+	IPLocation,
+	NoProxy,
+	RawConfig,
+	TPROXY,
+	TUN,
+	UDP
+} from '../lib/types';
 
-// Settings (web UI address, no-proxy and UDP) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy, IP, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -35,6 +50,10 @@ let webUI: Address;
 let noProxy: NoProxy;
 let ipLocation: IPLocation;
 let udp: UDP;
+let dns: DNS;
+let ip: IP;
+let tun: TUN;
+let tproxy: TPROXY;
 let defaults: Defaults;
 let raw: RawConfig;
 let statusAddress: string;
@@ -101,8 +120,52 @@ function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(udp);
 			udp = body as UDP;
 			return answer();
+		case '/apis/configs/dns':
+			if (method === 'GET') return json(dns);
+			dns = body as DNS;
+			return answer();
+		case '/apis/configs/ip':
+			if (method === 'GET') return json(ip);
+			ip = body as IP;
+			return answer();
+		case '/apis/configs/tun':
+			if (method === 'GET') return json(tun);
+			tun = body as TUN;
+			return answer();
 		case '/apis/configs/defaults':
 			return json(defaults);
+		case '/apis/configs/tun/explain':
+			if (injected !== undefined) return text(400, injected);
+			return json({
+				routes: ['0.0.0.0/1', '128.0.0.0/1'],
+				process: {
+					rules: ((body as TUN).rules ?? []).map((rule) => ({
+						rule,
+						action: rule.startsWith('pass') ? 'pass' : 'capture'
+					})),
+					sets: []
+				}
+			});
+		case '/apis/configs/tproxy/explain':
+			if (injected !== undefined) return text(400, injected);
+			return json({
+				backend: (body as TPROXY).backend ?? 'iptables',
+				families: [
+					{
+						family: 'IPv4',
+						sockets: [
+							{ network: 'tcp', port: 65001 },
+							{ network: 'udp', target: 53, port: 65002 }
+						],
+						system: [{ command: 'iptables-restore', text: '-A PREROUTING -j TPROXY\n' }],
+						process: { rules: [], sets: [] }
+					}
+				]
+			});
+		case '/apis/configs/tproxy':
+			if (method === 'GET') return json(tproxy);
+			tproxy = body as TPROXY;
+			return answer();
 		case '/apis/configs/ip-location':
 			if (method === 'GET') return json(ipLocation);
 			ipLocation = body as IPLocation;
@@ -123,6 +186,10 @@ function stubApi() {
 	noProxy = structuredClone(noProxyFixture);
 	ipLocation = structuredClone(ipLocationFixture);
 	udp = structuredClone(udpFixture);
+	dns = structuredClone(dnsFixture);
+	ip = structuredClone(ipFixture);
+	tun = structuredClone(tunFixture);
+	tproxy = structuredClone(tproxyFixture);
 	defaults = structuredClone(defaultsFixture);
 	raw = structuredClone(rawFixture);
 	statusAddress = location.host;
@@ -183,7 +250,11 @@ const button = (name: string, root: ParentNode = target) =>
 
 const addressForm = () => target.querySelector('form[aria-labelledby="web-ui-heading"]')!;
 const bypassForm = () => target.querySelector('form[aria-labelledby="no-proxy-heading"]')!;
+const ipForm = () => target.querySelector('form[aria-labelledby="ip-heading"]')!;
 const udpForm = () => target.querySelector('form[aria-labelledby="udp-heading"]')!;
+const dnsForm = () => target.querySelector('form[aria-labelledby="dns-heading"]')!;
+const tunForm = () => target.querySelector('form[aria-labelledby="tun-heading"]')!;
+const tproxyForm = () => target.querySelector('form[aria-labelledby="tproxy-heading"]')!;
 const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 const badge = (root: ParentNode) =>
@@ -414,7 +485,7 @@ test('UDP: stored settings load into their own form, which validates the idle, s
 
 	type('udp-idle', 'x');
 	expect(badge(udpForm())).toBe('Unsaved changes');
-	expect(badge(bypassForm())).toBeNull();
+	expect(badge(dnsForm())).toBeNull();
 	expect(unloadArmed()).toBe(true);
 	click(button('Save & Apply', udpForm()));
 	await settle();
@@ -436,33 +507,229 @@ test('UDP: stored settings load into their own form, which validates the idle, s
 	expect(unloadArmed()).toBe(false);
 });
 
-test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
+test('DNS: stored settings load into their own form, which validates, saves alone and is the only dirty form an unfocused Ctrl+S saves', async () => {
+	dns = { server: '1.1.1.1:53', idle: 30 };
 	await render('#/settings');
-	expect(field('udp-idle').value).toBe('60');
-	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
+	const mode = target.querySelector<HTMLSelectElement>('#dns-mode')!;
+	// The unset mode shows its default; the stored fields differ from theirs and can be reset.
+	expect(mode.value).toBe('tcp');
+	expect(field('dns-server').value).toBe('1.1.1.1:53');
+	expect(field('dns-idle').value).toBe('30');
+	expect(resetButtons(dnsForm())).toEqual([
+		'Reset DNS server to its default',
+		'Reset DNS idle timeout (s) to its default'
+	]);
+	expect(badge(dnsForm())).toBeNull();
+	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-scope');
 
-	type('udp-idle', '90');
-	expect(resetButtons(udpForm())).toEqual(['Reset UDP idle timeout (s) to its default']);
-	expect(badge(udpForm())).toBe('Unsaved changes');
-	click(button('Reset UDP idle timeout (s) to its default', udpForm()));
+	type('dns-server', 'nonsense');
+	expect(badge(dnsForm())).toBe('Unsaved changes');
+	expect(badge(bypassForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', dnsForm()));
 	await settle();
-	expect(field('udp-idle').value).toBe('60');
-	expect(document.activeElement).toBe(field('udp-idle'));
-	expect(resetButtons(udpForm())).toEqual([]);
-	expect(badge(udpForm())).toBeNull();
+	expect(writes()).toEqual([]);
+	expect(field('dns-server').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('dns-server'));
 
-	// The default typed back is no change either, and saving leaves it unset.
-	type('udp-idle', '30');
-	click(button('Save & Apply', udpForm()));
-	await settle();
-	type('udp-idle', '60');
-	click(button('Save & Apply', udpForm()));
+	// Mode UDP leaves the server and idle out, unchecked.
+	mode.value = 'udp';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(field('dns-server').disabled).toBe(true);
+	expect(target.querySelector('#dns-server-error')).toBeNull();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: { mode: 'udp' } }]);
+	expect(dns).toEqual({ mode: 'udp' });
+	expect(badge(dnsForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+	expect(field('dns-server').value).toBe('nonsense');
+});
+
+test('IP: the stored family loads into its own form, which saves alone the flag disabling the other family', async () => {
+	ip = { disable_ipv6: true };
+	await render('#/settings');
+	const family = target.querySelector<HTMLSelectElement>('#ip-family')!;
+	expect(family.value).toBe('ipv4');
+	expect(resetButtons(ipForm())).toEqual(['Reset IP families to its default']);
+	expect(badge(ipForm())).toBeNull();
+	expect(ipForm().getAttribute('aria-describedby')).toBe('ip-scope');
+
+	family.value = 'ipv6';
+	family.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(badge(ipForm())).toBe('Unsaved changes');
+	expect(badge(dnsForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', ipForm()));
 	await settle();
 	expect(writes()).toEqual([
-		{ method: 'PUT', url: '/apis/configs/udp', body: { idle: 30 } },
-		{ method: 'PUT', url: '/apis/configs/udp', body: {} }
+		{ method: 'PUT', url: '/apis/configs/ip', body: { disable_ipv4: true } }
 	]);
-	expect(udp).toEqual({});
+	expect(ip).toEqual({ disable_ipv4: true });
+	expect(badge(ipForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+
+	click(button('Reset IP families to its default', ipForm()));
+	await settle();
+	expect(family.value).toBe('');
+	click(button('Save & Apply', ipForm()));
+	await settle();
+	expect(ip).toEqual({});
+});
+
+test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
+	await render('#/settings');
+	expect(field('tun-name').value).toBe('jumpway');
+	expect(field('tun-addresses').value).toBe('198.18.0.1/30\nfd00:6a77:7761::1/64');
+	expect(field('tun-mtu').value).toBe('1500');
+	expect(field('udp-idle').value).toBe('60');
+	expect(field('dns-idle').value).toBe('10');
+	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
+	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
+
+	type('tun-mtu', '1400');
+	expect(resetButtons(tunForm())).toEqual(['Reset MTU to its default']);
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	click(button('Reset MTU to its default', tunForm()));
+	await settle();
+	expect(field('tun-mtu').value).toBe('1500');
+	expect(document.activeElement).toBe(field('tun-mtu'));
+	expect(resetButtons(tunForm())).toEqual([]);
+	expect(badge(tunForm())).toBeNull();
+
+	// The default typed back is no change either, and saving leaves it unset.
+	type('tun-name', 'jw');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	type('tun-name', 'jumpway');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/tun', body: { name: 'jw' } },
+		{ method: 'PUT', url: '/apis/configs/tun', body: {} }
+	]);
+	expect(tun).toEqual({});
+});
+
+test("TUN: stored settings load into their own form, which validates the MTU and the sets, saves alone and shows the server's errors", async () => {
+	tun = {
+		name: 'utun9',
+		addresses: ['10.99.0.1/24'],
+		mtu: 1400,
+		sets: { office: ['10.8.0.0/16'] }
+	};
+	await render('#/settings');
+	expect(field('tun-name').value).toBe('utun9');
+	expect(field('tun-addresses').value).toBe('10.99.0.1/24');
+	expect(field('tun-mtu').value).toBe('1400');
+	// Unset rules show their defaults.
+	expect(field('tun-rules').value).toBe(
+		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
+	);
+	expect(field('tun-sets').value).toBe('office = 10.8.0.0/16');
+	expect(target.querySelector<HTMLSelectElement>('#tun-strict-routes')!.value).toBe('');
+	expect(badge(tunForm())).toBeNull();
+	expect(tunForm().getAttribute('aria-describedby')).toBe('tun-scope');
+
+	type('tun-mtu', '576');
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	expect(badge(tproxyForm())).toBeNull();
+	expect(unloadArmed()).toBe(true);
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tun-mtu').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('tun-mtu'));
+
+	type('tun-mtu', '');
+	type('tun-sets', 'office');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tun-sets').getAttribute('aria-invalid')).toBe('true');
+
+	type('tun-sets', 'office = 10.8.0.0/16');
+	type('tun-rules', ' pass->@office \n\ntcp\nudp\n');
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([
+		{
+			method: 'PUT',
+			url: '/apis/configs/tun',
+			body: {
+				name: 'utun9',
+				addresses: ['10.99.0.1/24'],
+				rules: ['pass->@office', 'tcp', 'udp'],
+				sets: { office: ['10.8.0.0/16'] }
+			}
+		}
+	]);
+	expect(badge(tunForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+
+	// The rules differ from the defaults; resetting them brings the defaults back.
+	expect(resetButtons(tunForm())).toContain('Reset Rules to its default');
+	click(button('Reset Rules to its default', tunForm()));
+	await settle();
+	expect(field('tun-rules').value).toBe(
+		'pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy\ntcp\nudp'
+	);
+
+	fail.set('PUT /apis/configs/tun', 'tun.rules: no rule captures or rejects any traffic');
+	type('tun-rules', 'pass->@office');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(
+		alerts().some((alert) => alert.includes('tun.rules: no rule captures or rejects any traffic'))
+	).toBe(true);
+	expect(badge(tunForm())).toBe('Unsaved changes');
+});
+
+test('TPROXY: stored settings load into their own form, which validates the sets and saves alone', async () => {
+	tproxy = { backend: 'pf', sets: { office: ['10.8.0.0/16'] } };
+	await render('#/settings');
+	const backend = target.querySelector<HTMLSelectElement>('#tproxy-backend')!;
+	expect(backend.value).toBe('pf');
+	// Unset rules show the defaults.
+	expect(field('tproxy-rules').value).toBe(
+		'udp->53\ntcp->53\npass->@reserved,@local,@no_proxy\npass:udp->67..68,137..138,1900,5353,41641\ntcp\nudp'
+	);
+	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
+	expect(badge(tproxyForm())).toBeNull();
+	expect(tproxyForm().getAttribute('aria-describedby')).toBe('tproxy-scope');
+
+	type('tproxy-sets', 'office');
+	expect(badge(tproxyForm())).toBe('Unsaved changes');
+	expect(badge(tunForm())).toBeNull();
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes()).toEqual([]);
+	expect(field('tproxy-sets').getAttribute('aria-invalid')).toBe('true');
+	expect(document.activeElement).toBe(field('tproxy-sets'));
+
+	type('tproxy-sets', 'office = 10.8.0.0/16, 192.0.2.10');
+	type('tproxy-rules', 'udp->53\npass->@reserved,@local,@no_proxy,@office\ntcp\nudp');
+	// The backend differs from this machine's, so it can be reset to it, and is then not sent.
+	expect(resetButtons(tproxyForm())).toEqual([
+		'Reset Backend to its default',
+		'Reset Rules to its default',
+		'Reset Sets to its default'
+	]);
+	click(button('Reset Backend to its default', tproxyForm()));
+	await settle();
+	expect(backend.value).toBe('iptables');
+	expect(document.activeElement).toBe(backend);
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	const saved = {
+		rules: ['udp->53', 'pass->@reserved,@local,@no_proxy,@office', 'tcp', 'udp'],
+		sets: { office: ['10.8.0.0/16', '192.0.2.10'] }
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);
+	expect(tproxy).toEqual(saved);
+	expect(badge(tproxyForm())).toBeNull();
 });
 
 test('a changed port shows a persistent moved link keeping ?lang= and the hash; status failures do not replace it', async () => {
@@ -868,14 +1135,14 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(4);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(8);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(4);
+	expect(target.querySelectorAll('main form')).toHaveLength(8);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {
@@ -975,4 +1242,71 @@ test('IP location: sources grouped by provider, defaults saved as empty fields, 
 		url: '/apis/configs/ip-location',
 		body: { disabled: true }
 	});
+});
+
+test('TUN and TPROXY: the generated routes and system rules of the draft are explained without saving it, and marked stale once it changes', async () => {
+	await render('#/settings');
+	const tunSection = target.querySelector<HTMLElement>('[data-explain="tun-explain"]')!;
+	type('tun-rules', 'pass->10.0.0.0/8\ntcp');
+	click(button('Explain', tunSection));
+	await settle();
+	const tunExplain = calls.filter((call) => call.url === '/apis/configs/tun/explain');
+	expect(tunExplain).toEqual([
+		{
+			method: 'POST',
+			url: '/apis/configs/tun/explain',
+			body: { rules: ['pass->10.0.0.0/8', 'tcp'] }
+		}
+	]);
+	expect(requested('PUT /apis/configs/tun')).toBe(0);
+	expect(tunSection.querySelector('h4')!.textContent).toContain('2 routes');
+	expect(tunSection.querySelector('[data-explain-routes]')!.textContent).toBe(
+		'0.0.0.0/1\n128.0.0.0/1'
+	);
+	const rows = [...tunSection.querySelectorAll('[data-process-rule]')].map((row) =>
+		[...row.querySelectorAll('td')]
+			.map((cell) => cell.textContent!.replace(/\s+/g, ' ').trim())
+			.join(' | ')
+	);
+	expect(rows).toEqual([
+		'1 | pass->10.0.0.0/8 | Direct | TCP and UDP',
+		'2 | tcp | Through the way | TCP and UDP',
+		'– | Anything else | Direct | No rule matches'
+	]);
+	expect(tunSection.querySelector('[data-explain-stale]')).toBeNull();
+	type('tun-rules', 'udp');
+	expect(tunSection.querySelector('[data-explain-stale]')).not.toBeNull();
+	click(button('Explain again', tunSection));
+	await settle();
+	expect(tunSection.querySelector('[data-explain-stale]')).toBeNull();
+
+	// A draft that does not read is marked as a save would mark it, and nothing is asked.
+	type('tun-sets', 'office');
+	click(button('Explain again', tunSection));
+	await settle();
+	expect(calls.filter((call) => call.url === '/apis/configs/tun/explain')).toHaveLength(2);
+	expect(field('tun-sets').getAttribute('aria-invalid')).toBe('true');
+
+	// The server's refusal shows in place of the explanation.
+	type('tun-sets', '');
+	fail.set('POST /apis/configs/tun/explain', 'tun.rules: no rule captures or rejects any traffic');
+	click(button('Explain again', tunSection));
+	await settle();
+	expect(tunSection.querySelector('[role="alert"]')!.textContent).toContain(
+		'no rule captures or rejects any traffic'
+	);
+	expect(tunSection.querySelector('[data-explain-routes]')).toBeNull();
+
+	const tproxySection = target.querySelector<HTMLElement>('[data-explain="tproxy-explain"]')!;
+	click(button('Explain', tproxySection));
+	await settle();
+	expect(tproxySection.textContent).toContain('Backend: iptables');
+	expect(tproxySection.querySelector('[data-explain-family="IPv4"]')!.textContent).toContain(
+		'udp socket of the datagrams to port 53 on port 65002'
+	);
+	expect(tproxySection.querySelector('[data-explain-system]')!.textContent).toBe(
+		'-A PREROUTING -j TPROXY\n'
+	);
+	expect(tproxySection.querySelector('[data-explain-process]')!.textContent).toContain('None');
+	expect(requested('PUT /apis/configs/tproxy')).toBe(0);
 });

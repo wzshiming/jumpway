@@ -14,7 +14,7 @@ func TestDialersKeepFullConePacketConn(t *testing.T) {
 	for _, level := range []string{"hop", "rule"} {
 		t.Run(level, func(t *testing.T) {
 			registry := NewRegistry()
-			registry.Sync([]config.Rule{{Name: "rule"}})
+			registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 			rule := registry.Rule("rule")
 			dialer := rule.WrapDialer(ttDialing(ttFullConeSocket(t)))
 			if level == "hop" {
@@ -53,7 +53,7 @@ func TestDialedConnsWithoutFullConeAreNotPacketConns(t *testing.T) {
 	}
 	for name, inner := range map[string]net.Conn{"plain": plain, "connected UDP": connected} {
 		registry := NewRegistry()
-		registry.Sync([]config.Rule{{Name: "rule"}})
+		registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 		rule := registry.Rule("rule")
 		for level, dialer := range map[string]bridge.Dialer{
 			"hop":  rule.HopWrapper(Forward)(0, "socks5://hop:1080", ttDialing(inner)),

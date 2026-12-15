@@ -77,6 +77,7 @@ func (c *packetConn) open(addr net.Addr) {
 		clientNetwork: transport(c.network),
 		pending:       c.rule.pending(c.network, c.client),
 		target:        address,
+		host:          registry.hosts.host(address),
 		via:           via,
 		path:          path,
 		started:       time.Now(),

@@ -5,9 +5,11 @@
 	import { busy } from '../lib/busy.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import Explain from '../lib/components/ui/Explain.svelte';
 	import Field from '../lib/components/ui/Field.svelte';
 	import FormActions from '../lib/components/ui/FormActions.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
+	import ProcessRules from '../lib/components/ui/ProcessRules.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { sourceGroups, UPDATE_INTERVALS } from '../lib/geo';
 	import { geo } from '../lib/geo.svelte';
@@ -33,19 +35,46 @@
 		type UDPErrors
 	} from '../lib/udpSettings';
 	import {
+		dnsChanged,
+		dnsDraftFrom,
+		dnsSnapshot,
+		readDNS,
+		type DNSDraft,
+		type DNSErrors
+	} from '../lib/dnsSettings';
+	import { ipChanged, ipDraftFrom, ipSnapshot, readIP, type IPDraft } from '../lib/ipSettings';
+	import {
+		readTPROXY,
+		readTUN,
+		tproxyChanged,
+		tproxyDraftFrom,
+		tproxySnapshot,
+		tunChanged,
+		tunDraftFrom,
+		tunSnapshot,
+		type TPROXYDraft,
+		type TPROXYErrors,
+		type TUNDraft,
+		type TUNErrors
+	} from '../lib/captureSettings';
+	import {
 		list,
 		type Address,
 		type Defaults,
+		type DNS,
 		type GeoDatabaseStatus,
 		type GeoSources,
+		type IP,
 		type IPLocation,
 		type NoProxy,
 		type Rule,
+		type TPROXY,
+		type TUN,
 		type UDP
 	} from '../lib/types';
 
-	// Four resources, four forms: saving one never touches another's draft or dirty state. The UDP
-	// form shows the defaults in unset fields and saves only what differs.
+	// Eight resources, eight forms: saving one never touches another's draft or dirty state. The IP,
+	// UDP, DNS, TUN and TPROXY forms show the defaults in unset fields and save only what differs.
 
 	interface AddressDraft {
 		host: string;
@@ -73,8 +102,8 @@
 	let addressBaseline = $state('');
 	let bypass = $state<BypassDraft>({ list: '', from_env: '', from_file: '' });
 	let bypassBaseline = $state('');
-	let defaults = $state.raw<Defaults>({ udp: {} });
-	let ip = $state<IPLocationDraft>({
+	let defaults = $state.raw<Defaults>({ udp: {}, dns: {}, ip: {}, tun: {}, tproxy: {} });
+	let ipLoc = $state<IPLocationDraft>({
 		enabled: true,
 		resolveProxyHosts: true,
 		resolveDomains: true,
@@ -83,26 +112,49 @@
 		interval: '',
 		downloadRule: ''
 	});
-	let ipBaseline = $state('');
+	let ipLocBaseline = $state('');
 	let sources = $state.raw<GeoSources | null>(null);
 	// Proxy rules, which can download the databases.
 	let proxyRules = $state.raw<string[]>([]);
 	let database = $state.raw<GeoDatabaseStatus | null>(null);
+	let savingIPLoc = $state(false);
+	let ipLocFailure = $state<WriteFailure | null>(null);
+	let ipLocForm = $state<HTMLFormElement | null>(null);
+	let ip = $state<IPDraft>(ipDraftFrom(null));
+	let ipBaseline = $state('');
+	let savingIP = $state(false);
+	let ipFailure = $state<WriteFailure | null>(null);
+	let ipForm = $state<HTMLFormElement | null>(null);
 	let udp = $state<UDPDraft>(udpDraftFrom(null));
 	let udpBaseline = $state('');
 	let udpErrors = $state<UDPErrors>({});
 	let savingUDP = $state(false);
 	let udpFailure = $state<WriteFailure | null>(null);
 	let udpForm = $state<HTMLFormElement | null>(null);
+	let dns = $state<DNSDraft>(dnsDraftFrom(null));
+	let dnsBaseline = $state('');
+	let dnsErrors = $state<DNSErrors>({});
+	let savingDNS = $state(false);
+	let dnsFailure = $state<WriteFailure | null>(null);
+	let dnsForm = $state<HTMLFormElement | null>(null);
+	let tun = $state<TUNDraft>(tunDraftFrom(null));
+	let tunBaseline = $state('');
+	let tunErrors = $state<TUNErrors>({});
+	let savingTUN = $state(false);
+	let tunFailure = $state<WriteFailure | null>(null);
+	let tunForm = $state<HTMLFormElement | null>(null);
+	let tproxy = $state<TPROXYDraft>(tproxyDraftFrom(null));
+	let tproxyBaseline = $state('');
+	let tproxyErrors = $state<TPROXYErrors>({});
+	let savingTPROXY = $state(false);
+	let tproxyFailure = $state<WriteFailure | null>(null);
+	let tproxyForm = $state<HTMLFormElement | null>(null);
 	let ready = $state(false);
 	let loading = $state(false);
 	let loadError = $state.raw<unknown>(null);
 	let portInvalid = $state(false);
 	let savingAddress = $state(false);
 	let savingBypass = $state(false);
-	let savingIP = $state(false);
-	let ipFailure = $state<WriteFailure | null>(null);
-	let ipForm = $state<HTMLFormElement | null>(null);
 	let addressFailure = $state<WriteFailure | null>(null);
 	let bypassFailure = $state<WriteFailure | null>(null);
 	let addressForm = $state<HTMLFormElement | null>(null);
@@ -119,7 +171,7 @@
 	const bypassSnapshot = (draft: BypassDraft) => JSON.stringify(readBypass(draft));
 	const DATABASE_POLL_MS = 3_000;
 	// Defaults are saved as empty fields, so the config keeps following them.
-	const readIP = (draft: IPLocationDraft): IPLocation => {
+	const readIPLoc = (draft: IPLocationDraft): IPLocation => {
 		const body: IPLocation = {};
 		if (!draft.enabled) body.disabled = true;
 		if (draft.country && draft.country !== sources?.default_country)
@@ -131,13 +183,13 @@
 		if (!draft.resolveDomains) body.resolve_domains = false;
 		return body;
 	};
-	const ipSnapshot = (draft: IPLocationDraft) => JSON.stringify(readIP(draft));
+	const ipLocSnapshot = (draft: IPLocationDraft) => JSON.stringify(readIPLoc(draft));
 
 	// A saved interval outside the offered ones stays selectable.
 	const intervals = $derived(
-		UPDATE_INTERVALS.includes(ip.interval as (typeof UPDATE_INTERVALS)[number])
+		UPDATE_INTERVALS.includes(ipLoc.interval as (typeof UPDATE_INTERVALS)[number])
 			? [...UPDATE_INTERVALS]
-			: [...UPDATE_INTERVALS, ip.interval]
+			: [...UPDATE_INTERVALS, ipLoc.interval]
 	);
 	const intervalLabel = (value: string) =>
 		(UPDATE_INTERVALS as readonly string[]).includes(value)
@@ -146,27 +198,66 @@
 	// A saved source the server no longer lists stays selectable, so it is not silently replaced.
 	const withCurrent = (names: string[], current: string) =>
 		current && !names.includes(current) ? [current, ...names] : names;
-	const countryGroups = $derived(sourceGroups(withCurrent(list(sources?.country), ip.country)));
-	const asnGroups = $derived(sourceGroups(withCurrent(list(sources?.asn), ip.asn)));
-	const downloadRules = $derived(withCurrent(proxyRules, ip.downloadRule));
+	const countryGroups = $derived(sourceGroups(withCurrent(list(sources?.country), ipLoc.country)));
+	const asnGroups = $derived(sourceGroups(withCurrent(list(sources?.asn), ipLoc.asn)));
+	const downloadRules = $derived(withCurrent(proxyRules, ipLoc.downloadRule));
 
 	const addressDirty = $derived(ready && addressSnapshot(address) !== addressBaseline);
 	const bypassDirty = $derived(ready && bypassSnapshot(bypass) !== bypassBaseline);
 	const ipDirty = $derived(ready && ipSnapshot(ip) !== ipBaseline);
+	const ipLocDirty = $derived(ready && ipLocSnapshot(ipLoc) !== ipLocBaseline);
 	const udpDirty = $derived(ready && udpSnapshot(udp, defaults.udp) !== udpBaseline);
-	const dirty = $derived(addressDirty || bypassDirty || udpDirty || ipDirty);
+	const dnsDirty = $derived(ready && dnsSnapshot(dns, defaults.dns) !== dnsBaseline);
+	const tunDirty = $derived(ready && tunSnapshot(tun, defaults.tun) !== tunBaseline);
+	const tproxyDirty = $derived(ready && tproxySnapshot(tproxy, defaults.tproxy) !== tproxyBaseline);
+	const dirty = $derived(
+		addressDirty ||
+			bypassDirty ||
+			ipDirty ||
+			udpDirty ||
+			dnsDirty ||
+			tunDirty ||
+			tproxyDirty ||
+			ipLocDirty
+	);
+	const ipMods = $derived(ipChanged(ip, defaults.ip));
 	const udpMods = $derived(udpChanged(udp, defaults.udp));
+	const dnsMods = $derived(dnsChanged(dns, defaults.dns));
+	const tunMods = $derived(tunChanged(tun, defaults.tun));
+	const tproxyMods = $derived(tproxyChanged(tproxy, defaults.tproxy));
 
 	// Reset puts a field's default back and clears the errors of the form.
+	function resetIP(key: keyof IPDraft) {
+		ip = { ...ip, [key]: ipDraftFrom(null, defaults.ip)[key] };
+	}
 	function resetUDP(key: keyof UDPDraft) {
 		udp = { ...udp, [key]: udpDraftFrom(null, defaults.udp)[key] };
 		udpErrors = {};
 	}
+	function resetDNS(key: keyof DNSDraft) {
+		dns = { ...dns, [key]: dnsDraftFrom(null, defaults.dns)[key] };
+		dnsErrors = {};
+	}
+	function resetTUN(key: keyof TUNDraft) {
+		tun = { ...tun, [key]: tunDraftFrom(null, defaults.tun)[key] };
+		tunErrors = {};
+	}
+	function resetTPROXY(key: keyof TPROXYDraft) {
+		tproxy = { ...tproxy, [key]: tproxyDraftFrom(null, defaults.tproxy)[key] };
+		tproxyErrors = {};
+	}
+
+	// DNS mode udp ignores the server and idle; they keep their drafts but are neither sent nor checked.
+	const dnsUDP = $derived(dns.mode === 'udp');
 
 	function adopt(
 		web: Address,
 		noProxy: NoProxy,
+		storedIP: IP,
 		storedUDP: UDP,
+		storedDNS: DNS,
+		storedTUN: TUN,
+		storedTPROXY: TPROXY,
 		stored: Defaults,
 		ipLocation: IPLocation,
 		geoSources: GeoSources,
@@ -181,11 +272,19 @@
 			from_file: list(noProxy.from_file).join('\n')
 		};
 		bypassBaseline = bypassSnapshot(bypass);
+		ip = ipDraftFrom(storedIP, defaults.ip);
+		ipBaseline = ipSnapshot(ip);
 		udp = udpDraftFrom(storedUDP, defaults.udp);
 		udpBaseline = udpSnapshot(udp, defaults.udp);
+		dns = dnsDraftFrom(storedDNS, defaults.dns);
+		dnsBaseline = dnsSnapshot(dns, defaults.dns);
+		tun = tunDraftFrom(storedTUN, defaults.tun);
+		tunBaseline = tunSnapshot(tun, defaults.tun);
+		tproxy = tproxyDraftFrom(storedTPROXY, defaults.tproxy);
+		tproxyBaseline = tproxySnapshot(tproxy, defaults.tproxy);
 		sources = geoSources;
 		proxyRules = rules.filter((rule) => !isForward(rule)).map((rule) => rule.name);
-		ip = {
+		ipLoc = {
 			enabled: !ipLocation.disabled,
 			resolveProxyHosts: ipLocation.resolve_proxy_hosts !== false,
 			resolveDomains: ipLocation.resolve_domains !== false,
@@ -194,7 +293,7 @@
 			interval: ipLocation.update_interval ?? '',
 			downloadRule: ipLocation.download_rule ?? ''
 		};
-		ipBaseline = ipSnapshot(ip);
+		ipLocBaseline = ipLocSnapshot(ipLoc);
 		ready = true;
 	}
 
@@ -207,16 +306,44 @@
 		Promise.all([
 			configsApi.getWebUI(own.signal),
 			configsApi.getNoProxy(own.signal),
+			configsApi.getIP(own.signal),
 			configsApi.getUDP(own.signal),
+			configsApi.getDNS(own.signal),
+			configsApi.getTUN(own.signal),
+			configsApi.getTPROXY(own.signal),
 			configsApi.getDefaults(own.signal),
 			configsApi.getIPLocation(own.signal),
 			geoApi.sources(own.signal),
 			configsApi.listRules(own.signal)
 		])
 			.then(
-				([web, noProxy, storedUDP, storedDefaults, ipLocation, geoSources, rules]) => {
+				([
+					web,
+					noProxy,
+					storedIP,
+					storedUDP,
+					stored,
+					storedTUN,
+					storedTPROXY,
+					storedDefaults,
+					ipLocation,
+					geoSources,
+					rules
+				]) => {
 					if (controller === own)
-						adopt(web, noProxy, storedUDP, storedDefaults, ipLocation, geoSources, list(rules));
+						adopt(
+							web,
+							noProxy,
+							storedIP,
+							storedUDP,
+							stored,
+							storedTUN,
+							storedTPROXY,
+							storedDefaults,
+							ipLocation,
+							geoSources,
+							list(rules)
+						);
 				},
 				(reason: unknown) => {
 					if (controller === own && !isAborted(reason)) loadError = reason;
@@ -356,6 +483,16 @@
 		form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 	}
 
+	async function saveIP() {
+		if (!ready || busy.value || loading) return;
+		await writeSection(
+			() => configsApi.updateIP(readIP(ip, defaults.ip)),
+			(saving) => (savingIP = saving),
+			(failure) => (ipFailure = failure),
+			() => (ipBaseline = ipSnapshot(ip))
+		);
+	}
+
 	async function saveUDP() {
 		if (!ready || busy.value || loading) return;
 		const result = readUDP(udp, defaults.udp);
@@ -372,25 +509,94 @@
 		);
 	}
 
-	async function saveIP() {
+	async function saveDNS() {
 		if (!ready || busy.value || loading) return;
-		ipFailure = null;
-		const body = readIP(ip);
+		const result = readDNS(dns, defaults.dns);
+		if (!result.ok) {
+			dnsErrors = result.errors;
+			await focusInvalid(dnsForm);
+			return;
+		}
+		await writeSection(
+			() => configsApi.updateDNS(result.dns),
+			(saving) => (savingDNS = saving),
+			(failure) => (dnsFailure = failure),
+			() => (dnsBaseline = dnsSnapshot(dns, defaults.dns))
+		);
+	}
+
+	// The draft to explain, or null with its errors marked as a save would.
+	function explainTUN(signal: AbortSignal) {
+		const result = readTUN(tun, defaults.tun);
+		if (!result.ok) {
+			tunErrors = result.errors;
+			void focusInvalid(tunForm);
+			return null;
+		}
+		return configsApi.explainTUN(result.tun, signal);
+	}
+
+	function explainTPROXY(signal: AbortSignal) {
+		const result = readTPROXY(tproxy, defaults.tproxy);
+		if (!result.ok) {
+			tproxyErrors = result.errors;
+			void focusInvalid(tproxyForm);
+			return null;
+		}
+		return configsApi.explainTPROXY(result.tproxy, signal);
+	}
+
+	async function saveTUN() {
+		if (!ready || busy.value || loading) return;
+		const result = readTUN(tun, defaults.tun);
+		if (!result.ok) {
+			tunErrors = result.errors;
+			await focusInvalid(tunForm);
+			return;
+		}
+		await writeSection(
+			() => configsApi.updateTUN(result.tun),
+			(saving) => (savingTUN = saving),
+			(failure) => (tunFailure = failure),
+			() => (tunBaseline = tunSnapshot(tun, defaults.tun))
+		);
+	}
+
+	async function saveTPROXY() {
+		if (!ready || busy.value || loading) return;
+		const result = readTPROXY(tproxy, defaults.tproxy);
+		if (!result.ok) {
+			tproxyErrors = result.errors;
+			await focusInvalid(tproxyForm);
+			return;
+		}
+		await writeSection(
+			() => configsApi.updateTPROXY(result.tproxy),
+			(saving) => (savingTPROXY = saving),
+			(failure) => (tproxyFailure = failure),
+			() => (tproxyBaseline = tproxySnapshot(tproxy, defaults.tproxy))
+		);
+	}
+
+	async function saveIPLoc() {
+		if (!ready || busy.value || loading) return;
+		ipLocFailure = null;
+		const body = readIPLoc(ipLoc);
 		let applied = true;
-		savingIP = true;
+		savingIPLoc = true;
 		try {
 			await busy.run(() => configsApi.updateIPLocation(body));
 		} catch (reason) {
-			savingIP = false;
+			savingIPLoc = false;
 			if (!(reason instanceof ApiError && reason.saved)) {
-				ipFailure = writeFailure(reason);
+				ipLocFailure = writeFailure(reason);
 				return;
 			}
 			applied = false;
 			toasts.warning(errorMessage(reason));
 		}
-		savingIP = false;
-		ipBaseline = ipSnapshot(ip);
+		savingIPLoc = false;
+		ipLocBaseline = ipLocSnapshot(ipLoc);
 		// Answers from the previous databases, or from while it was off, no longer hold.
 		geo.reset();
 		if (applied) toasts.success(t('saved'));
@@ -403,8 +609,12 @@
 		const forms: [HTMLFormElement | null, boolean][] = [
 			[addressForm, addressDirty],
 			[bypassForm, bypassDirty],
+			[ipForm, ipDirty],
 			[udpForm, udpDirty],
-			[ipForm, ipDirty]
+			[dnsForm, dnsDirty],
+			[tunForm, tunDirty],
+			[tproxyForm, tproxyDirty],
+			[ipLocForm, ipLocDirty]
 		];
 		const focused = forms.find(([form]) => form && active && form.contains(active))?.[0];
 		const dirtyForms = forms.filter(([form, isDirty]) => form && isDirty);
@@ -527,6 +737,50 @@
 		</form>
 
 		<form
+			bind:this={ipForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="ip-heading"
+			aria-describedby="ip-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveIP();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="ip-heading" class="band-title">{t('ip')}</legend>
+				<p id="ip-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('ipScope')}</p>
+				{#if ipFailure}
+					<Banner kind="error" title={ipFailure.title} message={ipFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					<Field
+						id="ip-family"
+						changed={ipMods.family}
+						onreset={() => resetIP('family')}
+						label={t('ipFamily')}
+						help={t('ipFamilyHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="ip-family"
+								class="input"
+								bind:value={ip.family}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('ipFamily.both')}</option>
+								<option value="ipv4">{t('ipFamily.ipv4')}</option>
+								<option value="ipv6">{t('ipFamily.ipv6')}</option>
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={ipDirty} disabled={busy.value} saving={savingIP} />
+			</fieldset>
+		</form>
+
+		<form
 			bind:this={udpForm}
 			novalidate
 			autocomplete="off"
@@ -613,20 +867,395 @@
 		</form>
 
 		<form
-			bind:this={ipForm}
+			bind:this={dnsForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="dns-heading"
+			aria-describedby="dns-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveDNS();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="dns-heading" class="band-title">{t('dns')}</legend>
+				<p id="dns-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('dnsScope')}</p>
+				{#if dnsFailure}
+					<Banner kind="error" title={dnsFailure.title} message={dnsFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					<Field
+						id="dns-mode"
+						changed={dnsMods.mode}
+						onreset={() => resetDNS('mode')}
+						label={t('dnsMode')}
+						help={t('dnsModeHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="dns-mode"
+								class="input"
+								bind:value={dns.mode}
+								onchange={() => (dnsErrors = {})}
+								aria-describedby={describedBy}
+							>
+								<option value="tcp">{t('dnsMode.tcp')}</option>
+								<option value="udp">{t('dnsMode.udp')}</option>
+							</select>
+						{/snippet}
+					</Field>
+					<Field
+						id="dns-server"
+						changed={!dnsUDP && dnsMods.server}
+						onreset={() => resetDNS('server')}
+						label={t('dnsServer')}
+						help={t('dnsServerHelp')}
+						error={dnsErrors.dnsServer ? t(dnsErrors.dnsServer) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<input
+								id="dns-server"
+								class="input font-mono text-[13px]"
+								type="text"
+								placeholder={t('dnsServerPlaceholder')}
+								bind:value={dns.server}
+								oninput={() => (dnsErrors.dnsServer = undefined)}
+								disabled={dnsUDP}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+								autocapitalize="off"
+								spellcheck="false"
+							/>
+						{/snippet}
+					</Field>
+					<Field
+						id="dns-idle"
+						changed={!dnsUDP && dnsMods.idle}
+						onreset={() => resetDNS('idle')}
+						label={t('dnsIdle')}
+						help={t('dnsIdleHelp')}
+						error={dnsErrors.dnsIdle ? t(dnsErrors.dnsIdle) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<input
+								id="dns-idle"
+								class="input font-mono text-[13px]"
+								type="text"
+								inputmode="numeric"
+								bind:value={dns.idle}
+								oninput={() => (dnsErrors.dnsIdle = undefined)}
+								disabled={dnsUDP}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={dnsDirty} disabled={busy.value} saving={savingDNS} />
+			</fieldset>
+		</form>
+
+		<form
+			bind:this={tunForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="tun-heading"
+			aria-describedby="tun-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveTUN();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="tun-heading" class="band-title">{t('tun')}</legend>
+				<p id="tun-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('tunScope')}</p>
+				{#if tunFailure}
+					<Banner kind="error" title={tunFailure.title} message={tunFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-3">
+					<Field
+						id="tun-name"
+						changed={tunMods.name}
+						onreset={() => resetTUN('name')}
+						label={t('tunName')}
+						help={t('tunNameHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<input
+								id="tun-name"
+								class="input font-mono text-[13px]"
+								type="text"
+								bind:value={tun.name}
+								aria-describedby={describedBy}
+								autocapitalize="off"
+								spellcheck="false"
+							/>
+						{/snippet}
+					</Field>
+					<Field
+						id="tun-mtu"
+						changed={tunMods.mtu}
+						onreset={() => resetTUN('mtu')}
+						label={t('tunMTU')}
+						help={t('tunMTUHelp')}
+						error={tunErrors.tunMTU ? t(tunErrors.tunMTU) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<input
+								id="tun-mtu"
+								class="input font-mono text-[13px]"
+								type="text"
+								inputmode="numeric"
+								bind:value={tun.mtu}
+								oninput={() => (tunErrors.tunMTU = undefined)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+							/>
+						{/snippet}
+					</Field>
+					<Field
+						id="tun-strict-routes"
+						changed={tunMods.strictRoutes}
+						onreset={() => resetTUN('strictRoutes')}
+						label={t('tunStrictRoutes')}
+						help={t('tunStrictRoutesHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="tun-strict-routes"
+								class="input"
+								bind:value={tun.strictRoutes}
+								aria-describedby={describedBy}
+							>
+								<option value="">{t('tunStrictRoutes.off')}</option>
+								<option value="on">{t('tunStrictRoutes.on')}</option>
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
+					<Field
+						id="tun-addresses"
+						changed={tunMods.addresses}
+						onreset={() => resetTUN('addresses')}
+						label={t('tunAddresses')}
+						help={t('tunAddressesHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<textarea
+								id="tun-addresses"
+								class="textarea font-mono text-[13px]"
+								rows="6"
+								bind:value={tun.addresses}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+					<Field
+						id="tun-rules"
+						changed={tunMods.rules}
+						onreset={() => resetTUN('rules')}
+						label={t('tunRules')}
+						help={t('tunRulesHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<textarea
+								id="tun-rules"
+								class="textarea font-mono text-[13px]"
+								rows="6"
+								bind:value={tun.rules}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+					<Field
+						id="tun-sets"
+						changed={tunMods.sets}
+						onreset={() => resetTUN('sets')}
+						label={t('tunSets')}
+						help={t('tunSetsHelp')}
+						error={tunErrors.tunSets ? t(tunErrors.tunSets) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<textarea
+								id="tun-sets"
+								class="textarea font-mono text-[13px]"
+								rows="6"
+								bind:value={tun.sets}
+								placeholder="office = 10.8.0.0/16, 192.0.2.10"
+								oninput={() => (tunErrors.tunSets = undefined)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={tunDirty} disabled={busy.value} saving={savingTUN} />
+				<Explain
+					id="tun-explain"
+					title={t('tunExplain')}
+					help={t('tunExplainHelp')}
+					snapshot={tunSnapshot(tun, defaults.tun)}
+					run={explainTUN}
+					disabled={busy.value || loading}
+				>
+					{#snippet children(explanation)}
+						<div>
+							<h4 class="text-xs font-medium text-fg-muted">
+								{t('explainRoutes', { count: explanation.routes.length })}
+							</h4>
+							<pre class="explain-text mt-1 max-h-64" data-explain-routes>{explanation.routes.join(
+									'\n'
+								) || t('explainNone')}</pre>
+						</div>
+						<ProcessRules process={explanation.process} none={t('tunExplainProcessNone')} />
+					{/snippet}
+				</Explain>
+			</fieldset>
+		</form>
+
+		<form
+			bind:this={tproxyForm}
+			novalidate
+			autocomplete="off"
+			aria-labelledby="tproxy-heading"
+			aria-describedby="tproxy-scope"
+			aria-busy={busy.value}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void saveTPROXY();
+			}}
+		>
+			<fieldset class="band" disabled={busy.value}>
+				<legend id="tproxy-heading" class="band-title">{t('tproxy')}</legend>
+				<p id="tproxy-scope" class="-mt-1 mb-3 text-xs text-fg-muted">{t('tproxyScope')}</p>
+				{#if tproxyFailure}
+					<Banner kind="error" title={tproxyFailure.title} message={tproxyFailure.message} />
+				{/if}
+				<div class="grid items-start gap-4 sm:grid-cols-2">
+					<Field
+						id="tproxy-backend"
+						changed={tproxyMods.backend}
+						onreset={() => resetTPROXY('backend')}
+						label={t('tproxyBackend')}
+						help={t('tproxyBackendHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<select
+								id="tproxy-backend"
+								class="input"
+								bind:value={tproxy.backend}
+								aria-describedby={describedBy}
+							>
+								<option value="pf">{t('tproxyBackend.pf')}</option>
+								<option value="iptables">{t('tproxyBackend.iptables')}</option>
+								<option value="nftables">{t('tproxyBackend.nftables')}</option>
+								<option value="windivert">{t('tproxyBackend.windivert')}</option>
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
+					<Field
+						id="tproxy-rules"
+						changed={tproxyMods.rules}
+						onreset={() => resetTPROXY('rules')}
+						label={t('tproxyRules')}
+						help={t('tproxyRulesHelp')}
+					>
+						{#snippet children({ describedBy })}
+							<textarea
+								id="tproxy-rules"
+								class="textarea font-mono text-[13px]"
+								rows="7"
+								bind:value={tproxy.rules}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+					<Field
+						id="tproxy-sets"
+						changed={tproxyMods.sets}
+						onreset={() => resetTPROXY('sets')}
+						label={t('tproxySets')}
+						help={t('tproxySetsHelp')}
+						error={tproxyErrors.tproxySets ? t(tproxyErrors.tproxySets) : null}
+					>
+						{#snippet children({ describedBy, invalid })}
+							<textarea
+								id="tproxy-sets"
+								class="textarea font-mono text-[13px]"
+								rows="7"
+								bind:value={tproxy.sets}
+								placeholder="office = 10.8.0.0/16, 192.0.2.10"
+								oninput={() => (tproxyErrors.tproxySets = undefined)}
+								aria-invalid={invalid || undefined}
+								aria-describedby={describedBy}
+								spellcheck="false"></textarea>
+						{/snippet}
+					</Field>
+				</div>
+				<FormActions dirty={tproxyDirty} disabled={busy.value} saving={savingTPROXY} />
+				<Explain
+					id="tproxy-explain"
+					title={t('tproxyExplain')}
+					help={t('tproxyExplainHelp')}
+					snapshot={tproxySnapshot(tproxy, defaults.tproxy)}
+					run={explainTPROXY}
+					disabled={busy.value || loading}
+				>
+					{#snippet children(explanation)}
+						<p class="text-xs text-fg-muted">
+							{t('explainBackend', { backend: explanation.backend })}
+						</p>
+						{#each explanation.families as family (family.family)}
+							<div data-explain-family={family.family}>
+								<h4 class="text-sm font-medium text-fg">{family.family}</h4>
+								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSockets')}</h5>
+								<ul class="mt-1 font-mono text-[12px]">
+									{#each family.sockets as socket (socket.network + socket.target + ':' + socket.port)}
+										<li>
+											{socket.network === 'tcp'
+												? t('explainTCPListener', { port: socket.port })
+												: socket.target
+													? t('explainUDPPortSocket', { target: socket.target, port: socket.port })
+													: t('explainUDPSocket', { port: socket.port })}
+										</li>
+									{/each}
+								</ul>
+								<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSystem')}</h5>
+								{#each family.system as part, index (index)}
+									<p class="mt-1 font-mono text-[12px] text-fg-muted"># {part.command}</p>
+									<pre class="explain-text mt-1 max-h-64" data-explain-system>{part.text}</pre>
+								{/each}
+								<ProcessRules process={family.process} none={t('tproxyExplainProcessNone')} />
+							</div>
+						{/each}
+						{#if !explanation.families.length}
+							<p class="text-sm text-fg-muted">{t('explainNone')}</p>
+						{/if}
+					{/snippet}
+				</Explain>
+			</fieldset>
+		</form>
+
+		<form
+			bind:this={ipLocForm}
 			novalidate
 			autocomplete="off"
 			aria-labelledby="ip-location-heading"
 			aria-busy={busy.value}
 			onsubmit={(event) => {
 				event.preventDefault();
-				void saveIP();
+				void saveIPLoc();
 			}}
 		>
 			<fieldset class="band" disabled={busy.value} data-ip-location>
 				<legend id="ip-location-heading" class="band-title">{t('ipLocation')}</legend>
-				{#if ipFailure}
-					<Banner kind="error" title={ipFailure.title} message={ipFailure.message} />
+				{#if ipLocFailure}
+					<Banner kind="error" title={ipLocFailure.title} message={ipLocFailure.message} />
 				{/if}
 				<p class="mb-3 max-w-prose text-[13px] text-fg-muted">
 					{t('ipLocationHint')}
@@ -652,7 +1281,7 @@
 						type="checkbox"
 						role="switch"
 						class="size-4 accent-accent"
-						bind:checked={ip.enabled}
+						bind:checked={ipLoc.enabled}
 					/>
 					{t('ipLocationEnabled')}
 				</label>
@@ -673,8 +1302,8 @@
 							type="checkbox"
 							role="switch"
 							class="size-4 accent-accent"
-							bind:checked={ip.resolveDomains}
-							disabled={!ip.enabled}
+							bind:checked={ipLoc.resolveDomains}
+							disabled={!ipLoc.enabled}
 							aria-describedby="ip-location-resolve-hint"
 						/>
 						{t('resolveDomains')}
@@ -689,15 +1318,15 @@
 							type="checkbox"
 							role="switch"
 							class="size-4 accent-accent"
-							checked={ip.resolveDomains || ip.resolveProxyHosts}
-							onchange={(event) => (ip.resolveProxyHosts = event.currentTarget.checked)}
-							disabled={!ip.enabled || ip.resolveDomains}
+							checked={ipLoc.resolveDomains || ipLoc.resolveProxyHosts}
+							onchange={(event) => (ipLoc.resolveProxyHosts = event.currentTarget.checked)}
+							disabled={!ipLoc.enabled || ipLoc.resolveDomains}
 							aria-describedby="ip-location-proxy-hint"
 						/>
 						{t('resolveProxyHosts')}
 					</label>
 					<p id="ip-location-proxy-hint" class="ml-6 max-w-prose text-xs text-fg-muted">
-						{ip.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
+						{ipLoc.resolveDomains ? t('resolveProxyHostsIncluded') : t('resolveProxyHostsHint')}
 					</p>
 				</div>
 				<div class="grid gap-4 md:grid-cols-2">
@@ -706,8 +1335,8 @@
 							<select
 								id="ip-location-country"
 								class="input font-mono text-[13px]"
-								bind:value={ip.country}
-								disabled={!ip.enabled}
+								bind:value={ipLoc.country}
+								disabled={!ipLoc.enabled}
 								aria-describedby={describedBy}
 							>
 								{@render sourceOptions(countryGroups, sources?.default_country ?? '')}
@@ -719,8 +1348,8 @@
 							<select
 								id="ip-location-asn"
 								class="input font-mono text-[13px]"
-								bind:value={ip.asn}
-								disabled={!ip.enabled}
+								bind:value={ipLoc.asn}
+								disabled={!ipLoc.enabled}
 								aria-describedby={describedBy}
 							>
 								{@render sourceOptions(asnGroups, sources?.default_asn ?? '')}
@@ -732,8 +1361,8 @@
 							<select
 								id="ip-location-interval"
 								class="input"
-								bind:value={ip.interval}
-								disabled={!ip.enabled}
+								bind:value={ipLoc.interval}
+								disabled={!ipLoc.enabled}
 								aria-describedby={describedBy}
 							>
 								{#each intervals as value (value)}
@@ -751,8 +1380,8 @@
 							<select
 								id="ip-location-download"
 								class="input"
-								bind:value={ip.downloadRule}
-								disabled={!ip.enabled}
+								bind:value={ipLoc.downloadRule}
+								disabled={!ipLoc.enabled}
 								aria-describedby={describedBy}
 							>
 								<option value="">{t('downloadDirect')}</option>
@@ -763,7 +1392,7 @@
 						{/snippet}
 					</Field>
 				</div>
-				<FormActions dirty={ipDirty} disabled={busy.value} saving={savingIP} />
+				<FormActions dirty={ipLocDirty} disabled={busy.value} saving={savingIPLoc} />
 			</fieldset>
 		</form>
 	{:else}
@@ -792,10 +1421,47 @@
 			</div>
 			<div class="band">
 				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
 				<div class="grid gap-4 sm:grid-cols-3">
 					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}
 					{@render fieldSkeleton('h-8')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+				</div>
+				<div class="mt-4 grid gap-4 md:grid-cols-3">
+					{@render fieldSkeleton('h-24')}
+					{@render fieldSkeleton('h-24')}
+					{@render fieldSkeleton('h-24')}
+				</div>
+			</div>
+			<div class="band">
+				<Skeleton class="mb-3 h-5 w-20" />
+				<div class="grid gap-4 sm:grid-cols-2">
+					{@render fieldSkeleton('h-8')}
+					{@render fieldSkeleton('h-8')}
+				</div>
+				<div class="mt-4 grid gap-4 md:grid-cols-2">
+					{@render fieldSkeleton('h-24')}
+					{@render fieldSkeleton('h-24')}
 				</div>
 			</div>
 			<div class="band">

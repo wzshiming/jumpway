@@ -2,6 +2,7 @@ package tray
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -24,6 +25,9 @@ import (
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/notify"
 	"github.com/wzshiming/systheme"
+	tproxyelevated "github.com/wzshiming/tproxy/elevated"
+	"github.com/wzshiming/tun"
+	tunelevated "github.com/wzshiming/tun/elevated"
 )
 
 type App struct {
@@ -37,6 +41,11 @@ type App struct {
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	logPath     string
+	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
+	// runTPROXY runs the packet filter capture of the TPROXY entry, prompting for administrator privileges unless JumpWay has them.
+	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
+	// tproxyEscape opens JumpWay's own sockets out of the TPROXY capture while it runs.
+	tproxyEscape tproxyelevated.Escape
 
 	root          context.Context
 	cancel        context.CancelFunc
@@ -60,6 +69,10 @@ type App struct {
 	menuItems          *menuItems
 	systemProxyRule    string
 	systemProxyAddress string
+	tunRule            string
+	// noProxy is the no_proxy list the last reload applied.
+	noProxy    []string
+	tproxyRule string
 }
 
 type ruleRuntime struct {
@@ -73,19 +86,25 @@ type ruleState struct {
 	name          string
 	listenAddress string
 	address       string
-	target        string
-	remote        bool
-	virtual       bool
-	http          bool
-	running       bool
-	attempt       int
-	err           error
+	tun           string
+	// tproxy is the redirect backend while the rule's TPROXY half is up.
+	tproxy  string
+	target  string
+	remote  bool
+	virtual bool
+	http    bool
+	running bool
+	attempt int
+	err     error
 }
 
 // localProxy reports whether the rule is an HTTP proxy on this machine, usable as the system proxy.
 func (r ruleState) localProxy() bool {
 	return !r.remote && !r.virtual && r.target == "" && r.http
 }
+
+// tunCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
+func (r ruleState) tunCapable() bool { return !r.remote && !r.virtual }
 
 // displayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
 func (r ruleState) displayAddress() string {
@@ -108,6 +127,8 @@ func NewApp(store *config.Store) *App {
 		metrics:     metrics.NewRegistry(),
 		geo:         geoip.NewResolver(),
 		geoDownload: newDownloadTransport(),
+		openTUN:     tunelevated.Open,
+		runTPROXY:   tproxyelevated.Run,
 	}
 	notify.On(syscall.SIGINT, a.Quit)
 	notify.On(syscall.SIGTERM, func() { a.do(a.Quit) })
@@ -217,6 +238,8 @@ func (a *App) Status() configs.Status {
 		state := configs.RuleStatus{
 			Name:    rule.name,
 			Address: rule.address,
+			Tun:     rule.tun,
+			TProxy:  rule.tproxy,
 			Target:  rule.target,
 			Remote:  rule.remote,
 			Running: rule.running,
@@ -274,6 +297,7 @@ func (a *App) stop() {
 	metricsCancel := a.metricsCancel
 	systemProxyAddress := a.systemProxyAddress
 	a.systemProxyRule, a.systemProxyAddress = "", ""
+	a.tunRule, a.tproxyRule = "", ""
 	a.mu.Unlock()
 	if systemProxyAddress != "" {
 		setSystemProxy("")

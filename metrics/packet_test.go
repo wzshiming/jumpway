@@ -9,6 +9,7 @@ import (
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/sockowner"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 // ttPacket is one datagram of a ttPacketConn, with its peer.
@@ -48,14 +49,14 @@ type ttEntry struct {
 
 func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
+	registry.Sync([]config.Rule{{Name: "tun"}}, "tun", ttTUNPrefixes)
 	registry.lookup = nil
-	client := netip.MustParseAddrPort("127.0.0.1:50000")
+	client := netip.MustParseAddrPort("198.18.0.1:50000")
 	first := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:53"))
 	second := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.2:443"))
 	inner := &ttPacketConn{reads: make(chan ttPacket, 3)}
 	ctx := jumpway.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
-	conn := registry.Rule("rule").WrapPacketConn(ctx, inner)
+	conn := registry.Rule("tun").WrapPacketConn(ctx, inner)
 	inner.reads <- ttPacket{size: 13, peer: second}
 	if _, _, err := conn.ReadFrom(make([]byte, 64)); err != nil {
 		t.Fatal(err)
@@ -104,8 +105,8 @@ func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
 
 func TestRuleWrapPacketConnResolvesUDPOwner(t *testing.T) {
 	registry := NewRegistry()
-	registry.Sync([]config.Rule{{Name: "rule"}})
-	client := netip.MustParseAddrPort("127.0.0.1:50000")
+	registry.Sync([]config.Rule{{Name: "tun"}}, "tun", ttTUNPrefixes)
+	client := netip.MustParseAddrPort("198.18.0.1:50000")
 	want := sockowner.Process{PID: 4242, Name: "dig"}
 	registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
 		return map[sockowner.Socket]sockowner.Process{
@@ -114,12 +115,55 @@ func TestRuleWrapPacketConnResolvesUDPOwner(t *testing.T) {
 		}, nil
 	}
 	ctx := jumpway.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
-	conn := registry.Rule("rule").WrapPacketConn(ctx, &ttPacketConn{reads: make(chan ttPacket)})
+	conn := registry.Rule("tun").WrapPacketConn(ctx, &ttPacketConn{reads: make(chan ttPacket)})
 	if _, err := conn.WriteTo([]byte("x"), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:443"))); err != nil {
 		t.Fatal(err)
 	}
 	connections := registry.Snapshot().Rules[0].Connections
 	if len(connections) != 1 || connections[0].Process == nil || *connections[0].Process != want {
 		t.Fatalf("connections = %+v, want one owned by the UDP socket's %+v", connections, want)
+	}
+}
+
+func TestRegistryNamesTargetsByDNSReplies(t *testing.T) {
+	registry := NewRegistry()
+	registry.Sync([]config.Rule{{Name: "tun"}}, "tun", ttTUNPrefixes)
+	registry.lookup = nil
+	name := dnsmessage.MustNewName("Example.COM.")
+	reply, err := (&dnsmessage.Message{
+		Header:    dnsmessage.Header{Response: true},
+		Questions: []dnsmessage.Question{{Name: name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}},
+		Answers: []dnsmessage.Resource{
+			{Header: dnsmessage.ResourceHeader{Name: name, Class: dnsmessage.ClassINET}, Body: &dnsmessage.CNAMEResource{CNAME: dnsmessage.MustNewName("edge.example.net.")}},
+			{Header: dnsmessage.ResourceHeader{Name: name, Class: dnsmessage.ClassINET}, Body: &dnsmessage.AResource{A: [4]byte{192, 0, 2, 80}}},
+			{Header: dnsmessage.ResourceHeader{Name: name, Class: dnsmessage.ClassINET}, Body: &dnsmessage.AAAAResource{AAAA: netip.MustParseAddr("2001:db8::80").As16()}},
+		},
+	}).Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry.RecordDNS(reply)
+	registry.RecordDNS([]byte("not dns"))
+	ctx := jumpway.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("198.18.0.1:50000")))
+	for _, target := range []string{"192.0.2.80:443", "[2001:db8::80]:443", "192.0.2.81:443"} {
+		conn := registry.Rule("tun").WrapPacketConn(ctx, &ttPacketConn{reads: make(chan ttPacket)})
+		if _, err := conn.WriteTo([]byte("x"), net.UDPAddrFromAddrPort(netip.MustParseAddrPort(target))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{"192.0.2.80:443": "example.com", "[2001:db8::80]:443": "example.com", "192.0.2.81:443": ""}
+	rule := registry.Snapshot().Rules[0]
+	for _, connection := range rule.Connections {
+		if connection.Host != want[connection.Target] {
+			t.Errorf("connection to %s has host %q, want %q", connection.Target, connection.Host, want[connection.Target])
+		}
+	}
+	for _, target := range rule.Targets {
+		if target.Host != want[target.Address] {
+			t.Errorf("target %s has host %q, want %q", target.Address, target.Host, want[target.Address])
+		}
+	}
+	if len(rule.Connections) != 3 || len(rule.Targets) != 3 {
+		t.Fatalf("connections %+v and targets %+v, want three each", rule.Connections, rule.Targets)
 	}
 }

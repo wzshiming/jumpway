@@ -206,6 +206,14 @@ export function parseIdle(value: string): number | null {
 	return /^\d+$/.test(trimmed) && idle <= 0xffffffff ? idle : null;
 }
 
+// Like net.SplitHostPort: an IPv6 host needs brackets; the host must be non-empty, the port 1 to 65535.
+export function isHostPort(value: string): boolean {
+	const match = /^(?:\[([^\]]*)\]|([^:[\]]*)):(\d+)$/.exec(value);
+	if (!match) return false;
+	const port = Number(match[3]);
+	return !!(match[1] ?? match[2]) && port >= 1 && port <= 65535;
+}
+
 function parseChannel(value: string): string | null {
 	const trimmed = value.trim();
 	return isVirtualChannel(trimmed) ? trimmed : null;

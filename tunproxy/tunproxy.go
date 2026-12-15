@@ -1,0 +1,241 @@
+// Package tunproxy serves the TCP and UDP flows a TUN device or a packet filter (tproxy) captures through a dialer and a UDP listen config.
+package tunproxy
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/flags"
+	"github.com/wzshiming/netflow/handler/dns"
+	"github.com/wzshiming/netflow/handler/tcp"
+	"github.com/wzshiming/netflow/handler/udp"
+	"github.com/wzshiming/netflow/relay"
+	"github.com/wzshiming/netflow/rule"
+	"github.com/wzshiming/tun"
+	"golang.org/x/net/dns/dnsmessage"
+)
+
+// BypassPrefixes keeps the entries of a NO_PROXY-style list that are IPs or CIDRs, as routes cannot match hostnames.
+func BypassPrefixes(list []string) []netip.Prefix {
+	var prefixes []netip.Prefix
+	for _, entry := range list {
+		if prefix, err := flags.ParsePrefix(entry); err == nil {
+			prefixes = append(prefixes, prefix)
+		}
+	}
+	return prefixes
+}
+
+// Options configure Serve.
+type Options struct {
+	// Config is the device to open; its MTU and Addresses also tune the stack.
+	Config tun.Config
+	// Rules, unless empty, decide in their order which flows of the device Handler serves, which are let through with Direct
+	// and which are refused, the sets they name those of Sets, see tun.Options.Rules; Config.Routes are then those of
+	// tun.RuleRoutes for them. Empty serves every flow. Serve alone reads Rules, Sets and Direct.
+	Rules []rule.Rule
+	// Sets are the sets of networks the Rules name.
+	Sets rule.Sets
+	// Direct serves the flows the Rules let through, off the device; nil relays them with package bypass, see tun.Options.Direct.
+	Direct netflow.Handler
+	// Open opens the device; nil means tun.Open.
+	Open func(context.Context, tun.Config) (*tun.Device, error)
+	// Dialer carries TCP flows, DNS and, without ListenConfig, UDP per destination.
+	Dialer netflow.Dialer
+	// ListenConfig, unless nil, opens each UDP session's socket.
+	ListenConfig netflow.PacketListener
+	// TunnelUDP, unless nil, opens the socket of a UDP session once it sends a datagram of a VPN tunnel, WireGuard or
+	// the disco of Tailscale, in place of that of ListenConfig: the transport of a VPN leaves the machine as it is.
+	// It is used only with ListenConfig.
+	TunnelUDP netflow.PacketListener
+	// Up, unless nil, is called once with the open device before it is served.
+	Up func(*tun.Device)
+	// UDPIdle ends a UDP session after this long without datagrams; 0 means 60s.
+	UDPIdle time.Duration
+	// DNS configures the flows to port 53, over UDP and TCP.
+	DNS DNS
+	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, unless DNS.AsUDP, are answered
+	// without IPv4 addresses, and the flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	NoIPv4 bool
+	// NoIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, unless DNS.AsUDP, are answered
+	// without IPv6 addresses, and the flows to IPv6 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	NoIPv6 bool
+	// WrapConn, unless nil, wraps the conn of every flow a handler accepts.
+	WrapConn func(net.Conn) net.Conn
+	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53, in either DNS mode.
+	DNSReply func(reply []byte)
+}
+
+// DNS configures the flows to port 53, over UDP and TCP; the zero value relays them as DNS over TCP through the Dialer.
+type DNS struct {
+	// AsUDP serves port 53 like any other port, over UDP and TCP, instead of relaying it as DNS over TCP.
+	AsUDP bool
+	// Server, unless empty, is the host:port every DNS-over-TCP connection dials instead of the addressed server;
+	// a query sent to a server of Direct goes on to that server when Server answers NXDOMAIN or fails, see directFallback.
+	Server string
+	// Idle ends a DNS session after this long without queries or replies; 0 means 10s.
+	Idle time.Duration
+	// Direct, unless nil, tells the servers a DNS-over-TCP connection dials through DirectDialer instead of Dialer:
+	// those of the local network or of the machine itself, which the far side of a way cannot reach.
+	Direct func(server netip.AddrPort) bool
+	// DirectDialer dials the servers of Direct out of the capture.
+	DirectDialer netflow.Dialer
+}
+
+// Serve opens the device and serves Handler on it until ctx ends or the device fails.
+func Serve(ctx context.Context, opts Options) error {
+	open := opts.Open
+	if open == nil {
+		open = tun.Open
+	}
+	dev, err := open(ctx, opts.Config)
+	if err != nil {
+		return err
+	}
+	if opts.Up != nil {
+		opts.Up(dev)
+	}
+	return tun.Serve(ctx, dev, Handler(opts), tun.Options{MTU: opts.Config.MTU, Rules: opts.Rules, Sets: opts.Sets, Direct: opts.Direct})
+}
+
+// DirectHandler relays each TCP connection with dialer and each UDP flow from a socket of listen, as the flows the rules let
+// through are, see Options.Direct.
+func DirectHandler(dialer netflow.Dialer, listen netflow.PacketListener) netflow.Handler {
+	m := netflow.NewServeMux()
+	m.Handle("tcp", "", &tcp.Handler{DialContext: dialer.DialContext})
+	m.Handle("udp", "", &udp.Handler{ListenPacket: listen.ListenPacket})
+	return m
+}
+
+// Handler relays flows as opts says: TCP and DNS through Dialer, other UDP via ListenConfig if set; Config, Open and Up are unused.
+func Handler(opts Options) netflow.Handler {
+	// A nil dial is the zero net.Dialer to every handler.
+	var dial netflow.DialFunc
+	if opts.Dialer != nil {
+		dial = opts.Dialer.DialContext
+	}
+	m := netflow.NewServeMux()
+	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
+	if !opts.DNS.AsUDP {
+		handler := &dns.Handler{DialContext: dnsDial(dial, opts.DNS), IdleTimeout: opts.DNS.Idle}
+		if opts.DNS.Server != "" {
+			handler.Upstreams = []string{opts.DNS.Server}
+		}
+		if opts.NoIPv4 {
+			handler.Middleware = append(handler.Middleware, dns.FilterA(nil))
+		}
+		if opts.NoIPv6 {
+			handler.Middleware = append(handler.Middleware, dns.FilterAAAA(nil))
+		}
+		if opts.DNS.Server != "" && opts.DNS.Direct != nil {
+			// Innermost, so that the filters see the reply it settles on.
+			handler.Middleware = append(handler.Middleware, directFallback(opts.DNS.Direct))
+		}
+		// Over TCP as well: a client that gets no answer over UDP, or a truncated one, asks again over TCP, which
+		// would otherwise reach the server unfiltered.
+		m.Handle("udp", ":53", handler)
+		m.Handle("tcp", ":53", handler)
+	}
+	handler := &udp.Handler{DialContext: dial, IdleTimeout: opts.UDPIdle}
+	if opts.ListenConfig != nil {
+		listen := opts.ListenConfig
+		if opts.TunnelUDP != nil {
+			listen = udp.SplitTunnels(listen, opts.TunnelUDP)
+		}
+		handler.ListenPacket = listen.ListenPacket
+	}
+	m.Handle("udp", "", handler)
+	var served netflow.Handler = m
+	if opts.WrapConn != nil || opts.DNSReply != nil {
+		served = netflow.WrapConnHandler(m, func(f netflow.Flow, conn net.Conn) net.Conn {
+			if opts.WrapConn != nil {
+				conn = opts.WrapConn(conn)
+			}
+			if opts.DNSReply != nil && f.Network() == "udp" {
+				if packet, ok := conn.(net.PacketConn); ok {
+					return dnsReplyConn{Conn: conn, packet: packet, reply: opts.DNSReply}
+				}
+			}
+			return conn
+		})
+	}
+	if opts.NoIPv4 || opts.NoIPv6 {
+		served = relay.RefuseFamilies(served, opts.NoIPv4, opts.NoIPv6)
+	}
+	return served
+}
+
+// dnsReplyConn is a UDP session that hands reply each datagram it writes from port 53.
+type dnsReplyConn struct {
+	net.Conn
+	packet net.PacketConn
+	reply  func([]byte)
+}
+
+func (c dnsReplyConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	return c.packet.ReadFrom(p)
+}
+
+func (c dnsReplyConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if addr != nil {
+		if _, port, err := net.SplitHostPort(addr.String()); err == nil && port == "53" {
+			c.reply(p)
+		}
+	}
+	return c.packet.WriteTo(p, addr)
+}
+
+// directFallback asks the server a query was sent to, when direct names it, once the upstreams answered NXDOMAIN, gave
+// no reply or failed: a server of the LAN, a VPN or the machine itself knows names the global server does not, such as
+// those MagicDNS of Tailscale answers at 100.100.100.100, while every other name keeps the answer of the global server.
+func directFallback(direct func(netip.AddrPort) bool) dns.Middleware {
+	return func(next dns.Resolver) dns.Resolver {
+		return dns.ResolverFunc(func(ctx context.Context, q *dns.Query) ([]byte, error) {
+			server, err := netip.ParseAddrPort(q.Server)
+			if err != nil || !direct(netip.AddrPortFrom(server.Addr().Unmap(), server.Port())) || slices.Equal(q.Upstreams, []string{q.Server}) {
+				return next.Resolve(ctx, q)
+			}
+			reply, err := next.Resolve(ctx, q)
+			if err == nil && reply != nil && !nxdomain(reply) {
+				return reply, nil
+			}
+			if ctx.Err() != nil {
+				return reply, err
+			}
+			addressed := *q
+			addressed.Upstreams = []string{q.Server}
+			if local, localErr := next.Resolve(ctx, &addressed); localErr == nil && local != nil {
+				return local, nil
+			}
+			return reply, err
+		})
+	}
+}
+
+// nxdomain reports whether reply is a DNS reply of NXDOMAIN.
+func nxdomain(reply []byte) bool {
+	var p dnsmessage.Parser
+	header, err := p.Start(reply)
+	return err == nil && header.RCode == dnsmessage.RCodeNameError
+}
+
+// dnsDial is dial, but for the servers options.Direct names, which go through options.DirectDialer.
+func dnsDial(dial netflow.DialFunc, options DNS) netflow.DialFunc {
+	if options.Direct == nil || options.DirectDialer == nil {
+		return dial
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		if server, err := netip.ParseAddrPort(address); err == nil && options.Direct(server) {
+			return options.DirectDialer.DialContext(ctx, network, address)
+		}
+		if dial == nil {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, network, address)
+		}
+		return dial(ctx, network, address)
+	}
+}

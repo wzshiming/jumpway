@@ -5,6 +5,8 @@ import {
 	snapshotFixture,
 	snapshotTotals,
 	statusFixture,
+	tproxyStatusFixture,
+	tunStatusFixture,
 	virtualRulesFixture
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
@@ -12,6 +14,7 @@ import { SAVED_PREFIX } from '../lib/api';
 import { formatCount, formatDateTime, formatRate, formatShortTime } from '../lib/format';
 import { sumStats } from '../lib/hosts';
 import { router } from '../lib/router.svelte';
+import { STATUS_INTERVAL_MS } from '../lib/status.svelte';
 import { toasts } from '../lib/toast.svelte';
 import { trend } from '../lib/trend.svelte';
 import { list, type Rule, type Snapshot, type Status } from '../lib/types';
@@ -1096,3 +1099,50 @@ test('every card footer carries one hidden rate line after its rates; a rule wit
 	).toBe(true);
 	expect(target.querySelectorAll('[data-sparkline]')).toHaveLength(5);
 });
+
+// Only the runtime says whether a rule carries the TUN or TPROXY entry: it names the interface or backend, shown under the route.
+const TUN_HELP =
+	"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.";
+const TPROXY_HELP =
+	"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.";
+const captureRows = (name: string) =>
+	Array.from(card(name).querySelectorAll('[data-capture] dt')).map((term) => [
+		compact(term),
+		compact(term.nextElementSibling)
+	]);
+
+for (const scenario of [
+	{ entry: 'TUN', fixture: tunStatusFixture, value: 'utun5', field: 'tun', help: TUN_HELP },
+	{
+		entry: 'TPROXY',
+		fixture: tproxyStatusFixture,
+		value: 'iptables',
+		field: 'tproxy',
+		help: TPROXY_HELP
+	}
+] as const) {
+	test(`a card whose status names a ${scenario.entry} ${scenario.field === 'tun' ? 'interface' : 'backend'} shows it under the route with its help; other cards have none, and the row goes when the status drops it`, async () => {
+		const index = runtime.rules!.findIndex((entry) => entry.name === scenario.fixture.name);
+		runtime.rules![index] = structuredClone(scenario.fixture);
+		await render();
+		expect(captureRows('office')).toEqual([[scenario.entry, scenario.value]]);
+		expect(card('office').querySelector('[data-capture] dd')!.classList.contains('font-mono')).toBe(
+			true
+		);
+		expect(compact(card('office').querySelector('header p'))).toBe('Proxy');
+		for (const name of ['mirror', 'db-tunnel', 'lab']) {
+			expect(card(name).querySelector('[data-capture]'), name).toBeNull();
+		}
+		const help = card('office').querySelector('[data-capture] dt [data-help]');
+		if (!help) throw new Error(`missing ${scenario.entry} help`);
+		help.dispatchEvent(new Event('pointerenter'));
+		flushSync();
+		expect(tooltipText()).toBe(scenario.help);
+
+		// The next status poll no longer names it: the row is gone.
+		delete runtime.rules![index][scenario.field];
+		await vi.advanceTimersByTimeAsync(STATUS_INTERVAL_MS);
+		await settle();
+		expect(card('office').querySelector('[data-capture]')).toBeNull();
+	});
+}

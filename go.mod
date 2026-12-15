@@ -22,7 +22,8 @@ require (
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
-	github.com/wzshiming/netflow v0.0.0-20261215032917-e264112ec9c5
+	github.com/wzshiming/netflow v0.0.0-20261215034921-2b26b91e0ce9
+	github.com/wzshiming/netflow/netset v0.0.0-20261214073550-19e61a677941
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
 	github.com/wzshiming/permuteproxy v0.0.7
@@ -34,10 +35,13 @@ require (
 	github.com/wzshiming/sysnotify v0.0.2
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
+	github.com/wzshiming/tproxy v0.0.0-20261215035008-effc63c2c95c
+	github.com/wzshiming/tun v0.0.0-20261215034944-f3a93263a15f
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -47,9 +51,10 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/edsrzf/mmap-go v1.2.0 // indirect
-	github.com/felixge/httpsnoop v1.0.3 // indirect
+	github.com/felixge/httpsnoop v1.0.4 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
+	github.com/google/btree v1.1.2 // indirect
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
@@ -66,12 +71,21 @@ require (
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 // indirect
+	github.com/wzshiming/elevate v0.0.0-20261212132807-6f1572b7a545 // indirect
 	github.com/wzshiming/httpseek v0.8.0 // indirect
-	github.com/wzshiming/netflow/netset v0.0.0-20261214073550-19e61a677941 // indirect
+	github.com/wzshiming/netflow/defaultroute v0.0.0-20261214083439-13d5704fccdb // indirect
+	github.com/wzshiming/sni v0.0.10 // indirect
 	github.com/wzshiming/trie v0.4.0 // indirect
+	github.com/wzshiming/windivert v0.0.0-20261209073724-555dcabf92a6 // indirect
+	github.com/wzshiming/wintun v0.0.0-20261106175824-f7950ee936b8 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
+	golang.org/x/exp v0.0.0-20250711185948-6ae5c78190dc // indirect
 	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/time v0.15.0 // indirect
+	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
+	golang.zx2c4.com/wireguard/windows v1.1.1 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/check.v1 v1.0.0-20180628173108-788fd7840127 // indirect
+	gvisor.dev/gvisor v0.0.0-20261029062900-94fcb330700e // indirect
 	lukechampine.com/blake3 v1.5.3 // indirect
 )
