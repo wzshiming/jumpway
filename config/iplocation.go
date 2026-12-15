@@ -69,22 +69,6 @@ func (c *Config) DownloadRule() (Rule, bool) {
 	return c.RuleNamed(c.IPLocation.DownloadRule)
 }
 
-// validateDownloadRule checks that ip_location.download_rule names a proxy rule.
-func (c *Config) validateDownloadRule() error {
-	name := c.IPLocation.DownloadRule
-	if name == "" {
-		return nil
-	}
-	rule, ok := c.DownloadRule()
-	if !ok {
-		return fmt.Errorf("ip_location.download_rule %q is not a rule", name)
-	}
-	if !rule.Forward.IsProxy() {
-		return fmt.Errorf("ip_location.download_rule %q forwards to a fixed target, not a proxy rule", name)
-	}
-	return nil
-}
-
 // ProxyHosts lists the host names of the proxy servers in the rules' listen and forward ways,
 // in lower case, sorted and without duplicates. IP addresses and hops that are not URLs are left out.
 func (c *Config) ProxyHosts() []string {

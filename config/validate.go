@@ -16,17 +16,19 @@ import (
 	_ "github.com/wzshiming/shadowsocks/init"
 )
 
+// Validate checks conf as a whole, returning the first problem found. The messages name the offending field, as
+// rules[0].listen.port, and are shown to the user.
 func Validate(conf *Config) error {
 	if conf == nil {
 		return fmt.Errorf("config is nil")
 	}
-	if conf.WebUI.Port > 65535 {
-		return fmt.Errorf("web_ui.port %d is out of range (0-65535)", conf.WebUI.Port)
+	if err := checkPortRange("web_ui.port", conf.WebUI.Port); err != nil {
+		return err
 	}
 	if _, err := conf.IPLocation.Settings(""); err != nil {
 		return err
 	}
-	if err := conf.validateDownloadRule(); err != nil {
+	if err := conf.validateProxyRule("ip_location.download_rule", conf.IPLocation.DownloadRule); err != nil {
 		return err
 	}
 	if err := validateUDP("udp", conf.UDP); err != nil {
@@ -35,7 +37,7 @@ func Validate(conf *Config) error {
 	if err := validateDNS("dns", conf.DNS, conf.IP); err != nil {
 		return err
 	}
-	if err := conf.validateDNSRule(); err != nil {
+	if err := conf.validateProxyRule("dns.rule", conf.DNS.Rule); err != nil {
 		return err
 	}
 	if err := validateIP("ip", conf.IP); err != nil {
@@ -51,61 +53,108 @@ func Validate(conf *Config) error {
 		return err
 	}
 	names := make(map[string]struct{}, len(conf.Rules))
-	addresses := make(map[string]string, len(conf.Rules))
-	for ruleIndex, rule := range conf.Rules {
-		if strings.TrimSpace(rule.Name) == "" {
-			return fmt.Errorf("rules[%d].name is empty", ruleIndex)
-		}
-		if strings.Contains(rule.Name, "/") {
-			return fmt.Errorf("rules[%d].name %q must not contain \"/\"", ruleIndex, rule.Name)
-		}
-		if _, ok := names[rule.Name]; ok {
-			return fmt.Errorf("duplicate rule name %q", rule.Name)
-		}
-		names[rule.Name] = struct{}{}
-		if rule.Listen.Port > 65535 {
-			return fmt.Errorf("rules[%d].listen.port %d is out of range (0-65535)", ruleIndex, rule.Listen.Port)
-		}
-		if rule.Forward.Port > 65535 {
-			return fmt.Errorf("rules[%d].forward.port %d is out of range (0-65535)", ruleIndex, rule.Forward.Port)
-		}
-		if rule.Forward.Host != "" && rule.Forward.IsProxy() {
-			return fmt.Errorf("rules[%d].forward.host is set but port is 0", ruleIndex)
-		}
-		if err := validateListenAuth(fmt.Sprintf("rules[%d].listen", ruleIndex), rule.Listen, rule.Forward.IsProxy()); err != nil {
+	addresses := listenAddresses{webUI: conf.WebUI, rules: make(map[string]string, len(conf.Rules))}
+	for i, rule := range conf.Rules {
+		if err := validateRuleName(i, rule.Name, names); err != nil {
 			return err
 		}
-		if err := validateVirtual(fmt.Sprintf("rules[%d].listen", ruleIndex), rule.Listen.Virtual, rule.Listen.Host, rule.Listen.Port, rule.Listen.Way); err != nil {
+		if err := validateRule(i, rule); err != nil {
 			return err
 		}
-		if err := validateVirtual(fmt.Sprintf("rules[%d].forward", ruleIndex), rule.Forward.Virtual, rule.Forward.Host, rule.Forward.Port, rule.Forward.Way); err != nil {
+		if err := addresses.claim(i, rule); err != nil {
 			return err
 		}
-		if rule.Listen.Virtual != "" && rule.Listen.Virtual == rule.Forward.Virtual {
-			return fmt.Errorf("rules[%d].forward.virtual %q loops back to its own listener", ruleIndex, rule.Forward.Virtual)
-		}
-		if err := validateWay(fmt.Sprintf("rules[%d].listen.way", ruleIndex), rule.Listen.Way); err != nil {
-			return err
-		}
-		if err := validateWay(fmt.Sprintf("rules[%d].forward.way", ruleIndex), rule.Forward.Way); err != nil {
-			return err
-		}
-		if rule.Disabled || rule.Listen.Remote() || (rule.Listen.Port == 0 && rule.Listen.Virtual == "") {
-			continue
-		}
-		address := rule.Listen.Address()
-		if name, ok := addresses[address]; ok {
-			return fmt.Errorf("rules[%d].listen address %s is already used by rule %q", ruleIndex, address, name)
-		}
-		if conf.WebUI.Port != 0 && address == conf.WebUI.String() {
-			return fmt.Errorf("rules[%d].listen address %s is already used by web_ui", ruleIndex, address)
-		}
-		addresses[address] = rule.Name
 	}
 	return nil
 }
 
-func validateListenAuth(prefix string, listen Listen, proxy bool) error {
+// ruleField names a field of the rule at index i, as rules[0].listen.
+func ruleField(i int, field string) string {
+	return fmt.Sprintf("rules[%d].%s", i, field)
+}
+
+// checkPortRange fails when port, the value of field, does not fit in 16 bits.
+func checkPortRange(field string, port uint32) error {
+	if port > 65535 {
+		return fmt.Errorf("%s %d is out of range (0-65535)", field, port)
+	}
+	return nil
+}
+
+// validateRuleName checks the name of the rule at index i, which must be set, free of "/" and not in names, and
+// adds it to names.
+func validateRuleName(i int, name string, names map[string]struct{}) error {
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("%s is empty", ruleField(i, "name"))
+	}
+	if strings.Contains(name, "/") {
+		return fmt.Errorf("%s %q must not contain \"/\"", ruleField(i, "name"), name)
+	}
+	if _, ok := names[name]; ok {
+		return fmt.Errorf("duplicate rule name %q", name)
+	}
+	names[name] = struct{}{}
+	return nil
+}
+
+// validateRule checks the listen and forward sides of the rule at index i on their own.
+func validateRule(i int, rule Rule) error {
+	listen, forward := ruleField(i, "listen"), ruleField(i, "forward")
+	if err := checkPortRange(listen+".port", rule.Listen.Port); err != nil {
+		return err
+	}
+	if err := checkPortRange(forward+".port", rule.Forward.Port); err != nil {
+		return err
+	}
+	if rule.Forward.Host != "" && rule.Forward.IsProxy() {
+		return fmt.Errorf("%s.host is set but port is 0", forward)
+	}
+	if err := validateProtocols(listen, rule.Listen, rule.Forward.IsProxy()); err != nil {
+		return err
+	}
+	if err := validateCredentials(listen, rule.Listen); err != nil {
+		return err
+	}
+	if err := validateVirtual(listen, rule.Listen.Virtual, rule.Listen.Host, rule.Listen.Port, rule.Listen.Way); err != nil {
+		return err
+	}
+	if err := validateVirtual(forward, rule.Forward.Virtual, rule.Forward.Host, rule.Forward.Port, rule.Forward.Way); err != nil {
+		return err
+	}
+	if rule.Listen.Virtual != "" && rule.Listen.Virtual == rule.Forward.Virtual {
+		return fmt.Errorf("%s.virtual %q loops back to its own listener", forward, rule.Forward.Virtual)
+	}
+	if err := validateWay(listen+".way", rule.Listen.Way); err != nil {
+		return err
+	}
+	return validateWay(forward+".way", rule.Forward.Way)
+}
+
+// listenAddresses records the rule bound to each address this machine listens on, so that no two enabled rules, nor
+// a rule and the web UI, share one.
+type listenAddresses struct {
+	webUI Address
+	rules map[string]string
+}
+
+// claim takes the listen address of the rule at index i, unless the rule is disabled, remote or has no address.
+func (a listenAddresses) claim(i int, rule Rule) error {
+	if rule.Disabled || rule.Listen.Remote() || (rule.Listen.Port == 0 && rule.Listen.Virtual == "") {
+		return nil
+	}
+	address := rule.Listen.Address()
+	if name, ok := a.rules[address]; ok {
+		return fmt.Errorf("%s address %s is already used by rule %q", ruleField(i, "listen"), address, name)
+	}
+	if a.webUI.Port != 0 && address == a.webUI.String() {
+		return fmt.Errorf("%s address %s is already used by web_ui", ruleField(i, "listen"), address)
+	}
+	a.rules[address] = rule.Name
+	return nil
+}
+
+// validateProtocols checks the shared credentials of a listener and its protocol list, which only proxy rules use.
+func validateProtocols(prefix string, listen Listen, proxy bool) error {
 	if strings.Contains(listen.Username, ":") {
 		return fmt.Errorf("%s.username %q must not contain \":\"", prefix, listen.Username)
 	}
@@ -122,9 +171,6 @@ func validateListenAuth(prefix string, listen Listen, proxy bool) error {
 			return fmt.Errorf("%s.protocols is only used by proxy rules", prefix)
 		}
 	}
-	explicit := len(listen.Protocols) != 0
-	// The shared password may serve ss alone, leaving the other schemes unauthenticated as before.
-	sharedForSS := !explicit && listen.Cipher != ""
 	types := make(map[string]bool, len(listen.Protocols))
 	for index, protocol := range listen.Protocols {
 		field := fmt.Sprintf("%s.protocols[%d]", prefix, index)
@@ -146,12 +192,23 @@ func validateListenAuth(prefix string, listen Listen, proxy bool) error {
 		if protocol.Cipher != "" && !shadowsocks.IsCipher(protocol.Cipher) {
 			return fmt.Errorf("%s.cipher %q is unsupported", field, protocol.Cipher)
 		}
+	}
+	if len(listen.Protocols) != 0 && listen.Cipher != "" && !types[ProtocolShadowsocks] {
+		return fmt.Errorf("%s.cipher is set but protocols has no ss", prefix)
+	}
+	return nil
+}
+
+// validateCredentials checks that every served scheme, with the shared credentials filled in, has what its password
+// needs: a cipher for ss, a username for the others. The error names the field the user set.
+func validateCredentials(prefix string, listen Listen) error {
+	explicit := len(listen.Protocols) != 0
+	// The shared password may serve ss alone, leaving the other schemes unauthenticated as before.
+	sharedForSS := !explicit && listen.Cipher != ""
+	for _, protocol := range listen.Protocols {
 		if protocol.Type == ProtocolShadowsocks && protocol.Password == "" {
 			sharedForSS = true
 		}
-	}
-	if explicit && listen.Cipher != "" && !types[ProtocolShadowsocks] {
-		return fmt.Errorf("%s.cipher is set but protocols has no ss", prefix)
 	}
 	for index, scheme := range listen.Schemes() {
 		var raw Protocol
@@ -224,20 +281,35 @@ func validateIP(prefix string, ip IP) error {
 	return nil
 }
 
-// disabled reports whether ip leaves out the family of addr, and the setting that does.
-func (ip IP) disabled(addr netip.Addr) (string, bool) {
-	if addr.Unmap().Is4() {
-		return "ip.disable_ipv4", ip.DisableIPv4
-	}
-	return "ip.disable_ipv6", ip.DisableIPv6
+// ipFamily is an IP family, IPv4 or IPv6, as the ip settings name it.
+type ipFamily struct {
+	// name is IPv4 or IPv6.
+	name string
+	// setting is the ip setting that leaves the family out.
+	setting string
+	// peerBits is the longest prefix whose subnet holds a usable address besides the TUN's own.
+	peerBits int
 }
 
-// familyName is IPv4 or IPv6, the family of addr.
-func familyName(addr netip.Addr) string {
-	if addr.Unmap().Is4() {
-		return "IPv4"
+var (
+	familyIPv4 = ipFamily{name: "IPv4", setting: "ip.disable_ipv4", peerBits: 30}
+	familyIPv6 = ipFamily{name: "IPv6", setting: "ip.disable_ipv6", peerBits: 126}
+)
+
+// familyOf is IPv4 when is4 is set, IPv6 otherwise.
+func familyOf(is4 bool) ipFamily {
+	if is4 {
+		return familyIPv4
 	}
-	return "IPv6"
+	return familyIPv6
+}
+
+// disables reports whether ip leaves out family.
+func (ip IP) disables(family ipFamily) bool {
+	if family == familyIPv4 {
+		return ip.DisableIPv4
+	}
+	return ip.DisableIPv6
 }
 
 // validateDNS checks the global dns settings, whose servers, given as IPs, are of a family ip keeps.
@@ -283,25 +355,24 @@ func checkDNSServer(name, text string, server DNSServer, err error, ip IP) error
 	}
 	host, _, _ := net.SplitHostPort(server.Address)
 	if addr, err := netip.ParseAddr(host); err == nil {
-		if setting, off := ip.disabled(addr); off {
-			return fmt.Errorf("%s %q is an %s address, the family %s leaves out", name, text, familyName(addr), setting)
+		if family := familyOf(addr.Unmap().Is4()); ip.disables(family) {
+			return fmt.Errorf("%s %q is an %s address, the family %s leaves out", name, text, family.name, family.setting)
 		}
 	}
 	return nil
 }
 
-// validateDNSRule checks that dns.rule names a proxy rule.
-func (c *Config) validateDNSRule() error {
-	name := c.DNS.Rule
+// validateProxyRule checks that name, the value of field, is empty or names a proxy rule.
+func (c *Config) validateProxyRule(field, name string) error {
 	if name == "" {
 		return nil
 	}
-	rule, ok := c.DNSRule()
+	rule, ok := c.RuleNamed(name)
 	if !ok {
-		return fmt.Errorf("dns.rule %q is not a rule", name)
+		return fmt.Errorf("%s %q is not a rule", field, name)
 	}
 	if !rule.Forward.IsProxy() {
-		return fmt.Errorf("dns.rule %q forwards to a fixed target, not a proxy rule", name)
+		return fmt.Errorf("%s %q forwards to a fixed target, not a proxy rule", field, name)
 	}
 	return nil
 }
@@ -332,7 +403,7 @@ func validateTUN(prefix string, tun TUN, ip IP) error {
 	if strings.TrimSpace(tun.Name) != tun.Name || strings.ContainsAny(tun.Name, "/\\") {
 		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
 	}
-	var families [2]bool
+	seen := make(map[ipFamily]bool, 2)
 	// kept tells whether an address is of a family ip keeps, and peered whether such an address's subnet holds another
 	// usable address, a peer the mixed stack needs; the default addresses are of both families, each with a peer.
 	kept := len(tun.Addresses) == 0
@@ -342,28 +413,27 @@ func validateTUN(prefix string, tun TUN, ip IP) error {
 		if err != nil || prefixed.Addr().Zone() != "" {
 			return fmt.Errorf("%s.addresses[%d] %q must be an address with its prefix length, as 198.18.0.1/30", prefix, index, address)
 		}
-		family := 0
-		if prefixed.Addr().Is6() {
-			family = 1
-		}
-		if families[family] {
+		// An IPv4-mapped address counts as IPv6 here, as ParsePrefix keeps it one.
+		family := familyOf(!prefixed.Addr().Is6())
+		if seen[family] {
 			return fmt.Errorf("%s.addresses[%d] %q is the second address of its family, one per family is allowed", prefix, index, address)
 		}
-		families[family] = true
-		if (family == 0 && ip.DisableIPv4) || (family == 1 && ip.DisableIPv6) {
+		seen[family] = true
+		if ip.disables(family) {
 			continue
 		}
 		kept = true
-		if bits := prefixed.Bits(); (family == 0 && bits <= 30) || (family == 1 && bits <= 126) {
+		if prefixed.Bits() <= family.peerBits {
 			peered = true
 		}
 	}
 	if !kept {
-		family, setting := "IPv6", "ip.disable_ipv4"
+		// Every address is of the family left out, so the other one is kept.
+		left, other := familyIPv4, familyIPv6
 		if ip.DisableIPv6 {
-			family, setting = "IPv4", "ip.disable_ipv6"
+			left, other = familyIPv6, familyIPv4
 		}
-		return fmt.Errorf("%s.addresses has no %s address, the one family %s keeps: the TUN would refuse every flow it captures", prefix, family, setting)
+		return fmt.Errorf("%s.addresses has no %s address, the one family %s keeps: the TUN would refuse every flow it captures", prefix, other.name, left.setting)
 	}
 	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
 		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
@@ -449,18 +519,6 @@ func validateNetworks(prefix string, list []string) error {
 		}
 	}
 	return nil
-}
-
-// ParseNetwork reads an IP, as the network of that one address, or a CIDR, masked to its network.
-func ParseNetwork(entry string) (netip.Prefix, error) {
-	if addr, err := netip.ParseAddr(entry); err == nil && addr.Zone() == "" {
-		return netip.PrefixFrom(addr, addr.BitLen()), nil
-	}
-	prefix, err := netip.ParsePrefix(entry)
-	if err != nil {
-		return netip.Prefix{}, err
-	}
-	return prefix.Masked(), nil
 }
 
 // validateCapture checks the capture selection; the rule it names need not exist, as one that cannot carry the entry turns it off.
