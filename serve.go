@@ -56,13 +56,8 @@ func serveWithBackoff(ctx context.Context, listen func(ctx context.Context) (net
 		if report != nil {
 			report(Event{Err: err, Attempt: attempt, Backoff: backoff})
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-			timer.Stop()
+		if err := sleepCtx(ctx, backoff); err != nil {
+			return err
 		}
 		backoff = min(backoff*2, maximum)
 	}
