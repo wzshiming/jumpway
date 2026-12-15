@@ -207,3 +207,66 @@ jobs:
       if: always() && runner.os != 'Windows'
       run: |
         if [ "$RUNNER_OS" = "Linux" ]; then sudo iptables-save || true; sudo nft list ruleset || true; ip rule; else sudo pfctl -s all || true; netstat -rn; fi
+
+  # Turns the TUN and the TPROXY entry on, off and from one to the other on one engine, checking after every step that only the selected entry captures, once, and the other left no interface, route, policy or packet filter rule behind.
+  switch-e2e:
+    name: tun/tproxy switch e2e (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+
+    - name: Build tray e2e
+      if: runner.os != 'Windows'
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test" ./engine
+
+    - name: Tray TUN/TPROXY switch (root)
+      if: runner.os != 'Windows'
+      run: |
+        set -o pipefail
+        sudo -n env JUMPWAY_SWITCH_E2E=1 "$RUNNER_TEMP/tray-e2e.test" -test.v -test.timeout 10m -test.run '^TestE2ETraySwitch' | tee "$RUNNER_TEMP/tray-e2e.log"
+        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch; do
+          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
+        done
+
+    # A connection TPROXY redirects arrives as inbound traffic from the address of its destination, which the runner's firewall would drop.
+    - name: Disable the firewall (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
+
+    - name: Build tray e2e (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test.exe" ./engine
+
+    - name: Tray TUN/TPROXY switch (Windows, elevated)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -o pipefail
+        JUMPWAY_SWITCH_E2E=1 "$RUNNER_TEMP/tray-e2e.test.exe" -test.v -test.timeout 10m -test.run '^TestE2ETraySwitch' | tee "$RUNNER_TEMP/tray-e2e.log"
+        for test in TestE2ETraySwitchTUNAndTPROXY TestE2ETraySwitchQuitMidSwitch; do
+          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tray-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
+        done
+
+    - name: Network state
+      if: always() && runner.os != 'Windows'
+      run: |
+        if [ "$RUNNER_OS" = "Linux" ]; then ip addr; ip route; ip rule; sudo iptables-save || true; sudo nft list ruleset || true; else ifconfig; netstat -rn; sudo pfctl -s all || true; fi
+
+    - name: Network state (Windows)
+      if: always() && runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        route print
+        ipconfig /all
