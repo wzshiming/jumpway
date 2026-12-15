@@ -296,11 +296,16 @@ func (e *Engine) ruleAddress(name string) string {
 
 // enabledRules is ruleInputs.enabled with the inputs as separate arguments.
 func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
+	var dnsRule *config.Rule
+	if rule, ok := (&config.Config{Rules: rules, DNS: dns}).DNSRule(); ok {
+		dnsRule = &rule
+	}
 	return ruleInputs{
 		rules:           rules,
 		noProxy:         noProxy,
 		udp:             udp,
 		dns:             dns,
+		dnsRule:         dnsRule,
 		ip:              ip,
 		captureRule:     captureRule,
 		captureMode:     captureMode,

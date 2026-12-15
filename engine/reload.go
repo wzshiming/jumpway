@@ -76,13 +76,14 @@ func (e *Engine) reload() error {
 		noProxy:         noProxy,
 		udp:             conf.UDP,
 		dns:             conf.DNS,
+		dnsRule:         policy.dnsRule,
 		ip:              conf.IP,
 		captureRule:     capture.rule,
-		captureMode:     capture.mode,
-		captureSettings: captureSettings(capture.mode, conf),
+		captureMode:     capture.kind.mode,
+		captureSettings: captureSettings(capture.kind.mode, conf),
 	}.enabled()
 	if capture.rule != "" {
-		e.updateCapture(fingerprints, capture.rule, capture.label, policy.plan)
+		e.updateCapture(fingerprints, capture.rule, capture.kind.name, policy.plan)
 	}
 	e.stopStaleRules(fingerprints)
 	e.tunRoutes.store(capture.routes)
@@ -109,11 +110,11 @@ func (e *Engine) loadValidConfig() (*config.Config, error) {
 	return conf, nil
 }
 
-// reloadCapture is the capture a reload selected: the rule serving it, its mode and log label, and, for a TUN, the
-// routes it captures.
+// reloadCapture is the capture a reload selected: the rule serving it, its kind and, for a TUN, the routes it captures.
 type reloadCapture struct {
-	rule, mode, label string
-	routes            netset.Prefixes
+	rule   string
+	kind   captureKind
+	routes netset.Prefixes
 }
 
 // capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
@@ -126,11 +127,11 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
 		policy.routes = e.tunRoutes.load
 		policy.base = bypassBase(policy.routes)
-		return reloadCapture{rule: tunRule, mode: config.CaptureTUN, label: "TUN", routes: routes}
+		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
 		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY)
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
-		return reloadCapture{rule: tproxyRule, mode: config.CaptureTPROXY, label: "TPROXY"}
+		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
 	}
 	return reloadCapture{}
 }
@@ -186,6 +187,8 @@ type ruleInputs struct {
 	noProxy []string
 	udp     config.UDP
 	dns     config.DNS
+	// dnsRule is the rule dns.rule names, if any.
+	dnsRule *config.Rule
 	ip      config.IP
 	// captureRule, unless empty, is the rule serving the TUN or TPROXY entry, of captureMode "tun" or "tproxy", and
 	// captureSettings the settings of that capture it cannot change while it runs.
@@ -207,10 +210,8 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	udpJSON, _ := json.Marshal(in.udp)
 	// The DNS queries go through the way of the rule dns.rule names, which changes with it.
 	var dnsForward *config.Forward
-	for _, rule := range in.rules {
-		if in.dns.Rule != "" && rule.Name == in.dns.Rule {
-			dnsForward = &rule.Forward
-		}
+	if in.dnsRule != nil {
+		dnsForward = &in.dnsRule.Forward
 	}
 	dnsJSON, _ := json.Marshal(struct {
 		DNS        config.DNS

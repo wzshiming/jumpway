@@ -13,6 +13,7 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/udp"
@@ -44,6 +45,14 @@ func newUDPListenConfig(rule config.Rule, policy rulePolicy, dialer bridge.Diale
 	symmetric := options.NAT == config.NATSymmetric ||
 		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted)
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
+}
+
+// accountPackets accounts the UDP sockets of a rule in rs; nil, for a rule that is not running, accounts none.
+func accountPackets(rs *metrics.Rule) func(context.Context, net.PacketConn) net.PacketConn {
+	if rs == nil {
+		return nil
+	}
+	return rs.WrapPacketConn
 }
 
 // noProxyMatchesCaptured reports whether a "*" or IP:port no_proxy entry can match a captured address.

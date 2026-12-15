@@ -125,7 +125,7 @@ func (e *Engine) ruleCapture(rule config.Rule, state *ruleState, dialer bridge.D
 	if !policy.tun && !policy.tproxy {
 		return nil
 	}
-	udpListen := newUDPListenConfig(rule, policy, dialer, e.metrics.Rule(rule.Name).WrapPacketConn, true)
+	udpListen := newUDPListenConfig(rule, policy, dialer, accountPackets(e.metrics.Rule(rule.Name)), true)
 	if policy.tun {
 		open := e.openTUN
 		return func(ctx context.Context) error {
@@ -232,7 +232,7 @@ func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy rulePol
 	proxyDialer := dialer
 	if target == "" && policy.udp.Mode != "" {
 		// RunProxy takes each SOCKS5 UDP association's target socket from its dialer's ListenPacket.
-		proxyDialer = proxy.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn, false)}
+		proxyDialer = proxy.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, accountPackets(rs), false)}
 	}
 	serve := func(ctx context.Context, listener net.Listener) error {
 		listener = rs.WrapListener(listener)

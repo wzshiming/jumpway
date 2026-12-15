@@ -51,16 +51,12 @@ func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy rulePolicy
 		return nil, nil, nil
 	}
 	via := *policy.dnsRule
-	metrics := e.metrics.Rule(via.Name)
-	dialer, err := e.buildDialer(ctx, via, metrics, policy)
+	rs := e.metrics.Rule(via.Name)
+	dialer, err := e.buildDialer(ctx, via, rs, policy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
 	}
-	var account func(context.Context, net.PacketConn) net.PacketConn
-	if metrics != nil {
-		account = metrics.WrapPacketConn
-	}
-	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, account, true), nil
+	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, accountPackets(rs), true), nil
 }
 
 // dnsServers are the servers of dns, which Validate checked.
