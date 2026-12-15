@@ -60,7 +60,14 @@ func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (api.TUNExplanation, er
 
 func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
 	fake.explained = append(fake.explained, settings)
-	return api.TPROXYExplanation{Backend: "pf", Families: []api.TPROXYFamily{{Family: "IPv4", Sockets: []api.TPROXYSocket{{Network: "tcp", Port: 65001}}, System: []api.TPROXYPart{{Command: "pfctl", Text: "rdr"}}, Process: api.ProcessRules{Rules: []api.ProcessRule{}, Sets: []api.ProcessSet{}}}}}, nil
+	return api.TPROXYExplanation{
+		Backend:  "pf",
+		Sockets:  []api.TPROXYSocket{{Network: "tcp", Port: 65001, Families: []string{"IPv4"}}},
+		Rules:    []api.TPROXYRule{{Rule: api.ProcessRule{Rule: "tcp", Action: "capture", Network: "tcp"}, Networks: []string{"tcp"}, Action: "capture", Port: 65001, Families: []string{"IPv4"}}},
+		Sets:     []api.TPROXYSet{},
+		Process:  []api.TPROXYProcess{{Families: []string{"IPv4"}, Rules: api.ProcessRules{Rules: []api.ProcessRule{}, Sets: []api.ProcessSet{}}}},
+		Families: []api.TPROXYFamily{{Family: "IPv4", System: []api.TPROXYPart{{Command: "pfctl", Text: "rdr"}}}},
+	}, nil
 }
 
 func (fake *fakeRuntime) Reload() error {
@@ -1746,7 +1753,7 @@ func TestTUNAndTPROXYExplainTheDraftWithoutSavingIt(t *testing.T) {
 		t.Fatalf("tun explanation = %s, want %s", got, want)
 	}
 	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/tproxy/explain", `{"backend":"pf","rules":["tcp"]}`, http.StatusOK)
-	if got, want := strings.TrimSpace(response.Body.String()), `{"backend":"pf","families":[{"family":"IPv4","sockets":[{"network":"tcp","port":65001}],"system":[{"command":"pfctl","text":"rdr"}],"process":{"rules":[],"sets":[]}}]}`; got != want {
+	if got, want := strings.TrimSpace(response.Body.String()), `{"backend":"pf","sockets":[{"network":"tcp","port":65001,"families":["IPv4"]}],"rules":[{"rule":{"rule":"tcp","action":"capture","network":"tcp"},"networks":["tcp"],"action":"capture","port":65001,"families":["IPv4"]}],"sets":[],"process":[{"families":["IPv4"],"rules":{"rules":[],"sets":[]}}],"families":[{"family":"IPv4","system":[{"command":"pfctl","text":"rdr"}]}]}`; got != want {
 		t.Fatalf("tproxy explanation = %s, want %s", got, want)
 	}
 	want := []any{

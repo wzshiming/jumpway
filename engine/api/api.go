@@ -96,24 +96,24 @@ type ProcessSet struct {
 	Networks []string `json:"networks"`
 }
 
-// TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay.
+// TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay, for both IP families
+// together: what differs between them is told by the families of each socket and rule, and by the sets, whose networks are
+// split by family.
 type TPROXYExplanation struct {
 	// Backend is the packet filter that installs the rules.
 	Backend string `json:"backend"`
-	// Families are the address families whose traffic a rule captures or rejects, IPv4 first.
-	Families []TPROXYFamily `json:"families"`
-}
-
-// TPROXYFamily is the part of a TPROXYExplanation of one address family.
-type TPROXYFamily struct {
-	// Family is IPv4 or IPv6.
-	Family string `json:"family"`
-	// Sockets are those the packet filter redirects the traffic to.
+	// Sockets are those the packet filter redirects the traffic to; a socket has the same port in every family.
 	Sockets []TPROXYSocket `json:"sockets"`
-	// System is what the backend installs, in order.
-	System []TPROXYPart `json:"system"`
-	// Process are the rules JumpWay decides the captured flows by, in order; none when the system decides alone.
-	Process ProcessRules `json:"process"`
+	// Rules are the rules the packet filter installs, in order: the first that matches the traffic of its network decides,
+	// and the traffic none matches is let through. The traffic of JumpWay itself is let through before them.
+	Rules []TPROXYRule `json:"rules"`
+	// Sets are the sets the rules name, in the order they first name them, with their networks by family.
+	Sets []TPROXYSet `json:"sets"`
+	// Process are the rules JumpWay decides the captured flows by: one entry for every family when they are the same in
+	// each, or one for each family.
+	Process []TPROXYProcess `json:"process"`
+	// Families are the families whose traffic a rule captures or rejects, IPv4 first, with the commands the backend runs.
+	Families []TPROXYFamily `json:"families"`
 }
 
 // TPROXYSocket is the listener, or a socket of UDP, the captured traffic is redirected to.
@@ -124,10 +124,55 @@ type TPROXYSocket struct {
 	Target uint16 `json:"target,omitempty"`
 	// Port is the socket's port; those the system picks are shown as placeholders from 65001 on.
 	Port int `json:"port"`
+	// Families are the families the socket is opened for.
+	Families []string `json:"families"`
+}
+
+// TPROXYRule is a rule the packet filter installs.
+type TPROXYRule struct {
+	// Rule is the TPROXY rule it is installed for, as JumpWay reads it. The packet filter matches a rule that sniffs by its
+	// addresses and ports alone, and JumpWay then matches its protocol and domains, see TPROXYExplanation.Process.
+	Rule ProcessRule `json:"rule"`
+	// Networks are tcp, udp or both, which the rule does alike.
+	Networks []string `json:"networks"`
+	// Action is capture, which redirects the traffic to the socket of Port, pass or reject.
+	Action string `json:"action"`
+	// Port is the port of the socket of a capture rule.
+	Port int `json:"port,omitempty"`
+	// Families are the families the rule is installed for: a family whose addresses the rule has none of, or whose
+	// traffic an earlier rule decides all of, has none.
+	Families []string `json:"families"`
+	// Narrow are the destinations of a pass rule too narrow for the packet filter, IPv4 networks longer than /16 and IPv6
+	// ones longer than /48, such as single addresses of no_proxy: it matches the wide ones alone, and JumpWay lets the
+	// traffic to these through itself. A pass rule of narrow destinations alone is not installed at all.
+	Narrow []string `json:"narrow,omitempty"`
+}
+
+// TPROXYSet is a set the rules name and its networks, by family.
+type TPROXYSet struct {
+	Name string   `json:"name"`
+	IPv4 []string `json:"ipv4"`
+	IPv6 []string `json:"ipv6"`
+}
+
+// TPROXYProcess are the rules JumpWay decides the captured flows of Families by.
+type TPROXYProcess struct {
+	Families []string     `json:"families"`
+	Rules    ProcessRules `json:"rules"`
+}
+
+// TPROXYFamily is what the backend runs for the traffic of one family.
+type TPROXYFamily struct {
+	// Family is IPv4 or IPv6.
+	Family string `json:"family"`
+	// System is what the backend installs, in order.
+	System []TPROXYPart `json:"system"`
 }
 
 // TPROXYPart is one piece of what the backend installs: Text, which Command takes.
 type TPROXYPart struct {
 	Command string `json:"command"`
 	Text    string `json:"text"`
+	// Shared tells that every family runs this same part.
+	Shared bool `json:"shared,omitempty"`
 }

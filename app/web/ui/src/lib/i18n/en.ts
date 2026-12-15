@@ -149,7 +149,18 @@ export const en = {
 	explainTCPListener: 'tcp listener on port {port}',
 	explainUDPSocket: 'udp socket on port {port}',
 	explainUDPPortSocket: 'udp socket of the datagrams to port {target} on port {port}',
-	explainSystem: 'Installed in the system',
+	explainSystem: 'Installed in the packet filter',
+	explainSystemHint:
+		"Matched in order by the packet filter, for every family listed above unless a rule says otherwise; the first that matches decides. JumpWay's own traffic always passes first. A pass rule is installed with its wide networks alone, IPv4 up to /16 and IPv6 up to /48, so the packet filter stays short; JumpWay passes the narrower ones, such as single no_proxy addresses.",
+	'explainAction.redirect': 'To JumpWay :{port}',
+	explainNarrow: '{count} narrower networks are passed by JumpWay, not the packet filter',
+	explainSystemSniffs:
+		'Matched here by address and port alone; JumpWay then checks the protocol or domain',
+	explainFamilies: 'Families: {list}',
+	explainFamilyOnly: '{family} only',
+	explainNoNetworks: 'none',
+	explainCommands: 'Commands the backend runs',
+	explainShared: 'same for every family',
 	tproxyScope:
 		"For the packet filter capture the TPROXY entry installs. Fields left at this machine's defaults are not saved.",
 	tproxyBackend: 'Backend',

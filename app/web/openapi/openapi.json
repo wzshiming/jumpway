@@ -1271,7 +1271,7 @@
      },
      "tray": {
       "type": "boolean",
-      "description": "Tray tells whether JumpWay, started without a command, shows its tray; absent, it does. With false it runs\nheadless: the rules, the capture and the web UI alone. It takes effect at the next start.\n"
+      "description": "Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture\nand the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no desktop, runs headless whatever it is.\n"
      },
      "tun": {
       "allOf": [
@@ -2608,6 +2608,10 @@
    "TPROXYExplanation": {
     "required": [
      "backend",
+     "sockets",
+     "rules",
+     "sets",
+     "process",
      "families"
     ],
     "type": "object",
@@ -2621,38 +2625,49 @@
       "items": {
        "$ref": "#/components/schemas/TPROXYFamily"
       },
-      "description": "Families are the address families whose traffic a rule captures or rejects, IPv4 first.\n"
-     }
-    },
-    "description": "TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay.\n"
-   },
-   "TPROXYFamily": {
-    "required": [
-     "family",
-     "sockets",
-     "system",
-     "process"
-    ],
-    "type": "object",
-    "properties": {
-     "family": {
-      "type": "string",
-      "description": "Family is IPv4 or IPv6.\n"
+      "description": "Families are the families whose traffic a rule captures or rejects, IPv4 first, with the commands the backend runs.\n"
      },
      "process": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/ProcessRules"
-       }
-      ],
-      "description": "ProcessRules are the rules JumpWay matches the flows by in its own process, with github.com/wzshiming/netflow/rule, in\norder: the first that matches decides, and a flow none matches is let through.\nProcess are the rules JumpWay decides the captured flows by, in order; none when the system decides alone.\n"
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYProcess"
+      },
+      "description": "Process are the rules JumpWay decides the captured flows by: one entry for every family when they are the same in\neach, or one for each family.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYRule"
+      },
+      "description": "Rules are the rules the packet filter installs, in order: the first that matches the traffic of its network decides,\nand the traffic none matches is let through. The traffic of JumpWay itself is let through before them.\n"
+     },
+     "sets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TPROXYSet"
+      },
+      "description": "Sets are the sets the rules name, in the order they first name them, with their networks by family.\n"
      },
      "sockets": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/TPROXYSocket"
       },
-      "description": "Sockets are those the packet filter redirects the traffic to.\n"
+      "description": "Sockets are those the packet filter redirects the traffic to; a socket has the same port in every family.\n"
+     }
+    },
+    "description": "TPROXYExplanation is how a TPROXY capture splits its traffic between the packet filter and JumpWay, for both IP families\ntogether: what differs between them is told by the families of each socket and rule, and by the sets, whose networks are\nsplit by family.\n"
+   },
+   "TPROXYFamily": {
+    "required": [
+     "family",
+     "system"
+    ],
+    "type": "object",
+    "properties": {
+     "family": {
+      "type": "string",
+      "description": "Family is IPv4 or IPv6.\n"
      },
      "system": {
       "type": "array",
@@ -2662,7 +2677,7 @@
       "description": "System is what the backend installs, in order.\n"
      }
     },
-    "description": "TPROXYFamily is the part of a TPROXYExplanation of one address family.\n"
+    "description": "TPROXYFamily is what the backend runs for the traffic of one family.\n"
    },
    "TPROXYPart": {
     "required": [
@@ -2674,19 +2689,131 @@
      "command": {
       "type": "string"
      },
+     "shared": {
+      "type": "boolean",
+      "description": "Shared tells that every family runs this same part.\n"
+     },
      "text": {
       "type": "string"
      }
     },
     "description": "TPROXYPart is one piece of what the backend installs: Text, which Command takes.\n"
    },
-   "TPROXYSocket": {
+   "TPROXYProcess": {
     "required": [
-     "network",
-     "port"
+     "families",
+     "rules"
     ],
     "type": "object",
     "properties": {
+     "families": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "rules": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProcessRules"
+       }
+      ],
+      "description": "ProcessRules are the rules JumpWay matches the flows by in its own process, with github.com/wzshiming/netflow/rule, in\norder: the first that matches decides, and a flow none matches is let through.\n"
+     }
+    },
+    "description": "TPROXYProcess are the rules JumpWay decides the captured flows of Families by.\n"
+   },
+   "TPROXYRule": {
+    "required": [
+     "rule",
+     "networks",
+     "action",
+     "families"
+    ],
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "description": "Action is capture, which redirects the traffic to the socket of Port, pass or reject.\n"
+     },
+     "families": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Families are the families the rule is installed for: a family whose addresses the rule has none of, or whose\ntraffic an earlier rule decides all of, has none.\n"
+     },
+     "narrow": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Narrow are the destinations of a pass rule too narrow for the packet filter, IPv4 networks longer than /16 and IPv6\nones longer than /48, such as single addresses of no_proxy: it matches the wide ones alone, and JumpWay lets the\ntraffic to these through itself. A pass rule of narrow destinations alone is not installed at all.\n"
+     },
+     "networks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Networks are tcp, udp or both, which the rule does alike.\n"
+     },
+     "port": {
+      "type": "integer",
+      "description": "Port is the port of the socket of a capture rule.\n",
+      "format": "int64"
+     },
+     "rule": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProcessRule"
+       }
+      ],
+      "description": "ProcessRule is one rule JumpWay matches flows by, as it reads it.\nRule is the TPROXY rule it is installed for, as JumpWay reads it. The packet filter matches a rule that sniffs by its\naddresses and ports alone, and JumpWay then matches its protocol and domains, see TPROXYExplanation.Process.\n"
+     }
+    },
+    "description": "TPROXYRule is a rule the packet filter installs.\n"
+   },
+   "TPROXYSet": {
+    "required": [
+     "name",
+     "ipv4",
+     "ipv6"
+    ],
+    "type": "object",
+    "properties": {
+     "ipv4": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "ipv6": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "description": "TPROXYSet is a set the rules name and its networks, by family.\n"
+   },
+   "TPROXYSocket": {
+    "required": [
+     "network",
+     "port",
+     "families"
+    ],
+    "type": "object",
+    "properties": {
+     "families": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Families are the families the socket is opened for.\n"
+     },
      "network": {
       "type": "string",
       "description": "Network is tcp or udp.\n"
