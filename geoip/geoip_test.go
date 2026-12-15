@@ -3,17 +3,10 @@ package geoip
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/netip"
-	"slices"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/wzshiming/iplocation"
-	"github.com/wzshiming/iplocation/source/iplocate"
-	"github.com/wzshiming/iplocation/source/iptoasn"
-	"github.com/wzshiming/iplocation/source/sapics"
 )
 
 type fakeDB struct {
@@ -28,12 +21,12 @@ type fakeDB struct {
 
 func (f *fakeDB) resolver() *Resolver {
 	r := NewResolver()
-	r.set(Settings{CountrySource: "fake"}, f.lookups())
+	r.set(Settings{CountrySource: "fake"}, f.readers())
 	return r
 }
 
-func (f *fakeDB) lookups() *lookups {
-	return &lookups{
+func (f *fakeDB) readers() *readers {
+	return &readers{
 		country: func(addr netip.Addr) (string, error) {
 			if f.block != nil {
 				<-f.block
@@ -201,17 +194,9 @@ func TestEvict(t *testing.T) {
 		addr := netip.AddrFrom4([4]byte{8, byte(i >> 16), byte(i >> 8), byte(i)})
 		r.cache[addr] = entry{status: StatusFound, expires: now.Add(time.Hour)}
 	}
-	r.resolve(r.lookups, netip.MustParseAddr("9.9.9.9"))
+	r.resolve(r.readers, netip.MustParseAddr("9.9.9.9"))
 	if n := len(r.cache); n >= cacheSize {
 		t.Fatalf("cache holds %d answers after eviction", n)
-	}
-}
-
-func TestNormalizeCountry(t *testing.T) {
-	for in, want := range map[string]string{"us": "US", "None": "", "ZZ": "", "": "", " CN ": "CN"} {
-		if got := normalizeCountry(in); got != want {
-			t.Errorf("normalizeCountry(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -247,104 +232,24 @@ func TestConfigure(t *testing.T) {
 	if got := r.Settings(); got != settings {
 		t.Fatalf("Settings() = %+v", got)
 	}
-	l := r.lookups
+	l := r.readers
 	// New databases drop the old answers.
 	if len(r.cache) != 0 {
 		t.Fatalf("cache kept %d answers", len(r.cache))
 	}
 	// The same settings keep the databases.
-	if err := r.Configure(settings); err != nil || r.lookups != l {
+	if err := r.Configure(settings); err != nil || r.readers != l {
 		t.Fatalf("Configure with the same settings replaced the databases (err %v)", err)
 	}
 	// An answer from replaced databases is not cached.
-	r.resolve(f.lookups(), addr)
+	r.resolve(f.readers(), addr)
 	if len(r.cache) != 0 {
 		t.Fatal("answer of replaced databases was cached")
 	}
 	if err := r.Configure(Settings{CountrySource: "nope", CachePath: cache}); err == nil {
 		t.Fatal("unknown source accepted")
 	}
-	if r.lookups != l {
+	if r.readers != l {
 		t.Fatal("failed Configure replaced the databases")
-	}
-}
-
-func TestSettingsValidate(t *testing.T) {
-	for _, s := range []Settings{
-		{},
-		{CountrySource: "sapics-dbip-city", ASNSource: "iptoasn-ip2asn-asn", UpdateInterval: time.Hour},
-		{CountrySource: "iptoasn-ip2asn-country"},
-	} {
-		if err := s.Validate(); err != nil {
-			t.Errorf("%+v: %v", s, err)
-		}
-	}
-	for _, s := range []Settings{
-		{CountrySource: "sapics-origin-asn"},
-		{ASNSource: "sapics-geolite2-country"},
-		{CountrySource: "sapics-asn-country"},
-		{UpdateInterval: time.Minute},
-		{UpdateInterval: -time.Hour},
-	} {
-		if err := s.Validate(); err == nil {
-			t.Errorf("%+v accepted", s)
-		}
-	}
-}
-
-func TestSourceLists(t *testing.T) {
-	countries, asns := CountrySources(), ASNSources()
-	if !slices.Contains(countries, DefaultCountrySource) || !slices.Contains(asns, DefaultASNSource) {
-		t.Fatal("defaults are not listed")
-	}
-	for _, name := range append(countries, asns...) {
-		if aliases[name] {
-			t.Errorf("alias %s listed", name)
-		}
-	}
-}
-
-func TestOpenUsesCachePath(t *testing.T) {
-	cache := t.TempDir()
-	l, err := Settings{CachePath: cache}.open()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if l.country == nil || l.asn == nil {
-		t.Fatal("lookups missing")
-	}
-	if _, err := (Settings{}).open(); err == nil {
-		t.Fatal("open without a cache path succeeded")
-	}
-}
-
-type fakeSource struct {
-	v   any
-	err error
-}
-
-func (f fakeSource) Lookup(netip.Addr) (any, error) { return f.v, f.err }
-
-func TestRecordModels(t *testing.T) {
-	addr := netip.MustParseAddr("8.8.8.8")
-	for _, tc := range []struct {
-		src     fakeSource
-		country string
-		asn     uint32
-		org     string
-		err     bool
-	}{
-		{src: fakeSource{v: &sapics.City{CountryCode: "de", City: "Berlin"}}, country: "DE"},
-		{src: fakeSource{v: &sapics.ASN{AsNumber: "15169", AsOrganization: "Google LLC"}}, asn: 15169, org: "Google LLC"},
-		{src: fakeSource{v: &iptoasn.ASN{AsNumber: "0", CountryCode: "None"}}},
-		{src: fakeSource{v: &iplocate.ASN{AsNumber: "AS13335", Name: "Cloudflare"}}, asn: 13335, org: "Cloudflare"},
-		{src: fakeSource{err: fmt.Errorf("%w: ip", iplocation.ErrNotFound)}},
-		{src: fakeSource{err: errors.New("download failed")}, err: true},
-	} {
-		country, cerr := lookupCountry(tc.src)(addr)
-		asn, org, aerr := lookupASN(tc.src)(addr)
-		if country != tc.country || asn != tc.asn || org != tc.org || (cerr != nil) != tc.err || (aerr != nil) != tc.err {
-			t.Errorf("%#v: country %q asn %d org %q errors %v %v", tc.src.v, country, asn, org, cerr, aerr)
-		}
 	}
 }

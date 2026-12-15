@@ -11,7 +11,7 @@
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
 	import Time from '../../lib/components/ui/Time.svelte';
 	import type { RuleConnection } from '../../lib/connections';
-	import { list } from '../../lib/types';
+	import { list } from '../../lib/list';
 	import { DASH } from '../../lib/format';
 	import { t } from '../../lib/i18n.svelte';
 	import { trend } from '../../lib/trend.svelte';

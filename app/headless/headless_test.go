@@ -38,7 +38,7 @@ func TestServerServesTheRulesAndTheWebUI(test *testing.T) {
 	var status api.Status
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		status = server.Engine().Status()
+		status = server.engine.Status()
 		if status.Running && len(status.Rules) == 1 && status.Rules[0].Running {
 			break
 		}
@@ -71,7 +71,7 @@ func TestServerServesTheRulesAndTheWebUI(test *testing.T) {
 
 	server.Stop()
 	stopped = true
-	if !server.Engine().Stopped() {
+	if !server.engine.Stopped() {
 		test.Fatal("Stop left the engine running")
 	}
 	if _, err := os.Stat(filepath.Join(store.Dir(), "run.json")); !os.IsNotExist(err) {
@@ -120,12 +120,12 @@ func TestStartWaitsAfterFailuresInARow(test *testing.T) {
 		test.Fatal(err)
 	}
 	time.Sleep(200 * time.Millisecond)
-	if status := server.Engine().Status(); status.Running || len(status.Rules) != 0 {
+	if status := server.engine.Status(); status.Running || len(status.Rules) != 0 {
 		test.Fatalf("status = %+v, want nothing started during the wait", status)
 	}
 	server.Stop()
 	time.Sleep(50 * time.Millisecond)
-	if status := server.Engine().Status(); status.Running || len(status.Rules) != 0 {
+	if status := server.engine.Status(); status.Running || len(status.Rules) != 0 {
 		test.Fatalf("status after Stop = %+v", status)
 	}
 	if _, err := os.Stat(filepath.Join(store.Dir(), "run.json")); !os.IsNotExist(err) {

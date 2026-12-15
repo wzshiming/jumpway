@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
@@ -152,7 +152,7 @@ func (r *Rule) pending(network, client string) sockowner.Socket {
 
 // clientAddr is the address of the client in ctx, empty without one.
 func clientAddr(ctx context.Context) string {
-	if addr := jumpway.ClientAddr(ctx); addr != nil {
+	if addr := proxy.ClientAddr(ctx); addr != nil {
 		return addr.String()
 	}
 	return ""
@@ -160,7 +160,7 @@ func clientAddr(ctx context.Context) string {
 
 // clientNetwork is the network of the client in ctx, such as tcp or udp, empty without one.
 func clientNetwork(ctx context.Context) string {
-	if addr := jumpway.ClientAddr(ctx); addr != nil {
+	if addr := proxy.ClientAddr(ctx); addr != nil {
 		return addr.Network()
 	}
 	return ""
