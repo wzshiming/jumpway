@@ -270,18 +270,16 @@ func (*droppedListener) Addr() net.Addr {
 // primaryAddress is the address of the first running local HTTP proxy rule, or else the dialable listen address of
 // the first one.
 func (e *Engine) primaryAddress() string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
 	var fallback string
-	for _, rule := range e.rules {
-		if !rule.localProxy() {
+	for _, rule := range e.Snapshot().Rules {
+		if !rule.LocalProxy() {
 			continue
 		}
-		if rule.running {
-			return rule.address
+		if rule.Running {
+			return rule.Address
 		}
 		if fallback == "" {
-			fallback = formatAddress(rule.listenAddress)
+			fallback = formatAddress(rule.ListenAddress)
 		}
 	}
 	return fallback
@@ -289,9 +287,7 @@ func (e *Engine) primaryAddress() string {
 
 // ruleAddress is the address of the named rule when it is a local HTTP proxy, else empty.
 func (e *Engine) ruleAddress(name string) string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return localProxyAddress(e.rules, name)
+	return e.Snapshot().LocalProxyAddress(name)
 }
 
 // enabledRules is ruleInputs.enabled with the inputs as separate arguments.

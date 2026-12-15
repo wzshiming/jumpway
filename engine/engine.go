@@ -89,7 +89,7 @@ type Engine struct {
 	webUIState
 	// lastErr is why the last reload applied nothing.
 	lastErr  error
-	rules    []*ruleState
+	rules    []*Rule
 	runtimes map[string]*ruleRuntime
 	// systemProxyRule names the rule the system proxy points at, and systemProxyAddress the address it was set to.
 	systemProxyRule    string
@@ -238,49 +238,60 @@ func (e *Engine) SelectTPROXY(name string) {
 // Status is what the user interfaces show of the runtime: the web UI listener and every enabled rule.
 func (e *Engine) Status() api.Status {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	status := api.Status{
-		Address: e.webAddress,
-		Running: e.webListener != nil && e.webErr == nil,
-		Rules:   make([]api.RuleStatus, 0, len(e.rules)),
-	}
-	if e.lastErr != nil {
-		status.Error = e.lastErr.Error()
-	} else if e.webErr != nil {
-		status.Error = e.webErr.Error()
-	}
-	for _, rule := range e.rules {
-		state := api.RuleStatus{
-			Name:    rule.name,
-			Address: rule.address,
-			Tun:     rule.tun,
-			TProxy:  rule.tproxy,
-			Target:  rule.target,
-			Remote:  rule.remote,
-			Running: rule.running,
-			Attempt: rule.attempt,
-		}
-		if rule.err != nil {
-			state.Error = rule.err.Error()
-		}
-		status.Rules = append(status.Rules, state)
-	}
-	return status
+	snapshot, listening := e.snapshot(), e.webListener != nil
+	e.mu.Unlock()
+	return snapshot.status(listening)
 }
 
 // Snapshot is the state a user interface shows, copied.
 func (e *Engine) Snapshot() Snapshot {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.snapshot()
+}
+
+// snapshot is Snapshot; call it with mu held.
+func (e *Engine) snapshot() Snapshot {
 	snapshot := Snapshot{
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
 		Rules: make([]Rule, 0, len(e.rules)),
 	}
 	for _, rule := range e.rules {
-		snapshot.Rules = append(snapshot.Rules, rule.view())
+		snapshot.Rules = append(snapshot.Rules, *rule)
 	}
 	return snapshot
+}
+
+// status is the api.Status of s, whose web UI has a listener when listening is true.
+func (s Snapshot) status(listening bool) api.Status {
+	status := api.Status{
+		Address: s.WebAddress,
+		Running: listening && s.WebErr == nil,
+		Rules:   make([]api.RuleStatus, 0, len(s.Rules)),
+	}
+	if s.LastErr != nil {
+		status.Error = s.LastErr.Error()
+	} else if s.WebErr != nil {
+		status.Error = s.WebErr.Error()
+	}
+	for _, rule := range s.Rules {
+		state := api.RuleStatus{
+			Name:    rule.Name,
+			Address: rule.Address,
+			Tun:     rule.Tun,
+			TProxy:  rule.TProxy,
+			Target:  rule.Target,
+			Remote:  rule.Remote,
+			Running: rule.Running,
+			Attempt: rule.Attempt,
+		}
+		if rule.Err != nil {
+			state.Error = rule.Err.Error()
+		}
+		status.Rules = append(status.Rules, state)
+	}
+	return status
 }
 
 // WebURL is the URL of the web UI.

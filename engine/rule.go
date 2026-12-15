@@ -20,55 +20,24 @@ import (
 // done is closed once it exited.
 type ruleRuntime struct {
 	fingerprint string
-	state       *ruleState
+	state       *Rule
 	cancel      context.CancelFunc
 	done        chan struct{}
 	// capture, unless nil, is the TUN or the TPROXY capture the rule serves.
 	capture *liveCapture
 }
 
-// ruleState is what the engine knows of an enabled rule, running or not; Rule is its exported view.
-type ruleState struct {
-	name          string
-	listenAddress string
-	address       string
-	tun           string
-	// tproxy is the redirect backend while the rule's TPROXY half is up.
-	tproxy  string
-	target  string
-	remote  bool
-	virtual bool
-	http    bool
-	running bool
-	attempt int
-	err     error
-}
-
-// localProxy reports whether the rule is an HTTP proxy on this machine, usable as the system proxy.
-func (r ruleState) localProxy() bool { return r.view().LocalProxy() }
-
-// tunCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
-func (r ruleState) tunCapable() bool { return r.view().TUNCapable() }
-
-// view is the rule as a user interface shows it.
-func (r ruleState) view() Rule {
-	return Rule{
-		Name: r.name, ListenAddress: r.listenAddress, Address: r.address, Tun: r.tun, TProxy: r.tproxy, Target: r.target,
-		Remote: r.remote, Virtual: r.virtual, HTTP: r.http, Running: r.running, Attempt: r.attempt, Err: r.err,
-	}
-}
-
-// newRuleState is the state of rule before its first listen.
-func newRuleState(rule config.Rule) *ruleState {
+// newRule is the state of rule before its first listen.
+func newRule(rule config.Rule) *Rule {
 	address := rule.Listen.Address()
-	return &ruleState{
-		name:          rule.Name,
-		listenAddress: address,
-		address:       address,
-		target:        rule.Forward.Target(),
-		remote:        rule.Listen.Remote(),
-		virtual:       rule.Listen.Virtual != "",
-		http: rule.Forward.IsProxy() && slices.ContainsFunc(rule.Listen.Schemes(), func(protocol config.Protocol) bool {
+	return &Rule{
+		Name:          rule.Name,
+		ListenAddress: address,
+		Address:       address,
+		Target:        rule.Forward.Target(),
+		Remote:        rule.Listen.Remote(),
+		Virtual:       rule.Listen.Virtual != "",
+		HTTP: rule.Forward.IsProxy() && slices.ContainsFunc(rule.Listen.Schemes(), func(protocol config.Protocol) bool {
 			return protocol.Type == config.ProtocolHTTP
 		}),
 	}
@@ -76,7 +45,7 @@ func newRuleState(rule config.Rule) *ruleState {
 
 // startRule registers the runtime of rule and serves it until the root context is cancelled.
 // The returned channel yields the rule's first listen result; setup errors are delivered there too.
-func (e *Engine) startRule(rule config.Rule, state *ruleState, fingerprint string, policy rulePolicy) <-chan error {
+func (e *Engine) startRule(rule config.Rule, state *Rule, fingerprint string, policy rulePolicy) <-chan error {
 	ctx, cancel := context.WithCancel(e.root)
 	done := make(chan struct{})
 	var live *liveCapture
@@ -121,7 +90,7 @@ func (e *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 
 // ruleCapture is the TUN or TPROXY capture rule serves, by policy, or nil if it serves neither. It runs on the actions
 // worker so that replacing openTUN or runTPROXY between reloads cannot race.
-func (e *Engine) ruleCapture(rule config.Rule, state *ruleState, dialer bridge.Dialer, policy rulePolicy, live *liveCapture) func(context.Context) error {
+func (e *Engine) ruleCapture(rule config.Rule, state *Rule, dialer bridge.Dialer, policy rulePolicy, live *liveCapture) func(context.Context) error {
 	if !policy.tun && !policy.tproxy {
 		return nil
 	}
@@ -158,7 +127,7 @@ func (e *Engine) runCapture(ctx context.Context, cancel context.CancelFunc, name
 }
 
 // ruleReporter records each listen event on state, logs it, and delivers the first one to first.
-func (e *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *ruleState, first chan<- error) func(proxy.Event) {
+func (e *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *Rule, first chan<- error) func(proxy.Event) {
 	target := rule.Forward.Target()
 	var once sync.Once
 	return func(event proxy.Event) {
@@ -167,15 +136,15 @@ func (e *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *rule
 		}
 		e.mu.Lock()
 		if event.Addr != nil {
-			state.address = event.Addr.String()
-			if !state.remote {
-				state.address = formatAddress(state.address)
+			state.Address = event.Addr.String()
+			if !state.Remote {
+				state.Address = formatAddress(state.Address)
 			}
-			state.running, state.attempt, state.err = true, 0, nil
+			state.Running, state.Attempt, state.Err = true, 0, nil
 		} else {
-			state.running, state.attempt, state.err = false, event.Attempt, event.Err
+			state.Running, state.Attempt, state.Err = false, event.Attempt, event.Err
 		}
-		address := state.address
+		address := state.Address
 		e.mu.Unlock()
 		if event.Addr != nil {
 			if target == "" {

@@ -138,7 +138,7 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 
 // startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
 // capture, and returns the first listen errors they report within firstEventTimeout.
-func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy rulePolicy, tunRule, tproxyRule string) []error {
+func (e *Engine) startNewRules(enabled []config.Rule, states []*Rule, fingerprints map[string]string, policy rulePolicy, tunRule, tproxyRule string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
@@ -248,7 +248,7 @@ func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 	var stopped []*ruleRuntime
 	for name, runtime := range e.runtimes {
 		e.mu.Lock()
-		running := runtime.state.running
+		running := runtime.state.Running
 		e.mu.Unlock()
 		if fingerprint, ok := fingerprints[name]; ok && fingerprint == runtime.fingerprint && running {
 			continue
@@ -263,14 +263,14 @@ func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 }
 
 // syncRuleStates publishes the state of every enabled rule, reusing the state of runtimes that survived.
-func (e *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
-	rules := make([]*ruleState, 0, len(enabled))
+func (e *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*Rule {
+	rules := make([]*Rule, 0, len(enabled))
 	for _, rule := range enabled {
 		if runtime, ok := e.runtimes[rule.Name]; ok {
 			rules = append(rules, runtime.state)
 			continue
 		}
-		rules = append(rules, newRuleState(rule))
+		rules = append(rules, newRule(rule))
 	}
 	e.metrics.Sync(enabled, tunRule, addresses)
 	e.mu.Lock()

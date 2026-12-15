@@ -37,7 +37,7 @@ func (e *Engine) selectTPROXY(name string) { e.selectCapture(tproxyKind, name) }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.
-func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, live *liveCapture) error {
+func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, live *liveCapture) error {
 	capture := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
 	return e.serveCapture(ctx, tproxyKind, capture, &e.tproxyEscape, func(flows tunproxy.Options, hooks captureHooks) error {
 		c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
