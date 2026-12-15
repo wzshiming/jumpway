@@ -10,3 +10,6 @@ func socketPath() (string, error) { return "/var/run/jumpway-helper.sock", nil }
 
 // logDirectory is where launchd writes the service's output.
 func logDirectory() string { return "/var/log" }
+
+// crashDirectory is empty: a crash report goes to the output launchd writes.
+func crashDirectory() string { return "" }

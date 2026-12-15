@@ -130,6 +130,10 @@ func InitConfig() string {
 	return fmt.Sprintf("Init Config")
 }
 
+func CrashedLastTime() string {
+	return fmt.Sprintf("Crashed Last Time")
+}
+
 func WriteClipboard() string {
 	return fmt.Sprintf("Write Clipboard")
 }
@@ -172,4 +176,12 @@ func TPROXYUnavailable() string {
 
 func TPROXYDenied() string {
 	return fmt.Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
+}
+
+func TUNFailed() string {
+	return fmt.Sprintf("TUN failed; retrying")
+}
+
+func TPROXYFailed() string {
+	return fmt.Sprintf("TPROXY failed; retrying")
 }

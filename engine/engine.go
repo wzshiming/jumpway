@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/wzshiming/elevate"
 	"github.com/wzshiming/jumpway/config"
@@ -92,6 +94,20 @@ type Engine struct {
 	// noProxy is the no_proxy list the last reload applied.
 	noProxy    []string
 	tproxyRule string
+
+	// delayedStart is the start that StartAfterFailures put off, which Stop cancels; guarded by proxyMu.
+	delayedStart *time.Timer
+
+	// captureFailures counts the failures in a row of the capture of each rule, captureRetry is the reload that starts
+	// it again, webAttempt counts the failures in a row of the web UI and webRetry is its next listen; see recover.go.
+	// Guarded by mu.
+	captureFailures map[string]int
+	captureRetry    *time.Timer
+	webAttempt      int
+	webRetry        *time.Timer
+	// halted is set by Stop before it takes mu, so that a start under mu that comes after it sees it: a retry that
+	// was under way when Stop came then leaves nothing running.
+	halted atomic.Bool
 }
 
 type ruleRuntime struct {
@@ -431,8 +447,13 @@ func (a *Engine) Stopped() bool {
 func (a *Engine) Stop() { a.stop() }
 
 func (a *Engine) stop() {
+	a.halted.Store(true)
 	a.proxyMu.Lock()
 	a.stopped = true
+	if a.delayedStart != nil {
+		a.delayedStart.Stop()
+	}
+	a.stopRetries()
 	a.mu.Lock()
 	cancel, server := a.cancel, a.webServer
 	metricsCancel := a.metricsCancel

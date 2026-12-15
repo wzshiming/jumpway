@@ -299,6 +299,7 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 		var tun sync.WaitGroup
 		if capture != nil {
 			tun.Go(func() {
+				started := time.Now()
 				err := capture()
 				if ctx.Err() != nil {
 					return
@@ -306,8 +307,11 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 				// The TCP half ends first so that a late listen event cannot mask the failure.
 				stopTCP()
 				<-tcpDone
-				// Attempt 0: nothing retries until the entry is re-selected or the config reloaded.
-				report(jumpway.Event{Err: err, Attempt: 0})
+				// A reload starts the rule again after the delay, unless the user declined the privileges or this
+				// system cannot capture: then attempt 0, and nothing retries until the entry is re-selected or the
+				// config reloaded.
+				attempt, delay := a.retryCaptureAfter(rule.Name, err, time.Since(started))
+				report(jumpway.Event{Err: err, Attempt: attempt, Backoff: delay})
 				cancel()
 			})
 		}

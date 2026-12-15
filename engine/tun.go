@@ -141,7 +141,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 	direct := newLiveDNSDirect(plan.rules, plan.sets)
 	opts, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, policy.base)
 	if err != nil {
-		return captureError(false, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied())
+		return captureError(false, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
 	}
 	opts.Config = plan.tun
 	opts.Stack = plan.stack
@@ -180,7 +180,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 		state.tun = ""
 		a.mu.Unlock()
 	}
-	return captureError(up, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied())
+	return captureError(up, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
 }
 
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
@@ -242,9 +242,15 @@ func dnsServers(dns config.DNS) []tunproxy.DNSServer {
 }
 
 // captureError explains why a capture entry stopped: it never came up, denied privileges or not, or it failed later.
-func captureError(up bool, err, denied error, unavailable, deniedMessage string) error {
-	if !up && errors.Is(err, denied) {
+// captureError is err of a capture, after the message that tells what happened and how it goes on: denied when the user
+// declined the privileges before the capture came up, failed when it starts again by itself, see retriesCapture,
+// unavailable otherwise.
+func captureError(up bool, err, denied error, unavailable, deniedMessage, failed string) error {
+	switch {
+	case !up && errors.Is(err, denied):
 		return fmt.Errorf("%s: %w", deniedMessage, err)
+	case retriesCapture(err):
+		return fmt.Errorf("%s: %w", failed, err)
 	}
 	return fmt.Errorf("%s: %w", unavailable, err)
 }

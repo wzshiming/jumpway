@@ -10,13 +10,21 @@ import (
 	"github.com/kardianos/service"
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 )
 
 var (
 	globalDaemon = sync.OnceValues(newDaemon)
 	logDirectory string
+
+	// applyKeepAlive and removeKeepAlive have the OS service restart JumpWay after it fails or crashes.
+	applyKeepAlive  = keepalive.Apply
+	removeKeepAlive = keepalive.Remove
 )
+
+// userService tells whether the OS service is a login item of the user's session rather than a system service.
+var userService = runtime.GOOS == "darwin"
 
 // NoDesktop tells whether JumpWay runs as a system service of Linux or Windows, which has no desktop to show a tray
 // on. The service of macOS is a login item of the user's session, which has one.
@@ -24,9 +32,11 @@ func NoDesktop() bool { return runtime.GOOS != "darwin" && !service.Interactive(
 
 func serviceConfig() *service.Config {
 	option := service.KeyValue{
-		"UserService": runtime.GOOS == "darwin",
+		"UserService": userService,
 		"RunAtLoad":   true,
-		"KeepAlive":   false,
+		// keepalive replaces it after the install with a KeepAlive that restarts JumpWay only after a failure, so
+		// that a Quit from the tray stays quit.
+		"KeepAlive": false,
 	}
 	if dir, err := config.DefaultDir(); err == nil {
 		logDirectory = filepath.Join(dir, "logs")
@@ -122,6 +132,7 @@ func Install() {
 	}
 	if _, err := svc.Status(); err == nil {
 		log.Info("daemon install", "status", "already installed")
+		refresh()
 		return
 	}
 	if logDirectory != "" {
@@ -135,6 +146,39 @@ func Install() {
 		return
 	}
 	log.Info("daemon install", "status", "installed")
+	refresh()
+}
+
+// Refresh brings the restart behaviour of the OS service, when it is installed, up to date with this JumpWay, as
+// after an update from one that installed it without it or with another. It changes only what differs.
+//
+// It does so only where this process may change the service: on macOS, whose service is a login item of the user,
+// and in the system service of Linux and Windows itself, which runs as root or LocalSystem and so brings itself up
+// to date when it starts. A tray of a user beside a system service leaves it alone; `jumpway install`, run with the
+// privileges that installed the service, updates it too.
+func Refresh() {
+	if !userService && !runAsService() {
+		return
+	}
+	if _, _, err := lookup(); err != nil {
+		return
+	}
+	refresh()
+}
+
+// runAsService tells whether the OS service manager started this process.
+var runAsService = func() bool { return !service.Interactive() }
+
+func refresh() {
+	changed, err := applyKeepAlive(jumpway.AppName, userService)
+	if err != nil {
+		log.Warn("Keep the service running after a failure", "err", err,
+			"hint", "run `jumpway install` with the privileges that installed the service")
+		return
+	}
+	if changed {
+		log.Info("daemon keepalive", "status", "updated")
+	}
 }
 
 func Start() {
@@ -172,6 +216,9 @@ func Remove() {
 	if err != nil {
 		log.Info("daemon remove", "status", "not installed", "err", err)
 		return
+	}
+	if err := removeKeepAlive(jumpway.AppName); err != nil {
+		log.Warn("daemon remove", "keepalive", err)
 	}
 	if err := svc.Uninstall(); err != nil {
 		log.Error(err, "daemon remove")

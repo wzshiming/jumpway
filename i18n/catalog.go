@@ -41,19 +41,20 @@ func init() {
 var messageKeyToIndex = map[string]int{
 	"%d/%d rules running":   13,
 	"About":                 22,
-	"Alert %s":              32,
-	"Args":                  27,
-	"Connect":               29,
+	"Alert %s":              33,
+	"Args":                  28,
+	"Connect":               30,
 	"Copy Proxy Command":    14,
+	"Crashed Last Time":     26,
 	"Edit Config":           19,
 	"Init Config":           25,
 	"Launch at Startup":     18,
-	"Listen %s":             31,
+	"Listen %s":             32,
 	"No enabled local rule": 5,
 	"No rules":              12,
 	"Off":                   3,
 	"Open Config Folder":    16,
-	"Open File":             28,
+	"Open File":             29,
 	"Open Log":              17,
 	"Open Web UI":           10,
 	"Proxy Mode":            4,
@@ -68,17 +69,19 @@ var messageKeyToIndex = map[string]int{
 	"Stopped":               8,
 	"System Proxy":          0,
 	"TPROXY":                2,
-	"TPROXY denied; re-select it in the TPROXY menu or reload config to retry":      36,
-	"TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry": 35,
+	"TPROXY denied; re-select it in the TPROXY menu or reload config to retry": 37,
+	"TPROXY failed; retrying": 39,
+	"TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry": 36,
 	"TUN": 1,
-	"TUN denied; re-select it in the TUN menu or reload config to retry":      33,
-	"TUN unavailable; re-select it in the TUN menu or reload config to retry": 34,
-	"Use Proxy":       30,
+	"TUN denied; re-select it in the TUN menu or reload config to retry": 34,
+	"TUN failed; retrying": 38,
+	"TUN unavailable; re-select it in the TUN menu or reload config to retry": 35,
+	"Use Proxy":       31,
 	"Web UI":          21,
-	"Write Clipboard": 26,
+	"Write Clipboard": 27,
 }
 
-var enIndex = []uint32{ // 38 elements
+var enIndex = []uint32{ // 41 elements
 	// Entry 0 - 1F
 	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
 	0x0000001c, 0x00000027, 0x0000003d, 0x00000045,
@@ -86,27 +89,29 @@ var enIndex = []uint32{ // 38 elements
 	0x00000077, 0x00000080, 0x0000009a, 0x000000ad,
 	0x000000b6, 0x000000c9, 0x000000d2, 0x000000e4,
 	0x000000f0, 0x000000fe, 0x00000105, 0x0000010b,
-	0x00000110, 0x0000011d, 0x00000129, 0x00000139,
-	0x0000013e, 0x00000148, 0x00000150, 0x0000015a,
+	0x00000110, 0x0000011d, 0x00000129, 0x0000013b,
+	0x0000014b, 0x00000150, 0x0000015a, 0x00000162,
 	// Entry 20 - 3F
-	0x00000167, 0x00000173, 0x000001b6, 0x000001fe,
-	0x0000024c, 0x00000295,
-} // Size: 176 bytes
+	0x0000016c, 0x00000179, 0x00000185, 0x000001c8,
+	0x00000210, 0x0000025e, 0x000002a7, 0x000002bc,
+	0x000002d4,
+} // Size: 188 bytes
 
-const enData string = "" + // Size: 661 bytes
+const enData string = "" + // Size: 724 bytes
 	"\x02System Proxy\x02TUN\x02TPROXY\x02Off\x02Proxy Mode\x02No enabled loc" +
 	"al rule\x02Running\x02Retrying (%[1]d)\x02Stopped\x02Remote\x02Open Web " +
 	"UI\x02Rules\x02No rules\x02%[1]d/%[2]d rules running\x02Copy Proxy Comma" +
 	"nd\x02Settings\x02Open Config Folder\x02Open Log\x02Launch at Startup" +
 	"\x02Edit Config\x02Reload Config\x02Web UI\x02About\x02Quit\x02Redirect " +
-	"Log\x02Init Config\x02Write Clipboard\x02Args\x02Open File\x02Connect" +
-	"\x02Use Proxy\x02Listen %[1]s\x02Alert %[1]s\x02TUN denied; re-select it" +
-	" in the TUN menu or reload config to retry\x02TUN unavailable; re-select" +
-	" it in the TUN menu or reload config to retry\x02TPROXY unavailable; re-" +
-	"select it in the TPROXY menu or reload config to retry\x02TPROXY denied;" +
-	" re-select it in the TPROXY menu or reload config to retry"
+	"Log\x02Init Config\x02Crashed Last Time\x02Write Clipboard\x02Args\x02Op" +
+	"en File\x02Connect\x02Use Proxy\x02Listen %[1]s\x02Alert %[1]s\x02TUN de" +
+	"nied; re-select it in the TUN menu or reload config to retry\x02TUN unav" +
+	"ailable; re-select it in the TUN menu or reload config to retry\x02TPROX" +
+	"Y unavailable; re-select it in the TPROXY menu or reload config to retry" +
+	"\x02TPROXY denied; re-select it in the TPROXY menu or reload config to r" +
+	"etry\x02TUN failed; retrying\x02TPROXY failed; retrying"
 
-var zhIndex = []uint32{ // 38 elements
+var zhIndex = []uint32{ // 41 elements
 	// Entry 0 - 1F
 	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
 	0x0000001f, 0x0000002c, 0x00000048, 0x00000052,
@@ -115,19 +120,20 @@ var zhIndex = []uint32{ // 38 elements
 	0x000000d5, 0x000000e8, 0x000000f5, 0x00000102,
 	0x0000010f, 0x0000011c, 0x00000129, 0x00000130,
 	0x00000137, 0x00000147, 0x0000015d, 0x00000170,
-	0x00000177, 0x00000184, 0x0000018b, 0x00000198,
+	0x00000183, 0x0000018a, 0x00000197, 0x0000019e,
 	// Entry 20 - 3F
-	0x000001a5, 0x000001b2, 0x000001fe, 0x00000244,
-	0x00000290, 0x000002e2,
-} // Size: 176 bytes
+	0x000001ab, 0x000001b8, 0x000001c5, 0x00000211,
+	0x00000257, 0x000002a3, 0x000002f5, 0x0000030f,
+	0x0000032c,
+} // Size: 188 bytes
 
-const zhData string = "" + // Size: 738 bytes
+const zhData string = "" + // Size: 812 bytes
 	"\x02系统代理\x02TUN\x02TPROXY\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中\x02重试中 (%[1]" +
 	"d)\x02已停止\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运行中\x02复制代理命令" +
 	"\x02设置\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置\x02网页配置\x02关于\x02退出\x02" +
-	"重定向日志\x02初始化加载配置\x02导出到剪切板\x02参数\x02打开文件\x02连接\x02使用代理\x02监听 %[1]s\x02" +
-	"警告 %[1]s\x02TUN 授权被拒绝；在 TUN 菜单中重新选择或重载配置以重试\x02TUN 不可用；在 TUN 菜单中重新选择或重" +
-	"载配置以重试\x02TPROXY 不可用；在 TPROXY 菜单中重新选择或重载配置以重试\x02TPROXY 授权被拒绝；在 TPROXY" +
-	" 菜单中重新选择或重载配置以重试"
+	"重定向日志\x02初始化加载配置\x02上次运行崩溃\x02导出到剪切板\x02参数\x02打开文件\x02连接\x02使用代理\x02监听" +
+	" %[1]s\x02警告 %[1]s\x02TUN 授权被拒绝；在 TUN 菜单中重新选择或重载配置以重试\x02TUN 不可用；在 TUN 菜" +
+	"单中重新选择或重载配置以重试\x02TPROXY 不可用；在 TPROXY 菜单中重新选择或重载配置以重试\x02TPROXY 授权被拒绝；" +
+	"在 TPROXY 菜单中重新选择或重载配置以重试\x02TUN 出错；正在重试\x02TPROXY 出错；正在重试"
 
-	// Total table size 1751 bytes (1KiB); checksum: 4E00F394
+	// Total table size 1912 bytes (1KiB); checksum: 365CDA02

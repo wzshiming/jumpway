@@ -22,9 +22,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/kardianos/service"
 	"github.com/wzshiming/elevate"
@@ -33,7 +35,9 @@ import (
 	tunelevated "github.com/wzshiming/tun/elevated"
 
 	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/watchdog"
 )
 
 // Command is the subcommand of jumpway that manages and runs the service: `jumpway privileged-service install`,
@@ -253,6 +257,10 @@ func install(user string) error {
 	if err := svc.Install(); err != nil {
 		return fmt.Errorf("install the service: %w", err)
 	}
+	// Restart the service after it fails or crashes; without it, the helpers fall back to the privileged session.
+	if _, err := keepalive.Apply(serviceName, false); err != nil {
+		log.Warn("Keep the privileged service running after a failure", "err", err)
+	}
 	if err := svc.Start(); err != nil {
 		return fmt.Errorf("start the service: %w", err)
 	}
@@ -271,6 +279,9 @@ func remove() error {
 		return err
 	}
 	_ = svc.Stop()
+	if err := keepalive.Remove(serviceName); err != nil {
+		log.Warn("Remove the restart settings of the privileged service", "err", err)
+	}
 	if err := svc.Uninstall(); err != nil && !errors.Is(err, service.ErrNotInstalled) {
 		log.Warn("Uninstall the privileged service", "err", err)
 	}
@@ -323,29 +334,65 @@ type program struct {
 	socket string
 	cancel context.CancelFunc
 	done   chan struct{}
+	// runDir is where keepalive records whether the run ends cleanly, to back off from failures in a row.
+	runDir string
 }
 
 func (p *program) Start(service.Service) error {
-	ln, err := p.server.Listen(p.socket)
+	wait, err := keepalive.Begin(p.runDir)
 	if err != nil {
-		return err
+		log.Warn("Record the run, to back off after failures in a row", "err", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.done = cancel, make(chan struct{})
+	// Tells systemd, where it watches the service, that the service is alive, during the wait too.
+	go watchdog.Run(ctx)
+	if wait <= 0 {
+		ln, err := p.server.Listen(p.socket)
+		if err != nil {
+			cancel()
+			close(p.done)
+			return err
+		}
+		go p.serve(ctx, ln)
+		return nil
+	}
+	// The service reports that it runs at once, as Windows wants within seconds, and listens after the wait; until
+	// then JumpWay starts the helpers through the privileged session.
+	log.Warn("Wait before listening, after failures in a row", "wait", wait)
 	go func() {
-		defer close(p.done)
-		if err := p.server.Serve(ctx, ln); err != nil && !errors.Is(err, context.Canceled) {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			close(p.done)
+			return
+		}
+		ln, err := p.server.Listen(p.socket)
+		if err != nil {
 			log.Error(err, "Privileged service")
 			os.Exit(1)
 		}
+		p.serve(ctx, ln)
 	}()
 	return nil
+}
+
+// serve serves the broker on ln until ctx is done, and exits with a failure if it fails.
+func (p *program) serve(ctx context.Context, ln net.Listener) {
+	defer close(p.done)
+	if err := p.server.Serve(ctx, ln); err != nil && !errors.Is(err, context.Canceled) {
+		log.Error(err, "Privileged service")
+		os.Exit(1)
+	}
 }
 
 func (p *program) Stop(service.Service) error {
 	if p.cancel != nil {
 		p.cancel()
 		<-p.done
+	}
+	if err := keepalive.End(p.runDir); err != nil {
+		log.Warn("Record the clean exit", "err", err)
 	}
 	return nil
 }
@@ -364,9 +411,14 @@ func run(user string) error {
 		return err
 	}
 	log.DisableAlerts()
+	if dir := crashDirectory(); dir != "" {
+		log.KeepCrashes(dir)
+	}
 	p := &program{
 		server: &broker.Server{Executable: exe, Commands: helperCommands, Users: []string{user}},
 		socket: socket,
+		// The directory of the service's copy of jumpway, where only administrators can write.
+		runDir: filepath.Dir(exe),
 	}
 	svc, err := service.New(p, serviceConfig(exe, user))
 	if err != nil {

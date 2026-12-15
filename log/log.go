@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,7 +22,15 @@ var (
 	file *os.File
 )
 
-// RedirectDir creates dir and logs to a new file in it named after the current time, which it returns.
+// keepLogs is how many log files RedirectDir keeps in its directory, the new one included.
+const keepLogs = 20
+
+// logPattern matches the files RedirectDir names after the time, and no other file of the directory.
+const logPattern = "[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9].log"
+
+// RedirectDir creates dir and logs to a new file in it named after the current time, which it returns. It removes the
+// older log files but the latest, so that the files of the runs that a service manager starts again and again do not
+// pile up.
 func RedirectDir(dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
@@ -30,7 +39,20 @@ func RedirectDir(dir string) (string, error) {
 	if err := Redirect(logfile); err != nil {
 		return "", err
 	}
+	pruneLogs(dir)
 	return logfile, nil
+}
+
+// pruneLogs removes the log files in dir but the latest keepLogs, which their names sort by.
+func pruneLogs(dir string) {
+	logs, err := filepath.Glob(filepath.Join(dir, logPattern))
+	if err != nil || len(logs) <= keepLogs {
+		return
+	}
+	slices.Sort(logs)
+	for _, old := range logs[:len(logs)-keepLogs] {
+		_ = os.Remove(old)
+	}
 }
 
 // DisableAlerts keeps every later error out of desktop alerts; they are only logged.

@@ -290,7 +290,6 @@ func TestSelectTUNOpenFailureStopsRule(test *testing.T) {
 	}{
 		{name: "denied, then off", err: fmt.Errorf("tt helper: %w", tunelevated.ErrDenied), want: i18n.TUNDenied(), unwanted: i18n.TUNUnavailable(), recover: func(app *Engine) { app.selectTUN("") }, calls: 1},
 		{name: "unsupported, then reselected", err: errors.ErrUnsupported, want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *Engine) { app.selectTUN("alpha") }, selected: "alpha", calls: 2},
-		{name: "failed, then reloaded", err: errors.New("tt open failed"), want: i18n.TUNUnavailable(), unwanted: i18n.TUNDenied(), recover: func(app *Engine) { _ = app.Reload() }, selected: "alpha", calls: 2},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			port, address := ttFreePort(test)
@@ -1091,7 +1090,9 @@ func (device *ttTUNDevice) isClosed() bool {
 
 // ttTUNOpener is a fake App.openTUN recording its calls: it fails with err, or opens a ttTUNDevice named utun9.
 type ttTUNOpener struct {
-	err      error
+	err error
+	// failures, unless 0, is how many opens fail with err before they succeed.
+	failures int32
 	calls    atomic.Int32
 	mu       sync.Mutex
 	requests []tun.Config
@@ -1102,8 +1103,8 @@ func (opener *ttTUNOpener) open(ctx context.Context, cfg tun.Config) (*tun.Devic
 	opener.mu.Lock()
 	opener.requests = append(opener.requests, cfg)
 	opener.mu.Unlock()
-	opener.calls.Add(1)
-	if opener.err != nil {
+	calls := opener.calls.Add(1)
+	if opener.err != nil && (opener.failures == 0 || calls <= opener.failures) {
 		return nil, opener.err
 	}
 	device := &ttTUNDevice{name: "utun9", events: make(chan wgtun.Event), done: make(chan struct{})}

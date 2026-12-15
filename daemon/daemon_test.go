@@ -19,6 +19,7 @@ type fakeService struct {
 	installed, running bool
 	calls              []string
 	program            service.Interface
+	keepAliveErr       error
 }
 
 func (f *fakeService) Status() (service.Status, error) {
@@ -81,8 +82,26 @@ func (f *fakeService) Run() error {
 func useFake(t *testing.T, installed, running bool) *fakeService {
 	fake := &fakeService{installed: installed, running: running}
 	previous, previousLogs := globalDaemon, logDirectory
+	previousApply, previousRemove := applyKeepAlive, removeKeepAlive
 	globalDaemon, logDirectory = func() (service.Service, error) { return fake, nil }, filepath.Join(t.TempDir(), "logs")
-	t.Cleanup(func() { globalDaemon, logDirectory = previous, previousLogs })
+	applyKeepAlive = func(name string, user bool) (bool, error) {
+		if name != jumpway.AppName || user != (runtime.GOOS == "darwin") {
+			t.Errorf("keepalive.Apply(%q, %v)", name, user)
+		}
+		fake.calls = append(fake.calls, "keepalive")
+		return true, fake.keepAliveErr
+	}
+	removeKeepAlive = func(name string) error {
+		if name != jumpway.AppName {
+			t.Errorf("keepalive.Remove(%q)", name)
+		}
+		fake.calls = append(fake.calls, "unkeep")
+		return nil
+	}
+	t.Cleanup(func() {
+		globalDaemon, logDirectory = previous, previousLogs
+		applyKeepAlive, removeKeepAlive = previousApply, previousRemove
+	})
 	return fake
 }
 
@@ -133,21 +152,23 @@ func TestManagerCalls(t *testing.T) {
 		installed, running bool
 		want               []string
 	}{
-		{"install missing", Install, false, false, []string{"status", "install"}},
-		{"install stopped", Install, true, false, []string{"status"}},
-		{"install running", Install, true, true, []string{"status"}},
+		{"install missing", Install, false, false, []string{"status", "install", "keepalive"}},
+		{"install stopped", Install, true, false, []string{"status", "keepalive"}},
+		{"install running", Install, true, true, []string{"status", "keepalive"}},
+
 		{"start stopped", Start, true, false, []string{"status", "start"}},
 		{"start running", Start, true, true, []string{"status"}},
 		{"stop missing", Stop, false, false, []string{"status"}},
 		{"stop stopped", Stop, true, false, []string{"status"}},
 		{"stop running", Stop, true, true, []string{"status", "stop"}},
 		{"remove missing", Remove, false, false, []string{"status"}},
-		{"remove stopped", Remove, true, false, []string{"status", "uninstall"}},
-		{"remove running", Remove, true, true, []string{"status", "uninstall"}},
+		{"remove stopped", Remove, true, false, []string{"status", "unkeep", "uninstall"}},
+		{"remove running", Remove, true, true, []string{"status", "unkeep", "uninstall"}},
 		{"status missing", Status, false, false, []string{"status"}},
 		{"status running", Status, true, true, []string{"status"}},
-		{"run start missing", func() { Exec("start") }, false, false, []string{"status", "install", "status", "start"}},
-		{"run remove running", func() { Exec("remove") }, true, true, []string{"status", "stop", "status", "uninstall"}},
+		{"run start missing", func() { Exec("start") }, false, false, []string{"status", "install", "keepalive", "status", "start"}},
+		{"run start stopped", func() { Exec("start") }, true, false, []string{"status", "keepalive", "status", "start"}},
+		{"run remove running", func() { Exec("remove") }, true, true, []string{"status", "stop", "status", "unkeep", "uninstall"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := useFake(t, tt.installed, tt.running)
@@ -156,6 +177,45 @@ func TestManagerCalls(t *testing.T) {
 				t.Fatalf("calls = %q, want %q", fake.calls, tt.want)
 			}
 		})
+	}
+}
+
+func TestRefresh(t *testing.T) {
+	for _, tt := range []struct {
+		name                     string
+		user, service, installed bool
+		want                     []string
+	}{
+		{"login item missing", true, false, false, []string{"status"}},
+		{"login item", true, false, true, []string{"status", "keepalive"}},
+		{"system service itself", false, true, true, []string{"status", "keepalive"}},
+		{"system service missing", false, true, false, []string{"status"}},
+		{"tray beside a system service", false, false, true, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := useFake(t, tt.installed, tt.installed)
+			previousUser, previousService := userService, runAsService
+			userService, runAsService = tt.user, func() bool { return tt.service }
+			t.Cleanup(func() { userService, runAsService = previousUser, previousService })
+			// useFake checks the user service flag that Apply gets against the OS.
+			applyKeepAlive = func(string, bool) (bool, error) {
+				fake.calls = append(fake.calls, "keepalive")
+				return true, nil
+			}
+			Refresh()
+			if !reflect.DeepEqual(fake.calls, tt.want) {
+				t.Fatalf("calls = %q, want %q", fake.calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestInstallStillStartsWhenKeepAliveFails(t *testing.T) {
+	fake := useFake(t, false, false)
+	fake.keepAliveErr = errors.New("permission denied")
+	Exec("start")
+	if want := []string{"status", "install", "keepalive", "status", "start"}; !reflect.DeepEqual(fake.calls, want) {
+		t.Fatalf("calls = %q, want %q", fake.calls, want)
 	}
 }
 

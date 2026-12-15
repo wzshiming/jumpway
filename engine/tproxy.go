@@ -108,7 +108,7 @@ func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []st
 	direct := newLiveDNSDirect(cfg.Rules, cfg.Sets)
 	flows, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, &a.tproxyEscape)
 	if err != nil {
-		return captureError(false, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied())
+		return captureError(false, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
 	}
 	c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
 		Config: cfg,
@@ -142,7 +142,7 @@ func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []st
 		state.tproxy = ""
 		a.mu.Unlock()
 	}
-	return captureError(up, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied())
+	return captureError(up, err, tproxyelevated.ErrDenied, i18n.TPROXYUnavailable(), i18n.TPROXYDenied(), i18n.TPROXYFailed())
 }
 
 // dnsDirect tells the DNS servers the rules let a TCP connection to port 53 of reach, the sets they name those of sets, as

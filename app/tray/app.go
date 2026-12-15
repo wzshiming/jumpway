@@ -2,6 +2,7 @@
 package tray
 
 import (
+	"context"
 	"github.com/wzshiming/elevate"
 	"path/filepath"
 	"sync"
@@ -14,7 +15,9 @@ import (
 	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/icon"
+	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/watchdog"
 	"github.com/wzshiming/notify"
 	"github.com/wzshiming/systheme"
 )
@@ -46,27 +49,40 @@ func NewApp(store *config.Store, launcher elevate.Launcher) *App {
 	return a
 }
 
-func (a *App) Run() {
-	logfile, err := log.RedirectDir(filepath.Join(a.store.Dir(), "logs"))
+// Run shows the tray until Quit. It returns an error when JumpWay could not run, so that it exits with a failure,
+// which the OS service restarts it after, and not with the success of a Quit.
+func (a *App) Run() error {
+	logDir := filepath.Join(a.store.Dir(), "logs")
+	logfile, err := log.RedirectDir(logDir)
 	if err != nil {
 		log.Error(err, i18n.RedirectLog())
-		return
+		return err
 	}
 	a.logPath = logfile
+	log.KeepCrashes(logDir)
 	err = a.engine.Init()
 	if err != nil {
 		log.Error(err, i18n.InitConfig())
-		return
+		return err
 	}
 
 	a.engine.SetWebHandler(web.NewRuntimeHandler(a.store, a.engine, a.engine.Metrics(), a.engine.Geo()))
+	ctx, stopWatchdog := context.WithCancel(context.Background())
+	go watchdog.Run(ctx, a.engine.Probes()...)
 	a.tray = systray.New()
 	a.onReady()
 	err = a.tray.Run()
+	stopWatchdog()
 	if err != nil {
 		log.Error(err, "Unable to run systray")
 	}
 	a.engine.Stop()
+	if err == nil {
+		if err := keepalive.End(a.store.Dir()); err != nil {
+			log.Warn("Record the clean exit", "err", err)
+		}
+	}
+	return err
 }
 
 func (a *App) onReady() {
@@ -93,7 +109,7 @@ func (a *App) onReady() {
 		SetMenu(menu).
 		OnClick(a.openWebUI).
 		Show()
-	a.engine.Start()
+	a.engine.StartAfterFailures(a.store.Dir())
 }
 
 // do runs fn on the engine's actions worker so menu callbacks neither block the UI

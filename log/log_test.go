@@ -2,8 +2,10 @@ package log
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -31,5 +33,33 @@ func TestRedirectAndCloseCloseTheLogFile(t *testing.T) {
 	Info("logged to stderr after Close")
 	if err := Close(); err != nil {
 		t.Fatalf("Close without a log file = %v", err)
+	}
+}
+
+func TestRedirectDirKeepsTheLatestLogs(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(func() { _ = Close() })
+	for _, name := range []string{"2026_01_01_00_00_00.log", "2026_01_01_00_00_01.log", "crash.log", "crash_2026_01_01_00_00_00.log", "JumpWay.err.log"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range keepLogs - 1 {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("2026_01_02_00_00_%02d.log", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current, err := RedirectDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs, _ := filepath.Glob(filepath.Join(dir, logPattern))
+	if len(logs) != keepLogs || !slices.Contains(logs, current) || slices.Contains(logs, filepath.Join(dir, "2026_01_01_00_00_01.log")) {
+		t.Fatalf("logs = %q", logs)
+	}
+	for _, other := range []string{"crash.log", "crash_2026_01_01_00_00_00.log", "JumpWay.err.log"} {
+		if _, err := os.Stat(filepath.Join(dir, other)); err != nil {
+			t.Errorf("%s removed: %v", other, err)
+		}
 	}
 }

@@ -17,3 +17,6 @@ func installDir() (string, error) { return "", errUnsupported }
 func socketPath() (string, error) { return "", errUnsupported }
 
 func logDirectory() string { return "" }
+
+// crashDirectory is empty: a crash report goes to the service's output.
+func crashDirectory() string { return "" }
