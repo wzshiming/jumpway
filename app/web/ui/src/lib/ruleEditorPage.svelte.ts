@@ -2,6 +2,8 @@ import { ApiError, configsApi, errorMessage, isAborted } from './api';
 import { busy } from './busy.svelte';
 import { confirm } from './confirm';
 import { t } from './i18n.svelte';
+import { list } from './list';
+import { LatestRequest } from './loader.svelte';
 import { router } from './router.svelte';
 import { duplicateRoute, HOME_ROUTE, ruleRoute } from './routes';
 import { hostPort, virtualAddress, virtualChannels } from './rule';
@@ -17,32 +19,7 @@ import {
 } from './ruleEditor';
 import { status } from './status.svelte';
 import { toasts } from './toast.svelte';
-import { list, type Address, type Rule } from './types';
-
-// One request of a kind at a time: starting another aborts the one before, whose outcome is then stale.
-export class LatestRequest {
-	#controller: AbortController | null = null;
-
-	start() {
-		this.#controller?.abort();
-		const own = new AbortController();
-		this.#controller = own;
-		return {
-			signal: own.signal,
-			// Whether no request has started or been aborted since this one.
-			current: () => this.#controller === own,
-			// Ends this request, if it is still the latest.
-			finish: () => {
-				if (this.#controller === own) this.#controller = null;
-			}
-		};
-	}
-
-	abort() {
-		this.#controller?.abort();
-		this.#controller = null;
-	}
-}
+import type { Address, Rule } from './types';
 
 // Runs a change to the config: resolves true once it is applied, and false once it is saved but not applied, which
 // it warns about. Any other failure rejects.
