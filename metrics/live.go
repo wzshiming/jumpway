@@ -10,7 +10,7 @@ import (
 	"github.com/wzshiming/jumpway/sockowner"
 )
 
-type live struct {
+type liveConn struct {
 	id   uint64
 	rule *Rule
 	// network is the transport the connection was dialed over: tcp or udp.
@@ -33,7 +33,7 @@ type live struct {
 func (r *Registry) resolveProcesses() {
 	r.mu.RLock()
 	lookup := r.lookup
-	var pending []*live
+	var pending []*liveConn
 	if lookup != nil {
 		for _, entry := range r.live {
 			if entry.pending.Addr.IsValid() {

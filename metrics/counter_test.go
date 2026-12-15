@@ -16,8 +16,8 @@ func TestTick(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
-	hopCount := rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*dialer).count
-	idle := rule.HopWrapper(Listen)(0, "ssh://idle:22", &net.Dialer{}).(*dialer).count
+	hopCount := rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*hopDialer).count
+	idle := rule.HopWrapper(Listen)(0, "ssh://idle:22", &net.Dialer{}).(*hopDialer).count
 	targetCount := rule.target(targetKey{address: "target:443"})
 	start := time.Unix(100, 0)
 	registry.tick(start)
@@ -122,7 +122,7 @@ func TestReset(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
-	hopCount := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*dialer).count
+	hopCount := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*hopDialer).count
 	targetCount := rule.target(targetKey{address: "target:443"})
 	for _, count := range []*counter{rule.count, hopCount, targetCount} {
 		count.up.Store(20)
@@ -149,7 +149,7 @@ func TestReset(t *testing.T) {
 	if len(snapshot.Targets) != 0 || snapshot.Targets == nil || snapshot.TargetsEvicted != 0 {
 		t.Fatal("reset did not clear target state")
 	}
-	if count := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*dialer).count; count != hopCount {
+	if count := rule.HopWrapper(Forward)(0, "ssh://hop:22", &net.Dialer{}).(*hopDialer).count; count != hopCount {
 		t.Fatal("reset detached existing hop wrappers")
 	}
 	rule.count.up.Add(100)
@@ -297,7 +297,7 @@ func TestCounterLatestEvent(t *testing.T) {
 func TestCounterDialBelowClockResolution(t *testing.T) {
 	count := &counter{}
 	count.dial(0, time.Now(), nil)
-	if count.latency.Load() <= 0 || count.latencySum.Load() != count.latency.Load() {
-		t.Fatalf("zero-elapsed successful dial: latency = %d, sum = %d, want > 0 and equal", count.latency.Load(), count.latencySum.Load())
+	if count.lastLatency.Load() <= 0 || count.latencySum.Load() != count.lastLatency.Load() {
+		t.Fatalf("zero-elapsed successful dial: latency = %d, sum = %d, want > 0 and equal", count.lastLatency.Load(), count.latencySum.Load())
 	}
 }

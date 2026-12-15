@@ -100,10 +100,10 @@ func TestSnapshotTransferJSON(t *testing.T) {
 	rule := registry.Rule("rule")
 	inner, peer := net.Pipe()
 	closeOnCleanup(t, peer)
-	hopDialer := rule.HopWrapper(Forward)(0, "socks5://hop:1080", bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
+	hopWrapped := rule.HopWrapper(Forward)(0, "socks5://hop:1080", bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 		return inner, nil
 	}))
-	connected, err := rule.WrapDialer(hopDialer).DialContext(context.Background(), "tcp", "target:443")
+	connected, err := rule.WrapDialer(hopWrapped).DialContext(context.Background(), "tcp", "target:443")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +143,8 @@ func TestSnapshotTransferJSON(t *testing.T) {
 		count  *counter
 	}{
 		{name: "rule", object: full, count: rule.count},
-		{name: "hop", object: hop, count: hopDialer.(*dialer).count},
-		{name: "url", object: url, count: hopDialer.(*dialer).count},
+		{name: "hop", object: hop, count: hopWrapped.(*hopDialer).count},
+		{name: "url", object: url, count: hopWrapped.(*hopDialer).count},
 		{name: "target", object: target, count: connected.(*conn).count},
 		{name: "connection", object: connection, count: connected.(*conn).extra},
 	} {
@@ -365,8 +365,8 @@ func TestSnapshotHopAggregation(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
-	first := rule.HopWrapper(Forward)(0, "ssh://first:22", &net.Dialer{}).(*dialer).count
-	second := rule.HopWrapper(Forward)(0, "ssh://second:22", &net.Dialer{}).(*dialer).count
+	first := rule.HopWrapper(Forward)(0, "ssh://first:22", &net.Dialer{}).(*hopDialer).count
+	second := rule.HopWrapper(Forward)(0, "ssh://second:22", &net.Dialer{}).(*hopDialer).count
 	start := time.Now()
 	registry.tick(start)
 	first.dial(2*time.Millisecond, start, nil)
@@ -398,7 +398,7 @@ func TestSnapshotDuplicateRedactedURLs(t *testing.T) {
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"ssh://u:a@h:22", "ssh://u:b@h:22"}}}}}}, "", nil)
 	rule := registry.Rule("rule")
-	count := rule.HopWrapper(Forward)(0, "ssh://u:a@h:22", &net.Dialer{}).(*dialer).count
+	count := rule.HopWrapper(Forward)(0, "ssh://u:a@h:22", &net.Dialer{}).(*hopDialer).count
 	count.dial(time.Millisecond, time.Now(), nil)
 	count.total.Store(1)
 	hop := registry.Snapshot().Rules[0].Forward[0]

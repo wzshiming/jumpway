@@ -28,7 +28,7 @@ func TestHopDialer(t *testing.T) {
 	failure := errors.New("dial failed")
 	var dialErr error
 	count := &counter{}
-	wrapped := &dialer{count: count, inner: bridge.DialFunc(func(callCtx context.Context, network, address string) (net.Conn, error) {
+	wrapped := &hopDialer{count: count, inner: bridge.DialFunc(func(callCtx context.Context, network, address string) (net.Conn, error) {
 		if callCtx != ctx || network != "tcp" || address != "example.com:443" {
 			t.Fatal("dial arguments were not forwarded")
 		}
@@ -44,10 +44,10 @@ func TestHopDialer(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeOnCleanup(t, connected)
-	if count.dials.Load() != 1 || count.dialFailures.Load() != 0 || count.latency.Load() <= 0 {
+	if count.dials.Load() != 1 || count.dialFailures.Load() != 0 || count.lastLatency.Load() <= 0 {
 		t.Fatal("successful dial not measured")
 	}
-	if count.latencySum.Load() != count.latency.Load() {
+	if count.latencySum.Load() != count.lastLatency.Load() {
 		t.Fatal("successful latency not included in sum")
 	}
 	if measured, ok := connected.(*conn); !ok || measured.accepted {
@@ -56,7 +56,7 @@ func TestHopDialer(t *testing.T) {
 	if err := connected.Close(); err != nil {
 		t.Fatal(err)
 	}
-	latency := count.latency.Load()
+	latency := count.lastLatency.Load()
 	dialErr = failure
 	connected, err = wrapped.DialContext(ctx, "tcp", "example.com:443")
 	if connected != nil || !errors.Is(err, failure) {
@@ -65,7 +65,7 @@ func TestHopDialer(t *testing.T) {
 	if count.dials.Load() != 2 || count.dialFailures.Load() != 1 {
 		t.Fatal("failed attempt not counted")
 	}
-	if count.latency.Load() != latency || count.latencySum.Load() != latency {
+	if count.lastLatency.Load() != latency || count.latencySum.Load() != latency {
 		t.Fatal("failed attempt changed successful dial latency")
 	}
 	if count.active.Load() != 0 || count.total.Load() != 1 {
@@ -110,7 +110,7 @@ func TestHopDialerListen(t *testing.T) {
 				})}
 			}
 			count := &counter{}
-			var wrapped bridge.Dialer = &dialer{inner: base, count: count}
+			var wrapped bridge.Dialer = &hopDialer{inner: base, count: count}
 			config, ok := wrapped.(bridge.ListenConfig)
 			if !ok {
 				t.Fatal("hop dialer lost ListenConfig")

@@ -121,7 +121,7 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 func (d counterDescs) collect(ch chan<- prometheus.Metric, count *counter, labels ...string) {
 	count.mu.Lock()
 	dials, failures := count.dials.Load(), count.dialFailures.Load()
-	latency, latencySum := count.latency.Load(), count.latencySum.Load()
+	latency, latencySum := count.lastLatency.Load(), count.latencySum.Load()
 	lastDial := count.lastDial.Load()
 	count.mu.Unlock()
 	for _, direction := range []struct {

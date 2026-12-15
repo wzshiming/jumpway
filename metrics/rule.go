@@ -106,7 +106,7 @@ func (r *Rule) WrapConn(inner net.Conn) net.Conn {
 func (r *Rule) HopWrapper(role Role) func(index int, url string, d bridge.Dialer) bridge.Dialer {
 	return func(index int, raw string, inner bridge.Dialer) bridge.Dialer {
 		count, url := r.hopCounter(role, index, raw)
-		return &dialer{inner: inner, count: count, url: url, index: index, role: role}
+		return &hopDialer{inner: inner, count: count, url: url, index: index, role: role}
 	}
 }
 

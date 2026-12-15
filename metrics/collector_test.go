@@ -104,7 +104,7 @@ func TestCollectorTransferStats(t *testing.T) {
 	rule := registry.Rule("rule")
 	counts := []*counter{
 		rule.count,
-		rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*dialer).count,
+		rule.HopWrapper(Forward)(0, "socks5://hop:1080", &net.Dialer{}).(*hopDialer).count,
 		rule.target(targetKey{address: "target:443"}),
 	}
 	start := time.Unix(100, 0)
@@ -633,7 +633,7 @@ func collectorRegistry(t *testing.T) *Registry {
 	registry.since = start
 	registry.eachCounter(func(count *counter) {
 		if count.lastDial.Load() != 0 {
-			count.latency.Store(12345678)
+			count.lastLatency.Store(12345678)
 			count.latencySum.Store(12345678)
 			count.lastDial.Store(start.UnixNano())
 		}

@@ -12,7 +12,7 @@ import (
 	"github.com/wzshiming/jumpway"
 )
 
-type dialer struct {
+type hopDialer struct {
 	inner bridge.Dialer
 	count *counter
 	url   string
@@ -20,7 +20,7 @@ type dialer struct {
 	role  Role
 }
 
-func (d *dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (d *hopDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	started := time.Now()
 	connected, err := d.inner.DialContext(ctx, network, address)
 	now := time.Now()
@@ -36,7 +36,7 @@ func (d *dialer) DialContext(ctx context.Context, network, address string) (net.
 	return newConn(connected, d.count, false).exposed(), nil
 }
 
-func (d *dialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
+func (d *hopDialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
 	config, ok := d.inner.(bridge.ListenConfig)
 	if !ok {
 		return nil, fmt.Errorf("metrics: dialer does not support listening: %w", errors.ErrUnsupported)
@@ -82,7 +82,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	if registry.rules[d.rule.name] != d.rule {
 		return wrapped.exposed(), nil
 	}
-	entry := &live{
+	entry := &liveConn{
 		id:      registry.nextID.Add(1),
 		rule:    d.rule,
 		network: key.network,

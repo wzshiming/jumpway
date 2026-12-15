@@ -119,7 +119,7 @@ func (c *counter) snapshot() counterSnapshot {
 			Total:        c.total.Load(),
 			Dials:        c.dials.Load(),
 			DialFailures: c.dialFailures.Load(),
-			LatencyMs:    float64(c.latency.Load()) / float64(time.Millisecond),
+			LatencyMs:    float64(c.lastLatency.Load()) / float64(time.Millisecond),
 		},
 		lastDial:   c.lastDial.Load(),
 		lastActive: c.lastActive.Load(),

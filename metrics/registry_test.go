@@ -39,10 +39,10 @@ func TestRegistrySync(t *testing.T) {
 	first := registry.Rule("first")
 	first.count.total.Store(7)
 	first.count.up.Store(50)
-	forward := first.HopWrapper(Forward)(0, kept, &net.Dialer{}).(*dialer).count
+	forward := first.HopWrapper(Forward)(0, kept, &net.Dialer{}).(*hopDialer).count
 	forward.total.Store(3)
 	forward.up.Store(12)
-	listening := first.HopWrapper(Listen)(0, kept, &net.Dialer{}).(*dialer).count
+	listening := first.HopWrapper(Listen)(0, kept, &net.Dialer{}).(*hopDialer).count
 	listening.up.Store(4)
 	initial := registry.Snapshot()
 	if len(initial.Rules) != 2 || initial.Rules[0].Name != "first" || initial.Rules[1].Name != "second" {
@@ -106,7 +106,7 @@ func TestRegistryCountersMeasureFromLastTick(t *testing.T) {
 	registry.mu.Lock()
 	target := rule.target(targetKey{address: "example.com:443"})
 	registry.mu.Unlock()
-	hop := rule.HopWrapper(Forward)(0, url, &net.Dialer{}).(*dialer).count
+	hop := rule.HopWrapper(Forward)(0, url, &net.Dialer{}).(*hopDialer).count
 	counters := map[string]*counter{"rule": rule.count, "target": target, "hop": hop}
 	stats := func() map[string]Stats {
 		snapshot := registry.Snapshot().Rules[0]
@@ -162,8 +162,8 @@ func TestRegistryHopPeak(t *testing.T) {
 				registry := NewRegistry()
 				registry.Sync(rules, "", nil)
 				rule := registry.Rule("rule")
-				first := rule.HopWrapper(Role(role))(0, firstURL, &net.Dialer{}).(*dialer).count
-				second := rule.HopWrapper(Role(role))(0, test.secondURL, &net.Dialer{}).(*dialer).count
+				first := rule.HopWrapper(Role(role))(0, firstURL, &net.Dialer{}).(*hopDialer).count
+				second := rule.HopWrapper(Role(role))(0, test.secondURL, &net.Dialer{}).(*hopDialer).count
 				start := time.Unix(100, 0)
 				registry.tick(start)
 				first.addBytes(true, 100, start.Add(100*time.Millisecond).UnixNano())
@@ -306,8 +306,8 @@ func TestHopWrapperLazy(t *testing.T) {
 	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
 	rule := registry.Rule("rule")
 	const raw = "ssh://user:secret@host:22"
-	first := rule.HopWrapper(Forward)(2, raw, &net.Dialer{}).(*dialer)
-	second := rule.HopWrapper(Forward)(2, raw, &net.Dialer{}).(*dialer)
+	first := rule.HopWrapper(Forward)(2, raw, &net.Dialer{}).(*hopDialer)
+	second := rule.HopWrapper(Forward)(2, raw, &net.Dialer{}).(*hopDialer)
 	if first.count != second.count {
 		t.Fatal("same URL created separate counters")
 	}

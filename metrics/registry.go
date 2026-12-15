@@ -19,7 +19,7 @@ type Registry struct {
 	lastTick  time.Time
 	rules     map[string]*Rule
 	order     []string
-	live      map[uint64]*live
+	live      map[uint64]*liveConn
 	lookup    func(context.Context) (map[sockowner.Socket]sockowner.Process, error)
 	resolving sync.Mutex
 	hosts     hosts
@@ -31,7 +31,7 @@ func NewRegistry() *Registry {
 		since:    now,
 		lastTick: now,
 		rules:    make(map[string]*Rule),
-		live:     make(map[uint64]*live),
+		live:     make(map[uint64]*liveConn),
 		lookup:   sockowner.Owners,
 	}
 }

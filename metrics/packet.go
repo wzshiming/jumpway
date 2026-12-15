@@ -24,9 +24,9 @@ type packetConn struct {
 	closed     bool
 	count      *counter
 	generation uint64
-	// id and live are the session's live connection, absent when the rule was replaced.
-	id   uint64
-	live *counter
+	// id is the session's live connection and liveCount its counter, both absent when the rule was replaced.
+	id        uint64
+	liveCount *counter
 
 	once sync.Once
 	err  error
@@ -69,7 +69,7 @@ func (c *packetConn) open(addr net.Addr) {
 	if registry.rules[c.rule.name] != c.rule {
 		return
 	}
-	entry := &live{
+	entry := &liveConn{
 		id:            registry.nextID.Add(1),
 		rule:          c.rule,
 		network:       "udp",
@@ -85,7 +85,7 @@ func (c *packetConn) open(addr net.Addr) {
 		conn:          c,
 	}
 	registry.live[entry.id] = entry
-	c.id, c.live = entry.id, entry.count
+	c.id, c.liveCount = entry.id, entry.count
 }
 
 func (c *packetConn) record(size int, up bool) {
@@ -93,15 +93,15 @@ func (c *packetConn) record(size int, up bool) {
 		return
 	}
 	c.mu.Lock()
-	count, live := c.count, c.live
+	count, liveCount := c.count, c.liveCount
 	c.mu.Unlock()
 	if count == nil {
 		return
 	}
 	now := time.Now().UnixNano()
 	count.addBytes(up, int64(size), now)
-	if live != nil {
-		live.addBytes(up, int64(size), now)
+	if liveCount != nil {
+		liveCount.addBytes(up, int64(size), now)
 	}
 }
 
@@ -118,7 +118,7 @@ func (c *packetConn) Close() error {
 		registry.mu.Lock()
 		defer registry.mu.Unlock()
 		c.count.close(c.generation)
-		if c.live != nil {
+		if c.liveCount != nil {
 			delete(registry.live, c.id)
 		}
 	})
