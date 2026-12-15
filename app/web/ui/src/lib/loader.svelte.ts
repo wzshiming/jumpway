@@ -17,7 +17,7 @@ export interface Loader<T> {
 // still current may store a result, an error or clear `loading`. `onLoad` sees each result first,
 // for callers that copy it into state of their own.
 export function createLoader<T>(
-	fetch: (signal: AbortSignal) => Promise<T>,
+	run: (signal: AbortSignal) => Promise<T>,
 	onLoad?: (value: T) => void
 ): Loader<T> {
 	let loading = $state(false);
@@ -41,7 +41,7 @@ export function createLoader<T>(
 			controller = own;
 			loading = true;
 			error = null;
-			fetch(own.signal)
+			run(own.signal)
 				.then(
 					(result) => {
 						if (controller !== own) return;
