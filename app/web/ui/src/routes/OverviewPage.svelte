@@ -2,9 +2,7 @@
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import IconPlus from '~icons/lucide/plus';
-	import { errorMessage } from '../lib/api';
-	import Banner from '../lib/components/ui/Banner.svelte';
-	import Button from '../lib/components/ui/Button.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { NEW_RULE_ROUTE } from '../lib/routes';
@@ -67,9 +65,7 @@
 <!-- @container: the grid fills 18rem columns into the width beside the sidebar, not the viewport. -->
 <section class="@container pt-5" aria-label={t('rules')} aria-busy={ruleList.loading}>
 	{#if ruleList.error}
-		<Banner kind="error" title={errorMessage(ruleList.error)} message={null}>
-			<Button variant="secondary" onclick={ruleList.load}>{t('retry')}</Button>
-		</Banner>
+		<ErrorBanner error={ruleList.error} onretry={ruleList.load} />
 	{:else}
 		{#if !rules}
 			<span class="sr-only">{t('loading')}</span>
