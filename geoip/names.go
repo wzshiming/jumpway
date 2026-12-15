@@ -30,6 +30,37 @@ const (
 // ErrNamesDisabled is returned by ResolveHost while resolving names is turned off.
 var ErrNamesDisabled = errors.New("geoip: resolving host names is disabled")
 
+// nameCache holds the resolved host names and reverse DNS answers, and the resolutions in flight.
+type nameCache struct {
+	// queryHost and queryAddr ask DNS; tests replace them before use.
+	queryHost func(ctx context.Context, host string) ([]netip.Addr, error)
+	queryAddr func(ctx context.Context, addr netip.Addr) ([]string, error)
+
+	names map[string]nameEntry
+	// byAddr lists the names in names that resolved to each address.
+	byAddr      map[netip.Addr][]string
+	ptr         map[netip.Addr]ptrEntry
+	ptrPending  map[netip.Addr]bool
+	proxyHosts  map[string]bool
+	namePending map[string]bool
+	nameSem     chan struct{}
+	// nameGen counts clearNames calls, so resolutions started before one are discarded.
+	nameGen uint64
+}
+
+func newNameCache() nameCache {
+	return nameCache{
+		queryHost:   systemQueryHost,
+		queryAddr:   systemQueryAddr,
+		names:       make(map[string]nameEntry),
+		byAddr:      make(map[netip.Addr][]string),
+		ptr:         make(map[netip.Addr]ptrEntry),
+		ptrPending:  make(map[netip.Addr]bool),
+		namePending: make(map[string]bool),
+		nameSem:     make(chan struct{}, nameWorkers),
+	}
+}
+
 type nameEntry struct {
 	addrs   []netip.Addr
 	status  Status
@@ -259,12 +290,12 @@ func (r *Resolver) resolveAddr(gen uint64, addr netip.Addr) {
 	r.ptr[addr] = ptrEntry{names: names, expires: now.Add(ttl)}
 }
 
-// clearNames forgets resolved names; resolutions in flight are discarded. Call with r.mu held.
-func (r *Resolver) clearNames() {
-	r.nameGen++
-	clear(r.names)
-	clear(r.namePending)
-	clear(r.byAddr)
-	clear(r.ptr)
-	clear(r.ptrPending)
+// clearNames forgets resolved names; resolutions in flight are discarded. Call with Resolver.mu held.
+func (c *nameCache) clearNames() {
+	c.nameGen++
+	clear(c.names)
+	clear(c.namePending)
+	clear(c.byAddr)
+	clear(c.ptr)
+	clear(c.ptrPending)
 }
