@@ -33,8 +33,8 @@ const (
 	Failures = 4
 )
 
-// watchdog is Run with its timing and its ends replaceable in tests.
-type watchdog struct {
+// monitor is Run with its timing and its ends replaceable in tests.
+type monitor struct {
 	interval, timeout time.Duration
 	failures          int
 	// hung ends the process that a probe found hung, after it failed failures checks in a row.
@@ -46,13 +46,13 @@ type watchdog struct {
 // Run checks the probes every Interval until ctx is done. When a probe fails Failures times in a row, it panics with the
 // stacks of every goroutine. With no probes, it only tells the service manager that the process is alive.
 func Run(ctx context.Context, probes ...Probe) {
-	w := watchdog{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung, alive: notifyAlive}
-	w.run(ctx, probes)
+	m := monitor{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung, alive: notifyAlive}
+	m.run(ctx, probes)
 }
 
-func (w watchdog) run(ctx context.Context, probes []Probe) {
-	w.alive()
-	ticker := time.NewTicker(w.interval)
+func (m monitor) run(ctx context.Context, probes []Probe) {
+	m.alive()
+	ticker := time.NewTicker(m.interval)
 	defer ticker.Stop()
 	failed := make([]int, len(probes))
 	for {
@@ -64,7 +64,7 @@ func (w watchdog) run(ctx context.Context, probes []Probe) {
 		results := make([]chan error, len(probes))
 		for i, probe := range probes {
 			results[i] = make(chan error, 1)
-			go func() { results[i] <- check(ctx, probe, w.timeout) }()
+			go func() { results[i] <- check(ctx, probe, m.timeout) }()
 		}
 		healthy := true
 		for i, probe := range probes {
@@ -78,14 +78,14 @@ func (w watchdog) run(ctx context.Context, probes []Probe) {
 			}
 			healthy = false
 			failed[i]++
-			log.Warn("Watchdog check failed", "probe", probe.Name, "failures", failed[i], "of", w.failures, "err", err)
-			if failed[i] >= w.failures {
-				w.hung(probe.Name, failed[i], err)
+			log.Warn("Watchdog check failed", "probe", probe.Name, "failures", failed[i], "of", m.failures, "err", err)
+			if failed[i] >= m.failures {
+				m.hung(probe.Name, failed[i], err)
 				return
 			}
 		}
 		if healthy {
-			w.alive()
+			m.alive()
 		}
 	}
 }

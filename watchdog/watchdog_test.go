@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// recorder is a watchdog whose ends record what they are told.
+// recorder is a monitor whose ends record what they are told.
 type recorder struct {
 	mu     sync.Mutex
 	alive  int
@@ -17,9 +17,9 @@ type recorder struct {
 	hung   chan struct{}
 }
 
-func newWatchdog(r *recorder) watchdog {
+func newMonitor(r *recorder) monitor {
 	r.hung = make(chan struct{})
-	return watchdog{
+	return monitor{
 		interval: time.Millisecond,
 		timeout:  20 * time.Millisecond,
 		failures: 3,
@@ -45,12 +45,12 @@ func (r *recorder) aliveCount() int {
 
 func TestRunEndsAProcessThatStaysWithoutAnswer(t *testing.T) {
 	r := &recorder{}
-	w := newWatchdog(r)
+	m := newMonitor(r)
 	stuck := make(chan struct{})
 	t.Cleanup(func() { close(stuck) })
 	done := make(chan struct{})
 	go func() {
-		w.run(context.Background(), []Probe{
+		m.run(context.Background(), []Probe{
 			{Name: "fine", Check: func(context.Context) error { return nil }},
 			// Ignores its context, as a deadlocked part would.
 			{Name: "worker", Check: func(context.Context) error { <-stuck; return nil }},
@@ -70,13 +70,13 @@ func TestRunEndsAProcessThatStaysWithoutAnswer(t *testing.T) {
 
 func TestRunForgivesFailuresThatDoNotLast(t *testing.T) {
 	r := &recorder{}
-	w := newWatchdog(r)
+	m := newMonitor(r)
 	var mu sync.Mutex
 	calls := 0
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		w.run(ctx, []Probe{{Name: "web", Check: func(context.Context) error {
+		m.run(ctx, []Probe{{Name: "web", Check: func(context.Context) error {
 			mu.Lock()
 			defer mu.Unlock()
 			calls++
@@ -106,12 +106,12 @@ func TestRunForgivesFailuresThatDoNotLast(t *testing.T) {
 
 func TestRunStopsWithItsContext(t *testing.T) {
 	r := &recorder{}
-	w := newWatchdog(r)
+	m := newMonitor(r)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		// Fails always; a stop must not be taken for a hang.
-		w.run(ctx, []Probe{{Name: "web", Check: func(ctx context.Context) error {
+		m.run(ctx, []Probe{{Name: "web", Check: func(ctx context.Context) error {
 			<-ctx.Done()
 			return ctx.Err()
 		}}})
@@ -132,11 +132,11 @@ func TestRunStopsWithItsContext(t *testing.T) {
 
 func TestRunWithoutProbesTellsItIsAlive(t *testing.T) {
 	r := &recorder{}
-	w := newWatchdog(r)
+	m := newMonitor(r)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		w.run(ctx, nil)
+		m.run(ctx, nil)
 		close(done)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
