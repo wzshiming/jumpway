@@ -1350,7 +1350,8 @@
        {
         "$ref": "#/components/schemas/NoProxy.1"
        }
-      ]
+      ],
+      "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
      },
      "privileged_service": {
       "type": "boolean",
@@ -1399,7 +1400,7 @@
       "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
      }
     },
-    "description": "Config is the content of config.yaml.\n"
+    "description": "Config is the whole configuration, as config.yaml holds it.\n"
    },
    "Connection": {
     "required": [
@@ -1755,7 +1756,8 @@
       "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
      },
      "disabled": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Disabled turns IP location off: no database is downloaded or used.\n"
      },
      "download_rule": {
       "type": "string",
@@ -1788,7 +1790,8 @@
       "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
      },
      "disabled": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Disabled turns IP location off: no database is downloaded or used.\n"
      },
      "download_rule": {
       "type": "string",
@@ -1956,7 +1959,8 @@
        "type": "string"
       }
      }
-    }
+    },
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
    },
    "NoProxy.1": {
     "required": [
@@ -1984,7 +1988,8 @@
        "type": "string"
       }
      }
-    }
+    },
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
    },
    "Node": {
     "required": [
