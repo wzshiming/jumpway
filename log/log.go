@@ -17,6 +17,8 @@ var (
 	mut    sync.RWMutex
 	// noAlerts keeps errors out of desktop alerts, as a service with no desktop must.
 	noAlerts bool
+	// file is the file Redirect logs to, nil while logging to stderr.
+	file *os.File
 )
 
 // RedirectDir creates dir and logs to a new file in it named after the current time, which it returns.
@@ -47,8 +49,26 @@ func Redirect(logfile string) error {
 	mut.Lock()
 	defer mut.Unlock()
 
+	if file != nil {
+		file.Close()
+	}
+	file = f
 	logger = slog.New(slog.NewTextHandler(f, nil))
 	return nil
+}
+
+// Close closes the file Redirect logs to, if any, and logs to stderr again.
+func Close() error {
+	mut.Lock()
+	defer mut.Unlock()
+
+	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if file == nil {
+		return nil
+	}
+	err := file.Close()
+	file = nil
+	return err
 }
 
 func Error(err error, msg string, keysAndValues ...interface{}) {

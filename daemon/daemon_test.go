@@ -171,7 +171,7 @@ func TestNewDaemonOnDemand(t *testing.T) {
 		Name:        jumpway.AppName,
 		DisplayName: jumpway.AppName,
 		Description: jumpway.AppDescription,
-		Arguments:   serviceArguments(runtime.GOOS),
+		Arguments:   []string{HeadlessCommand},
 		Option: service.KeyValue{
 			"UserService":  runtime.GOOS == "darwin",
 			"RunAtLoad":    true,
@@ -198,18 +198,6 @@ func TestNoServiceSystem(t *testing.T) {
 	}
 	if _, err := globalDaemon(); !errors.Is(err, service.ErrNoServiceSystemDetected) {
 		t.Fatalf("initialization error = %v", err)
-	}
-}
-
-func TestServiceArguments(t *testing.T) {
-	for goos, want := range map[string][]string{
-		"darwin":  nil,
-		"linux":   {HeadlessCommand},
-		"windows": {HeadlessCommand},
-	} {
-		if got := serviceArguments(goos); !reflect.DeepEqual(got, want) {
-			t.Fatalf("service arguments on %s = %q, want %q", goos, got, want)
-		}
 	}
 }
 

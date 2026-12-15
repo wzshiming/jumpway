@@ -51,8 +51,11 @@ func (s *Server) Start() error {
 	return nil
 }
 
-// Stop stops the rules, the capture and the web UI, and waits for the rules to exit.
+// Stop stops the rules, the capture and the web UI, waits for the rules to exit, and closes the log file.
 func (s *Server) Stop() {
 	s.engine.Stop()
 	s.engine.Wait()
+	if s.logDir != "" {
+		log.Close()
+	}
 }

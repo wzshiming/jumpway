@@ -21,14 +21,9 @@ var (
 // HeadlessCommand is the command line argument that runs JumpWay without a tray: the runtime and its web UI.
 const HeadlessCommand = "headless"
 
-// serviceArguments are the arguments the OS service runs JumpWay with: headless, but on macOS, where it is a login item
-// of the user's desktop session and runs the tray.
-func serviceArguments(goos string) []string {
-	if goos == "darwin" {
-		return nil
-	}
-	return []string{HeadlessCommand}
-}
+// serviceArguments are the arguments the OS service runs JumpWay with, on every system: headless, the runtime and its
+// web UI without a tray.
+var serviceArguments = []string{HeadlessCommand}
 
 func serviceConfig() *service.Config {
 	option := service.KeyValue{
@@ -44,7 +39,7 @@ func serviceConfig() *service.Config {
 		Name:        jumpway.AppName,
 		DisplayName: jumpway.AppName,
 		Description: jumpway.AppDescription,
-		Arguments:   serviceArguments(runtime.GOOS),
+		Arguments:   serviceArguments,
 		Option:      option,
 	}
 }
