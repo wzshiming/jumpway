@@ -1813,7 +1813,7 @@ test('a hop URL without a scheme, or an added hop left blank, is marked inline a
 	});
 });
 
-test.describe('screenshots', () => {
+test.describe('screenshots', { tag: '@screenshots' }, () => {
 	for (const [viewport, label] of [
 		[{ width: 1280, height: 800 }, 'desktop'],
 		[{ width: 375, height: 812 }, 'mobile']

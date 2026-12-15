@@ -1909,7 +1909,7 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	await expect(connectionRows(page).nth(0).locator('svg[data-sparkline]')).toBeVisible();
 });
 
-test.describe('screenshots', () => {
+test.describe('screenshots', { tag: '@screenshots' }, () => {
 	// #main scrolls on its own, so a shot covers the viewport; `scroll` moves #main first to show
 	// the lower part of an expanded item.
 	const shoot = async (page: Page, name: string, scroll = 0) => {

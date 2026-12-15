@@ -1144,7 +1144,7 @@ test('YAML: a 400 keeps the text dirty; "saved, but" cleans it with a warning; a
 	expect(api.raw.yaml).toBe('rules: []\n');
 });
 
-test.describe('screenshots', () => {
+test.describe('screenshots', { tag: '@screenshots' }, () => {
 	const shoot = async (page: Page, name: string) => {
 		const path = test.info().outputPath(name + '.png');
 		await page.screenshot({ path, fullPage: true, animations: 'disabled' });

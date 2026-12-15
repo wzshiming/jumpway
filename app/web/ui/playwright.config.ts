@@ -7,6 +7,8 @@ const realURL = process.env.JUMPWAY_URL;
 
 export default defineConfig({
 	testDir: 'e2e',
+	// Every test mocks its own API on its own page, so the tests of one file run in parallel too.
+	fullyParallel: true,
 	webServer: realURL
 		? undefined
 		: {
