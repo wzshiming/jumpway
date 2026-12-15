@@ -18,7 +18,9 @@ import (
 	"github.com/wzshiming/sshproxy"
 )
 
-// Attribute statistics to each client instead of anyproxy's shared server context.
+// init replaces anyproxy's own server for each of these schemes, process-wide, so that every anyproxy listener in
+// the program serves each connection with a context carrying its client's address, see clientContext; statistics
+// are attributed to each client instead of anyproxy's shared server context.
 func init() {
 	anyproxy.Register("http", newHTTPServeConn)
 	anyproxy.Register("socks5", newSOCKS5ServeConn)
@@ -59,7 +61,7 @@ func newHTTPServeConn(ctx context.Context, scheme, address string, conf *anyprox
 	return serveConnFunc(func(conn net.Conn) {
 		// httpproxy serves each connection itself now; a copy per connection carries the client's address.
 		server := server.Server
-		server.Context = WithClientAddr(ctx, conn.RemoteAddr())
+		server.Context = clientContext(ctx, conn)
 		server.ServeConn(conn)
 	}), httpPatterns, nil
 }
@@ -74,7 +76,7 @@ func newSOCKS5ServeConn(ctx context.Context, scheme, address string, conf *anypr
 	return serveConnFunc(func(conn net.Conn) {
 		// SOCKS servers embed a mutex, so the template is never copied whole.
 		server := socks5.Server{
-			Context:                   WithClientAddr(ctx, conn.RemoteAddr()),
+			Context:                   clientContext(ctx, conn),
 			Authentication:            template.Authentication,
 			ProxyDial:                 template.ProxyDial,
 			ProxyListen:               template.ProxyListen,
@@ -120,7 +122,7 @@ func newSOCKS4ServeConn(ctx context.Context, scheme, address string, conf *anypr
 	template := host.(*socks4.SimpleServer)
 	return serveConnFunc(func(conn net.Conn) {
 		server := socks4.Server{
-			Context:                 WithClientAddr(ctx, conn.RemoteAddr()),
+			Context:                 clientContext(ctx, conn),
 			Authentication:          template.Authentication,
 			ProxyDial:               template.ProxyDial,
 			ProxyListenBind:         template.ProxyListenBind,
@@ -144,7 +146,7 @@ func newSSHServeConn(ctx context.Context, scheme, address string, conf *anyproxy
 		// A Server of its own per connection, for the client's address in its Context; the template's state,
 		// a lock and the connections it serves, is not copied.
 		server := sshproxy.Server{
-			Context:           WithClientAddr(ctx, conn.RemoteAddr()),
+			Context:           clientContext(ctx, conn),
 			ServerConfig:      template.ServerConfig,
 			Logger:            template.Logger,
 			ProxyDial:         template.ProxyDial,
@@ -175,7 +177,7 @@ func newShadowsocksServeConn(ctx context.Context, scheme, address string, conf *
 	template := host.(*shadowsocks.SimpleServer)
 	return serveConnFunc(func(conn net.Conn) {
 		server := template.Server
-		server.Context = WithClientAddr(ctx, conn.RemoteAddr())
+		server.Context = clientContext(ctx, conn)
 		server.ServeConn(conn)
 	}), patterns, nil
 }
