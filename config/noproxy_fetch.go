@@ -15,7 +15,7 @@ import (
 )
 
 // openSource opens a from_file source of no_proxy: an http(s) URL, downloaded through a cache under configDir,
-// or a local file, where a leading "~" is the home directory and a leading "." is configDir.
+// or a local file, whose leading "~" is replaced by the home directory and leading "." by configDir.
 func openSource(configDir, filePath string) (io.ReadCloser, error) {
 	u, err := url.Parse(filePath)
 	if err != nil {
@@ -68,7 +68,7 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 // The default httpcache host/path key, kept so existing caches stay valid.
 var cacheKeyer = httpcache.JointKeyer(httpcache.HostKeyer(), httpcache.PathKeyer())
 
-// httpCli downloads the no_proxy sources, with short timeouts so a dead server does not hold up the list.
+// httpCli downloads the no_proxy sources; it bounds the dial and the TLS handshake, not the response.
 var httpCli = &http.Client{
 	Transport: &http.Transport{
 		DialContext: (&net.Dialer{
