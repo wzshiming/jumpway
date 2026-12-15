@@ -1227,6 +1227,27 @@ test.describe('screenshots', { tag: '@screenshots' }, () => {
 	});
 });
 
+test('TUN and TPROXY: with one IP family kept, the previews say the other is refused', async ({
+	page,
+	api
+}) => {
+	api.ip = { disable_ipv6: true };
+	await page.goto('/#/settings');
+	await showSection(page, 'tun');
+	const tun = page.getByRole('region', { name: 'Generated routes' });
+	await tun.getByRole('button', { name: 'Explain' }).click();
+	await expect(tun.locator('[data-explain-family-refused]')).toHaveText(
+		'Before any rule, JumpWay refuses every captured IPv6 connection and UDP flow at once, all but DNS (port 53), as the IP settings keep IPv4 alone; DNS answers lose the IPv6 addresses.'
+	);
+	await showSection(page, 'tproxy');
+	const tproxy = page.getByRole('region', { name: 'Generated system rules' });
+	await tproxy.getByRole('button', { name: 'Explain' }).click();
+	await expect(tproxy.locator('[data-explain-family-refused="ipv4"]')).toContainText(
+		'refuses every captured IPv6 connection'
+	);
+	expect(writes(api)).toEqual([]);
+});
+
 test('TUN and TPROXY: the routes and system rules the draft generates are explained without saving it', async ({
 	page,
 	api,

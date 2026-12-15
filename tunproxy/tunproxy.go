@@ -70,11 +70,13 @@ type Options struct {
 	UDPIdle time.Duration
 	// DNS configures the flows to port 53, over UDP and TCP.
 	DNS DNS
-	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, unless DNS.AsUDP, are answered
-	// without IPv4 addresses, and the flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, over DNS over TCP or, with
+	// DNS.AsUDP, as the datagrams and TCP messages from port 53 they pass through, come without
+	// IPv4 addresses, and the flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
 	NoIPv4 bool
-	// NoIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, unless DNS.AsUDP, are answered
-	// without IPv6 addresses, and the flows to IPv6 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	// NoIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, over DNS over TCP or, with
+	// DNS.AsUDP, as the datagrams and TCP messages from port 53 they pass through, come without
+	// IPv6 addresses, and the flows to IPv6 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
 	NoIPv6 bool
 	// WrapConn, unless nil, wraps the conn of every flow a handler accepts.
 	WrapConn func(net.Conn) net.Conn
@@ -227,15 +229,25 @@ func Handler(opts Options) netflow.Handler {
 	}
 	m.Handle("udp", "", handler)
 	var served netflow.Handler = m
-	if opts.WrapConn != nil || opts.DNSReply != nil {
+	// In udp mode the DNS replies pass through as any other datagram or stream, so the addresses of a family left out
+	// are taken out of them on their way to the client, as the dns.Handler of DNS over TCP does.
+	var filter func([]byte) []byte
+	if opts.DNS.AsUDP {
+		filter = familyFilter(opts.NoIPv4, opts.NoIPv6)
+	}
+	if opts.WrapConn != nil || opts.DNSReply != nil || filter != nil {
 		served = netflow.WrapConnHandler(m, func(f netflow.Flow, conn net.Conn) net.Conn {
 			if opts.WrapConn != nil {
 				conn = opts.WrapConn(conn)
 			}
 			if opts.DNSReply != nil && f.Network() == "udp" {
 				if packet, ok := conn.(net.PacketConn); ok {
-					return dnsReplyConn{Conn: conn, packet: packet, reply: opts.DNSReply}
+					conn = dnsReplyConn{Conn: conn, packet: packet, reply: opts.DNSReply}
 				}
+			}
+			// Outermost, so that DNSReply sees the replies as the client gets them.
+			if filter != nil {
+				conn = filterDNSReplies(f, conn, filter)
 			}
 			return conn
 		})

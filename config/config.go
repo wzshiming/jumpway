@@ -181,11 +181,11 @@ type DNS struct {
 
 // IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.
 type IP struct {
-	// DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS queries, in dns mode tcp, are answered
+	// DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in either dns mode, come
 	// without IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured
 	// connections and datagrams to IPv4 addresses, but those to port 53, are refused at once.
 	DisableIPv4 bool `yaml:"disable_ipv4,omitempty" json:"disable_ipv4,omitempty"`
-	// DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS queries, in dns mode tcp, are answered
+	// DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in either dns mode, come
 	// without IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the
 	// captured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.
 	DisableIPv6 bool `yaml:"disable_ipv6,omitempty" json:"disable_ipv6,omitempty"`

@@ -33,13 +33,13 @@ func Validate(conf *Config) error {
 	if err := validateUDP("udp", conf.UDP); err != nil {
 		return err
 	}
-	if err := validateDNS("dns", conf.DNS); err != nil {
+	if err := validateDNS("dns", conf.DNS, conf.IP); err != nil {
 		return err
 	}
 	if err := validateIP("ip", conf.IP); err != nil {
 		return err
 	}
-	if err := validateTUN("tun", conf.TUN); err != nil {
+	if err := validateTUN("tun", conf.TUN, conf.IP); err != nil {
 		return err
 	}
 	if err := validateTPROXY("tproxy", conf.TPROXY); err != nil {
@@ -222,8 +222,24 @@ func validateIP(prefix string, ip IP) error {
 	return nil
 }
 
-// validateDNS checks the global dns settings.
-func validateDNS(prefix string, dns DNS) error {
+// disabled reports whether ip leaves out the family of addr, and the setting that does.
+func (ip IP) disabled(addr netip.Addr) (string, bool) {
+	if addr.Unmap().Is4() {
+		return "ip.disable_ipv4", ip.DisableIPv4
+	}
+	return "ip.disable_ipv6", ip.DisableIPv6
+}
+
+// familyName is IPv4 or IPv6, the family of addr.
+func familyName(addr netip.Addr) string {
+	if addr.Unmap().Is4() {
+		return "IPv4"
+	}
+	return "IPv6"
+}
+
+// validateDNS checks the global dns settings, whose server, an IP, is of a family ip keeps.
+func validateDNS(prefix string, dns DNS, ip IP) error {
 	switch dns.Mode {
 	case "", DNSModeTCP:
 	case DNSModeUDP:
@@ -249,6 +265,11 @@ func validateDNS(prefix string, dns DNS) error {
 	if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
 		return fmt.Errorf("%s.server %q port must be a number from 1 to 65535", prefix, dns.Server)
 	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		if setting, off := ip.disabled(addr); off {
+			return fmt.Errorf("%s.server %q is an %s address, the family %s leaves out", prefix, dns.Server, familyName(addr), setting)
+		}
+	}
 	return nil
 }
 
@@ -273,14 +294,16 @@ func validateWay(prefix string, way []bridgeconfig.Node) error {
 	return nil
 }
 
-// validateTUN checks the global tun settings.
-func validateTUN(prefix string, tun TUN) error {
+// validateTUN checks the global tun settings: an address of a family ip keeps, and for the mixed stack one with a peer, is among them.
+func validateTUN(prefix string, tun TUN, ip IP) error {
 	if strings.TrimSpace(tun.Name) != tun.Name || strings.ContainsAny(tun.Name, "/\\") {
 		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
 	}
 	var families [2]bool
-	// peered tells whether an address's subnet holds another usable address, a peer the mixed stack needs.
-	peered := len(tun.Addresses) == 0
+	// kept tells whether an address is of a family ip keeps, and peered whether such an address's subnet holds another
+	// usable address, a peer the mixed stack needs; the default addresses are of both families, each with a peer.
+	kept := len(tun.Addresses) == 0
+	peered := kept
 	for index, address := range tun.Addresses {
 		prefixed, err := netip.ParsePrefix(address)
 		if err != nil || prefixed.Addr().Zone() != "" {
@@ -294,9 +317,20 @@ func validateTUN(prefix string, tun TUN) error {
 			return fmt.Errorf("%s.addresses[%d] %q is the second address of its family, one per family is allowed", prefix, index, address)
 		}
 		families[family] = true
+		if (family == 0 && ip.DisableIPv4) || (family == 1 && ip.DisableIPv6) {
+			continue
+		}
+		kept = true
 		if bits := prefixed.Bits(); (family == 0 && bits <= 30) || (family == 1 && bits <= 126) {
 			peered = true
 		}
+	}
+	if !kept {
+		family, setting := "IPv6", "ip.disable_ipv4"
+		if ip.DisableIPv6 {
+			family, setting = "IPv4", "ip.disable_ipv6"
+		}
+		return fmt.Errorf("%s.addresses has no %s address, the one family %s keeps: the TUN would refuse every flow it captures", prefix, family, setting)
 	}
 	if tun.MTU != 0 && (tun.MTU < 1280 || tun.MTU > 65535) {
 		return fmt.Errorf("%s.mtu %d is out of range (1280-65535)", prefix, tun.MTU)
@@ -305,7 +339,7 @@ func validateTUN(prefix string, tun TUN) error {
 	case "", TUNStackGVisor:
 	case TUNStackMixed:
 		if !peered {
-			return fmt.Errorf("%s.stack %q needs an address whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
+			return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
 		}
 	default:
 		return fmt.Errorf("%s.stack %q is unknown (gvisor or mixed)", prefix, tun.Stack)

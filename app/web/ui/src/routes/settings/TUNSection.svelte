@@ -231,6 +231,14 @@
 			disabled={busy.value}
 		>
 			{#snippet children(explanation)}
+				{#if family}
+					<p class="text-xs text-fg-muted" data-explain-family-refused={family}>
+						{t('explainFamilyRefused', {
+							refused: family === 'ipv4' ? 'IPv6' : 'IPv4',
+							kept: family === 'ipv4' ? 'IPv4' : 'IPv6'
+						})}
+					</p>
+				{/if}
 				<div>
 					<h4 class="text-xs font-medium text-fg-muted">
 						{t('explainRoutes', { count: explanation.routes.length })}
