@@ -53,26 +53,26 @@ func bypassBase(routes func() netset.Prefixes) permuteproxy.Network {
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
-func (a *Engine) selectTUN(name string) { a.selectCapture(config.CaptureTUN, i18n.TUN(), name) }
+func (e *Engine) selectTUN(name string) { e.selectCapture(config.CaptureTUN, i18n.TUN(), name) }
 
 // selectCapture makes name the rule of the capture entry of mode, turning the other entry off, saves the selection in
 // the config, and reloads; a selection the config refuses is not saved.
-func (a *Engine) selectCapture(mode, label, name string) {
-	a.proxyMu.Lock()
-	if a.stopped {
-		a.proxyMu.Unlock()
+func (e *Engine) selectCapture(mode, label, name string) {
+	e.proxyMu.Lock()
+	if e.stopped {
+		e.proxyMu.Unlock()
 		return
 	}
 	// reload tells the observer, which may take proxyMu again.
-	a.proxyMu.Unlock()
+	e.proxyMu.Unlock()
 	log.Info(label, "rule", name)
-	conf, err := a.store.Load()
+	conf, err := e.store.Load()
 	if err == nil {
 		err = config.Validate(conf)
 	}
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
-		_ = a.failReload(err)
+		_ = e.failReload(err)
 		return
 	}
 	capture := conf.Capture
@@ -83,30 +83,30 @@ func (a *Engine) selectCapture(mode, label, name string) {
 		capture = config.Capture{}
 	}
 	if capture != conf.Capture {
-		if err := a.store.SaveCapture(capture); err != nil {
-			_ = a.failReload(err)
+		if err := e.store.SaveCapture(capture); err != nil {
+			_ = e.failReload(err)
 			return
 		}
 	}
 	// A selection made again is applied again, even one its rule once could not carry.
-	a.mu.Lock()
-	a.dropped = config.Capture{}
-	a.mu.Unlock()
-	_ = a.reload()
+	e.mu.Lock()
+	e.dropped = config.Capture{}
+	e.mu.Unlock()
+	_ = e.reload()
 }
 
 // syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, and returns them. A
 // selection whose rule is not enabled or runs elsewhere selects neither; once it served its entry, it stays off until
 // the config's capture changes or it is selected again.
-func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	previous := map[string]string{config.CaptureTUN: a.tunRule, config.CaptureTPROXY: a.tproxyRule}[capture.Mode]
-	a.tunRule, a.tproxyRule = "", ""
-	if capture != a.dropped {
-		a.dropped = config.Capture{}
+func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	previous := map[string]string{config.CaptureTUN: e.tunRule, config.CaptureTPROXY: e.tproxyRule}[capture.Mode]
+	e.tunRule, e.tproxyRule = "", ""
+	if capture != e.dropped {
+		e.dropped = config.Capture{}
 	}
-	if capture.Mode == "" || capture == a.dropped {
+	if capture.Mode == "" || capture == e.dropped {
 		return "", ""
 	}
 	label := "TUN"
@@ -118,7 +118,7 @@ func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 	}) {
 		if previous == capture.Rule {
 			log.Info(label+" rule removed", "rule", capture.Rule)
-			a.dropped = capture
+			e.dropped = capture
 		} else {
 			log.Info(label+" rule cannot carry the entry", "rule", capture.Rule)
 		}
@@ -126,20 +126,20 @@ func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 	}
 	switch capture.Mode {
 	case config.CaptureTUN:
-		a.tunRule = capture.Rule
+		e.tunRule = capture.Rule
 	case config.CaptureTPROXY:
-		a.tproxyRule = capture.Rule
+		e.tproxyRule = capture.Rule
 	}
-	return a.tunRule, a.tproxyRule
+	return e.tunRule, e.tproxyRule
 }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the routes and rules of a reload in place.
-func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
+func (e *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
 	up := false
 	plan := policy.plan
 	direct := newLiveDNSDirect(plan.rules, plan.sets)
-	opts, err := a.flowOptions(ctx, rule, dialer, listen, policy, direct.match, policy.base)
+	opts, err := e.flowOptions(ctx, rule, dialer, listen, policy, direct.match, policy.base)
 	if err != nil {
 		return captureError(false, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
 	}
@@ -148,7 +148,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 	opts.Rules, opts.Sets = plan.rules, plan.sets
 	opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
 	opts.Open = open
-	opts.Reconfigure = a.reconfigureTUN
+	opts.Reconfigure = e.reconfigureTUN
 	opts.Started = func(c *tunproxy.Capture) {
 		live.up(func(ctx context.Context, plan capturePlan) error {
 			warnings, err := c.Update(ctx, plan.tun, plan.rules, plan.sets)
@@ -168,17 +168,17 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 		for _, warning := range dev.Warnings {
 			log.Warn(warning, "rule", rule.Name)
 		}
-		a.mu.Lock()
+		e.mu.Lock()
 		state.tun = dev.Interface
-		a.mu.Unlock()
-		a.updateStatus()
+		e.mu.Unlock()
+		e.updateStatus()
 	}
 	err = serveTUNDevice(ctx, opts)
 	live.down()
 	if up {
-		a.mu.Lock()
+		e.mu.Lock()
 		state.tun = ""
-		a.mu.Unlock()
+		e.mu.Unlock()
 	}
 	return captureError(up, err, tunelevated.ErrDenied, i18n.TUNUnavailable(), i18n.TUNDenied(), i18n.TUNFailed())
 }
@@ -186,9 +186,9 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, and counted in its metrics; direct tells the DNS servers queried from this machine with directDialer.
 // The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct.
-func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
+func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
 	udp, dns := policy.udp, policy.dns
-	dnsDialer, dnsListen, err := a.dnsWay(ctx, rule, policy, directDialer)
+	dnsDialer, dnsListen, err := e.dnsWay(ctx, rule, policy, directDialer)
 	if err != nil {
 		return tunproxy.Options{}, err
 	}
@@ -204,15 +204,15 @@ func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
-		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
-		DNSReply: a.metrics.RecordDNS,
+		WrapConn: e.metrics.Rule(rule.Name).WrapConn,
+		DNSReply: e.metrics.RecordDNS,
 	}, nil
 }
 
 // dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks: from this machine
 // with dns.direct, through directDialer and the direct UDP sockets; through the way of dns.rule, built with ctx, its UDP
 // as udp.mode says; or nil for those of rule itself.
-func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
+func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
 	switch {
 	case policy.dns.Direct:
 		return directDialer, policy.directUDP(), nil
@@ -220,8 +220,8 @@ func (a *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, dire
 		return nil, nil, nil
 	}
 	via := *policy.dnsRule
-	metrics := a.metrics.Rule(via.Name)
-	dialer, err := a.buildDialer(ctx, via, metrics, policy)
+	metrics := e.metrics.Rule(via.Name)
+	dialer, err := e.buildDialer(ctx, via, metrics, policy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
 	}
