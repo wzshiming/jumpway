@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,9 +33,12 @@ type ttTPROXY struct {
 	err      error
 	denied   bool
 	requests []tproxy.Config
-	runs     int
-	dialed   []string
-	listens  int
+	// updateErr fails every Capture.Update, which updates records otherwise.
+	updateErr error
+	updates   []tproxy.Config
+	runs      int
+	dialed    []string
+	listens   int
 }
 
 func (fake *ttTPROXY) open(ctx context.Context, cfg tproxy.Config) (*tproxy.Capture, error) {
@@ -61,6 +65,7 @@ func (fake *ttTPROXY) run(ctx context.Context, args []string, out io.Writer, _ t
 			<-ctx.Done()
 			return ctx.Err()
 		},
+		Update: fake.update,
 		Dialer: &net.Dialer{Control: func(network, address string, _ syscall.RawConn) error {
 			fake.mu.Lock()
 			fake.dialed = append(fake.dialed, address)
@@ -75,6 +80,23 @@ func (fake *ttTPROXY) run(ctx context.Context, args []string, out io.Writer, _ t
 			return lc.ListenPacket(ctx, network, address)
 		}),
 	}.Run(ctx, args, out)
+}
+
+func (fake *ttTPROXY) update(ctx context.Context, _ *tproxy.Capture, cfg tproxy.Config) error {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.updateErr != nil {
+		return fake.updateErr
+	}
+	fake.updates = append(fake.updates, cfg)
+	return nil
+}
+
+// updated are the configs of the updates the capture took.
+func (fake *ttTPROXY) updated() []tproxy.Config {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return slices.Clone(fake.updates)
 }
 
 func (fake *ttTPROXY) request(index int) tproxy.Config {
@@ -241,9 +263,9 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 		},
 	}
 	served := make(chan tunproxy.TProxyOptions, 2)
-	previous := serveTPROXYCapture
-	test.Cleanup(func() { serveTPROXYCapture = previous })
-	serveTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) error {
+	previous := startTPROXYCapture
+	test.Cleanup(func() { startTPROXYCapture = previous })
+	startTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) (*tproxyelevated.Capture, error) {
 		served <- opts
 		return previous(ctx, opts)
 	}

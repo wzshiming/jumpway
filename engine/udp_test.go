@@ -19,6 +19,8 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/netset"
+	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/permuteproxy"
 )
 
@@ -126,8 +128,10 @@ func TestUDPListenConfigNAT(test *testing.T) {
 			rule := config.Rule{Name: "shunt", Forward: config.Forward{Way: scenario.way}}
 			policy := exit{noProxy: scenario.noProxy, base: directBase, udp: config.UDP{NAT: scenario.nat}}
 			client := &net.UDPAddr{IP: net.IPv4(203, 0, 113, 1), Port: 50000}
+			var capture []netip.Prefix
 			if !scenario.listener {
-				policy.capture = tunConfig(scenario.noProxy, config.TUN{}).Routes
+				capture = tunConfig(scenario.noProxy, config.TUN{}).Routes
+				policy.routes = ttRoutes(capture)
 				client = &net.UDPAddr{IP: net.IPv4(198, 18, 0, 1), Port: 50000}
 			}
 			dialer := &ttEchoDialer{}
@@ -137,7 +141,7 @@ func TestUDPListenConfigNAT(test *testing.T) {
 				test.Fatalf("UDP symmetric = %v with dials %v, want %v", got, dials, scenario.symmetric)
 			}
 			if !scenario.symmetric && !scenario.listener {
-				ttAssertNoProxySkipsCaptured(test, scenario.noProxy, policy.capture)
+				ttAssertNoProxySkipsCaptured(test, scenario.noProxy)
 			}
 			if direct := len(scenario.way) == 0; direct != (len(calls.direct) == 1 && len(dials) == 0) {
 				test.Fatalf("newDirectUDP calls %v with dials %v, want the direct rule alone on newDirectUDP", calls.direct, dials)
@@ -146,14 +150,15 @@ func TestUDPListenConfigNAT(test *testing.T) {
 	}
 }
 
-// ttAssertNoProxySkipsCaptured fails when the no_proxy matcher sends an address the TUN captures direct.
-func ttAssertNoProxySkipsCaptured(test *testing.T, noProxy []string, capture []netip.Prefix) {
+// ttAssertNoProxySkipsCaptured fails when the no_proxy matcher sends an address the TUN rules capture direct: the
+// rules let the flows to the narrow networks of no_proxy through before the rule sees them, though the TUN routes them.
+func ttAssertNoProxySkipsCaptured(test *testing.T, noProxy []string) {
 	test.Helper()
 	matcher := hostmatcher.NewMatcher(noProxy)
+	rules, sets := tunRules(noProxy, config.TUN{})
 	for _, address := range []string{"10.1.2.3:53", "192.0.2.1:53", "192.0.2.2:53", "198.51.100.1:53", "[2001:db8::1]:53"} {
-		ip := netip.MustParseAddrPort(address).Addr()
-		captured := slices.ContainsFunc(capture, func(prefix netip.Prefix) bool { return prefix.Contains(ip) })
-		if captured && matcher.Match(address) {
+		traffic := rule.Traffic{Network: rule.UDP, Dst: netip.MustParseAddrPort(address)}
+		if rule.Decide(rules, sets, traffic) == rule.Capture && matcher.Match(address) {
 			test.Fatalf("no_proxy %q matches captured %s", noProxy, address)
 		}
 	}
@@ -189,7 +194,7 @@ func TestUDPListenConfigModes(test *testing.T) {
 				registry.Sync([]config.Rule{rule}, "", nil)
 				capture := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
 				base, dialer := &ttControlDialer{}, &ttEchoDialer{}
-				listen := newUDPListenConfig(rule, exit{base: base, capture: capture, udp: udp}, dialer, registry.Rule(rule.Name).WrapPacketConn, true)
+				listen := newUDPListenConfig(rule, exit{base: base, routes: ttRoutes(capture), udp: udp}, dialer, registry.Rule(rule.Name).WrapPacketConn, true)
 				client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 				conn, err := listen.ListenPacket(netflow.WithClientAddr(context.Background(), client), "udp4", ":0")
 				mode := udp.Mode
@@ -525,8 +530,8 @@ func ttSeamTUNUDP(test *testing.T, listen netflow.PacketListener) *ttUDPCalls {
 	calls := &ttUDPCalls{}
 	previous := newDirectUDP
 	test.Cleanup(func() { newDirectUDP = previous })
-	newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
-		calls.direct = append(calls.direct, capture)
+	newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
+		calls.direct = append(calls.direct, routes().Prefixes())
 		return listen
 	}
 	return calls

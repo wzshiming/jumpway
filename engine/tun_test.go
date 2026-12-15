@@ -67,15 +67,16 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		dns            config.DNS
 		ip             config.IP
 		selected, mode string
-		capture        []netip.Prefix
+		// settings are those of the capture that it cannot change while it runs.
+		settings string
 	}
 	with := func(base args, change func(*args)) args {
 		change(&base)
 		return base
 	}
-	capture := []netip.Prefix{netip.MustParsePrefix("0.0.0.0/1"), netip.MustParsePrefix("128.0.0.0/1")}
+	settings := captureSettings(config.CaptureTUN, &config.Config{})
 	off := args{noProxy: []string{"10.0.0.0/8"}}
-	tunAlpha := with(off, func(a *args) { a.selected, a.mode, a.capture = "alpha", "tun", capture })
+	tunAlpha := with(off, func(a *args) { a.selected, a.mode, a.settings = "alpha", "tun", settings })
 	tproxyAlpha := with(off, func(a *args) { a.selected, a.mode = "alpha", "tproxy" })
 	otherNoProxy := func(a *args) { a.noProxy = []string{"192.0.2.0/24"} }
 	dns := func(a *args) { a.dns = config.DNS{Server: "192.0.2.53:53"} }
@@ -91,13 +92,17 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		restarted []string
 	}{
 		{name: "off: no_proxy", before: off, after: with(off, otherNoProxy), restarted: []string{"alpha", "beta"}},
-		{name: "off: a capture", before: off, after: with(off, func(a *args) { a.capture = capture })},
+		{name: "off: capture settings", before: off, after: with(off, func(a *args) { a.settings = settings })},
 		{name: "off: dns", before: off, after: with(off, dns)},
 		{name: "off: ip", before: off, after: with(off, ip)},
 		{name: "off: udp", before: off, after: with(off, udp), restarted: []string{"alpha", "beta"}},
 		{name: "select the TUN", before: off, after: tunAlpha, restarted: all},
-		{name: "tun: no_proxy", before: tunAlpha, after: with(tunAlpha, otherNoProxy), restarted: all},
-		{name: "tun: capture", before: tunAlpha, after: with(tunAlpha, func(a *args) { a.capture = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")} }), restarted: all},
+		// The bypass of every rule follows the routes of the TUN, which take no_proxy in place: only the proxy rules,
+		// which shunt by it, restart.
+		{name: "tun: no_proxy", before: tunAlpha, after: with(tunAlpha, otherNoProxy), restarted: []string{"alpha", "beta"}},
+		{name: "tun: settings", before: tunAlpha, after: with(tunAlpha, func(a *args) {
+			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{MTU: 1400}})
+		}), restarted: []string{"alpha"}},
 		{name: "tun: move", before: tunAlpha, after: with(tunAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
@@ -111,7 +116,7 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tproxy on a forward rule: udp", before: with(tproxyAlpha, onDatabase), after: with(with(tproxyAlpha, onDatabase), udp), restarted: all},
 	} {
 		prints := func(a args) map[string]string {
-			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, "", a.capture)
+			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings)
 			var names []string
 			for _, rule := range enabled {
 				names = append(names, rule.Name)
@@ -164,7 +169,7 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 			},
 			want: tun.Config{
 				Name: "tt-tun", Addresses: configured, MTU: 1400,
-				Routes: tun.DefaultRoutes(configured).Difference(netset.PrefixesOf(
+				Routes: tun.DefaultRoutes(configured).Difference(ttWide(
 					netip.MustParsePrefix("203.0.113.0/24"),
 					netip.MustParsePrefix("192.0.2.9/32"),
 					netip.MustParsePrefix("10.0.0.0/8"),
@@ -491,8 +496,8 @@ func ttCountDirectUDP(test *testing.T) func() int {
 	var count atomic.Int32
 	previous := newDirectUDP
 	test.Cleanup(func() { newDirectUDP = previous })
-	newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
-		inner := previous(capture)
+	newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
+		inner := previous(routes)
 		return ttListenPacket(func(ctx context.Context, network, address string) (net.PacketConn, error) {
 			count.Add(1)
 			return inner.ListenPacket(ctx, network, address)
@@ -747,6 +752,8 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 	ttAssertTUNChoices(test, app, "alpha", "alpha")
 	// The config holds the selection, so each config saved whole keeps it.
 	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "alpha"}
+	// The fake device is none of tun.Open, so its Reconfigure fails: the changes of the rules and the sets, which a TUN
+	// takes in place, reopen it as well, see TestReloadUpdatesTheTUNInPlace.
 	changes := []struct {
 		name  string
 		apply func()
@@ -976,7 +983,7 @@ func TestBypassBaseLeavesStreamListensAndOtherNetworksToLocalNetwork(test *testi
 	previous := localNetwork
 	localNetwork = recorder
 	test.Cleanup(func() { localNetwork = previous })
-	base := bypassBase([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")})
+	base := bypassBase(ttRoutes([]netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}))
 	listener, err := base.Listen(context.Background(), "tcp4", "127.0.0.1:0")
 	if err != nil {
 		test.Fatal(err)
@@ -1088,9 +1095,10 @@ type ttBypassRecorder struct {
 	dialed   []string
 }
 
-func (recorder *ttBypassRecorder) newDialer(capture []netip.Prefix) bridge.Dialer {
+// newDialer records the routes as they are when the dialer is made.
+func (recorder *ttBypassRecorder) newDialer(routes func() netset.Prefixes) bridge.Dialer {
 	recorder.mu.Lock()
-	recorder.captures = append(recorder.captures, slices.Clone(capture))
+	recorder.captures = append(recorder.captures, routes().Prefixes())
 	recorder.mu.Unlock()
 	return &net.Dialer{Control: func(network, address string, _ syscall.RawConn) error {
 		recorder.mu.Lock()
@@ -1119,6 +1127,12 @@ func ttNewTUNApp(test *testing.T, conf *config.Config, opener *ttTUNOpener) (*En
 	app := newTestApp(test, conf)
 	app.openTUN = opener.open
 	return app, recorder
+}
+
+// ttRoutes returns the fixed routes prefixes, as the routes of a TUN.
+func ttRoutes(prefixes []netip.Prefix) func() netset.Prefixes {
+	routes := netset.PrefixesOf(prefixes...)
+	return func() netset.Prefixes { return routes }
 }
 
 // ttForceTUNSupported makes the TUN entry supported for the rest of test, even where this platform cannot open a TUN.
@@ -1290,13 +1304,21 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 // ttOverlayNetworks are the blocks of overlay networks such as Tailscale that JumpWay leaves off the TUN on top of tun's defaults.
 var ttOverlayNetworks = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
 
-// ttTUNRoutes is what JumpWay routes by default for addresses, tun's default routes less the overlay networks, less the networks of bypass.
+// ttTUNRoutes is what JumpWay routes by default for addresses, tun's default routes less the overlay networks, less the wide networks of bypass, see ttWide.
 func ttTUNRoutes(addresses []netip.Prefix, bypass ...string) []netip.Prefix {
 	var prefixes []netip.Prefix
 	for _, network := range slices.Concat(ttOverlayNetworks, bypass) {
 		prefixes = append(prefixes, netip.MustParsePrefix(network))
 	}
-	return tun.DefaultRoutes(addresses).Difference(netset.PrefixesOf(prefixes...)).Prefixes()
+	return tun.DefaultRoutes(addresses).Difference(ttWide(prefixes...)).Prefixes()
+}
+
+// ttWide are the prefixes a rule that lets all their traffic through keeps from the routes of the TUN, those of at most
+// 16 bits of IPv4 and 48 of IPv6: a narrower one stays routed, and the rules let its flows through off the TUN.
+func ttWide(prefixes ...netip.Prefix) netset.Prefixes {
+	return netset.PrefixesOf(slices.DeleteFunc(slices.Clone(prefixes), func(prefix netip.Prefix) bool {
+		return prefix.Addr().Is4() && prefix.Bits() > 16 || prefix.Addr().Is6() && prefix.Bits() > 48
+	})...)
 }
 
 func TestTUNConfigRoutesWhatTheRulesCapture(test *testing.T) {
@@ -1332,18 +1354,19 @@ func TestTUNConfigRoutesWhatTheRulesCapture(test *testing.T) {
 		},
 		{name: "IPv4 address", tun: config.TUN{Addresses: []string{"198.18.0.1/30"}}, want: defaultRoutes([]netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")})},
 		{name: "IPv6 address", tun: config.TUN{Addresses: []string{"fd00::1/64"}}, want: defaultRoutes([]netip.Prefix{netip.MustParsePrefix("fd00::1/64")})},
-		// The no_proxy IPs and CIDRs stay off the TUN.
+		// The wide no_proxy CIDRs stay off the TUN; the narrow ones stay routed, and the rules let their flows through.
 		{
-			name: "no_proxy", noProxy: []string{"203.0.113.0/24", "2001:db8::1"}, want: defaultRoutes(defaults.Addresses, "203.0.113.0/24", "2001:db8::1/128"),
-			routed: []string{"2001:db8::2"}, unrouted: []string{"203.0.113.9", "2001:db8::1"},
+			name: "no_proxy", noProxy: []string{"203.0.113.0/24", "2001:db8::1", "11.0.0.0/8", "2a00::/16"}, want: defaultRoutes(defaults.Addresses, "203.0.113.0/24", "2001:db8::1/128", "11.0.0.0/8", "2a00::/16"),
+			routed: []string{"2001:db8::2", "203.0.113.9", "2001:db8::1"}, unrouted: []string{"11.2.3.4", "2a00::1"},
 		},
 		{name: "every flow", tun: config.TUN{Rules: []string{"tcp", "udp"}}, want: all},
 		// A rule of ports, protocols or domains may match any destination: the TUN routes them all and JumpWay decides.
 		{name: "DNS first", tun: config.TUN{Rules: []string{"udp->53", "pass->@reserved", "tcp"}}, want: all},
-		{name: "reserved passed first", tun: config.TUN{Rules: []string{"pass->@reserved", "tcp"}}, want: all.Difference(netset.PrefixesOf(rule.ReservedPrefixes()...))},
-		{name: "a set and no_proxy passed", noProxy: []string{"192.0.2.7"}, tun: config.TUN{Rules: []string{"pass->@office,@no_proxy", "tcp"}, Sets: map[string][]string{"office": {"203.0.113.0/24"}}}, want: all.Difference(parse("203.0.113.0/24", "192.0.2.7/32"))},
+		{name: "reserved passed first", tun: config.TUN{Rules: []string{"pass->@reserved", "tcp"}}, want: all.Difference(ttWide(rule.ReservedPrefixes()...))},
+		// The narrow networks a rule passes stay routed: the rules let their flows through.
+		{name: "a set and no_proxy passed", noProxy: []string{"192.0.2.7", "12.0.0.0/16"}, tun: config.TUN{Rules: []string{"pass->@office,@no_proxy", "tcp"}, Sets: map[string][]string{"office": {"203.0.113.0/24", "11.0.0.0/8"}}}, want: all.Difference(parse("11.0.0.0/8", "12.0.0.0/16"))},
 		// Without no_proxy networks, the rule passes only the destinations it names besides.
-		{name: "no no_proxy networks", tun: config.TUN{Rules: []string{"pass->@no_proxy,203.0.113.0/24", "tcp"}}, want: all.Difference(parse("203.0.113.0/24"))},
+		{name: "no no_proxy networks", tun: config.TUN{Rules: []string{"pass->@no_proxy,11.0.0.0/8", "tcp"}}, want: all.Difference(parse("11.0.0.0/8"))},
 		{name: "part of the traffic passed", tun: config.TUN{Rules: []string{"pass:udp->203.0.113.0/24", "tcp"}}, want: all},
 		{name: "some destinations captured", tun: config.TUN{Rules: []string{"office=tcp->10.0.0.0/8,2001:db8::/32", "reject:udp->192.0.2.0/24:443"}}, want: parse("10.0.0.0/8", "2001:db8::/32", "192.0.2.0/24")},
 	} {
@@ -1388,11 +1411,11 @@ func TestTUNRulesDecideTheFlowsOfTheRoutes(test *testing.T) {
 }
 
 func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T) {
-	got, err := explainTUN([]string{"203.0.113.0/24"}, config.TUN{Addresses: []string{"198.18.0.1/30"}, Rules: []string{"pass->@no_proxy", "reject:quic", "tcp", "udp"}})
+	got, err := explainTUN([]string{"11.0.0.0/8"}, config.TUN{Addresses: []string{"198.18.0.1/30"}, Rules: []string{"pass->@no_proxy", "reject:quic", "tcp", "udp"}})
 	if err != nil {
 		test.Fatal(err)
 	}
-	routes := tun.DefaultRoutes([]netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")}).Difference(netset.PrefixesOf(netip.MustParsePrefix("203.0.113.0/24")))
+	routes := tun.DefaultRoutes([]netip.Prefix{netip.MustParsePrefix("198.18.0.1/30")}).Difference(netset.PrefixesOf(netip.MustParsePrefix("11.0.0.0/8")))
 	var want []string
 	for _, route := range routes.Prefixes() {
 		want = append(want, route.String())

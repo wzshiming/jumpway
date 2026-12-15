@@ -26,10 +26,9 @@ import (
 	tunelevated "github.com/wzshiming/tun/elevated"
 )
 
-// newBypassDialer dials outside the TUN that routes capture.
-var newBypassDialer = func(capture []netip.Prefix) bridge.Dialer {
-	routes := netset.PrefixesOf(capture...)
-	return bypass.NewDialer(func() netset.Prefixes { return routes })
+// newBypassDialer dials outside the TUN whose routes routes returns as they are at each dial.
+var newBypassDialer = func(routes func() netset.Prefixes) bridge.Dialer {
+	return bypass.NewDialer(routes)
 }
 
 var serveTUNDevice = tunproxy.Serve
@@ -45,12 +44,12 @@ func tunName() string {
 // tunSupported reports whether this platform can open a TUN; elevated.Open returns ErrUnsupported elsewhere.
 var tunSupported = runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows"
 
-// bypassBase is the first-hop base while a TUN captures capture: its dials and packet sockets escape the TUN.
-func bypassBase(capture []netip.Prefix) permuteproxy.Network {
+// bypassBase is the first-hop base while a TUN captures the routes routes returns: its dials and packet sockets escape the TUN.
+func bypassBase(routes func() netset.Prefixes) permuteproxy.Network {
 	if !tunSupported {
 		return directBase
 	}
-	return localBase{Network: localNetwork, dialer: newBypassDialer(capture), packet: newDirectUDP(capture)}
+	return localBase{Network: localNetwork, dialer: newBypassDialer(routes), packet: newDirectUDP(routes)}
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
@@ -135,14 +134,31 @@ func (a *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
-func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
+// Once it is up, live has it take the routes and rules of a reload in place.
+func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Config) (*tun.Device, error), rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
 	up := false
-	rules, sets := tunRules(policy.noProxy, policy.tunSettings)
-	opts := a.flowOptions(rule, dialer, listen, policy, dnsDirect(rules, sets), policy.base)
-	opts.Config = tunConfig(policy.noProxy, policy.tunSettings)
-	opts.Rules, opts.Sets = rules, sets
+	plan := policy.plan
+	direct := newLiveDNSDirect(plan.rules, plan.sets)
+	opts := a.flowOptions(rule, dialer, listen, policy, direct.match, policy.base)
+	opts.Config = plan.tun
+	opts.Rules, opts.Sets = plan.rules, plan.sets
 	opts.Direct = tunproxy.DirectHandler(policy.base, policy.base)
 	opts.Open = open
+	opts.Reconfigure = a.reconfigureTUN
+	opts.Started = func(c *tunproxy.Capture) {
+		live.up(func(ctx context.Context, plan capturePlan) error {
+			warnings, err := c.Update(ctx, plan.tun, plan.rules, plan.sets)
+			for _, warning := range warnings {
+				log.Warn(warning, "rule", rule.Name)
+			}
+			if err != nil {
+				return err
+			}
+			direct.set(plan.rules, plan.sets)
+			log.Info("TUN updated", "rule", rule.Name)
+			return nil
+		})
+	}
 	opts.Up = func(dev *tun.Device) {
 		up = true
 		for _, warning := range dev.Warnings {
@@ -154,6 +170,7 @@ func (a *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 		a.updateStatus()
 	}
 	err := serveTUNDevice(ctx, opts)
+	live.down()
 	if up {
 		a.mu.Lock()
 		state.tun = ""

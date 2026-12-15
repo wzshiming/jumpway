@@ -19,7 +19,7 @@ import (
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 )
 
-var serveTPROXYCapture = tunproxy.ServeTProxy
+var startTPROXYCapture = tunproxy.StartTProxy
 
 // tproxySupported reports whether this platform has a packet filter backend for the TPROXY entry.
 var tproxySupported = tunSupported
@@ -101,10 +101,12 @@ func (a *Engine) selectTPROXY(name string) {
 }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
-func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit) error {
+// Once it is up, live has it take the rules and sets of a reload in place.
+func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *ruleState, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, live *liveCapture) error {
 	up := false
-	cfg := tproxyConfig(policy.noProxy, policy.tproxySettings)
-	err := serveTPROXYCapture(ctx, tunproxy.TProxyOptions{
+	cfg := policy.plan.tproxy
+	direct := newLiveDNSDirect(cfg.Rules, cfg.Sets)
+	c, err := startTPROXYCapture(ctx, tunproxy.TProxyOptions{
 		Config: cfg,
 		Run:    run,
 		Escape: &a.tproxyEscape,
@@ -116,8 +118,21 @@ func (a *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []st
 			a.updateStatus()
 		},
 		Log:   func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
-		Flows: a.flowOptions(rule, dialer, listen, policy, dnsDirect(cfg.Rules, cfg.Sets), &a.tproxyEscape),
+		Flows: a.flowOptions(rule, dialer, listen, policy, direct.match, &a.tproxyEscape),
 	})
+	if err == nil {
+		live.up(func(ctx context.Context, plan capturePlan) error {
+			// The helper keeps the rules of before when it fails.
+			if err := c.Update(ctx, plan.tproxy); err != nil {
+				return err
+			}
+			direct.set(plan.tproxy.Rules, plan.tproxy.Sets)
+			log.Info("TPROXY updated", "rule", rule.Name)
+			return nil
+		})
+		err = c.Wait()
+		live.down()
+	}
 	if up {
 		a.mu.Lock()
 		state.tproxy = ""

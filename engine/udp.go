@@ -51,10 +51,10 @@ func (base localBase) ListenPacket(ctx context.Context, network, address string)
 	return base.Network.ListenPacket(ctx, network, address)
 }
 
-// newDirectUDP gives each UDP session one socket, bound outside the TUN that routes capture when its first destination is captured.
-var newDirectUDP = func(capture []netip.Prefix) netflow.PacketListener {
-	routes := netset.PrefixesOf(capture...)
-	return bypass.NewPacketListener(func() netset.Prefixes { return routes })
+// newDirectUDP gives each UDP session one socket, bound outside the TUN when its first destination is among the routes
+// routes returns then.
+var newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
+	return bypass.NewPacketListener(routes)
 }
 
 // newUDPListenConfig opens the sockets of rule's UDP sessions by policy's udp options: through dialer, its TCP
@@ -85,12 +85,16 @@ func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, acc
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
 }
 
-// directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session bound out of the TUN's capture.
+// directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session bound out of the TUN's routes.
 func (policy exit) directUDP() netflow.PacketListener {
 	if policy.packet != nil {
 		return policy.packet
 	}
-	return newDirectUDP(policy.capture)
+	routes := policy.routes
+	if routes == nil {
+		routes = func() netset.Prefixes { return netset.Prefixes{} }
+	}
+	return newDirectUDP(routes)
 }
 
 // noProxyMatchesCaptured reports whether a "*" or IP:port no_proxy entry can match a captured address.

@@ -60,7 +60,7 @@ func TestE2ETrayTUNCaptureThroughRule(t *testing.T) {
 	noProxy := conf.NoProxy.GetList(t.TempDir())
 	capture := tunConfig(noProxy, config.TUN{}).Routes
 	// Other captured traffic of the runner is forwarded on, bound outside the TUN, so only the test targets echo.
-	hop := ttStartE2EHop(t, newBypassDialer(capture), ttE2ETarget4, ttE2ETarget6)
+	hop := ttStartE2EHop(t, newBypassDialer(ttRoutes(capture)), ttE2ETarget4, ttE2ETarget6)
 	conf.Rules[0].Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + hop.addr}}}
 
 	// Registered after the hop, so the app and its TUN stop before the hop closes.
@@ -117,7 +117,7 @@ func TestE2ETrayTUNCaptureThroughRule(t *testing.T) {
 
 	t.Run("E3 bypass dialer escapes the TUN", func(t *testing.T) {
 		before := hop.count(ttE2ETarget4)
-		d := newBypassDialer(tunConfig(noProxy, config.TUN{}).Routes)
+		d := newBypassDialer(ttRoutes(tunConfig(noProxy, config.TUN{}).Routes))
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		conn, err := d.DialContext(ctx, "tcp", ttE2ETarget4)

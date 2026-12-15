@@ -42,7 +42,7 @@ func TestE2ETrayTUNUDPThroughRule(t *testing.T) {
 	noProxy := conf.NoProxy.GetList(t.TempDir())
 	capture := tunConfig(noProxy, config.TUN{}).Routes
 	// The runner's own TCP is forwarded on, bound outside the TUN; its foreign UDP is dropped.
-	proxy := ttStartE2ESOCKS5(t, newBypassDialer(capture), ttE2EUDPTarget4, ttE2EUDPTarget4Other, ttE2EUDPTarget6)
+	proxy := ttStartE2ESOCKS5(t, newBypassDialer(ttRoutes(capture)), ttE2EUDPTarget4, ttE2EUDPTarget4Other, ttE2EUDPTarget6)
 	conf.Rules[0].Forward.Way = []bridgeconfig.Node{{LB: []string{"socks5://" + proxy.addr}}}
 
 	// Registered after the proxy, so the app and its TUN stop before the proxy closes.
