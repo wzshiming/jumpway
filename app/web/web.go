@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"embed"
-	_ "embed"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -40,7 +39,8 @@ func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metri
 	)
 }
 
-// NewHandler serves the API services under /apis/, the metrics, the debug and Swagger UI pages, and the web UI.
+// NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
+// Prometheus metrics at /metrics and pprof under /debug/pprof/.
 func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
 	routeDebug(m)
@@ -115,10 +115,10 @@ var openapiJSON = rewriteBase(rawOpenAPI)
 // statics is built from app/web/ui (make -C app/web ui) and committed.
 //
 //go:embed statics
-var fstmp embed.FS
+var staticsEmbed embed.FS
 
 // staticsFS is the web UI, rooted at statics.
-var staticsFS = mustSub(fstmp, "statics")
+var staticsFS = mustSub(staticsEmbed, "statics")
 
 // rewriteBase moves the spec's base path "/" to "/apis/".
 func rewriteBase(spec []byte) []byte {

@@ -1,3 +1,6 @@
+// The /proc/net parser is built on every platform, not just Linux, so that the
+// tests cover it everywhere.
+
 package sockowner
 
 import (
@@ -10,6 +13,9 @@ import (
 	"strings"
 )
 
+// procTCPEstablished is the st column of an established TCP socket (TCP_ESTABLISHED).
+const procTCPEstablished = "01"
+
 // procSocket is a socket from a /proc/net table, such as /proc/net/tcp or /proc/net/udp6.
 type procSocket struct {
 	socket
@@ -17,7 +23,7 @@ type procSocket struct {
 }
 
 // parseProcNet reads the sockets of a /proc/net table; state, unless empty, keeps only those in
-// that state, as "01" the established TCP sockets.
+// that state, as procTCPEstablished the established TCP sockets.
 func parseProcNet(reader io.Reader, state string) []procSocket {
 	var sockets []procSocket
 	scanner := bufio.NewScanner(reader)

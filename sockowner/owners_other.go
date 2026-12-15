@@ -2,16 +2,9 @@
 
 package sockowner
 
-import (
-	"context"
-	"net/netip"
-)
+import "context"
 
 // Owners is unsupported on this platform.
 func Owners(ctx context.Context) (map[Socket]Process, error) {
 	return nil, ErrUnsupported
-}
-
-func lookup(ctx context.Context, local, remote netip.AddrPort) (Process, error) {
-	return Process{}, ErrUnsupported
 }

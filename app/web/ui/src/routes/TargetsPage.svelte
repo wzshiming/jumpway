@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
 	import { errorMessage } from '../lib/api';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
@@ -10,6 +9,7 @@
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import Address from '../lib/components/inspect/Address.svelte';
 	import ProxyRef from '../lib/components/inspect/ProxyRef.svelte';
 	import RuleRef from '../lib/components/inspect/RuleRef.svelte';
@@ -17,6 +17,7 @@
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import Time from '../lib/components/ui/Time.svelte';
+	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import { formatCount } from '../lib/format';
 	import {
@@ -58,18 +59,13 @@
 	// Host and address peaks are sums over targets, so they are only an upper bound.
 	const peakHint = $derived(t('peakUpperBound'));
 
-	const expanded = new SvelteSet<string>();
+	const expanded = expandedRows<string>();
 
 	const FILTER_LABELS = {
 		'': 'allTargetHosts',
 		rules: 'targetsThroughRules',
 		direct: 'targetsDirect'
 	} as const;
-
-	function toggleRow(host: string) {
-		if (expanded.has(host)) expanded.delete(host);
-		else expanded.add(host);
-	}
 </script>
 
 {#snippet directChip(observed: ObservedUse, help: boolean)}
@@ -119,9 +115,7 @@
 
 <section aria-label={t('targetHosts')} aria-busy={!stats.data && !stats.error}>
 	{#if stats.error}
-		<Banner kind="error" title={errorMessage(stats.error)} message={null}>
-			<Button variant="secondary" onclick={() => void stats.refresh()}>{t('retry')}</Button>
-		</Banner>
+		<ErrorBanner error={stats.error} onretry={() => stats.refresh()} />
 	{/if}
 	{#if observedTargets.error}
 		<Banner kind="warning" title={t('observedError')} message={errorMessage(observedTargets.error)}>
@@ -172,7 +166,7 @@
 					prefix="target-details"
 					name={host.host}
 					open={expanded.has(host.host)}
-					ontoggle={() => toggleRow(host.host)}
+					ontoggle={() => expanded.toggle(host.host)}
 					data-target-host-row={host.host}
 				>
 					{#snippet identity()}

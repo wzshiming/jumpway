@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import { errorMessage } from '../lib/api';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
 	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
-	import Button from '../lib/components/ui/Button.svelte';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
+	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import { i18n, t } from '../lib/i18n.svelte';
 	import {
@@ -22,7 +21,7 @@
 		type ProcessSort
 	} from '../lib/processes';
 	import { processes } from '../lib/processes.svelte';
-	import { list } from '../lib/types';
+	import { list } from '../lib/list';
 	import ProcessItem from './processes/ProcessItem.svelte';
 
 	onMount(() => processes.subscribe());
@@ -31,7 +30,7 @@
 	let query = $state('');
 	let sort = $state<ProcessSort>(DEFAULT_PROCESS_SORT);
 	// Expanded PIDs; kept across polls.
-	const expanded = new SvelteSet<number>();
+	const expanded = expandedRows<number>();
 
 	const all = $derived(list(processes.data?.processes));
 	const filtered = $derived(filterProcesses(all, filter, query, i18n.language));
@@ -40,11 +39,6 @@
 	const unattributed = $derived(processes.data?.unattributed ?? 0);
 
 	retainFocus('[data-process]', () => shown);
-
-	function toggleRow(pid: number) {
-		if (expanded.has(pid)) expanded.delete(pid);
-		else expanded.add(pid);
-	}
 </script>
 
 <PageHeader
@@ -55,9 +49,7 @@
 
 <section aria-label={t('processes')} aria-busy={!processes.data && !processes.error}>
 	{#if processes.error}
-		<Banner kind="error" title={errorMessage(processes.error)} message={null}>
-			<Button variant="secondary" onclick={() => void processes.refresh()}>{t('retry')}</Button>
-		</Banner>
+		<ErrorBanner error={processes.error} onretry={() => processes.refresh()} />
 	{/if}
 	{#if unattributed > 0}
 		<Banner
@@ -104,7 +96,7 @@
 	{:else}
 		<div class="space-y-3">
 			{#each shown as process (process.pid)}
-				<ProcessItem {process} expanded={expanded.has(process.pid)} ontoggle={toggleRow} />
+				<ProcessItem {process} expanded={expanded.has(process.pid)} ontoggle={expanded.toggle} />
 			{/each}
 		</div>
 	{/if}

@@ -11,17 +11,17 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
-func (a *Engine) listenWebUI(address string) {
-	a.mu.Lock()
-	if a.webListener != nil && a.webListenAddress == address {
-		a.mu.Unlock()
+func (e *Engine) listenWebUI(address string) {
+	e.mu.Lock()
+	if e.webListener != nil && e.webListenAddress == address {
+		e.mu.Unlock()
 		return
 	}
-	previousListener, previousServer := a.webListener, a.webServer
-	a.webListener, a.webServer = nil, nil
-	a.webListenAddress, a.webAddress = address, formatAddress(address)
-	a.webErr = nil
-	a.mu.Unlock()
+	previousListener, previousServer := e.webListener, e.webServer
+	e.webListener, e.webServer = nil, nil
+	e.webListenAddress, e.webAddress = address, formatAddress(address)
+	e.webErr = nil
+	e.mu.Unlock()
 	if previousListener != nil {
 		previousListener.Close()
 	}
@@ -35,53 +35,53 @@ func (a *Engine) listenWebUI(address string) {
 	}
 	listener, err := chain.Local.Listen(context.Background(), "tcp", address)
 	if err != nil {
-		a.mu.Lock()
-		a.webErr = err
-		a.webAttempt++
-		attempt := a.webAttempt
-		a.mu.Unlock()
-		a.webFailed(address, err, attempt)
+		e.mu.Lock()
+		e.webErr = err
+		e.webAttempt++
+		attempt := e.webAttempt
+		e.mu.Unlock()
+		e.webFailed(address, err, attempt)
 		return
 	}
-	server := &http.Server{Handler: a.web}
-	a.mu.Lock()
-	if a.halted.Load() {
+	server := &http.Server{Handler: e.web}
+	e.mu.Lock()
+	if e.halted.Load() {
 		// Stop came while this listened, as a retry may: it closed what it found, which was not this.
-		a.mu.Unlock()
+		e.mu.Unlock()
 		listener.Close()
 		return
 	}
-	a.webListener, a.webServer = listener, server
-	a.webAddress, a.webErr = formatAddress(listener.Addr().String()), nil
-	a.webAttempt = 0
-	boundAddress := a.webAddress
-	a.mu.Unlock()
+	e.webListener, e.webServer = listener, server
+	e.webAddress, e.webErr = formatAddress(listener.Addr().String()), nil
+	e.webAttempt = 0
+	boundAddress := e.webAddress
+	e.mu.Unlock()
 	log.Info(i18n.Listen(boundAddress), "web_ui", true)
 	go func() {
 		err := server.Serve(listener)
 		if err == nil || errors.Is(err, http.ErrServerClosed) {
 			return
 		}
-		a.mu.Lock()
-		current := a.webServer == server
+		e.mu.Lock()
+		current := e.webServer == server
 		var attempt int
 		if current {
-			a.webListener, a.webErr = nil, err
-			a.webAttempt++
-			attempt = a.webAttempt
+			e.webListener, e.webErr = nil, err
+			e.webAttempt++
+			attempt = e.webAttempt
 		}
-		a.mu.Unlock()
+		e.mu.Unlock()
 		if current {
-			a.webFailed(address, err, attempt)
-			a.updateStatus()
+			e.webFailed(address, err, attempt)
+			e.updateStatus()
 		}
 	}()
 }
 
 // webFailed logs the attempt-th failure in a row of the web UI on address, alerting at the first only, and has it
 // listen again later.
-func (a *Engine) webFailed(address string, err error, attempt int) {
-	delay := a.retryWebUI(address, attempt)
+func (e *Engine) webFailed(address string, err error, attempt int) {
+	delay := e.retryWebUI(address, attempt)
 	if attempt <= 1 {
 		log.Error(err, i18n.Listen(address), "web_ui", true, "attempt", attempt, "backoff", delay)
 	} else {

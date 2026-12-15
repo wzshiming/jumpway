@@ -35,9 +35,9 @@ const GEO = '/apis/geo';
 const PRIVILEGED = '/apis/privileged';
 
 // Installing or removing the privileged service may wait for the administrator prompt.
-export const PRIVILEGED_TIMEOUT_MS = 5 * 60_000;
+const PRIVILEGED_TIMEOUT_MS = 5 * 60_000;
 
-export type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
+type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
 
 export class ApiError extends Error {
 	constructor(
@@ -78,7 +78,7 @@ export function errorMessage(error: unknown): string {
 	return message ? redactCredentials(message) : t('requestFailed');
 }
 
-export interface RequestOptions {
+interface RequestOptions {
 	method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
 	body?: unknown;
 	signal?: AbortSignal;
@@ -142,44 +142,55 @@ export const privilegedApi = {
 		})
 };
 
+// A config section read with GET and replaced with PUT at the same path.
+function resource<T>(path: string) {
+	return {
+		get: (signal?: AbortSignal) => request<T>(path, { signal }),
+		update: (value: T, signal?: AbortSignal) =>
+			request<null>(path, { method: 'PUT', body: value, signal })
+	};
+}
+
+const sections = {
+	webUI: resource<Address>(CONFIGS + '/web-ui'),
+	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
+	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
+	udp: resource<UDP>(CONFIGS + '/udp'),
+	dns: resource<DNS>(CONFIGS + '/dns'),
+	ip: resource<IP>(CONFIGS + '/ip'),
+	tun: resource<TUN>(CONFIGS + '/tun'),
+	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
+	raw: resource<RawConfig>(CONFIGS + '/raw')
+};
+
 export const configsApi = {
-	getWebUI: (signal?: AbortSignal) => request<Address>(CONFIGS + '/web-ui', { signal }),
-	updateWebUI: (address: Address, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/web-ui', { method: 'PUT', body: address, signal }),
-	getNoProxy: (signal?: AbortSignal) => request<NoProxy>(CONFIGS + '/no-proxy', { signal }),
-	updateNoProxy: (noProxy: NoProxy, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/no-proxy', { method: 'PUT', body: noProxy, signal }),
-	getIPLocation: (signal?: AbortSignal) =>
-		request<IPLocation>(CONFIGS + '/ip-location', { signal }),
-	updateIPLocation: (ipLocation: IPLocation, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/ip-location', { method: 'PUT', body: ipLocation, signal }),
-	getUDP: (signal?: AbortSignal) => request<UDP>(CONFIGS + '/udp', { signal }),
-	updateUDP: (udp: UDP, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/udp', { method: 'PUT', body: udp, signal }),
-	getDNS: (signal?: AbortSignal) => request<DNS>(CONFIGS + '/dns', { signal }),
-	updateDNS: (dns: DNS, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/dns', { method: 'PUT', body: dns, signal }),
-	getIP: (signal?: AbortSignal) => request<IP>(CONFIGS + '/ip', { signal }),
-	updateIP: (ip: IP, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/ip', { method: 'PUT', body: ip, signal }),
+	getWebUI: sections.webUI.get,
+	updateWebUI: sections.webUI.update,
+	getNoProxy: sections.noProxy.get,
+	updateNoProxy: sections.noProxy.update,
+	getIPLocation: sections.ipLocation.get,
+	updateIPLocation: sections.ipLocation.update,
+	getUDP: sections.udp.get,
+	updateUDP: sections.udp.update,
+	getDNS: sections.dns.get,
+	updateDNS: sections.dns.update,
+	getIP: sections.ip.get,
+	updateIP: sections.ip.update,
 	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
-	getTUN: (signal?: AbortSignal) => request<TUN>(CONFIGS + '/tun', { signal }),
-	updateTUN: (tun: TUN, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/tun', { method: 'PUT', body: tun, signal }),
+	getTUN: sections.tun.get,
+	updateTUN: sections.tun.update,
 	explainTUN: (tun: TUN, signal?: AbortSignal) =>
 		request<TUNExplanation>(CONFIGS + '/tun/explain', { method: 'POST', body: tun, signal }),
-	getTPROXY: (signal?: AbortSignal) => request<TPROXY>(CONFIGS + '/tproxy', { signal }),
-	updateTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/tproxy', { method: 'PUT', body: tproxy, signal }),
+	getTPROXY: sections.tproxy.get,
+	updateTPROXY: sections.tproxy.update,
 	explainTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>
 		request<TPROXYExplanation>(CONFIGS + '/tproxy/explain', {
 			method: 'POST',
 			body: tproxy,
 			signal
 		}),
-	getRaw: (signal?: AbortSignal) => request<RawConfig>(CONFIGS + '/raw', { signal }),
-	updateRaw: (raw: RawConfig, signal?: AbortSignal) =>
-		request<null>(CONFIGS + '/raw', { method: 'PUT', body: raw, signal }),
+	getRaw: sections.raw.get,
+	updateRaw: sections.raw.update,
 	status: (signal?: AbortSignal) => request<Status>(CONFIGS + '/status', { signal }),
 	listRules: (signal?: AbortSignal) => request<Rule[] | null>(CONFIGS + '/rules', { signal }),
 	createRule: (rule: Rule, signal?: AbortSignal) =>
