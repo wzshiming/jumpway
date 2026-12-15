@@ -52,8 +52,8 @@ type Capture struct {
 	matcher atomic.Pointer[rule.Matcher]
 }
 
-// Device is the device Serve opened.
-func (c *Capture) Device() *tun.Device { return c.dev }
+// device is the device Serve opened.
+func (c *Capture) device() *tun.Device { return c.dev }
 
 // Update reconfigures the device with cfg, whose name and platform settings have to be those it was opened with, see
 // tun.Device.Reconfigure, and then decides the flows that come next by rules and sets; the flows already served go on.

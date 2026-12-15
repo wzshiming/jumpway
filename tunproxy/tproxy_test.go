@@ -66,7 +66,7 @@ func (c *ttCapture) recorded() []tproxy.Config {
 	return append([]tproxy.Config(nil), c.requests...)
 }
 
-// ttServeTProxy runs ServeTProxy with capture in this process until the test ends, and returns once the capture is up.
+// ttServeTProxy runs serveTProxy with capture in this process until the test ends, and returns once the capture is up.
 func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netflow.Handler, *[]string) {
 	test.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -75,7 +75,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 	logged := &[]string{}
 	var logMu sync.Mutex
 	go func() {
-		done <- ServeTProxy(ctx, TProxyOptions{
+		done <- serveTProxy(ctx, TProxyOptions{
 			Config: cfg,
 			Run:    capture.run,
 			Up:     func(backend string) { up <- backend },
@@ -89,7 +89,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 	}()
 	test.Cleanup(func() {
 		cancel()
-		ttWithin(test, done, "the return of ServeTProxy")
+		ttWithin(test, done, "the return of serveTProxy")
 	})
 	select {
 	case backend := <-up:
@@ -97,7 +97,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 			test.Fatalf("Up(%q), want tt-pf", backend)
 		}
 	case err := <-done:
-		test.Fatalf("ServeTProxy = %v before the capture was up", err)
+		test.Fatalf("serveTProxy = %v before the capture was up", err)
 	case <-time.After(10 * time.Second):
 		test.Fatal("the capture was not up within 10s")
 	}

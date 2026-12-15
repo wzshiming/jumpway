@@ -8,7 +8,7 @@ import (
 	"github.com/wzshiming/tproxy/elevated"
 )
 
-// TProxyOptions configure ServeTProxy.
+// TProxyOptions configure StartTProxy.
 type TProxyOptions struct {
 	// Config is the capture to open.
 	Config tproxy.Config
@@ -25,20 +25,21 @@ type TProxyOptions struct {
 	Flows Options
 }
 
-// ServeTProxy runs the packet filter capture with Run and serves its flows with Handler(opts.Flows) until ctx ends or
-// the capture stops, see elevated.Serve: the flows are served here whether the capture runs in a child with
+// StartTProxy runs the packet filter capture with Run until it is open, see elevated.Start: it returns the capture,
+// which serves its flows with Handler(opts.Flows) until ctx ends, the capture stops or it is closed, and whose Update
+// changes its rules and sets meanwhile. The flows are served here whether the capture runs in a child with
 // administrator privileges or in this process. A machine that cannot tell where a datagram was sent, as a Linux kernel
-// without nf_conntrack_netlink, still captures TCP and the UDP of single ports, DNS among them. It returns ctx.Err()
-// once ctx ends, and otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was
-// refused. The program dispatches elevated.Command to elevated.Helper with elevated.RunRelay.
-func ServeTProxy(ctx context.Context, opts TProxyOptions) error {
-	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
-}
-
-// StartTProxy is ServeTProxy until the capture is open, see elevated.Start: it returns the capture, which serves its
-// flows until ctx ends, the capture stops or it is closed, and whose Update changes its rules and sets meanwhile.
+// without nf_conntrack_netlink, still captures TCP and the UDP of single ports, DNS among them. The program dispatches
+// elevated.Command to elevated.Helper with elevated.RunRelay.
 func StartTProxy(ctx context.Context, opts TProxyOptions) (*elevated.Capture, error) {
 	return elevated.Start(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+}
+
+// serveTProxy is StartTProxy until the capture stops, see elevated.Serve; only the tests use it. It returns ctx.Err()
+// once ctx ends, and otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was
+// refused.
+func serveTProxy(ctx context.Context, opts TProxyOptions) error {
+	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
 }
 
 // elevatedOptions are the options of package elevated that opts describe.
