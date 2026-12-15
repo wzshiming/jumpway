@@ -20,17 +20,19 @@ func RunForward(ctx context.Context, listener net.Listener, dialer bridge.Dialer
 			return err
 		}
 		go func() {
-			remote, err := dialer.DialContext(WithClientAddr(ctx, conn.RemoteAddr()), "tcp", target)
+			remote, err := dialer.DialContext(clientContext(ctx, conn), "tcp", target)
 			if err != nil {
 				conn.Close()
 				return
 			}
-			tunnel(ctx, conn, remote)
+			pipe(ctx, conn, remote)
 		}()
 	}
 }
 
-func tunnel(ctx context.Context, client, remote net.Conn) {
+// pipe copies between client and remote both ways until both directions end or ctx is done, then closes both. A
+// direction that ends cleanly half-closes its destination where it can, so the other direction may still finish.
+func pipe(ctx context.Context, client, remote net.Conn) {
 	closeBoth := func() {
 		client.Close()
 		remote.Close()
@@ -40,9 +42,9 @@ func tunnel(ctx context.Context, client, remote net.Conn) {
 	defer stop()
 	done := make(chan bool, 2)
 	copyConn := func(dst, src net.Conn) {
-		buffer := BytesPool.Get()
+		buffer := bufferPool.Get()
 		_, err := io.CopyBuffer(dst, src, buffer)
-		BytesPool.Put(buffer)
+		bufferPool.Put(buffer)
 		halfClosed := false
 		if closer, ok := dst.(interface{ CloseWrite() error }); ok && err == nil {
 			halfClosed = closer.CloseWrite() == nil

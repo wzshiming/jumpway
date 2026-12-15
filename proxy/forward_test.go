@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -13,34 +12,8 @@ import (
 	"github.com/wzshiming/bridge/chain"
 )
 
-func TestClientAddr(t *testing.T) {
-	ctx := context.Background()
-	if got := ClientAddr(ctx); got != nil {
-		t.Fatalf("ClientAddr() = %v, want nil", got)
-	}
-	for _, addr := range []net.Addr{
-		&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345},
-		&net.UDPAddr{IP: net.ParseIP("::1"), Port: 53},
-	} {
-		if got := ClientAddr(WithClientAddr(ctx, addr)); got != addr {
-			t.Fatalf("ClientAddr() = %v, want %v", got, addr)
-		}
-	}
-	if got := ClientAddr(WithClientAddr(WithClientAddr(ctx, &net.TCPAddr{}), nil)); got != nil {
-		t.Fatalf("ClientAddr(nil) = %v, want nil", got)
-	}
-}
-
-// clientAddrString is the client address in ctx as a string, empty without one.
-func clientAddrString(ctx context.Context) string {
-	if addr := ClientAddr(ctx); addr != nil {
-		return addr.String()
-	}
-	return ""
-}
-
 func TestRunForwardPassesClientAddr(t *testing.T) {
-	target := startForwardTarget(t, func(conn net.Conn) { io.Copy(conn, conn) })
+	target := startTCPEcho(t)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +51,7 @@ func TestRunForwardPassesClientAddr(t *testing.T) {
 }
 
 func TestRunForwardEcho(t *testing.T) {
-	target := startForwardTarget(t, func(conn net.Conn) { io.Copy(conn, conn) })
+	target := startTCPEcho(t)
 	listener := startForward(t, context.Background(), target)
 	first := dialForward(t, listener.Addr().String())
 	checkForwardEcho(t, first, "hello")
@@ -94,7 +67,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 			name = "response_after_eof"
 		}
 		t.Run(name, func(t *testing.T) {
-			target := startForwardTarget(t, func(conn net.Conn) {
+			target := startTCPServer(t, func(conn net.Conn) {
 				if !afterEOF {
 					io.Copy(conn, conn)
 					return
@@ -127,7 +100,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 		})
 	}
 	t.Run("target_closes", func(t *testing.T) {
-		target := startForwardTarget(t, func(conn net.Conn) {})
+		target := startTCPServer(t, func(conn net.Conn) {})
 		listener := startForward(t, context.Background(), target)
 		client := dialForward(t, listener.Addr().String())
 		count, err := client.Read(make([]byte, 1))
@@ -151,7 +124,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 		}
 		done := make(chan struct{})
 		go func() {
-			tunnel(ctx, inbound, outbound)
+			pipe(ctx, inbound, outbound)
 			close(done)
 		}()
 		if err := client.Close(); err != nil {
@@ -164,7 +137,7 @@ func TestRunForwardHalfClose(t *testing.T) {
 		select {
 		case <-done:
 		case <-time.After(time.Second):
-			t.Fatal("tunnel did not stop without CloseWrite support")
+			t.Fatal("pipe did not stop without CloseWrite support")
 		}
 	})
 }
@@ -192,7 +165,7 @@ func TestRunForwardDialFailure(t *testing.T) {
 
 func TestRunForwardContextCancel(t *testing.T) {
 	remoteDone := make(chan struct{})
-	target := startForwardTarget(t, func(conn net.Conn) {
+	target := startTCPServer(t, func(conn net.Conn) {
 		defer close(remoteDone)
 		io.Copy(conn, conn)
 	})
@@ -236,7 +209,7 @@ func TestRunForwardEmptyTarget(t *testing.T) {
 }
 
 func TestRunForwardThroughServe(t *testing.T) {
-	target := startForwardTarget(t, func(conn net.Conn) { io.Copy(conn, conn) })
+	target := startTCPEcho(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	events := make(chan Event, 1)
 	done := make(chan error, 1)
@@ -276,45 +249,6 @@ func TestRunForwardThroughServe(t *testing.T) {
 	client := dialForward(t, address)
 	checkForwardEcho(t, client, "through Serve")
 	cancel()
-}
-
-func startForwardTarget(t *testing.T, serve func(net.Conn)) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		var connections sync.WaitGroup
-		defer connections.Wait()
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			connections.Add(1)
-			go func() {
-				defer connections.Done()
-				defer conn.Close()
-				stop := context.AfterFunc(ctx, func() { conn.Close() })
-				defer stop()
-				serve(conn)
-			}()
-		}
-	}()
-	t.Cleanup(func() {
-		cancel()
-		listener.Close()
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-			t.Error("target server did not stop")
-		}
-	})
-	return listener.Addr().String()
 }
 
 func startForward(t *testing.T, ctx context.Context, target string) net.Listener {
