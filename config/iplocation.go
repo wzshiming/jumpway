@@ -14,6 +14,7 @@ import (
 
 // IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.
 type IPLocation struct {
+	// Disabled turns IP location off: no database is downloaded or used.
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 	// CountrySource names the country database; empty means geoip.DefaultCountrySource.
 	CountrySource string `yaml:"country_source,omitempty" json:"country_source,omitempty"`
@@ -46,8 +47,8 @@ func (l IPLocation) Settings(configDir string) (geoip.Settings, error) {
 		CountrySource: l.CountrySource,
 		ASNSource:     l.ASNSource,
 		CachePath:     IPLocationCacheDir(configDir),
-		ResolveNames:  l.ResolveDomains == nil || *l.ResolveDomains,
-		// Unset means true.
+		// Unset means true, for both.
+		ResolveNames:      l.ResolveDomains == nil || *l.ResolveDomains,
 		ResolveProxyHosts: l.ResolveProxyHosts == nil || *l.ResolveProxyHosts,
 	}
 	if l.UpdateInterval != "" {
