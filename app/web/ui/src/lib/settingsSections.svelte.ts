@@ -14,13 +14,14 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	authorization: 'settingsSection.authorization'
 };
 
-const clean = (): Record<SettingsSection, boolean> =>
+// Every section, none holding unsaved edits.
+export const cleanSections = (): Record<SettingsSection, boolean> =>
 	Object.fromEntries(SETTINGS_SECTIONS.map((section) => [section, false])) as Record<
 		SettingsSection,
 		boolean
 	>;
 
-let dirty = $state(clean());
+let dirty = $state(cleanSections());
 
 // Which sections hold unsaved edits, for the sidebar's dots; the settings page reports them while
 // it is open and clears them when it closes.
@@ -32,6 +33,6 @@ export const settingsDirty = {
 		dirty = next;
 	},
 	clear() {
-		dirty = clean();
+		dirty = cleanSections();
 	}
 };
