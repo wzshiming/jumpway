@@ -50,9 +50,7 @@ func (r ruleState) localProxy() bool { return r.view().LocalProxy() }
 // tunCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
 func (r ruleState) tunCapable() bool { return r.view().TUNCapable() }
 
-// displayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
-func (r ruleState) displayAddress() string { return r.view().DisplayAddress() }
-
+// view is the rule as a user interface shows it.
 func (r ruleState) view() Rule {
 	return Rule{
 		Name: r.name, ListenAddress: r.listenAddress, Address: r.address, Tun: r.tun, TProxy: r.tproxy, Target: r.target,

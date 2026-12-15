@@ -92,7 +92,8 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 | `live.go`, `explain.go`      | update a running capture in place; explain how a capture would split traffic             |
 | `geo.go`                     | configure the IP location databases and the way they download through                    |
 | `webui.go`, `recover.go`     | listen for the web UI; start failed parts again with back-off                            |
-| `backoff.go`, `probes.go`    | back off after failed runs; the checks the watchdog runs                                 |
+| `delayed_start.go`           | put the start off after failed runs in a row (`StartAfterFailures`)                      |
+| `probes.go`                  | the checks the watchdog runs                                                             |
 
 A reload fingerprints every enabled rule: a rule whose fingerprint did not change keeps running, untouched.
 
