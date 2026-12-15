@@ -14,10 +14,8 @@ func (c dnsReplyConn) ReadFrom(p []byte) (int, net.Addr, error) {
 }
 
 func (c dnsReplyConn) WriteTo(p []byte, addr net.Addr) (int, error) {
-	if addr != nil {
-		if _, port, err := net.SplitHostPort(addr.String()); err == nil && port == "53" {
-			c.reply(p)
-		}
+	if fromDNSPort(addr) {
+		c.reply(p)
 	}
 	return c.packet.WriteTo(p, addr)
 }
@@ -34,13 +32,11 @@ func (c dnsFilterPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 }
 
 func (c dnsFilterPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
-	if addr != nil {
-		if _, port, err := net.SplitHostPort(addr.String()); err == nil && port == "53" {
-			if _, err := c.packet.WriteTo(c.filter(p), addr); err != nil {
-				return 0, err
-			}
-			return len(p), nil
+	if fromDNSPort(addr) {
+		if _, err := c.packet.WriteTo(c.filter(p), addr); err != nil {
+			return 0, err
 		}
+		return len(p), nil
 	}
 	return c.packet.WriteTo(p, addr)
 }

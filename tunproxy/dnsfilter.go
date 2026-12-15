@@ -2,7 +2,6 @@ package tunproxy
 
 import (
 	"context"
-	"encoding/binary"
 	"net"
 	"sync"
 
@@ -70,15 +69,13 @@ func (c *dnsFilterStreamConn) Write(p []byte) (int, error) {
 	c.pending = append(c.pending, p...)
 	var out []byte
 	rest := c.pending
-	for len(rest) >= 2 {
-		size := int(binary.BigEndian.Uint16(rest))
-		if len(rest) < 2+size {
+	for {
+		message, next, ok := nextDNSFrame(rest)
+		if !ok {
 			break
 		}
-		message := c.filter(rest[2 : 2+size])
-		out = binary.BigEndian.AppendUint16(out, uint16(len(message)))
-		out = append(out, message...)
-		rest = rest[2+size:]
+		out = appendDNSFrame(out, c.filter(message))
+		rest = next
 	}
 	c.pending = append(c.pending[:0], rest...)
 	if len(out) != 0 {
