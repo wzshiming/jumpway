@@ -86,10 +86,7 @@ func (e *Engine) selectCapture(kind captureKind, name string) {
 	// reload tells the observer, which may take proxyMu again.
 	e.proxyMu.Unlock()
 	log.Info(kind.label(), "rule", name)
-	conf, err := e.store.Load()
-	if err == nil {
-		err = config.Validate(conf)
-	}
+	conf, err := e.loadValidConfig()
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
 		_ = e.failReload(err)
