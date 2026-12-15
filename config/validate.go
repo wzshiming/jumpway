@@ -16,6 +16,7 @@ import (
 	_ "github.com/wzshiming/shadowsocks/init"
 )
 
+// Validate checks conf as a whole: what a reload would refuse, before anything is applied or saved.
 func Validate(conf *Config) error {
 	if conf == nil {
 		return fmt.Errorf("config is nil")

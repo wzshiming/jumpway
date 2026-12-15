@@ -19,6 +19,8 @@ type Scheme struct {
 	User *url.Userinfo
 }
 
+// RunProxy serves every protocol of schemes on listener, telling them apart by their first bytes, and dials through
+// dialer for them until the listener fails.
 func RunProxy(ctx context.Context, listener net.Listener, dialer bridge.Dialer, schemes []Scheme) error {
 	if len(schemes) == 0 {
 		return errors.New("no proxy protocols to serve")

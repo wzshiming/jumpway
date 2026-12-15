@@ -41,6 +41,8 @@ type Options struct {
 	Launcher elevate.Launcher
 }
 
+// Engine is the runtime: it owns the rules, the system proxy, the capture, the web UI listener and the counters.
+// Every change runs on its actions worker, one at a time.
 type Engine struct {
 	actions chan func()
 	store   *config.Store
@@ -224,6 +226,7 @@ func (e *Engine) SelectTPROXY(name string) {
 	e.do(func() { e.selectTPROXY(name) })
 }
 
+// Status is what the user interfaces show of the runtime: the web UI listener and every enabled rule.
 func (e *Engine) Status() api.Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
