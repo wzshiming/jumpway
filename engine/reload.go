@@ -14,11 +14,11 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/hostmatcher"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/permuteproxy"
@@ -275,7 +275,7 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 		udpListen = newUDPListenConfig(rule, policy, dialer, a.metrics.Rule(rule.Name).WrapPacketConn, true)
 	}
 	if err != nil {
-		report(jumpway.Event{Err: err})
+		report(proxy.Event{Err: err})
 		cancel()
 		close(done)
 		return first
@@ -311,11 +311,11 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 				// system cannot capture: then attempt 0, and nothing retries until the entry is re-selected or the
 				// config reloaded.
 				attempt, delay := a.retryCaptureAfter(rule.Name, err, time.Since(started))
-				report(jumpway.Event{Err: err, Attempt: attempt, Backoff: delay})
+				report(proxy.Event{Err: err, Attempt: attempt, Backoff: delay})
 				cancel()
 			})
 		}
-		jumpway.Serve(tcpCtx, listen, serve, report)
+		proxy.Serve(tcpCtx, listen, serve, report)
 		close(tcpDone)
 		tun.Wait()
 	}()
@@ -323,11 +323,11 @@ func (a *Engine) startRule(rule config.Rule, state *ruleState, fingerprint strin
 }
 
 // ruleReporter records each listen event on state, logs it, and delivers the first one to first.
-func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *ruleState, first chan<- error) func(jumpway.Event) {
+func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *ruleState, first chan<- error) func(proxy.Event) {
 	target := rule.Forward.Target()
 	var once sync.Once
-	return func(event jumpway.Event) {
-		if ctx.Err() != nil && jumpway.IsClosedConnError(event.Err) {
+	return func(event proxy.Event) {
+		if ctx.Err() != nil && proxy.IsClosedConnError(event.Err) {
 			return
 		}
 		a.mu.Lock()
@@ -359,12 +359,12 @@ func (a *Engine) ruleReporter(ctx context.Context, rule config.Rule, state *rule
 	}
 }
 
-var runProxy = jumpway.RunProxy
+var runProxy = proxy.RunProxy
 
 // buildRule assembles the entry listener, the connection handler and the outermost dialer of one rule.
 func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (listen func(context.Context) (net.Listener, error), serve func(context.Context, net.Listener) error, dialer bridge.Dialer, err error) {
 	rs := a.metrics.Rule(rule.Name)
-	listenConfig, err := jumpway.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
+	listenConfig, err := proxy.NewListenConfig(ctx, policy.base, rule.Listen.Way, rs.HopWrapper(metrics.Listen))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -385,14 +385,14 @@ func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (
 	proxyDialer := dialer
 	if target == "" && policy.udp.Mode != "" {
 		// RunProxy takes each SOCKS5 UDP association's target socket from its dialer's ListenPacket.
-		proxyDialer = jumpway.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn, false)}
+		proxyDialer = proxy.PacketDialer{Dialer: dialer, ListenPacketConfig: newUDPListenConfig(rule, policy, dialer, rs.WrapPacketConn, false)}
 	}
 	serve = func(ctx context.Context, listener net.Listener) error {
 		listener = rs.WrapListener(listener)
 		if target == "" {
 			return runProxy(ctx, listener, proxyDialer, schemes)
 		}
-		return jumpway.RunForward(ctx, listener, dialer, target)
+		return proxy.RunForward(ctx, listener, dialer, target)
 	}
 	return listen, serve, dialer, nil
 }
@@ -400,18 +400,18 @@ func (a *Engine) buildRule(ctx context.Context, rule config.Rule, policy exit) (
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
 // A nil rs, for a rule that is not running, leaves out the metrics.
 func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy exit) (bridge.Dialer, error) {
-	var hops jumpway.HopWrapper
+	var hops proxy.HopWrapper
 	if rs != nil {
 		hops = rs.HopWrapper(metrics.Forward)
 	}
 	target := rule.Forward.Target()
-	dialer := jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
+	dialer := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
 		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
 	})
 	if rule.Forward.Virtual != "" {
 		dialer = virtualDialer{network: &a.virtual, name: rule.Forward.Virtual}
 	}
-	dialer, err := jumpway.NewChainDialer(ctx, dialer, rule.Forward.Way, hops)
+	dialer, err := proxy.NewChainDialer(ctx, dialer, rule.Forward.Way, hops)
 	if err != nil {
 		return nil, err
 	}
@@ -424,16 +424,16 @@ func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 			dialer = chain.NewShuntDialer(dialer, policy.base, chain.NoProxy)
 		}
 	}
-	dialer = jumpway.NewRetryDialer(dialer, jumpway.DefaultDialRetries, jumpway.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
+	dialer = proxy.NewRetryDialer(dialer, proxy.DefaultDialRetries, proxy.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name, "attempt", attempt, "err", err)
 	})
-	dialer = jumpway.NewLogDialer(dialer, func(ctx context.Context, network, address string) {
+	dialer = proxy.NewLogDialer(dialer, func(ctx context.Context, network, address string) {
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name)
 	})
 
 	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.
 	if target == "" && len(policy.noProxy) != 0 {
-		subDialer := jumpway.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
+		subDialer := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
 			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
 		})
 		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)
@@ -444,10 +444,10 @@ func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 	return rs.WrapDialer(dialer), nil
 }
 
-func ruleSchemes(protocols []config.Protocol) []jumpway.Scheme {
-	schemes := make([]jumpway.Scheme, len(protocols))
+func ruleSchemes(protocols []config.Protocol) []proxy.Scheme {
+	schemes := make([]proxy.Scheme, len(protocols))
 	for index, protocol := range protocols {
-		schemes[index] = jumpway.Scheme{Type: protocol.Type, User: protocol.User()}
+		schemes[index] = proxy.Scheme{Type: protocol.Type, User: protocol.User()}
 	}
 	return schemes
 }

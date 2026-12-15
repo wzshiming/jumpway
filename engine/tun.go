@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/netset"
@@ -259,7 +259,7 @@ type tunDialer struct{ inner bridge.Dialer }
 
 // DialContext hands the captured flow's source to the rule dialer, so that metrics attribute it to its process.
 func (d tunDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	return d.inner.DialContext(jumpway.WithClientAddr(ctx, netflow.ClientAddr(ctx)), network, address)
+	return d.inner.DialContext(proxy.WithClientAddr(ctx, netflow.ClientAddr(ctx)), network, address)
 }
 
 // tunConfig is the device settings describe, each unset field tun's default but the name, JumpWay's own, and the routes

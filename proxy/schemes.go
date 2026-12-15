@@ -1,4 +1,4 @@
-package jumpway
+package proxy
 
 import (
 	"context"

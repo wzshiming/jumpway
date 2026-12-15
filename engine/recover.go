@@ -9,7 +9,7 @@ import (
 )
 
 // The parts of the engine that start again by themselves after they fail, with a delay that doubles from the first
-// to the longest: the TUN or TPROXY capture, and the web UI. The rules listen again by themselves, see jumpway.Serve.
+// to the longest: the TUN or TPROXY capture, and the web UI. The rules listen again by themselves, see proxy.Serve.
 var (
 	captureRetryFirst = time.Second
 	captureRetryMax   = time.Minute
