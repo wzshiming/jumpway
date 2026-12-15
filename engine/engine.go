@@ -80,7 +80,7 @@ type Engine struct {
 	// virtual is guarded by its own mutex.
 	virtual virtualNetwork
 
-	// mu guards the fields from here to halted.
+	// mu guards the fields from here up to halted, which is atomic.
 	mu sync.Mutex
 	// webListener is the web UI's listener while it listens, and webErr why it does not.
 	webListener net.Listener
@@ -111,7 +111,7 @@ type Engine struct {
 	halted atomic.Bool
 }
 
-// webUIState is the web UI listener's state that only the lifecycle code reads; guarded by Engine.mu.
+// webUIState is the rest of the web UI listener's state, which no reload or capture code reads; guarded by Engine.mu.
 type webUIState struct {
 	// webListenAddress is the configured address, and webAddress the bound one, or the configured one before it
 	// binds, made dialable.
