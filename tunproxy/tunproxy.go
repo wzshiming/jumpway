@@ -282,7 +282,7 @@ func Handler(opts Options) netflow.Handler {
 	if opts.ListenConfig != nil {
 		listen := opts.ListenConfig
 		if opts.TunnelUDP != nil {
-			listen = udp.SplitTunnels(listen, opts.TunnelUDP)
+			listen = udp.Split(listen, opts.TunnelUDP, isTunnelDatagram)
 		}
 		handler.ListenPacket = listen.ListenPacket
 	}
