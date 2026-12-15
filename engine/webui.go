@@ -108,9 +108,5 @@ func (e *Engine) countWebFailure(err error) int {
 // listen again later.
 func (e *Engine) webFailed(address string, err error, attempt int) {
 	delay := e.retryWebUI(address, attempt)
-	if attempt <= 1 {
-		log.Error(err, i18n.Listen(address), "web_ui", true, "attempt", attempt, "backoff", delay)
-	} else {
-		log.Warn(i18n.Listen(address), "err", err, "web_ui", true, "attempt", attempt, "backoff", delay)
-	}
+	logListenFailure(err, address, attempt, delay, "web_ui", true)
 }
