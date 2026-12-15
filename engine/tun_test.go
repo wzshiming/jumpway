@@ -1399,6 +1399,8 @@ func TestTUNConfigRoutesWhatTheRulesCapture(test *testing.T) {
 		// A rule of ports, protocols or domains may match any destination: the TUN routes them all and JumpWay decides.
 		{name: "DNS first", tun: config.TUN{Rules: []string{"udp->53", "pass->@reserved", "tcp"}}, want: all},
 		{name: "reserved passed first", tun: config.TUN{Rules: []string{"pass->@reserved", "tcp"}}, want: all.Difference(ttWide(rule.ReservedPrefixes()...))},
+		// The machine's addresses take no route: passing @local, as the defaults do like TPROXY's, keeps nothing more.
+		{name: "local passed", tun: config.TUN{Rules: []string{"pass->@reserved,@local", "tcp"}}, want: all.Difference(ttWide(rule.ReservedPrefixes()...))},
 		// The narrow networks a rule passes stay routed: the rules let their flows through.
 		{name: "a set and no_proxy passed", noProxy: []string{"192.0.2.7", "12.0.0.0/16"}, tun: config.TUN{Rules: []string{"pass->@office,@no_proxy", "tcp"}, Sets: map[string][]string{"office": {"203.0.113.0/24", "11.0.0.0/8"}}}, want: all.Difference(parse("11.0.0.0/8", "12.0.0.0/16"))},
 		// Without no_proxy networks, the rule passes only the destinations it names besides.

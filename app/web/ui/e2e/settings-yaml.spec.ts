@@ -824,7 +824,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 		'198.18.0.1/30\nfd00:6a77:7761::1/64'
 	);
 	await expect(form.getByLabel('Rules', { exact: true })).toHaveValue(
-		'pass->@reserved,@no_proxy\ntcp\nudp'
+		'pass->@reserved,@local,@no_proxy\ntcp\nudp'
 	);
 	await expect(form.getByLabel('Sets', { exact: true })).toHaveValue('');
 	await expect(form.getByLabel('Route priority', { exact: true })).toHaveValue('');

@@ -399,13 +399,17 @@ const (
 	TUNStackMixed  = "mixed"
 )
 
-// DefaultTUNRules let the blocks the IANA reserves and no_proxy through, which keeps them out of the routes of the TUN, and capture
-// every other TCP connection and UDP flow: the TUN routes every destination a route reaches but those, and captures all it routes.
+// DefaultTUNRules let the blocks the IANA reserves, the machine itself and no_proxy through, which keeps them out of the routes of the
+// TUN, and capture every other TCP connection and UDP flow: the TUN routes every destination a route reaches but those, and captures
+// all it routes. The machine's own addresses take no route of the TUN in any case; @local is there so that both entries let the same
+// destinations through with the same rule, and a public address of the machine, which no reserved block holds, stays out of either.
+// Unlike DefaultTPROXYRules they capture no DNS query to a server they let through, such as a router on the LAN: a rule of port 53
+// before the pass may match any destination, so the TUN would route every one, the reserved blocks among them.
 // The reserved blocks hold, besides the private networks, the shared address space 100.64.0.0/10 and fc00::/7, where Tailscale and
 // other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections to such a host, a hop or
 // the DNS server 100.100.100.100, leave through those interfaces rather than the default one. TPROXY lets the same traffic through.
 var DefaultTUNRules = []string{
-	"pass->@reserved,@" + NoProxySet,
+	"pass->@reserved,@local,@" + NoProxySet,
 	"tcp",
 	"udp",
 }
@@ -442,7 +446,7 @@ const (
 const NoProxySet = "no_proxy"
 
 // DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself
-// and no_proxy through, as DefaultTUNRules do, and capture every other TCP connection and UDP datagram. The UDP a machine needs
+// and no_proxy through with the rule of DefaultTUNRules, and capture every other TCP connection and UDP datagram. The UDP a machine needs
 // on its local network, DHCP, NetBIOS, SSDP and mDNS, goes to broadcast, multicast or LAN addresses, all of them reserved, and a
 // captured session of a VPN tunnel, such as Tailscale's WireGuard, leaves from this machine out of the capture (see tunproxy.Options.TunnelUDP).
 var DefaultTPROXYRules = []string{
