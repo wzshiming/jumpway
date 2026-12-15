@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
@@ -101,6 +102,18 @@ func (fake *fakeSource) Snapshot() metrics.Snapshot {
 
 func (fake *fakeSource) LiveClients() []metrics.LiveClient {
 	return nil
+}
+
+func (fake *fakeSource) TUNAddresses() []netip.Addr {
+	return nil
+}
+
+func (fake *fakeSource) Host(netip.Addr) string {
+	return ""
+}
+
+func (fake *fakeSource) Since() time.Time {
+	return time.Time{}
 }
 
 func (fake *fakeSource) Reset() {

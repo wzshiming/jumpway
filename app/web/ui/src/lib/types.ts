@@ -329,6 +329,26 @@ export interface ProcessReport {
 	unattributed: number;
 }
 
+// GET /apis/processes/targets: peers local processes reached without JumpWay, as socket scans saw them.
+export interface ObservedTarget {
+	network: Network;
+	address: string;
+	// The name a DNS reply through the TUN or TPROXY answered with the address's IP.
+	host?: string;
+	processes: Nullable<string[]>;
+	// Distinct sockets seen connected to the address.
+	connections: number;
+	// Sockets connected to it in the latest scan.
+	open: number;
+	first_seen: string;
+	last_seen: string;
+}
+
+export interface ObservedReport {
+	targets: Nullable<ObservedTarget[]>;
+	evicted: number;
+}
+
 // POST /apis/geo: where public IP addresses are.
 export type GeoStatus = 'found' | 'pending' | 'local' | 'failed' | 'disabled';
 

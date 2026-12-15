@@ -188,6 +188,29 @@ func (r *Registry) RecordDNS(reply []byte) {
 	r.hosts.record(reply)
 }
 
+// Host is the name a DNS reply last answered with ip, or empty.
+func (r *Registry) Host(ip netip.Addr) string {
+	return r.hosts.lookup(ip)
+}
+
+// Since is when the statistics were last reset.
+func (r *Registry) Since() time.Time {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.since
+}
+
+// TUNAddresses are the TUN device's addresses, the local addresses of the sockets it captures.
+func (r *Registry) TUNAddresses() []netip.Addr {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var addresses []netip.Addr
+	for _, rule := range r.rules {
+		addresses = append(addresses, rule.local...)
+	}
+	return addresses
+}
+
 func (r *Registry) Rule(name string) *Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

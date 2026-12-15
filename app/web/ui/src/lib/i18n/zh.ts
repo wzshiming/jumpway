@@ -431,8 +431,16 @@ export const zh = {
 	filteredRules: '{count} / {total} 条规则',
 	filteredHosts: '{count} / {total} 个主机',
 	targetHosts: '目标主机',
-	noTargetHosts: '暂无目标，规则连接过的主机会显示在这里。',
+	noTargetHosts: '暂无目标，规则连接过的主机，以及本机进程直连的地址会显示在这里。',
 	addresses: '地址',
+	allTargetHosts: '全部主机',
+	targetsThroughRules: '经过规则',
+	targetsDirect: '绕过 JumpWay',
+	observedDirect: '直连',
+	observedOpen: '当前打开',
+	observedConnections: '观测到的连接',
+	observedLastSeen: '最近一次',
+	observedError: '无法读取本机的网络连接',
 
 	// Concept definitions behind the circled question marks
 	'help.now': '当前：最近一个完整的 1 秒窗口内的每秒字节数。',
@@ -458,7 +466,9 @@ export const zh = {
 	'help.page.hosts':
 		'监听或出口链路中出现的每台跳板主机，汇总其所有 URL 和规则。峰值合计为上界；平均延迟按成功建连次数加权。',
 	'help.page.targets':
-		'经任意规则访问过的每台目标主机，汇总其所有地址和规则。经 TUN 的 DNS 应答得到的域名会把其解析出的地址归为一组。每条规则最多记录 1000 个目标，较早的空闲目标可能不在其中。峰值合计为上界；平均延迟按成功建连次数加权。',
+		'经任意规则访问过的每台目标主机，汇总其所有地址和规则。经 TUN 的 DNS 应答得到的域名会把其解析出的地址归为一组。每条规则最多记录 1000 个目标，较早的空闲目标可能不在其中。本机进程不经 JumpWay 直连的地址也会通过扫描本机连接加入，并标为直连。峰值合计为上界；平均延迟按成功建连次数加权。',
+	'help.observedDirect':
+		'直连：观测到本机进程不经过 JumpWay 直接连到这个地址——没被 TUN 或 TPROXY 捕获、被其规则忽略，或两者都没开。在本页或进程网络页打开期间扫描本机连接得到，因此两次扫描之间建立又关闭的连接会漏掉，也不统计流量。观测到的连接：见过的不同连接数；当前打开：最近一次扫描时仍打开的连接。同一个地址可以同时带规则标签和直连标签：部分连接经过规则、部分绕过了 JumpWay。被 TUN 或 TPROXY 捕获的连接即使规则还在拨号，也不会算作直连。重置统计时一并清空。',
 	'help.targetAddresses':
 		'地址：这台主机不同的地址（主机:端口，标明 TCP 或 UDP），涵盖所有规则和出口。',
 	'help.page.connections':
@@ -581,7 +591,7 @@ export const zh = {
 	'help.socketRoute.proxied':
 		'代理：正由某条规则转发的连接，或是连到 JumpWay 监听端口，或是被 TUN 或 TPROXY 捕获，包括其数据报被捕获的 UDP socket；旁边显示规则和目标。',
 	'help.socketRoute.jumpway':
-		'连到 JumpWay：连到 JumpWay 监听端口、但没有对应规则连接的连接，例如本页面或刚建立的连接。',
+		'连到 JumpWay：连到 JumpWay 监听端口、或被 TUN/TPROXY 捕获，但还没有对应规则连接的连接，例如本页面或规则仍在拨号的连接。',
 	'help.socketRoute.direct': '直连：不经过 JumpWay、直接连到其他机器的连接。',
 	'help.socketRoute.local': '本机：连到本机其他服务的连接。',
 	'help.socketRoute.listen': '监听：等待连接的 TCP 端口，或没有固定对端的 UDP socket。',

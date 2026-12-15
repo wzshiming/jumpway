@@ -7,9 +7,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -647,4 +649,19 @@ func collectorRegistry(t *testing.T) *Registry {
 	})
 	registry.mu.Unlock()
 	return registry
+}
+
+func TestTUNAddresses(t *testing.T) {
+	registry := NewRegistry()
+	if got := registry.TUNAddresses(); len(got) != 0 {
+		t.Fatalf("TUNAddresses without a TUN = %v", got)
+	}
+	registry.Sync([]config.Rule{{Name: "a"}, {Name: "tun"}}, "tun", []netip.Prefix{
+		netip.MustParsePrefix("198.18.0.1/16"),
+		netip.MustParsePrefix("fdfe::1/64"),
+	})
+	want := []netip.Addr{netip.MustParseAddr("198.18.0.1"), netip.MustParseAddr("fdfe::1")}
+	if got := registry.TUNAddresses(); !slices.Equal(got, want) {
+		t.Fatalf("TUNAddresses = %v, want %v", got, want)
+	}
 }

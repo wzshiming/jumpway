@@ -8,6 +8,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	ObservedReport,
 	ProcessReport,
 	RawConfig,
 	Rule,
@@ -51,6 +52,8 @@ export interface MockApi {
 	rules: Rule[];
 	snapshot: Snapshot;
 	processes: ProcessReport;
+	// GET /apis/processes/targets.
+	observed: ObservedReport;
 	// Answers of POST /apis/geo by IP address; others are "local". Lookups are not recorded as writes.
 	geo: Record<string, GeoLocation>;
 	// GET /apis/geo/status.
@@ -142,6 +145,7 @@ export async function installMockApi(
 		rules: structuredClone(rulesFixture),
 		snapshot: structuredClone(snapshotFixture),
 		processes: structuredClone(processesFixture),
+		observed: { targets: [], evicted: 0 },
 		geo: {},
 		geoDatabase: { state: 'ready' },
 		webUI: structuredClone(webUIFixture),
@@ -306,6 +310,8 @@ export async function installMockApi(
 					return json(api.snapshot);
 				case '/apis/processes':
 					return json(api.processes);
+				case '/apis/processes/targets':
+					return json(api.observed);
 			}
 			if (name !== null) {
 				const rule = api.rules.find((entry) => entry.name === name);

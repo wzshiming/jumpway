@@ -46,8 +46,8 @@ const (
 	// RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY
 	// entry captured on its way to its target, matched by its local address.
 	RouteProxied Route = "proxied"
-	// RouteJumpway is a connection to a jumpway listener with no matching rule connection,
-	// such as one to the web UI or one still being set up.
+	// RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with
+	// no matching rule connection, such as one to the web UI or one whose rule is still dialing its target.
 	RouteJumpway Route = "jumpway"
 	// RouteDirect is a connection to a non-loopback peer that bypasses jumpway.
 	RouteDirect Route = "direct"
@@ -171,11 +171,19 @@ func (l listeners) reaches(remote netip.AddrPort) bool {
 }
 
 type build struct {
-	self      int32
-	clients   []metrics.LiveClient
-	localIPs  []netip.Addr
+	self     int32
+	clients  []metrics.LiveClient
+	localIPs []netip.Addr
+	// tun are the TUN device's addresses: a socket bound to one is routed through the TUN.
+	tun       []netip.Addr
 	info      func(pid int32) Info
 	listeners listeners
+	// selfPeers are the peers of jumpway's own connected sockets. A connection the TPROXY entry
+	// captured is accepted by jumpway, so its client's local address is the peer of one of them.
+	selfPeers map[clientKey]bool
+	tunAddrs  map[netip.Addr]bool
+	// direct collects the direct sockets of the report that are connected to their peer.
+	direct []direct
 }
 
 func (b *build) report(stats []gnet.ConnectionStat) Report {
@@ -204,6 +212,16 @@ func (b *build) report(stats []gnet.ConnectionStat) Report {
 			}
 		}
 	}
+	b.selfPeers = make(map[clientKey]bool)
+	for _, s := range sockets {
+		if s.pid == b.self && s.remote.IsValid() {
+			b.selfPeers[clientKey{s.proto, s.remote}] = true
+		}
+	}
+	b.tunAddrs = make(map[netip.Addr]bool, len(b.tun))
+	for _, ip := range b.tun {
+		b.tunAddrs[ip.Unmap()] = true
+	}
 	clients := newClientIndex(b.clients)
 
 	byPID := make(map[int32]*Process)
@@ -219,6 +237,9 @@ func (b *build) report(stats []gnet.ConnectionStat) Report {
 			entry.Remote = s.remote.String()
 		}
 		entry.Route, entry.Connection = b.route(s, clients)
+		if entry.Route == RouteDirect && observable(s) {
+			b.direct = append(b.direct, direct{socket: s, name: process.Name})
+		}
 		switch entry.Route {
 		case RouteProxied:
 			process.Counts.Proxied++
@@ -352,7 +373,16 @@ func (b *build) route(s socket, clients clientIndex) (Route, *Connection) {
 		return RouteJumpway, nil
 	case s.remote.Addr().IsLoopback() || b.listeners.local[s.remote.Addr()]:
 		return RouteLocal, nil
+	case b.captured(s):
+		return RouteJumpway, nil
 	default:
 		return RouteDirect, nil
 	}
+}
+
+// captured reports whether the TUN or TPROXY entry carries s, a connection to another machine,
+// before or without a rule connection to match it: bound to a TUN address, or with a local
+// address that is the peer of one of jumpway's own sockets.
+func (b *build) captured(s socket) bool {
+	return b.tunAddrs[s.local.Addr()] || b.selfPeers[clientKey{s.proto, s.local}]
 }

@@ -13,9 +13,15 @@ import (
 	"github.com/wzshiming/jumpway/metrics"
 )
 
-// Source lists the running rules' current connections.
+// Source lists the running rules' current connections and targets.
 type Source interface {
 	LiveClients() []metrics.LiveClient
+	// TUNAddresses are the TUN device's addresses.
+	TUNAddresses() []netip.Addr
+	// Host is the name a DNS reply last answered with an IP, or empty.
+	Host(netip.Addr) string
+	// Since is when the statistics were last reset, which also clears the observed targets.
+	Since() time.Time
 }
 
 // reuse is how long a report answers further requests, so that several open
@@ -31,6 +37,7 @@ type ProcessesService struct {
 	report  Report
 	scanned time.Time
 	cache   map[int32]cachedInfo
+	seen    observed
 
 	// Overridden in tests.
 	now         func() time.Time
@@ -67,22 +74,43 @@ func NewProcessesService(source Source) *ProcessesService {
 func (s *ProcessesService) Get() (report *Report, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.scan(); err != nil {
+		return nil, err
+	}
+	current := s.report
+	return &current, nil
+}
+
+// GetTargets lists the peers local processes reached without jumpway, as scans of the system's sockets saw them
+// #route:"GET /targets"#
+func (s *ProcessesService) GetTargets() (report *ObservedReport, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.scan(); err != nil {
+		return nil, err
+	}
+	current := s.seen.report()
+	return &current, nil
+}
+
+// scan reads the system's sockets, unless a recent scan can answer, and records the direct ones.
+func (s *ProcessesService) scan() error {
 	now := s.now()
 	if !s.scanned.IsZero() && now.Sub(s.scanned) < reuse {
-		current := s.report
-		return &current, nil
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	stats, err := s.connections(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	seen := make(map[int32]bool)
 	b := build{
 		self:     s.self,
 		clients:  s.source.LiveClients(),
 		localIPs: s.localIPs(),
+		tun:      s.source.TUNAddresses(),
 		info: func(pid int32) Info {
 			seen[pid] = true
 			return s.info(ctx, pid)
@@ -90,13 +118,13 @@ func (s *ProcessesService) Get() (report *Report, err error) {
 	}
 	s.report = b.report(stats)
 	s.scanned = now
+	s.seen.record(now, s.source.Since(), b.direct, s.source.Host)
 	for pid := range s.cache {
 		if !seen[pid] {
 			delete(s.cache, pid)
 		}
 	}
-	current := s.report
-	return &current, nil
+	return nil
 }
 
 // info returns a process's details, cached for as long as the same process
