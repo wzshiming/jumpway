@@ -41,7 +41,9 @@ type Options struct {
 	Launcher elevate.Launcher
 }
 
+// Engine is the JumpWay runtime; New makes one.
 type Engine struct {
+	// actions is the queue of the actions worker, which serializes every change.
 	actions chan func()
 	store   *config.Store
 	web     http.Handler
@@ -70,44 +72,55 @@ type Engine struct {
 	wg            sync.WaitGroup
 	workerOnce    sync.Once
 
-	webListener net.Listener
-	webServer   *http.Server
-
 	proxyMu sync.Mutex
 	stopped bool
+	// delayedStart is the start that StartAfterFailures put off, which Stop cancels; guarded by proxyMu.
+	delayedStart *time.Timer
+
+	// virtual is guarded by its own mutex.
 	virtual virtualNetwork
 
-	mu                 sync.Mutex
-	webListenAddress   string
-	webAddress         string
-	webErr             error
-	lastErr            error
-	rules              []*ruleState
-	runtimes           map[string]*ruleRuntime
+	// mu guards the fields from here to halted.
+	mu sync.Mutex
+	// webListener is the web UI's listener while it listens, and webErr why it does not.
+	webListener net.Listener
+	webErr      error
+	webUIState
+	// lastErr is why the last reload applied nothing.
+	lastErr  error
+	rules    []*ruleState
+	runtimes map[string]*ruleRuntime
+	// systemProxyRule names the rule the system proxy points at, and systemProxyAddress the address it was set to.
 	systemProxyRule    string
 	systemProxyAddress string
 	// tunRule and tproxyRule are the rules the TUN and the TPROXY entries run from, as the config's capture selects them.
-	tunRule string
+	tunRule    string
+	tproxyRule string
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
 	// noProxy is the no_proxy list the last reload applied.
-	noProxy    []string
-	tproxyRule string
-
-	// delayedStart is the start that StartAfterFailures put off, which Stop cancels; guarded by proxyMu.
-	delayedStart *time.Timer
-
-	// captureFailures counts the failures in a row of the capture of each rule, captureRetry is the reload that starts
-	// it again, webAttempt counts the failures in a row of the web UI and webRetry is its next listen; see recover.go.
-	// Guarded by mu.
+	noProxy []string
+	// captureFailures counts the failures in a row of the capture of each rule, and captureRetry is the reload that
+	// starts it again; see recover.go.
 	captureFailures map[string]int
 	captureRetry    *time.Timer
-	webAttempt      int
-	webRetry        *time.Timer
+
 	// halted is set by Stop before it takes mu, so that a start under mu that comes after it sees it: a retry that
 	// was under way when Stop came then leaves nothing running.
 	halted atomic.Bool
+}
+
+// webUIState is the web UI listener's state that only the lifecycle code reads; guarded by Engine.mu.
+type webUIState struct {
+	// webListenAddress is the configured address, and webAddress the bound one, or the configured one before it
+	// binds, made dialable.
+	webListenAddress string
+	webAddress       string
+	webServer        *http.Server
+	// webAttempt counts the failures in a row of the web UI, and webRetry is its next listen; see recover.go.
+	webAttempt int
+	webRetry   *time.Timer
 }
 
 type ruleRuntime struct {
