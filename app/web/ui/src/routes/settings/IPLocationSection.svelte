@@ -6,7 +6,8 @@
 	import { sourceGroups, UPDATE_INTERVALS } from '../../lib/geo';
 	import { geo } from '../../lib/geo.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
-	import { list, type GeoDatabaseStatus, type GeoSources, type IPLocation } from '../../lib/types';
+	import { createPoller } from '../../lib/polling.svelte';
+	import { list, type GeoSources, type IPLocation } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -69,7 +70,10 @@
 		saved: () => geo.reset()
 	});
 
-	let database = $state.raw<GeoDatabaseStatus | null>(null);
+	// The databases download on the first lookup; their state is polled while the page is open.
+	const databasePoller = createPoller({ load: geoApi.status, intervalMs: DATABASE_POLL_MS });
+	const database = $derived(databasePoller.data);
+	onMount(() => databasePoller.subscribe());
 
 	// A saved interval outside the offered ones stays selectable.
 	const intervals = $derived(
@@ -89,24 +93,6 @@
 	);
 	const asnGroups = $derived(sourceGroups(withCurrent(list(sources.asn), form.draft.asn)));
 	const downloadRules = $derived(withCurrent(proxyRules, form.draft.downloadRule));
-
-	// The databases download on the first lookup; their state is polled while the page is open.
-	onMount(() => {
-		const polling = new AbortController();
-		const poll = () =>
-			geoApi.status(polling.signal).then(
-				(status) => {
-					if (!polling.signal.aborted) database = status;
-				},
-				() => {}
-			);
-		void poll();
-		const timer = setInterval(poll, DATABASE_POLL_MS);
-		return () => {
-			clearInterval(timer);
-			polling.abort();
-		};
-	});
 </script>
 
 {#snippet sourceOptions(groups: typeof countryGroups, fallback: string)}
