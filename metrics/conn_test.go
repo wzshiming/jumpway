@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/jumpway/config"
 )
 
 func TestConnDirection(t *testing.T) {
@@ -183,19 +187,6 @@ func TestConnCloseWrite(t *testing.T) {
 	})
 }
 
-type pipeListener struct {
-	connection net.Conn
-	err        error
-	closed     bool
-}
-
-func (l *pipeListener) Accept() (net.Conn, error) { return l.connection, l.err }
-func (l *pipeListener) Addr() net.Addr            { return l.connection.LocalAddr() }
-func (l *pipeListener) Close() error {
-	l.closed = true
-	return nil
-}
-
 func TestListener(t *testing.T) {
 	inner, peer := net.Pipe()
 	closeOnCleanup(t, peer)
@@ -234,36 +225,122 @@ func TestListener(t *testing.T) {
 	}
 }
 
-func closeOnCleanup(t *testing.T, closer io.Closer) {
-	t.Helper()
-	t.Cleanup(func() {
-		if err := closer.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Error(err)
-		}
-	})
-}
-
-func setDeadlines(t *testing.T, connections ...net.Conn) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for _, connection := range connections {
-		if err := connection.SetDeadline(deadline); err != nil {
-			t.Fatal(err)
-		}
+func TestDialersKeepFullConePacketConn(t *testing.T) {
+	for _, level := range []string{"hop", "rule"} {
+		t.Run(level, func(t *testing.T) {
+			registry := NewRegistry()
+			registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
+			rule := registry.Rule("rule")
+			dialer := rule.WrapDialer(ttDialing(ttFullConeSocket(t)))
+			if level == "hop" {
+				dialer = rule.HopWrapper(Forward)(0, "socks5://hop:1080", ttDialing(ttFullConeSocket(t)))
+			}
+			echo := ttUDPEcho(t)
+			connected, err := dialer.DialContext(context.Background(), "udp", echo.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			closeOnCleanup(t, connected)
+			ttEchoThrough(t, connected, echo, "first", 3)
+			snapshot := registry.Snapshot().Rules[0]
+			if level == "hop" {
+				if stats := snapshot.Forward[0].URLs[0].Stats; stats.Up != 6 || stats.Down != 6 || stats.Active != 1 {
+					t.Fatalf("hop = %+v, want active with 6 bytes each way from WriteTo, ReadFrom and Read", stats)
+				}
+				return
+			}
+			if len(snapshot.Targets) != 1 || snapshot.Targets[0].Stats.Up != 6 || snapshot.Targets[0].Stats.Down != 6 || snapshot.Targets[0].Network != "udp" {
+				t.Fatalf("targets = %+v, want one udp with 6 bytes each way from WriteTo, ReadFrom and Read", snapshot.Targets)
+			}
+			if len(snapshot.Connections) != 1 || snapshot.Connections[0].Stats.Up != 6 || snapshot.Connections[0].Stats.Down != 6 || snapshot.Connections[0].Network != "udp" {
+				t.Fatalf("connections = %+v, want one udp with 6 bytes each way from WriteTo, ReadFrom and Read", snapshot.Connections)
+			}
+		})
 	}
 }
 
-func transferBytes(t *testing.T, writer, reader net.Conn, size int) {
+func TestDialedConnsWithoutFullConeAreNotPacketConns(t *testing.T) {
+	plain, peer := net.Pipe()
+	closeOnCleanup(t, peer)
+	connected, err := net.Dial("udp", ttUDPEcho(t).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, inner := range map[string]net.Conn{"plain": plain, "connected UDP": connected} {
+		registry := NewRegistry()
+		registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
+		rule := registry.Rule("rule")
+		for level, dialer := range map[string]bridge.Dialer{
+			"hop":  rule.HopWrapper(Forward)(0, "socks5://hop:1080", ttDialing(inner)),
+			"rule": rule.WrapDialer(ttDialing(inner)),
+		} {
+			wrapped, err := dialer.DialContext(context.Background(), "udp", "192.0.2.1:53")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := wrapped.(net.PacketConn); ok {
+				t.Errorf("%s conn wrapped at the %s level is a net.PacketConn, want not", name, level)
+			}
+		}
+		inner.Close()
+	}
+}
+
+// ttFullConeSocket is an unconnected UDP socket on IPv4 loopback that is not a *net.UDPConn.
+func ttFullConeSocket(t *testing.T) net.Conn {
 	t.Helper()
-	done := make(chan error, 1)
+	socket, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeOnCleanup(t, socket)
+	return struct{ *net.UDPConn }{socket}
+}
+
+func ttDialing(conn net.Conn) bridge.Dialer {
+	return bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) { return conn, nil })
+}
+
+// ttEchoThrough sends payload's first size bytes to echo twice by WriteTo and reads the echoes by ReadFrom and Read.
+func ttEchoThrough(t *testing.T, connected net.Conn, echo *net.UDPAddr, payload string, size int) {
+	t.Helper()
+	packet, ok := connected.(net.PacketConn)
+	if !ok {
+		t.Fatalf("wrapped %T is not a net.PacketConn", connected)
+	}
+	connected.SetDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 64)
+	if _, err := packet.WriteTo([]byte(payload[:size]), echo); err != nil {
+		t.Fatal(err)
+	}
+	if n, source, err := packet.ReadFrom(buf); err != nil || n != size || source.String() != echo.String() {
+		t.Fatalf("ReadFrom = %d, %v, %v; want %d bytes from %s", n, source, err, size, echo)
+	}
+	if _, err := packet.WriteTo([]byte(payload[:size]), echo); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := connected.Read(buf); err != nil || n != size {
+		t.Fatalf("Read = %d, %v; want %d bytes", n, err, size)
+	}
+}
+
+// ttUDPEcho serves a UDP echo on IPv4 loopback until the test ends and returns its address.
+func ttUDPEcho(t *testing.T) *net.UDPAddr {
+	t.Helper()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeOnCleanup(t, conn)
 	go func() {
-		_, err := writer.Write(make([]byte, size))
-		done <- err
+		buf := make([]byte, 64)
+		for {
+			n, source, err := conn.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			conn.WriteTo(buf[:n], source)
+		}
 	}()
-	if _, err := io.ReadFull(reader, make([]byte, size)); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	return conn.LocalAddr().(*net.UDPAddr)
 }

@@ -19,7 +19,7 @@ type counter struct {
 	total        atomic.Int64
 	dials        atomic.Int64
 	dialFailures atomic.Int64
-	latency      atomic.Int64
+	lastLatency  atomic.Int64
 	latencySum   atomic.Int64
 	lastDial     atomic.Int64
 	lastActive   atomic.Int64
@@ -64,7 +64,7 @@ func (c *counter) dial(elapsed time.Duration, now time.Time, err error) {
 		// latency, which is what separates it from an unmeasured one.
 		elapsed = max(elapsed, time.Nanosecond)
 		if now.UnixNano() >= c.lastDial.Load() {
-			c.latency.Store(int64(elapsed))
+			c.lastLatency.Store(int64(elapsed))
 			c.lastDial.Store(now.UnixNano())
 		}
 		c.latencySum.Add(int64(elapsed))
@@ -127,7 +127,7 @@ func (c *counter) reset(now time.Time) {
 	c.total.Store(0)
 	c.dials.Store(0)
 	c.dialFailures.Store(0)
-	c.latency.Store(0)
+	c.lastLatency.Store(0)
 	c.latencySum.Store(0)
 	c.lastDial.Store(0)
 	c.lastActive.Store(0)
