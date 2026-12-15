@@ -1,189 +1,48 @@
-import rawLayers from './data/proxy_layers.json';
-import rawLayouts from './data/proxy_layouts.json';
 import type { MessageKey } from './i18n/en';
+import {
+	adapterOf,
+	catalog,
+	checkStack,
+	entriesOf,
+	fieldsOf,
+	layoutFor,
+	layoutForScheme,
+	optionField,
+	pathAddress,
+	stackOf,
+	stackOptions,
+	type BuilderField,
+	type BuilderValues,
+	type LayerOption,
+	type ProxyLayout,
+	type StackError,
+	type StackField,
+	type StackOptions
+} from './urlBuilderCatalog';
 
-export type LayoutInputKind = 'span' | 'text' | 'password' | 'select' | 'file';
-export type BuilderField =
-	| 'username'
-	| 'password'
-	| 'host'
-	| 'port'
-	| 'encrypto'
-	| 'command'
-	| 'path'
-	| StackField
-	| `opt.${string}`;
-
-// What a proxy is carried over: its layers, outermost first and joined with '+', and its network ('' lets
-// permuteproxy pick TCP or UDP). The options of the proxy and its layers are the fields opt.<key>; extra keeps the
-// query parameters the builder does not know, verbatim.
-export type StackField = 'layers' | 'network' | 'extra';
-
-export interface LayoutInput {
-	name?: BuilderField;
-	kind: LayoutInputKind;
-	label?: MessageKey;
-	value?: string;
-	option?: boolean;
-	items?: string[];
-	placeholder?: string;
-}
-
-export interface ProxyLayout {
-	name: string;
-	inputs: LayoutInput[];
-	// The permuteproxy scheme of a proxy that may be carried over layers; absent for command clients.
-	scheme?: string;
-}
-
-export type BuilderValues = Partial<Record<BuilderField, string | undefined>>;
-
-export const layouts = rawLayouts as ProxyLayout[];
-
-// The planes of permuteproxy: a stream of bytes, or datagrams.
-export type Plane = 'stream' | 'packet';
-
-// An option of a client, its query parameter. A placeholder of {host} shows the host.
-export interface LayerOption {
-	key: string;
-	kind: 'text' | 'file' | 'secret' | 'bool' | 'select';
-	items?: string[];
-	placeholder?: string;
-}
-
-interface Planes {
-	requires?: Plane[];
-	provides?: Plane[];
-	preserves?: Plane[];
-	options?: LayerOption[];
-}
-
-export interface Adapter extends Planes {
-	name: string;
-}
-
-export interface NetworkSpec {
-	name: string;
-	plane: Plane;
-	address: 'host' | 'path';
-}
-
-// The planes each layer needs beneath it and offers above, as permuteproxy declares them; a Go test checks
-// this catalog against permuteproxy through proxy_chains.golden.json.
-export const catalog = rawLayers as {
-	proxies: Record<string, Planes>;
-	adapters: Adapter[];
-	networks: NetworkSpec[];
-};
-
-const ALIASES: Record<string, string> = { ss: 'shadowsocks', cmd: 'command', nc: 'netcat' };
-
-export function layoutFor(protocol: string): ProxyLayout | undefined {
-	const name = protocol.toLowerCase();
-	return layouts.find((layout) => layout.name === (ALIASES[name] ?? name));
-}
-
-const layoutForScheme = (scheme: string) =>
-	layouts.find((layout) => layout.scheme === scheme.toLowerCase());
-
-export const fieldsOf = (layout: ProxyLayout): (LayoutInput & { name: BuilderField })[] =>
-	layout.inputs.filter(
-		(input): input is LayoutInput & { name: BuilderField } => input.kind !== 'span'
-	);
-
-export const stackOf = (values: BuilderValues): string[] =>
-	values.layers ? values.layers.split('+') : [];
-
-const networkOf = (values: BuilderValues) =>
-	catalog.networks.find((network) => network.name === values.network);
-
-const adapterOf = (name: string) => catalog.adapters.find((adapter) => adapter.name === name);
-
-// The address takes a socket path in place of host and port over a unix network.
-export const pathAddress = (values: BuilderValues): boolean =>
-	networkOf(values)?.address === 'path';
-
-export const optionField = (key: string): BuilderField => `opt.${key}`;
-
-// The options of the proxy and of each layer, outermost first. A URL sets each option once, and permuteproxy gives it
-// to the outermost layer that takes it, so a layer lists only the options no layer above it takes; shared names the
-// layer above that sets the others.
-export interface StackOptions {
-	// -1 for the proxy, else the index of the layer.
-	index: number;
-	name: string;
-	options: LayerOption[];
-	shared: string | null;
-}
-
-const entriesOf = (layout: ProxyLayout, values: BuilderValues): [string, Planes][] => [
-	[layout.scheme ?? '', catalog.proxies[layout.scheme ?? ''] ?? {}],
-	...stackOf(values).map((name): [string, Planes] => [name, adapterOf(name) ?? {}])
-];
-
-export function stackOptions(layout: ProxyLayout, values: BuilderValues): StackOptions[] {
-	if (!layout.scheme) return [];
-	const owners = new Map<string, string>();
-	return entriesOf(layout, values).map(([name, spec], position) => {
-		const all = spec.options ?? [];
-		const options = all.filter((option) => !owners.has(option.key));
-		const shared = all.find((option) => owners.has(option.key));
-		const label = position ? `${position}` : name;
-		for (const option of options) owners.set(option.key, label);
-		return { index: position - 1, name, options, shared: shared ? owners.get(shared.key)! : null };
-	});
-}
-
-// The fields of the address and credentials: host and port, or the socket path over a unix network.
-export function addressFieldsOf(
-	layout: ProxyLayout,
-	values: BuilderValues
-): (LayoutInput & { name: BuilderField })[] {
-	const fields = fieldsOf(layout);
-	if (!layout.scheme || !pathAddress(values)) return fields;
-	const at = fields.findIndex((field) => field.name === 'host');
-	const path: LayoutInput & { name: BuilderField } = {
-		name: 'path',
-		kind: 'text',
-		placeholder: '/run/proxy.sock'
-	};
-	return [
-		...fields.slice(0, at),
-		path,
-		...fields.filter((field, index) => index > at && field.name !== 'port')
-	];
-}
-
-export interface StackError {
-	layer: string;
-	plane: Plane;
-}
-
-const mask = (planes: Plane[] = []) =>
-	planes.reduce((bits, plane) => bits | (plane === 'stream' ? 1 : 2), 0);
-
-// Checks the stack as permuteproxy does, from the network up: each layer needs the planes it requires from the one
-// beneath it, and offers what it provides and what it preserves of those. The innermost misfit is reported.
-export function checkStack(proxy: string, layers: string[], network: string): StackError | null {
-	const specs: [string, Planes][] = [[proxy, catalog.proxies[proxy] ?? {}]];
-	for (const name of layers) specs.push([name, adapterOf(name) ?? {}]);
-	const inner = specs[specs.length - 1][1];
-	const carrier = catalog.networks.find((entry) => entry.name === network);
-	let avail = carrier ? mask([carrier.plane]) : mask(inner.requires) | mask(inner.preserves);
-	for (let index = specs.length - 1; index >= 0; index--) {
-		const [layer, spec] = specs[index];
-		const requires = mask(spec.requires);
-		if ((avail & requires) !== requires) {
-			return { layer, plane: requires & ~avail & 1 ? 'stream' : 'packet' };
-		}
-		avail = mask(spec.provides) | (avail & mask(spec.preserves));
-		if (!avail) return { layer, plane: 'stream' };
-	}
-	return null;
-}
+// Reads a proxy URL into the builder's values, edits them, and writes them back as a URL. What each proxy and layer
+// takes lives in urlBuilderCatalog.ts, re-exported here for the dialog and the tests.
+export {
+	addressFieldsOf,
+	catalog,
+	checkStack,
+	fieldsOf,
+	fittingLayer,
+	layoutFor,
+	layouts,
+	optionField,
+	protocolLabel,
+	stackOf,
+	stackOptions,
+	type BuilderValues,
+	type LayerOption,
+	type ProxyLayout,
+	type StackError,
+	type StackOptions
+} from './urlBuilderCatalog';
 
 // The scheme of a layered proxy; HTTP straight over TLS is https, as permuteproxy writes it.
-export function schemeOf(layout: ProxyLayout, values: BuilderValues): string {
+function schemeOf(layout: ProxyLayout, values: BuilderValues): string {
 	const tokens = [layout.scheme ?? layout.name, ...stackOf(values)];
 	if (values.network) tokens.push(values.network);
 	if (tokens[0] === 'http' && tokens[1] === 'tls') tokens.splice(0, 2, 'https');
@@ -265,6 +124,19 @@ export function moveLayer(
 	return changeStack(layout, values, joinLayers(layers));
 }
 
+// Names an entry of stackOptions, for whether its options show.
+export const optionsKey = (entry: Pick<StackOptions, 'index' | 'name'>): string =>
+	`${entry.index}:${entry.name}`;
+
+// The entries whose options show at first: those whose options the URL sets.
+export const openOptions = (layout: ProxyLayout, values: BuilderValues): Record<string, boolean> =>
+	Object.fromEntries(
+		stackOptions(layout, values).map((entry) => [
+			optionsKey(entry),
+			entry.options.some((option) => values[optionField(option.key)])
+		])
+	);
+
 // Another protocol keeps what the proxy is carried over and the options of its layers, and starts from that
 // layout's own defaults otherwise.
 export function switchLayout(
@@ -285,7 +157,7 @@ export function switchLayout(
 	return initialValues(to, kept);
 }
 
-export interface BuiltURL {
+interface BuiltURL {
 	url: string;
 	valid: boolean;
 	hint: Extract<
@@ -314,8 +186,7 @@ const escape = (char: string) =>
 
 // A URL keeps the characters it can carry as they are, so the preview reads as typed: a query value escapes only
 // what would end or split it (% & # + ;) and control characters.
-export const queryPart = (value: string): string =>
-	value.replace(/[%&#+;\u0000-\u001f\u007f]/g, escape);
+const queryPart = (value: string): string => value.replace(/[%&#+;\u0000-\u001f\u007f]/g, escape);
 
 // A username or password escapes all but the characters Go reads in userinfo as they are; a username also escapes ':'.
 const userinfoPart = (value: string, colon: boolean) =>
