@@ -11,18 +11,21 @@
 	}
 
 	let { title, description, help = null, children }: Props = $props();
+
+	// What the page is for, then how it counts: one circled question mark instead of paragraphs.
+	const tip = $derived([description, help].filter(Boolean).join(' '));
 </script>
 
 <header class="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
 	<div class="min-w-0">
 		<div class="flex items-center gap-1.5">
 			<h1 class="text-xl leading-tight font-semibold text-fg">{title}</h1>
-			{#if help}
-				<HelpTip concept={title} text={help} />
+			{#if tip}
+				<HelpTip concept={title} text={tip} />
 			{/if}
 		</div>
 		{#if description}
-			<p class="mt-1 text-sm text-fg-muted">{description}</p>
+			<p class="sr-only">{description}</p>
 		{/if}
 	</div>
 	{#if children}

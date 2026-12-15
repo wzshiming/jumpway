@@ -1,15 +1,21 @@
 <script lang="ts">
 	import { t, type MessageKey } from '../../i18n.svelte';
-	import { ruleConditions } from '../../explainRules';
 	import type { ProcessRule, ProcessRules } from '../../types';
+	import MatchValue from '../inspect/MatchValue.svelte';
+	import RuleRef from '../inspect/RuleRef.svelte';
+	import NetworkBadge from '../stats/NetworkBadge.svelte';
+	import RuleConditions from './RuleConditions.svelte';
 
 	interface Props {
 		process: ProcessRules;
 		// What to say when JumpWay matches no rule at all.
 		none: string;
+		// Lists the sets the rules name with their networks; off where the page lists them already.
+		// The set chips show their networks either way.
+		listSets?: boolean;
 	}
 
-	let { process, none }: Props = $props();
+	let { process, none, listSets = true }: Props = $props();
 
 	const ACTIONS: Record<ProcessRule['action'], { label: MessageKey; tone: string }> = {
 		capture: { label: 'explainAction.capture', tone: 'bg-accent-soft text-accent' },
@@ -17,14 +23,7 @@
 		reject: { label: 'explainAction.reject', tone: 'bg-danger-soft text-danger' }
 	};
 
-	// What a rule matches, one line per condition; a rule of no condition matches every flow.
-	function conditions(rule: ProcessRule): string[] {
-		return [
-			(rule.network ? rule.network.toUpperCase() : t('explainAnyNetwork')) +
-				(rule.protocol ? ' · ' + rule.protocol : ''),
-			...ruleConditions(rule)
-		];
-	}
+	const sets = $derived(new Map(process.sets.map((set) => [set.name, set.networks])));
 </script>
 
 <div data-explain-process>
@@ -51,13 +50,18 @@
 									{t(ACTIONS[rule.action].label)}
 								</span>
 								{#if rule.name}
-									<span class="ml-1 font-mono text-fg-muted">{rule.name}</span>
+									<span class="ml-1"><RuleRef name={rule.name} /></span>
 								{/if}
 							</td>
 							<td class="px-2 py-1 text-fg">
-								{#each conditions(rule) as line (line)}
-									<div class="break-words">{line}</div>
-								{/each}
+								<!-- What it matches, a line per condition; a rule of no condition matches every flow. -->
+								<div class="flex flex-wrap items-center gap-1" data-condition="network">
+									{#if rule.network}<NetworkBadge network={rule.network} />{:else}{t(
+											'explainAnyNetwork'
+										)}{/if}
+									{#if rule.protocol}<span class="text-fg-muted">· {rule.protocol}</span>{/if}
+								</div>
+								<RuleConditions {rule} {sets} />
 								{#if rule.sniffs}
 									<div class="text-warning">{t('explainSniffs')}</div>
 								{/if}
@@ -77,13 +81,17 @@
 				</tbody>
 			</table>
 		</div>
-		{#if process.sets.length}
+		{#if listSets && process.sets.length}
 			<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSets')}</h5>
 			<dl class="mt-1 grid gap-1 text-[12px]" data-process-sets>
 				{#each process.sets as set (set.name)}
 					<div class="grid gap-x-2 sm:grid-cols-[8rem_1fr]">
 						<dt class="font-mono text-fg">@{set.name}</dt>
-						<dd class="font-mono break-words text-fg-muted">{set.networks.join(', ')}</dd>
+						<dd class="break-words text-fg-muted">
+							{#each set.networks as network, index (index)}{#if index > 0}{', '}{/if}<MatchValue
+									value={network}
+								/>{:else}{t('explainNoNetworks')}{/each}
+						</dd>
 					</div>
 				{/each}
 			</dl>

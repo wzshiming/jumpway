@@ -93,7 +93,10 @@ describe('durations', () => {
 		[60, '1 min 0 s', '1 min'],
 		[3599, '59 min 59 s', '59 min'],
 		[3600, '1 h 0 min', '1 h'],
-		[90061, '25 h 1 min', '25 h']
+		[86399, '23 h 59 min', '23 h'],
+		[86400, '1 d 0 h', '1 d'],
+		[90061, '1 d 1 h', '1 d'],
+		[7509600, '86 d 22 h', '86 d']
 	])('%d s → %s / short %s', (seconds, long, short) => {
 		const since = new Date(NOW - seconds * 1000).toISOString();
 		expect(formatDuration(since, false, NOW)).toBe(long);

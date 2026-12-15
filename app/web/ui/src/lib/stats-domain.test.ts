@@ -7,7 +7,6 @@ import {
 	connectionSortLabel,
 	currentConnections,
 	filterConnections,
-	formatConnectionPath,
 	networkCounts,
 	sortConnections
 } from './connections';
@@ -490,25 +489,5 @@ describe('connections', () => {
 		expect(connectionSortLabel('started')).toBe('\u6301\u7eed\u65f6\u95f4');
 		// Keys without a caption (never offered) fall back to themselves.
 		expect(connectionSortLabel('dials')).toBe('dials');
-	});
-
-	test('path formatting hides credentials, marks reused hops and falls back to hop numbers', () => {
-		i18n.init();
-		expect(formatConnectionPath({ path: null, target: 't:1' })).toBe('direct');
-		expect(
-			formatConnectionPath({
-				path: [{ index: 0, url: 'socks5://u:p@h:1080', dialed: true }],
-				target: 'a:1'
-			})
-		).toBe('this machine \u2192 socks5://h:1080 \u2192 a:1');
-		expect(
-			formatConnectionPath({
-				path: [
-					{ index: 0, url: 'ssh://u@exit:22', dialed: false },
-					{ index: 1, url: '', dialed: false }
-				],
-				target: ''
-			})
-		).toBe('this machine \u2192 Hop 2 (reused) \u2192 ssh://exit:22 (reused) \u2192 target');
 	});
 });

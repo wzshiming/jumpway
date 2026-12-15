@@ -1,0 +1,232 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { configsApi } from '../../lib/api';
+	import { busy } from '../../lib/busy.svelte';
+	import {
+		readTUN,
+		tunChanged,
+		tunDraftFrom,
+		tunSnapshot,
+		type TUNDraft,
+		type TUNErrors
+	} from '../../lib/captureSettings';
+	import Explain from '../../lib/components/ui/Explain.svelte';
+	import Field from '../../lib/components/ui/Field.svelte';
+	import ProcessRules from '../../lib/components/ui/ProcessRules.svelte';
+	import { t } from '../../lib/i18n.svelte';
+	import type { IPDraft } from '../../lib/ipSettings';
+	import type { WriteFailure } from '../../lib/settings';
+	import type { TUN } from '../../lib/types';
+	import { focusInvalid, writeSection } from './save';
+	import SettingsForm from './SettingsForm.svelte';
+
+	// The virtual interface that captures traffic routed into it; the draft can be explained
+	// without saving it.
+	interface Props {
+		stored: TUN;
+		defaults: TUN;
+		family: IPDraft['family'];
+		shown: boolean;
+		dirty?: boolean;
+	}
+
+	let { stored, defaults, family, shown, dirty = $bindable(false) }: Props = $props();
+
+	let tun = $state<TUNDraft>(untrack(() => tunDraftFrom(stored, defaults)));
+	let baseline = $state(untrack(() => tunSnapshot(tun, defaults)));
+	let errors = $state<TUNErrors>({});
+	let saving = $state(false);
+	let failure = $state<WriteFailure | null>(null);
+	let form = $state<HTMLFormElement | null>(null);
+	const mods = $derived(tunChanged(tun, defaults));
+
+	$effect.pre(() => {
+		dirty = tunSnapshot(tun, defaults) !== baseline;
+	});
+
+	// Reset puts a field's default back and clears the errors of the form.
+	function reset(key: keyof TUNDraft) {
+		tun = { ...tun, [key]: tunDraftFrom(null, defaults)[key] };
+		errors = {};
+	}
+
+	// The draft as the server takes it, or null with its errors marked and the first focused.
+	function read() {
+		const result = readTUN(tun, defaults);
+		if (result.ok) return result.tun;
+		errors = result.errors;
+		void focusInvalid('tun', form);
+		return null;
+	}
+
+	function explain(signal: AbortSignal) {
+		const body = read();
+		return body && configsApi.explainTUN(body, signal);
+	}
+
+	async function save() {
+		if (busy.value) return;
+		const body = read();
+		if (!body) return;
+		await writeSection(
+			() => configsApi.updateTUN(body),
+			(value) => (saving = value),
+			(value) => (failure = value),
+			() => (baseline = tunSnapshot(tun, defaults))
+		);
+	}
+</script>
+
+<SettingsForm
+	section="tun"
+	{shown}
+	title={t('tun')}
+	help={t('captureIntro') + ' ' + t('tunScope')}
+	{family}
+	{failure}
+	{dirty}
+	{saving}
+	onsave={() => void save()}
+	bind:form
+>
+	<div class="grid items-start gap-4 sm:grid-cols-3">
+		<Field
+			id="tun-name"
+			changed={mods.name}
+			onreset={() => reset('name')}
+			label={t('tunName')}
+			help={t('tunNameHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<input
+					id="tun-name"
+					class="input font-mono text-[13px]"
+					type="text"
+					bind:value={tun.name}
+					aria-describedby={describedBy}
+					autocapitalize="off"
+					spellcheck="false"
+				/>
+			{/snippet}
+		</Field>
+		<Field
+			id="tun-mtu"
+			changed={mods.mtu}
+			onreset={() => reset('mtu')}
+			label={t('tunMTU')}
+			help={t('tunMTUHelp')}
+			error={errors.tunMTU ? t(errors.tunMTU) : null}
+		>
+			{#snippet children({ describedBy, invalid })}
+				<input
+					id="tun-mtu"
+					class="input font-mono text-[13px]"
+					type="text"
+					inputmode="numeric"
+					bind:value={tun.mtu}
+					oninput={() => (errors.tunMTU = undefined)}
+					aria-invalid={invalid || undefined}
+					aria-describedby={describedBy}
+				/>
+			{/snippet}
+		</Field>
+		<Field
+			id="tun-strict-routes"
+			changed={mods.strictRoutes}
+			onreset={() => reset('strictRoutes')}
+			label={t('tunStrictRoutes')}
+			help={t('tunStrictRoutesHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<select
+					id="tun-strict-routes"
+					class="input"
+					bind:value={tun.strictRoutes}
+					aria-describedby={describedBy}
+				>
+					<option value="">{t('tunStrictRoutes.off')}</option>
+					<option value="on">{t('tunStrictRoutes.on')}</option>
+				</select>
+			{/snippet}
+		</Field>
+	</div>
+	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
+		<Field
+			id="tun-addresses"
+			changed={mods.addresses}
+			onreset={() => reset('addresses')}
+			label={t('tunAddresses')}
+			help={t('tunAddressesHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<textarea
+					id="tun-addresses"
+					class="textarea font-mono text-[13px]"
+					rows="6"
+					bind:value={tun.addresses}
+					aria-describedby={describedBy}
+					spellcheck="false"></textarea>
+			{/snippet}
+		</Field>
+		<Field
+			id="tun-rules"
+			changed={mods.rules}
+			onreset={() => reset('rules')}
+			label={t('tunRules')}
+			help={t('tunRulesHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<textarea
+					id="tun-rules"
+					class="textarea font-mono text-[13px]"
+					rows="6"
+					bind:value={tun.rules}
+					aria-describedby={describedBy}
+					spellcheck="false"></textarea>
+			{/snippet}
+		</Field>
+		<Field
+			id="tun-sets"
+			changed={mods.sets}
+			onreset={() => reset('sets')}
+			label={t('tunSets')}
+			help={t('tunSetsHelp')}
+			error={errors.tunSets ? t(errors.tunSets) : null}
+		>
+			{#snippet children({ describedBy, invalid })}
+				<textarea
+					id="tun-sets"
+					class="textarea font-mono text-[13px]"
+					rows="6"
+					bind:value={tun.sets}
+					placeholder="office = 10.8.0.0/16, 192.0.2.10"
+					oninput={() => (errors.tunSets = undefined)}
+					aria-invalid={invalid || undefined}
+					aria-describedby={describedBy}
+					spellcheck="false"></textarea>
+			{/snippet}
+		</Field>
+	</div>
+	{#snippet after()}
+		<Explain
+			id="tun-explain"
+			title={t('tunExplain')}
+			help={t('tunExplainHelp')}
+			snapshot={tunSnapshot(tun, defaults)}
+			run={explain}
+			disabled={busy.value}
+		>
+			{#snippet children(explanation)}
+				<div>
+					<h4 class="text-xs font-medium text-fg-muted">
+						{t('explainRoutes', { count: explanation.routes.length })}
+					</h4>
+					<pre class="explain-text mt-1 max-h-64" data-explain-routes>{explanation.routes.join(
+							'\n'
+						) || t('explainNone')}</pre>
+				</div>
+				<ProcessRules process={explanation.process} none={t('tunExplainProcessNone')} />
+			{/snippet}
+		</Explain>
+	{/snippet}
+</SettingsForm>

@@ -15,7 +15,25 @@ export interface Route {
 	hash: string;
 	name: string | null;
 	rule: string;
+	// The settings page's section, each its own address; '' on every other page.
+	section: SettingsSection | '';
 }
+
+// The settings sections in sidebar order, one form each; #/settings alone opens the first. IP
+// comes early: UDP, DNS, TUN and TPROXY follow the IP families it keeps.
+export const SETTINGS_SECTIONS = [
+	'web-ui',
+	'ip',
+	'no-proxy',
+	'udp',
+	'dns',
+	'tun',
+	'tproxy',
+	'ip-location'
+] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+export const settingsRoute = (section: SettingsSection): string => '#/settings/' + section;
 
 export const HOME_ROUTE = '#/';
 export const NEW_RULE_ROUTE = '#/new';
@@ -32,7 +50,13 @@ const PAGES: Record<string, PageKind> = {
 	'#/yaml': 'yaml'
 };
 
-const home = (): Route => ({ kind: 'overview', hash: HOME_ROUTE, name: null, rule: '' });
+const home = (): Route => ({
+	kind: 'overview',
+	hash: HOME_ROUTE,
+	name: null,
+	rule: '',
+	section: ''
+});
 
 // URLSearchParams tolerates bad escapes ("%GG", truncated UTF-8); treat them like a bad route name.
 function wellFormed(component: string): boolean {
@@ -51,17 +75,35 @@ export function routeFor(hash: string): Route {
 	if (!wellFormed(query)) return home();
 	const canonical = path + (query ? '?' + query : '');
 	if (Object.hasOwn(PAGES, path)) {
+		const kind = PAGES[path];
 		return {
-			kind: PAGES[path],
+			kind,
 			hash: canonical,
 			name: null,
-			rule: new URLSearchParams(query).get('rule') || ''
+			rule: new URLSearchParams(query).get('rule') || '',
+			section: kind === 'settings' ? SETTINGS_SECTIONS[0] : ''
+		};
+	}
+	const section = /^#\/settings\/([a-z-]+)$/.exec(path)?.[1];
+	if (section && (SETTINGS_SECTIONS as readonly string[]).includes(section)) {
+		return {
+			kind: 'settings',
+			hash: canonical,
+			name: null,
+			rule: '',
+			section: section as SettingsSection
 		};
 	}
 	const match = /^#\/rules\/([^/]+)$/.exec(path);
 	if (match) {
 		try {
-			return { kind: 'rule', hash: canonical, name: decodeURIComponent(match[1]), rule: '' };
+			return {
+				kind: 'rule',
+				hash: canonical,
+				name: decodeURIComponent(match[1]),
+				rule: '',
+				section: ''
+			};
 		} catch {
 			return home();
 		}

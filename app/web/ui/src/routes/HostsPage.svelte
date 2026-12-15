@@ -1,20 +1,22 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { tooltip } from '../lib/actions/tooltip.svelte';
 	import { errorMessage } from '../lib/api';
 	import Disclosure from '../lib/components/stats/Disclosure.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
+	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import TrafficDetail from '../lib/components/stats/TrafficDetail.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
-	import GeoTag from '../lib/components/ui/GeoTag.svelte';
+	import Address from '../lib/components/inspect/Address.svelte';
+	import ProxyRef from '../lib/components/inspect/ProxyRef.svelte';
+	import RuleRef from '../lib/components/inspect/RuleRef.svelte';
 	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
-	import { formatCount, redactURL } from '../lib/format';
+	import { formatCount } from '../lib/format';
 	import {
 		DEFAULT_HOST_SORT,
 		HOST_SORT_KEYS,
@@ -26,7 +28,6 @@
 		type HostSort
 	} from '../lib/hosts';
 	import { i18n, t } from '../lib/i18n.svelte';
-	import { statsRoute } from '../lib/routes';
 	import { stats } from '../lib/stats.svelte';
 	import { trend } from '../lib/trend.svelte';
 
@@ -44,9 +45,10 @@
 
 	const expanded = new SvelteSet<string>();
 
-	const useLabel = (use: EndpointUse) =>
+	// Where in the rule the endpoint sits, after the rule's own chip.
+	const useRole = (use: EndpointUse) =>
 		[
-			use.rule,
+			'',
 			t(use.way === 'listen' ? 'listenThrough' : 'exitChain'),
 			t('hop', { number: use.index + 1 })
 		].join(' \u00b7 ');
@@ -57,7 +59,7 @@
 	}
 </script>
 
-<PageHeader title={t('page.hosts')} description={null} help={t('help.page.hosts')}>
+<PageHeader title={t('page.hosts')} description={t('desc.page.hosts')} help={t('help.page.hosts')}>
 	<StatsToolbar />
 </PageHeader>
 
@@ -80,10 +82,8 @@
 		{#if !stats.error}
 			<SkeletonRows />
 		{/if}
-	{:else if hosts.length === 0}
-		<p class="text-sm text-fg-muted">{t('noHosts')}</p>
 	{:else if shown.length === 0}
-		<p class="text-sm text-fg-muted">{t('noMatches')}</p>
+		<EmptyState message={t('noHosts')} onclear={hosts.length ? () => (query = '') : undefined} />
 	{:else}
 		<div class="space-y-3">
 			{#each shown as host (host.host)}
@@ -96,25 +96,18 @@
 				>
 					{#snippet identity()}
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<p
-								class="font-mono text-[15px] font-semibold [overflow-wrap:anywhere] text-fg"
+							<Address
+								address={host.host}
+								class="text-[15px] font-semibold text-fg"
 								data-host-name
-							>
-								{host.host}
-							</p>
-							<GeoTag address={host.host} />
+							/>
 						</div>
 					{/snippet}
 					{#snippet detail()}
 						<div class="flex flex-wrap items-center gap-1.5 text-xs" data-usage>
 							<span class="text-fg-subtle">{t('usedBy')}</span>
 							{#each host.rules as rule (rule)}
-								<a
-									href={statsRoute('stats', rule)}
-									class="relative z-10 max-w-full min-w-0 rounded-md bg-surface-2 px-1.5 py-0.5 [overflow-wrap:anywhere] text-fg hover:text-accent"
-								>
-									{rule}
-								</a>
+								<RuleRef name={rule} />
 							{/each}
 						</div>
 						<dl class="mt-1 flex items-center gap-x-1.5 text-xs">
@@ -139,19 +132,16 @@
 						{#each host.endpoints as endpoint (endpoint.endpoint)}
 							<li class="py-3 first:pt-0 last:pb-0" data-endpoint-row>
 								<div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-									<span
-										class="max-w-full min-w-0 font-mono text-[13px] [overflow-wrap:anywhere] text-fg"
+									<ProxyRef
+										url={endpoint.endpoint}
+										urls={endpoint.urls}
+										class="text-[13px] text-fg"
 										data-endpoint
-										use:tooltip={endpoint.urls.map(redactURL).join('\n')}
-									>
-										{endpoint.endpoint}
-									</span>
+									/>
 									{#each endpoint.uses as use (use.rule + '/' + use.way + '/' + use.index)}
-										<span
-											class="max-w-full min-w-0 rounded-md border border-line px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] text-fg-muted"
-											data-use
-										>
-											{useLabel(use)}
+										<span class="max-w-full min-w-0 text-xs text-fg-muted" data-use>
+											<RuleRef name={use.rule} />
+											{useRole(use)}
 										</span>
 									{/each}
 								</div>

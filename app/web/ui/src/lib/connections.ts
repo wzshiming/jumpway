@@ -1,4 +1,4 @@
-import { displayClient, displayURL, text } from './format';
+import { displayClient, text } from './format';
 import { i18n, t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort, type SortDirection } from './search';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel } from './traffic';
@@ -7,7 +7,6 @@ import {
 	type Connection,
 	type Network,
 	type Nullable,
-	type PathHop,
 	type RuleStats,
 	type Stats
 } from './types';
@@ -116,20 +115,4 @@ export function connectionSortLabel(key: ConnectionSortKey): string {
 			return t('ruleLabel');
 	}
 	return trafficSortLabel(key);
-}
-
-export function formatConnectionPath(connection: {
-	path: Nullable<PathHop[]>;
-	target?: string;
-}): string {
-	const path = list(connection.path);
-	if (!path.length) return t('direct');
-	const hops = path
-		.slice()
-		.reverse()
-		.map((hop) => {
-			const label = hop.url ? displayURL(hop.url) : t('hop', { number: hop.index + 1 });
-			return label + (hop.dialed === false ? ' (' + t('reused') + ')' : '');
-		});
-	return [t('chainLocal'), ...hops, connection.target || t('chainTarget')].join(' \u2192 ');
 }

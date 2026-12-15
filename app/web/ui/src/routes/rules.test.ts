@@ -10,6 +10,7 @@ import {
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
 import { SAVED_PREFIX } from '../lib/api';
+import { GEO_TYPING_DELAY_MS, geo } from '../lib/geo.svelte';
 import { toasts } from '../lib/toast.svelte';
 import type { Address, Protocol, Rule } from '../lib/types';
 import { fieldsOf, layoutFor } from '../lib/urlBuilder';
@@ -179,7 +180,7 @@ afterEach(() => {
 
 test('the overview lists every rule with its management facts: state, mode and its route from entry through each chain to the target; disabled ones too', async () => {
 	await render('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	const cards = Array.from(target.querySelectorAll('main article'));
 	expect(cards.map((card) => card.querySelector('header a')?.textContent?.trim())).toEqual([
 		'office',
@@ -203,7 +204,7 @@ test('the overview lists every rule with its management facts: state, mode and i
 		mode: 'Proxy',
 		route: [
 			'entry: Listens on this machine 127.0.0.1:18097',
-			'forward: Exit chain \u00b7 2 hops bastion.example +1 hop-a.example',
+			'forward: Exit chain \u00b7 2 hops bastion.example ssh +1 hop-a.example socks5',
 			'target: Target chosen by each client any host:port'
 		]
 	});
@@ -213,7 +214,7 @@ test('the overview lists every rule with its management facts: state, mode and i
 		mode: 'Port forward',
 		route: [
 			'entry: Listens on edge.example 0.0.0.0:18099',
-			'listen: Listen chain \u00b7 1 hop edge.example',
+			'listen: Listen chain \u00b7 1 hop edge.example ssh',
 			'local: This machine',
 			'forward: Exit chain \u00b7 direct',
 			'target: Target 127.0.0.1:5432'
@@ -239,7 +240,7 @@ test('an unknown rule name renders its empty state with a way back to the overvi
 	await render('#/rules/ghost');
 	const banner = target.querySelector('main [role="alert"]')!;
 	expect(banner.textContent).toContain('Rule "ghost" was not found.');
-	expect(banner.querySelector('a[href="#/"]')?.textContent?.trim()).toBe('Overview');
+	expect(banner.querySelector('a[href="#/"]')?.textContent?.trim()).toBe('Rules');
 	expect(form()).toBeNull();
 });
 
@@ -258,7 +259,7 @@ test('editing a loaded rule marks it dirty; Ctrl+S sends the serialized rule and
 		'This machine 127.0.0.1:18097',
 		'Hop 2 \u00b7 entry node \u00b7 dialed from this machine ssh://bastion.example:22 ssh://bastion-2.example:22',
 		'Hop 1 \u00b7 exit node socks5://hop-a.example:1080',
-		'Target target'
+		'Target any host:port'
 	]);
 	expect(badge()).toBeNull();
 	expect(button('Delete')).not.toBeUndefined();
@@ -331,7 +332,7 @@ test('Cancel on a clean editor returns to the overview at once; #/new keeps Canc
 	await settle();
 	expect(confirmDialog()).toBeNull();
 	expect(location.hash).toBe('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(writes()).toEqual([]);
 
 	click(target.querySelector('main section[aria-label="Rules"] a[href="#/new"]'));
@@ -361,7 +362,7 @@ test('Cancel on a dirty draft asks: declining keeps every input, discarding retu
 	click(confirmDialog()!.querySelectorAll('button')[1]);
 	await settle();
 	expect(location.hash).toBe('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(ruleNames()).toEqual(['office', 'mirror', 'db-tunnel', 'lab']);
 	expect(writes()).toEqual([]);
 	expect(toasts.list).toEqual([]);
@@ -559,7 +560,7 @@ test('deleting from the editor asks once, marks the form clean and returns to th
 	expect(writes()).toEqual([{ method: 'DELETE', url: '/apis/configs/rules/lab', body: undefined }]);
 	expect(confirmDialog()).toBeNull();
 	expect(location.hash).toBe('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(ruleNames()).toEqual(['office', 'mirror', 'db-tunnel']);
 	expect(toasts.list.map((toast) => toast.message)).toEqual(['Rule deleted.']);
 });
@@ -605,7 +606,7 @@ test('editor delete: an ordinary 400 keeps the dirty form; "saved, but" cleans i
 	]);
 	expect(confirmDialog()).toBeNull();
 	expect(location.hash).toBe('#/');
-	expect(target.querySelector('h1')?.textContent).toBe('Overview');
+	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	expect(ruleNames()).toEqual(['office', 'mirror', 'db-tunnel']);
 	expect(toasts.list.map((toast) => [toast.kind, toast.message])).toEqual([
 		['warning', RELOAD_FAILED]
@@ -987,7 +988,12 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	expect(target.querySelector('main')?.textContent).not.toContain('Listen through');
 	expect(field('listen-username').value).toBe('demo');
 	type('listen-virtual', 'exit');
-	expect(chain()).toEqual(['Clients', 'This machine virtual://exit', 'Direct', 'Target target']);
+	expect(chain()).toEqual([
+		'Clients',
+		'This machine virtual://exit Virtual channel',
+		'Direct',
+		'Target any host:port'
+	]);
 
 	choose(target.querySelector<HTMLInputElement>('input[name="mode"][value="forward"]')!);
 	expect(kind('target', 'address').checked).toBe(true);
@@ -1001,9 +1007,9 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	type('target-virtual', 'exit');
 	expect(chain()).toEqual([
 		'Clients',
-		'This machine virtual://exit',
+		'This machine virtual://exit Virtual channel',
 		'Direct',
-		'Target virtual://exit'
+		'Target virtual://exit Virtual channel'
 	]);
 	await save();
 	expect(writes()).toEqual([]);
@@ -1072,13 +1078,13 @@ test('switching kinds keeps every typed draft and hides inactive hops from the d
 	choose(kind('listen', 'virtual'));
 	type('listen-virtual', 'entry');
 	expect(chain().join(' ')).not.toContain('edge.example');
-	expect(chain()).toContain('This machine virtual://entry');
+	expect(chain()).toContain('This machine virtual://entry Virtual channel');
 	choose(kind('listen', 'address'));
 	expect(inputs()).toMatchObject({ 'listen-host': '0.0.0.0', 'listen-port': '18099' });
 	expect(chain().join(' ')).toContain('ssh://edge.example:22');
 	choose(kind('target', 'virtual'));
 	type('target-virtual', 'exit');
-	expect(chain().join(' ')).toContain('Target virtual://exit');
+	expect(chain().join(' ')).toContain('Target virtual://exit Virtual channel');
 	choose(kind('target', 'address'));
 	expect(inputs()).toMatchObject({ 'target-host': '127.0.0.1', 'target-port': '5432' });
 	choose(kind('listen', 'virtual'));
@@ -1099,7 +1105,7 @@ test('the editor links peers by channel: the listener under a virtual target or 
 	rules.push(...structuredClone(virtualRulesFixture));
 	await render('#/rules/lan-entry');
 	expect(kind('target', 'virtual').checked).toBe(true);
-	expect(peers()).toEqual([['shared-exit', '#/rules/shared-exit']]);
+	expect(peers()).toEqual([['shared-exit', '#/stats?rule=shared-exit']]);
 	expect(peerText()).toBe('Exit rule shared-exit');
 	expect(options('target-virtual-list')).toEqual(['exit']);
 	type('target-virtual', 'missing');
@@ -1119,7 +1125,7 @@ test('the editor links peers by channel: the listener under a virtual target or 
 	app = null;
 	target.remove();
 	await render('#/rules/shared-exit');
-	expect(peers()).toEqual([['lan-entry', '#/rules/lan-entry']]);
+	expect(peers()).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 	expect(peerText()).toBe('Incoming rules lan-entry');
 
 	unmount(app!);
@@ -1172,36 +1178,62 @@ const reopen = async (hash: string) => {
 	await render(hash);
 };
 
-test('the editor stacks General, Chain, Listen and Exit; General holds name, switch, mode and the listen type; the target type stays in Exit', async () => {
+test('the editor follows a connection: General with the rule kind, the route, the entry, the forward target and the exit chain', async () => {
 	await render('#/rules/office');
-	expect(bands()).toEqual(['General', 'Chain', 'Listen', 'Exit']);
+	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Exit chain']);
 	const general = group('General')!;
 	expect(
 		Array.from(general.querySelectorAll('input')).map(
 			(input) => input.id || (input.name ? `${input.name}=${input.value}` : input.type)
 		)
-	).toEqual([
-		'rule-name',
-		'checkbox',
-		'mode=proxy',
-		'mode=forward',
-		'listen-kind=address',
-		'listen-kind=virtual'
-	]);
+	).toEqual(['rule-name', 'checkbox', 'mode=proxy', 'mode=forward']);
 	expect(general.querySelector('input[role="switch"]')).not.toBeNull();
 	expect(
 		Array.from(general.querySelectorAll('legend, label[for="rule-name"]')).map((node) =>
 			node.textContent?.trim()
 		)
-	).toEqual(['General', 'Rule name', 'Mode', 'Type']);
-	expect(group('Listen')!.querySelector('input[type="radio"]')).toBeNull();
-	expect(group('Exit')!.querySelector('input[type="radio"]')).toBeNull();
+	).toEqual(['General', 'Rule name', 'What this rule does']);
+	// Each kind is named by its title alone and described by the sentence under it.
+	const proxy = mode('proxy');
+	expect(document.getElementById(proxy.getAttribute('aria-labelledby')!)?.textContent?.trim()).toBe(
+		'Proxy'
+	);
+	expect(
+		document.getElementById(mode('forward').getAttribute('aria-describedby')!)?.textContent
+	).toMatch(/one fixed address/);
+	expect(
+		Array.from(group('Entry')!.querySelectorAll('input[name="listen-kind"]')).map((input) =>
+			input.closest('label')?.textContent?.trim()
+		)
+	).toEqual(['Port on this machine', 'Virtual channel']);
+	expect(group('Exit chain')!.querySelector('input[type="radio"]')).toBeNull();
+	expect(group('Forward target')).toBeUndefined();
 	choose(mode('forward'));
-	expect(group('Exit')!.querySelectorAll('input[name="target-kind"]')).toHaveLength(2);
-	expect(general.querySelectorAll('input[name="listen-kind"]')).toHaveLength(2);
+	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Forward target', 'Exit chain']);
+	expect(group('Forward target')!.querySelectorAll('input[name="target-kind"]')).toHaveLength(2);
+	// A virtual target hands connections to another rule, so there is no exit chain to set.
+	choose(kind('target', 'virtual'));
+	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Forward target']);
 	choose(kind('listen', 'virtual'));
-	expect(group('Listen')!.querySelector('#listen-virtual')).not.toBeNull();
-	expect(group('Listen')!.querySelector('#listen-port')).toBeNull();
+	expect(group('Entry')!.querySelector('#listen-virtual')).not.toBeNull();
+	expect(group('Entry')!.querySelector('#listen-port')).toBeNull();
+});
+
+test('remote listening and per-protocol credentials are folded until a rule uses them', async () => {
+	await render('#/rules/office');
+	const folded = (summary: string) =>
+		Array.from(form()!.querySelectorAll('details')).find(
+			(details) => details.querySelector('summary')?.textContent?.trim() === summary
+		);
+	const remote = folded('Listen on a remote machine (advanced)')!;
+	const perProtocol = folded('Different credentials per protocol')!;
+	expect(remote.querySelector('#listen-add-hop')).not.toBeNull();
+	expect(perProtocol.querySelector('#protocol-http-custom')).not.toBeNull();
+	expect(remote.open).toBe(false);
+	expect(perProtocol.open).toBe(false);
+	// Opening or closing is left to the user once rendered.
+	toggle('protocol-http-custom', true);
+	expect(perProtocol.open).toBe(false);
 });
 
 test('a legacy rule checks HTTP, SOCKS5, SOCKS4 and SSH; checking Shadowsocks adds its row with a default cipher; the body lists exactly the checked ones and reopens so', async () => {
@@ -1454,7 +1486,7 @@ test('a copy whose source is gone shows the not-found state with a way back; the
 	expect(target.querySelector('h1')?.textContent).toBe('New rule');
 	const banner = target.querySelector('main [role="alert"]')!;
 	expect(banner.textContent).toContain('Rule "ghost" was not found.');
-	expect(banner.querySelector('a[href="#/"]')?.textContent?.trim()).toBe('Overview');
+	expect(banner.querySelector('a[href="#/"]')?.textContent?.trim()).toBe('Rules');
 	expect(form()).toBeNull();
 	expect(badge()).toBeNull();
 
@@ -1656,4 +1688,67 @@ test('editing a rule shows field skeletons behind a busy wrapper until the rule 
 	expect(target.querySelectorAll('main [data-skeleton]')).toHaveLength(0);
 	expect(target.querySelector('main [aria-busy="true"]')).toBeNull();
 	expect(field('rule-name').value).toBe('office');
+});
+
+test('fields with a default offer a reset: the listen address, the shared and per-protocol credentials and the target host', async () => {
+	await render('#/rules/office');
+	const resets = () =>
+		Array.from(form()!.querySelectorAll('[data-reset]')).map((node) =>
+			node.getAttribute('aria-label')
+		);
+	// office listens on a port of its own; everything else is at its default.
+	expect(resets()).toEqual(['Reset Port to its default']);
+	type('listen-host', '0.0.0.0');
+	type('listen-username', 'demo');
+	type('listen-password', 'secret');
+	expect(resets()).toEqual([
+		'Reset Host to its default',
+		'Reset Port to its default',
+		'Reset Username to its default',
+		'Reset Password to its default'
+	]);
+	click(form()!.querySelector('[aria-label="Reset Host to its default"]'));
+	expect(field('listen-host').value).toBe('127.0.0.1');
+	click(form()!.querySelector('[aria-label="Reset Username to its default"]'));
+	expect(field('listen-username').value).toBe('');
+	click(form()!.querySelector('[aria-label="Reset Port to its default"]'));
+	expect(field('listen-port').value).toBe('0');
+	expect(resets()).toEqual(['Reset Password to its default']);
+
+	// A custom credential row resets on its own, as does a forward rule's target host.
+	toggle('protocol-socks5-custom', true);
+	type('protocol-socks5-username', 'socks');
+	expect(resets()).toContain('Reset Username to its default');
+	choose(mode('forward'));
+	type('target-host', '10.0.0.5');
+	click(form()!.querySelector('#target-host')!.closest('.min-w-0')!.querySelector('[data-reset]'));
+	expect(field('target-host').value).toBe('');
+});
+
+test('the route preview tags the addresses being typed, and looks one up only once typing stops', async () => {
+	geo.reset();
+	await render('#/new');
+	const lookups = () =>
+		calls
+			.filter((call) => call.url === '/apis/geo')
+			.flatMap((call) => (call.body as { addresses: string[] }).addresses);
+	const preview = () => target.querySelector<HTMLElement>('main ol[aria-label="Chain"]')!;
+	choose(target.querySelector<HTMLInputElement>('input[name="mode"][value="forward"]')!);
+	type('target-port', '443');
+	for (const value of ['e', 'ex', 'exa', 'example.org']) {
+		type('target-host', value);
+		await vi.advanceTimersByTimeAsync(100);
+	}
+	// Every address in the preview carries its tag, an info mark until it is looked up.
+	const tag = preview().querySelector('[data-geo-unknown]');
+	expect(tag).not.toBeNull();
+	expect(lookups()).not.toContain('e');
+	expect(lookups()).not.toContain('ex');
+	expect(lookups()).not.toContain('example.org');
+	// The placeholder shown before a target is typed is not an address.
+	expect(lookups()).not.toContain('target');
+	await vi.advanceTimersByTimeAsync(GEO_TYPING_DELAY_MS);
+	expect(lookups()).toContain('example.org');
+	expect(lookups().filter((host) => host.startsWith('e'))).toEqual(['example.org']);
+	geo.reset();
 });

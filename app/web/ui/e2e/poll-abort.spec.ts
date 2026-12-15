@@ -21,9 +21,9 @@ async function leaveDuringPoll(
 }
 
 for (const [from, to, heading] of [
-	['#/stats', '#/hosts', 'Proxy Hosts'],
+	['#/stats', '#/hosts', 'Proxy Servers'],
 	['#/', '#/new', 'New rule'],
-	['#/processes', '#/settings', 'Global Settings']
+	['#/processes', '#/settings', 'Web UI']
 ] as const)
 	test(`leaving ${from} for ${to} with a poll in flight`, async ({ page, api }) => {
 		await leaveDuringPoll(page, api, from, to);

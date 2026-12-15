@@ -6,41 +6,113 @@ import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
 import IconServer from '~icons/lucide/server';
-import IconSettings from '~icons/lucide/settings';
+import IconAppWindow from '~icons/lucide/app-window';
+import IconEthernetPort from '~icons/lucide/ethernet-port';
+import IconMapPin from '~icons/lucide/map-pin';
+import IconNetwork from '~icons/lucide/network';
+import IconRadio from '~icons/lucide/radio';
+import IconRouteOff from '~icons/lucide/route-off';
+import IconSignpost from '~icons/lucide/signpost';
+import IconSplit from '~icons/lucide/split';
 import IconTarget from '~icons/lucide/target';
 import { t, type MessageKey } from './i18n.svelte';
-import type { PageKind, Route } from './routes';
+import {
+	SETTINGS_SECTIONS,
+	settingsRoute,
+	type PageKind,
+	type Route,
+	type SettingsSection
+} from './routes';
+import { SECTION_LABELS } from './settingsSections.svelte';
 
 export interface NavItem {
 	hash: string;
 	label: MessageKey;
-	// The routes this entry is current for; every PageKind belongs to exactly one entry.
+	// The routes this entry is current for; every PageKind belongs to exactly one entry, settings
+	// to one per section.
 	kinds: readonly PageKind[];
 	icon: Component<SvelteHTMLElements['svg']>;
+	// The sidebar heading the entry is listed under; null for the rules entry at the top.
+	group: NavGroup;
+	// A settings section: the entry is current for its own section of the settings route only.
+	section?: SettingsSection;
 }
+
+export type NavGroup = null | 'observe' | 'configure';
+
+const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
+	'web-ui': IconAppWindow,
+	ip: IconNetwork,
+	'no-proxy': IconRouteOff,
+	udp: IconRadio,
+	dns: IconSignpost,
+	tun: IconEthernetPort,
+	tproxy: IconSplit,
+	'ip-location': IconMapPin
+};
 
 export const NAV_ITEMS: readonly NavItem[] = [
 	{
 		hash: '#/',
 		label: 'page.overview',
 		kinds: ['overview', 'new', 'rule'],
-		icon: IconLayoutDashboard
+		icon: IconLayoutDashboard,
+		group: null
 	},
-	{ hash: '#/stats', label: 'page.stats', kinds: ['stats'], icon: IconChartColumn },
-	{ hash: '#/hosts', label: 'page.hosts', kinds: ['hosts'], icon: IconServer },
-	{ hash: '#/targets', label: 'page.targets', kinds: ['targets'], icon: IconTarget },
-	{ hash: '#/connections', label: 'page.connections', kinds: ['connections'], icon: IconCable },
-	{ hash: '#/processes', label: 'page.processes', kinds: ['processes'], icon: IconMonitorCog },
-	{ hash: '#/settings', label: 'page.settings', kinds: ['settings'], icon: IconSettings },
-	{ hash: '#/yaml', label: 'page.yaml', kinds: ['yaml'], icon: IconFileCode }
+	{
+		hash: '#/connections',
+		label: 'page.connections',
+		kinds: ['connections'],
+		icon: IconCable,
+		group: 'observe'
+	},
+	{
+		hash: '#/stats',
+		label: 'page.stats',
+		kinds: ['stats'],
+		icon: IconChartColumn,
+		group: 'observe'
+	},
+	{ hash: '#/hosts', label: 'page.hosts', kinds: ['hosts'], icon: IconServer, group: 'observe' },
+	{
+		hash: '#/targets',
+		label: 'page.targets',
+		kinds: ['targets'],
+		icon: IconTarget,
+		group: 'observe'
+	},
+	{
+		hash: '#/processes',
+		label: 'page.processes',
+		kinds: ['processes'],
+		icon: IconMonitorCog,
+		group: 'observe'
+	},
+	...SETTINGS_SECTIONS.map((section): NavItem => ({
+		hash: settingsRoute(section),
+		label: SECTION_LABELS[section],
+		kinds: ['settings'],
+		icon: SECTION_ICONS[section],
+		group: 'configure',
+		section
+	})),
+	{ hash: '#/yaml', label: 'page.yaml', kinds: ['yaml'], icon: IconFileCode, group: 'configure' }
 ];
 
-const navItemFor = (kind: PageKind): NavItem =>
-	NAV_ITEMS.find((item) => item.kinds.includes(kind))!;
+// The entries in sidebar order, split under their headings.
+export const NAV_GROUPS: readonly { group: NavGroup; items: readonly NavItem[] }[] = (
+	[null, 'observe', 'configure'] as const
+).map((group) => ({ group, items: NAV_ITEMS.filter((item) => item.group === group) }));
+
+// The entry a route is listed under: a settings route by its section.
+export const navCurrent = (item: NavItem, route: Route): boolean =>
+	item.kinds.includes(route.kind) && (!item.section || item.section === route.section);
+
+const navItemFor = (route: Route): NavItem => NAV_ITEMS.find((item) => navCurrent(item, route))!;
 
 // The editor is titled by its rule and the new-rule page by itself; the rest by their nav entry.
 export function pageTitle(route: Route): string {
 	if (route.kind === 'rule') return route.name ?? '';
 	if (route.kind === 'new') return t('newRule');
-	return t(navItemFor(route.kind).label);
+	return t(navItemFor(route).label);
 }

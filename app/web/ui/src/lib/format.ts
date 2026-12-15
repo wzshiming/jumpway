@@ -32,10 +32,17 @@ function formatElapsed(seconds: number, short = false): string {
 	if (seconds < 3600) {
 		return Math.floor(seconds / 60) + ' min' + (short ? '' : ' ' + (seconds % 60) + ' s');
 	}
+	if (seconds < 86400) {
+		return (
+			Math.floor(seconds / 3600) +
+			' h' +
+			(short ? '' : ' ' + Math.floor((seconds % 3600) / 60) + ' min')
+		);
+	}
 	return (
-		Math.floor(seconds / 3600) +
-		' h' +
-		(short ? '' : ' ' + Math.floor((seconds % 3600) / 60) + ' min')
+		Math.floor(seconds / 86400) +
+		' d' +
+		(short ? '' : ' ' + Math.floor((seconds % 86400) / 3600) + ' h')
 	);
 }
 
@@ -94,6 +101,18 @@ export function displayURL(value: unknown): string {
 	} catch {
 		return raw;
 	}
+}
+
+// The server of a proxy URL as host:port, for its address tag; '' when it names none.
+export function serverOf(value: unknown): string {
+	const match = /^[a-z][a-z\d+.-]*:\/\/([^/]+)$/i.exec(displayURL(value));
+	return match ? match[1] : '';
+}
+
+// A hop's protocol: "ssh" of ssh://host:22, "nc" of an nc: command; empty for anything else.
+export function schemeOf(value: unknown): string {
+	const match = /^([a-z][a-z\d+.-]*):/i.exec(text(value));
+	return match ? match[1].toLowerCase() : '';
 }
 
 export function displayClient(value: unknown): string {

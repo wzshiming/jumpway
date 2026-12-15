@@ -10,11 +10,12 @@ import {
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
 import { formatDateTime } from '../lib/format';
+import { geo } from '../lib/geo.svelte';
 import { stats } from '../lib/stats.svelte';
 import { toasts } from '../lib/toast.svelte';
 import { DIRECTIONS, TRAFFIC_METRICS } from '../lib/traffic';
 import { trend } from '../lib/trend.svelte';
-import type { Rule, Snapshot } from '../lib/types';
+import type { GeoLocation, Rule, Snapshot } from '../lib/types';
 
 // Statistics, Hosts and Connections mounted in jsdom against an in-memory /apis stub whose
 // snapshot the tests mutate between polls.
@@ -139,7 +140,7 @@ const bandOf = (root: Element) => root.querySelector('[data-traffic]')!;
 const labels = (root: Element) => Array.from(root.querySelectorAll('dt')).map(compact);
 // The metrics an item shows outside its expanded content, keyed by counter.
 const ownMetricsOf = (item: Element) => {
-	const controls = item.querySelector('button[aria-controls]')?.getAttribute('aria-controls');
+	const controls = item.querySelector('[data-header-toggle]')?.getAttribute('aria-controls');
 	const expanded = controls ? document.getElementById(controls) : null;
 	return Object.fromEntries(
 		Array.from(item.querySelectorAll<HTMLElement>('[data-metric]'))
@@ -356,12 +357,13 @@ const escape = () => {
 test('every statistics concept carries a circled question mark: its definition shows on hover, focus and click without toggling the item, and the arrows name their direction', async () => {
 	await render('#/stats');
 	// The heading explains the page's scope.
-	const pageHelp = button('About Rule Traffic')!;
+	const pageHelp = button('About Traffic by Rule')!;
 	expect(pageHelp.previousElementSibling?.tagName).toBe('H1');
 	pageHelp.dispatchEvent(new Event('pointerenter'));
 	flushSync();
+	// What the page is for, then how it counts.
 	expect(tooltipText()).toBe(
-		'One item per rule with the counters of its listener. Expand a rule for its chain: each hop and proxy URL with its own counters, and the targets.'
+		'How much each rule has carried, and how its proxies and destinations are doing. One item per rule with the counters of its listener. Expand a rule for its chain: each hop and proxy URL with its own counters, and the targets.'
 	);
 	pageHelp.dispatchEvent(new Event('pointerleave'));
 	await tick();
@@ -422,7 +424,7 @@ test('every statistics concept carries a circled question mark: its definition s
 	// Hosts: the summed peak names its bound; the endpoint count is explained too.
 	click(target.querySelector('nav a[href="#/hosts"]')!);
 	await settle();
-	expect(button('About Proxy Hosts')).toBeDefined();
+	expect(button('About Proxy Servers')).toBeDefined();
 	const bastion = rows('main article[data-host]')[1];
 	expect(helpNames(bastion)).toEqual([
 		'About Endpoints',
@@ -441,7 +443,7 @@ test('every statistics concept carries a circled question mark: its definition s
 	// Connections: the four metric helps per item and the path once expanded.
 	click(target.querySelector('nav a[href="#/connections"]')!);
 	await settle();
-	expect(button('About Live Connections')).toBeDefined();
+	expect(button('About Connections')).toBeDefined();
 	const curl = rows('main [data-connection]')[2];
 	expect(helpNames(curl)).toEqual(['About now', 'About peak', 'About total', 'About last']);
 	click(button('Expand: example.com:443', curl));
@@ -465,14 +467,17 @@ test('the overview KPIs and the rule card facts are explained too, and the cards
 		'About Current rate',
 		'About Total traffic'
 	]);
-	button('About Rules')!.dispatchEvent(new Event('pointerenter'));
+	button(
+		'About Rules',
+		target.querySelector('main section[aria-label="Overview"]')!
+	)!.dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toBe(
 		'Rules whose listener is running right now, out of all configured rules; the rest are retrying (listen keeps failing, still trying), stopped, disabled, or of unknown state while the status has not loaded.'
 	);
 	// The KPI rates name their direction for assistive technology.
 	expect(compact(target.querySelector('[data-kpi="rate"]'))).toMatch(/^Upload \S+ \S+ Download /);
-	// Edit, Duplicate, Rule Traffic and Delete are icon controls to the same routes and action as before.
+	// Edit, Duplicate, Traffic by Rule and Delete are icon controls to the same routes and action as before.
 	const office = target.querySelector('main article[aria-labelledby]')!;
 	const edit = office.querySelector('a[aria-label="Edit"]')!;
 	expect(edit.getAttribute('href')).toBe('#/rules/office');
@@ -483,7 +488,7 @@ test('the overview KPIs and the rule card facts are explained too, and the cards
 	expect(duplicate.getAttribute('href')).toBe('#/new?rule=office');
 	expect(duplicate.classList.contains('icon-btn')).toBe(true);
 	expect(duplicate.querySelector('svg')).not.toBeNull();
-	const traffic = office.querySelector('a[aria-label="Rule Traffic"]')!;
+	const traffic = office.querySelector('a[aria-label="Traffic by Rule"]')!;
 	expect(traffic.getAttribute('href')).toBe('#/stats?rule=office');
 	expect(traffic.querySelector('svg')).not.toBeNull();
 	const remove = office.querySelector('button[aria-label="Delete"]')!;
@@ -587,13 +592,15 @@ test('a host explains its latency as an aggregate: the last dial of the most rec
 	click(button('Expand: bastion.example', bastion)!);
 	expect(helpNames(detailsOf(button('Collapse: bastion.example', bastion)!))).toEqual([]);
 	// The page help does not call the last value weighted either.
-	expect(helpText('About Proxy Hosts')).toMatch(/average latency is weighted by successful dials/);
+	expect(helpText('About Proxy Servers')).toMatch(
+		/average latency is weighted by successful dials/
+	);
 	switchLanguage('中文');
 	text = helpText('延迟说明', bastion);
 	expect(text).toContain('最近有活动');
 	expect(text).toContain('按成功建连次数加权');
 	expect(text).toContain('不是 ping');
-	expect(helpText('跳板主机说明')).toContain('平均延迟按成功建连次数加权');
+	expect(helpText('代理服务器说明')).toContain('平均延迟按成功建连次数加权');
 
 	// A rule's latency is its own last successful dial and average: the plain definition.
 	switchLanguage('English');
@@ -611,7 +618,7 @@ test('a collapsed connection is the same kind of item as a rule or host at the d
 	expect(target.querySelector('main table, main thead')).toBeNull();
 	const curl = rows('main [data-connection]')[2];
 	expect(curl.tagName).toBe('ARTICLE');
-	expect(compact(curl.querySelector('[data-client]'))).toBe('127.0.0.1:18094 curl (4242)');
+	expect(compact(curl.querySelector('[data-client]'))).toBe('127.0.0.1:18094 curl 4242');
 	expect(compact(curl.querySelector('[data-duration]'))).toBe('1 min 30 s');
 	expect(ownMetricsOf(curl)).toEqual(CURL_METRICS);
 	expect(curl.querySelector('[data-connections], [data-latency], [data-failures]')).toBeNull();
@@ -627,8 +634,8 @@ test('a collapsed connection is the same kind of item as a rule or host at the d
 
 test('#/stats lists every configured rule with status, traffic, connections, latency and failures', async () => {
 	await render('#/stats');
-	expect(target.querySelector('h1')?.textContent).toBe('Rule Traffic');
-	expect(document.title).toBe('Rule Traffic \u00b7 JumpWay');
+	expect(target.querySelector('h1')?.textContent).toBe('Traffic by Rule');
+	expect(document.title).toBe('Traffic by Rule \u00b7 JumpWay');
 	expect(requested('GET /apis/stats')).toBe(1);
 	expect(requested('GET /apis/configs/rules')).toBe(1);
 	const list = rows();
@@ -710,6 +717,8 @@ test('#/stats lists every configured rule with status, traffic, connections, lat
 
 	// Toolbar: since, reset and Prometheus.
 	expect(target.querySelector('main')?.textContent).toContain('Since ');
+	const since = target.querySelector<HTMLElement>('main [data-since] time')!;
+	expect(since.getAttribute('datetime')).toBe(new Date(snapshot.since!).toISOString());
 	expect(target.querySelector('main a[href="/metrics"]')?.textContent?.trim()).toBe(
 		'Prometheus metrics'
 	);
@@ -733,6 +742,11 @@ test('the last-activity value shows "ago" text and names the absolute time as it
 	expect(target.querySelector('#tooltip')?.textContent).toBe(
 		new Date('2026-09-19T08:59:58Z').toLocaleString('en')
 	);
+	// The text keeps counting between polls.
+	await vi.advanceTimersByTimeAsync(2000);
+	flushSync();
+	expect(ago.textContent?.trim()).toBe('5 s ago');
+	expect(ago.tagName).toBe('TIME');
 });
 
 test('expanding a rule shows its chain with per-hop and per-URL statistics and the targets stage', async () => {
@@ -1032,7 +1046,7 @@ test('stats polling runs only while a stats page is mounted and visible', async 
 	expect(requested('GET /apis/stats')).toBe(1);
 	await poll();
 	expect(requested('GET /apis/stats')).toBe(2);
-	click(target.querySelector('nav a[href="#/settings"]')!);
+	click(target.querySelector('nav a[href="#/settings/web-ui"]')!);
 	await settle();
 	expect(stats.active).toBe(false);
 	await poll();
@@ -1042,12 +1056,12 @@ test('stats polling runs only while a stats page is mounted and visible', async 
 	await settle();
 	expect(stats.active).toBe(true);
 	expect(requested('GET /apis/stats')).toBe(3);
-	expect(target.querySelector('h1')?.textContent).toBe('Proxy Hosts');
+	expect(target.querySelector('h1')?.textContent).toBe('Proxy Servers');
 });
 
 test('#/hosts aggregates hop URLs by hostname with usage links that stay inside statistics', async () => {
 	await render('#/hosts');
-	expect(document.title).toBe('Proxy Hosts \u00b7 JumpWay');
+	expect(document.title).toBe('Proxy Servers \u00b7 JumpWay');
 	expect(target.querySelector('main table')).toBeNull();
 	const list = rows('main article[data-host]');
 	expect(list.map((row) => row.dataset.host)).toEqual(hostsTotals.order);
@@ -1237,6 +1251,7 @@ const CURL_PATH =
 	'this machine \u2192 ssh://bastion.example:22 \u2192 socks5://hop-a.example:1080 \u2192 example.com:443';
 const CHROME_PATH =
 	'this machine \u2192 ssh://bastion-2.example:22 (reused) \u2192 Hop 1 (reused) \u2192 cdn.example.net:443';
+const pathCard = () => compact(target.querySelector('#inspect [data-inspect-path]'));
 // The metrics of one item, keyed by counter.
 const metricsOf = (root: Element) =>
 	Object.fromEntries(
@@ -1249,13 +1264,13 @@ const connectionIds = () => rows('main [data-connection]').map((row) => row.data
 const expandedIds = () =>
 	rows('main [data-connection]')
 		.filter(
-			(row) => row.querySelector('button[aria-controls]')?.getAttribute('aria-expanded') === 'true'
+			(row) => row.querySelector('[data-header-toggle]')?.getAttribute('aria-expanded') === 'true'
 		)
 		.map((row) => row.dataset.connection);
 
 test('#/connections lists every connection as an item: target, rule link, full client with process, all eight traffic values and duration; expanding adds the start time and path; items open independently and survive polls', async () => {
 	await render('#/connections');
-	expect(document.title).toBe('Live Connections \u00b7 JumpWay');
+	expect(document.title).toBe('Connections \u00b7 JumpWay');
 	const list = rows('main [data-connection]');
 	expect(list.map((row) => row.dataset.connection)).toEqual(['103', '102', '101', '201']);
 	expect(list.map((row) => row.tagName)).toEqual(['ARTICLE', 'ARTICLE', 'ARTICLE', 'ARTICLE']);
@@ -1269,7 +1284,7 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	const curl = list[2];
 	expect(compact(curl.querySelector('[data-target]'))).toBe('example.com:443');
 	// The client keeps its port: nothing about it is left for the expansion.
-	expect(compact(curl.querySelector('[data-client]'))).toBe('127.0.0.1:18094 curl (4242)');
+	expect(compact(curl.querySelector('[data-client]'))).toBe('127.0.0.1:18094 curl 4242');
 	const rule = curl.querySelector('[data-rule-link]')!;
 	expect(rule.textContent?.trim()).toBe('office');
 	expect(rule.getAttribute('href')).toBe('#/stats?rule=office');
@@ -1291,10 +1306,13 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	);
 	expect(compact(curl.querySelector('[data-duration]'))).toBe('1 min 30 s');
 	expect(button('Disconnect', curl)).toBeDefined();
+	// The path button opens the path as a card, each hop a proxy with its own tag.
 	const path = button('Path', curl)!;
-	path.dispatchEvent(new Event('pointerenter'));
-	flushSync();
-	expect(target.querySelector('#tooltip')?.textContent).toBe(CURL_PATH);
+	click(path);
+	expect(target.querySelector<HTMLElement>('#inspect')?.dataset.inspect).toBe('path');
+	expect(pathCard()).toBe(CURL_PATH);
+	click(path);
+	expect(target.querySelector('#inspect [data-inspect-path]')).toBeNull();
 
 	// Expanded: only what the item leaves out — the start time and the path. Traffic, client
 	// and process are the item's alone.
@@ -1315,6 +1333,21 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	expect(facts.querySelector('[data-started] time')?.getAttribute('datetime')).toBe(
 		'2026-09-19T08:58:30.000Z'
 	);
+	// Every time shows the other form on hover: the start's exact time names how long ago it
+	// was, the duration names its exact start.
+	facts.querySelector('[data-started] time')!.dispatchEvent(new Event('pointerenter'));
+	flushSync();
+	expect(target.querySelector('#tooltip')?.textContent).toBe('1 min ago');
+	const duration = curl.querySelector<HTMLElement>('[data-duration]')!;
+	expect(duration.tagName).toBe('TIME');
+	expect(duration.getAttribute('datetime')).toBe('2026-09-19T08:58:30.000Z');
+	duration.dispatchEvent(new Event('pointerenter'));
+	flushSync();
+	expect(target.querySelector('#tooltip')?.textContent).toBe(
+		formatDateTime('2026-09-19T08:58:30Z')
+	);
+	duration.dispatchEvent(new Event('pointerleave'));
+	flushSync();
 	expect(compact(facts.querySelector('[data-path]'))).toBe(CURL_PATH);
 	expect(details.querySelector('[data-client-address], [data-client]')).toBeNull();
 	expect(curl.querySelectorAll('[data-client]')).toHaveLength(1);
@@ -1324,11 +1357,11 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	// A reused transport and an unknown path; items stay open independently of each other and
 	// a poll keeps them open.
 	const chrome = list[1];
-	button('Path', chrome)!.dispatchEvent(new Event('pointerenter'));
-	flushSync();
-	expect(target.querySelector('#tooltip')?.textContent).toBe(CHROME_PATH);
+	click(button('Path', chrome));
+	expect(pathCard()).toBe(CHROME_PATH);
+	click(button('Path', chrome));
 	expect(compact(chrome.querySelector('[data-client]'))).toBe(
-		'127.0.0.1:18095 Google Chrome Helper (777)'
+		'127.0.0.1:18095 Google Chrome Helper 777'
 	);
 	click(button('Expand: cdn.example.net:443', chrome));
 	expect(expandedIds()).toEqual(['102', '101']);
@@ -1344,9 +1377,9 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	expect(expandedIds()).toEqual(['102']);
 	expect(connectionIds()).toEqual(['103', '102', '101', '201']);
 
-	button('Path', list[0])!.dispatchEvent(new Event('pointerenter'));
-	flushSync();
-	expect(target.querySelector('#tooltip')?.textContent).toBe('direct');
+	click(button('Path', list[0]));
+	expect(pathCard()).toBe('this machine → direct → 10.1.2.3:8080');
+	click(button('Path', list[0]));
 	expect(compact(list[0].querySelector('[data-client]'))).toBe('[::1]:52000');
 	expect(compact(list[0].querySelector('[data-rule-link]'))).toBe('office');
 	// A connection without traffic yet shows zero rates and totals and no last activity.
@@ -1362,7 +1395,9 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	]);
 	click(button('Expand: 10.1.2.3:8080', list[0]));
 	const direct = detailsOf(button('Collapse: 10.1.2.3:8080', list[0])!);
-	expect(compact(direct.querySelector('[data-path]'))).toBe('direct');
+	expect(compact(direct.querySelector('[data-path]'))).toBe(
+		'this machine → direct → 10.1.2.3:8080'
+	);
 	expect(direct.textContent).not.toContain('::1');
 	expect(target.innerHTML).not.toContain('demo:placeholder');
 
@@ -1370,7 +1405,7 @@ test('#/connections lists every connection as an item: target, rule link, full c
 	delete snapshot.rules![1].connections![0].client;
 	await poll();
 	const psql = rows('main [data-connection]')[3];
-	expect(compact(psql.querySelector('[data-client]'))).toBe('\u2014 psql (9)');
+	expect(compact(psql.querySelector('[data-client]'))).toBe('\u2014 psql 9');
 	click(button('Expand: 10.0.0.5:5432', psql));
 	const anonymous = detailsOf(button('Collapse: 10.0.0.5:5432', psql)!);
 	expect(labels(anonymous.querySelector('[data-connection-facts]')!)).toEqual(['Started', 'Path']);
@@ -1455,9 +1490,27 @@ test('the rule select and the fuzzy search filter; ?rule= preselects and the que
 	search.dispatchEvent(new Event('input', { bubbles: true }));
 	flushSync();
 	expect(connectionIds()).toHaveLength(0);
-	expect(target.querySelector('main')?.textContent).toContain('No current connections');
+	// Only the search hides them: "No matches", not "no connections", with a way back.
+	expect(compact(target.querySelector('main [data-empty="filtered"]'))).toBe(
+		'No matches Clear filters'
+	);
 	click(button('Clear search'));
 	expect(search.value).toBe('');
+	expect(connectionIds()).toHaveLength(4);
+
+	// Clear filters drops the search, the protocol and the rule, ?rule= included.
+	select.value = 'mirror';
+	select.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	await settle();
+	search.value = 'zzz';
+	search.dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+	click(button('Clear filters'));
+	await settle();
+	expect(search.value).toBe('');
+	expect(select.value).toBe('');
+	expect(location.hash).toBe('#/connections');
 	expect(connectionIds()).toHaveLength(4);
 
 	// A query-only route change updates the select without a remount or focus change.
@@ -1576,7 +1629,7 @@ test('a focused row control keeps focus when a poll moves its row; a removed or 
 	path.focus();
 	flushSync();
 	expect(document.activeElement).toBe(path);
-	expect(target.querySelector('#tooltip')?.textContent).toBe(CHROME_PATH);
+	expect(pathCard()).toBe(CHROME_PATH);
 
 	// Its download total grows past every other row: the poll moves the row (same element) last.
 	snapshot.rules![0].connections![1].stats.down = 3_000_000;
@@ -1585,7 +1638,7 @@ test('a focused row control keeps focus when a poll moves its row; a removed or 
 	expect(rows('main [data-connection]')[3]).toBe(chrome);
 	expect(button('Path', chrome)).toBe(path);
 	expect(document.activeElement).toBe(path);
-	expect(target.querySelector('#tooltip')?.textContent).toBe(CHROME_PATH);
+	expect(pathCard()).toBe(CHROME_PATH);
 
 	// The connection closes: its control is gone and focus is not sent to the detached button.
 	snapshot.rules![0].connections!.splice(1, 1);
@@ -1593,7 +1646,7 @@ test('a focused row control keeps focus when a poll moves its row; a removed or 
 	expect(ids()).toEqual(['103', '101', '201']);
 	expect(path.isConnected).toBe(false);
 	expect(document.activeElement).toBe(document.body);
-	expect(target.querySelector('#tooltip')).toBeNull();
+	expect(target.querySelector('#inspect [data-inspect-path]')).toBeNull();
 
 	// Filtering the focused row away is what the user asked for: no restore, nothing thrown.
 	const disconnect = button('Disconnect', rows('main [data-connection]')[0])!;
@@ -1754,19 +1807,45 @@ test('virtual rows label channels as virtual:// and link peers from the loaded r
 	]);
 	const [exit, entry, orphan] = list.slice(4);
 	expect(compact(exit.querySelector('[data-mode]'))).toBe('Proxy');
-	expect(compact(exit.querySelector('[data-address]'))).toBe('virtual://exit');
+	expect(compact(exit.querySelector('[data-address]'))).toBe('virtual://exit Virtual channel');
 	expect(compact(exit.querySelector('[data-virtual-peers]'))).toBe('Incoming rules lan-entry');
-	expect(peers(exit)).toEqual([['lan-entry', '#/rules/lan-entry']]);
+	expect(peers(exit)).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 	expect(compact(entry.querySelector('[data-mode]'))).toBe('Port forward');
 	expect(compact(entry.querySelector('[data-address]'))).toBe(
-		'0.0.0.0:18101 \u2192 virtual://exit'
+		'0.0.0.0:18101 \u2192 virtual://exit Virtual channel'
 	);
-	expect(peers(entry)).toEqual([['shared-exit', '#/rules/shared-exit']]);
+	expect(peers(entry)).toEqual([['shared-exit', '#/stats?rule=shared-exit']]);
 	expect(compact(orphan.querySelector('[data-virtual-peers]'))).toBe(
 		'No enabled rule listens on this channel.'
 	);
 	expect(list[0].querySelector('[data-virtual-peers]')).toBeNull();
 	expect(exit.querySelectorAll('button a, a button')).toHaveLength(0);
+
+	// The channel's tag opens its card: which rules send into it and which one listens on it.
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const tag = entry.querySelector<HTMLElement>('[data-address] [data-channel-tag]')!;
+	expect(tag.getAttribute('aria-haspopup')).toBe('dialog');
+	click(tag);
+	await settle();
+	expect(card()?.dataset.inspect).toBe('channel');
+	expect(compact(card()!.querySelector('[data-inspect-value]'))).toBe('virtual://exit');
+	const named = (key: string) =>
+		Array.from(card()!.querySelectorAll(`[data-inspect-channel="${key}"] [data-rule-ref]`)).map(
+			(ref) => ref.getAttribute('data-rule-ref')
+		);
+	expect(named('entries')).toEqual(['lan-entry']);
+	expect(named('exits')).toEqual(['shared-exit']);
+	// Inside the card the rules are plain chips: no card from a card.
+	expect(card()!.querySelector('a, [aria-haspopup]')).toBeNull();
+	expect(card()!.querySelector('[data-inspect-status="no-listener"]')).toBeNull();
+	click(tag);
+	expect(card()).toBeNull();
+	// A channel nobody listens on says so.
+	click(orphan.querySelector('[data-address] [data-channel-tag]'));
+	await settle();
+	expect(named('exits')).toEqual([]);
+	expect(card()!.querySelector('[data-inspect-status="no-listener"]')).not.toBeNull();
+	click(orphan.querySelector('[data-address] [data-channel-tag]'));
 
 	unmount(app!);
 	app = null;
@@ -1854,7 +1933,7 @@ test('an expanded rule lists its targets most recently active first with their h
 		'via ssh://bastion.example:22',
 		null
 	]);
-	items[1].querySelector('[data-via]')!.dispatchEvent(new Event('pointerenter'));
+	items[1].querySelector('[data-via] [data-proxy-ref]')!.dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toBe('ssh://xxxxx@bastion.example:22');
 	expect(details.innerHTML).not.toContain('ops@');
@@ -2220,4 +2299,121 @@ test('a reset starts the rate lines over: the re-read snapshot with its new `sin
 	click(target.querySelector('nav a[href="#/connections"]')!);
 	await settle();
 	expect(sparklines(rows('main [data-connection]')[0])[0]?.getAttribute('data-samples')).toBe('2');
+});
+
+test('addresses, rule links and processes open one detail card: what a domain resolves to, where an IP is, a rule state and a process', async () => {
+	geo.reset();
+	const base = globalThis.fetch;
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string, init?: RequestInit) => {
+			if (url === '/apis/geo') {
+				const { addresses } = JSON.parse(String(init?.body)) as { addresses: string[] };
+				const known: Record<string, GeoLocation> = {
+					'example.com': {
+						status: 'found',
+						scope: 'public',
+						ip: '93.184.215.14',
+						resolved: ['93.184.215.14', '10.9.8.7'],
+						country: 'US'
+					},
+					'93.184.215.14': {
+						status: 'found',
+						scope: 'public',
+						ip: '93.184.215.14',
+						country: 'US',
+						asn: 15133,
+						org: 'Edgecast',
+						names: ['example.com']
+					},
+					'10.9.8.7': { status: 'local', scope: 'private', ip: '10.9.8.7' },
+					'127.0.0.1': { status: 'local', scope: 'loopback', ip: '127.0.0.1' }
+				};
+				return json({
+					locations: Object.fromEntries(
+						addresses
+							.filter((address) => known[address])
+							.map((address) => [address, known[address]])
+					)
+				});
+			}
+			if (url === '/apis/processes')
+				return json({
+					processes: [
+						{
+							pid: 4242,
+							name: 'curl',
+							exe: '/usr/bin/curl',
+							counts: { proxied: 1, jumpway: 0, direct: 0, local: 0, listen: 0, self: 0 },
+							sockets: []
+						}
+					],
+					unattributed: 0
+				});
+			return base(url, init);
+		})
+	);
+	await render('#/connections');
+	await settle();
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const curl = rows('main [data-connection]')[2];
+
+	// The header text toggles the item, so its tag opens the card; focus shows the card of a domain
+	// name: every address it resolves to, each with its own place.
+	expect(curl.querySelector('[data-target]')?.tagName).toBe('SPAN');
+	const domain = curl.querySelector<HTMLElement>('[data-header-identity] [data-geo]')!;
+	expect(domain.getAttribute('aria-haspopup')).toBe('dialog');
+	domain.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	await settle();
+	expect(card()?.getAttribute('role')).toBe('dialog');
+	expect(card()?.getAttribute('aria-label')).toBe('Details: example.com:443');
+	expect(domain.getAttribute('aria-expanded')).toBe('true');
+	expect(compact(card()!.querySelector('[data-inspect-kind]'))).toBe('Domain name · Port 443');
+	const resolved = Array.from(card()!.querySelectorAll('[data-inspect-resolved] li')).map(compact);
+	expect(resolved).toEqual(['93.184.215.14 example.com 🇺🇸 US AS15133 Edgecast', '10.9.8.7 LAN']);
+	document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+	flushSync();
+	expect(card()).toBeNull();
+	expect(domain.getAttribute('aria-expanded')).toBe('false');
+
+	// A click pins the card of an IP address: its network, until a click elsewhere.
+	click(curl.querySelector('[data-client] [data-geo]'));
+	await settle();
+	expect(compact(card()!.querySelector('[data-inspect-kind]'))).toBe('IP address · Port 18094');
+	expect(compact(card()!.querySelector('[data-inspect-value]'))).toBe('127.0.0.1');
+	expect(compact(card()!.querySelector('[data-inspect-scope]'))).toBe(
+		'This machine (127.0.0.0/8, ::1)'
+	);
+	expect(button('Close details', card()!)).toBeDefined();
+	document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+	flushSync();
+	expect(card()).toBeNull();
+
+	// A rule link's card: its state and where to go next; the link itself still navigates.
+	const rule = curl.querySelector<HTMLElement>('[data-rule-link]')!;
+	rule.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	expect(card()?.dataset.inspect).toBe('rule');
+	expect(compact(card()!.querySelector('[data-inspect-value]'))).toBe('office');
+	expect(card()!.querySelector('[data-state]')).not.toBeNull();
+	expect(
+		Array.from(card()!.querySelectorAll('nav a')).map((link) => link.getAttribute('href'))
+	).toEqual(['#/rules/office', '#/stats?rule=office', '#/connections?rule=office']);
+	rule.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+	await vi.advanceTimersByTimeAsync(500);
+	expect(card()).toBeNull();
+
+	// A process: its executable and how its sockets are routed, polled only while the card is open.
+	const pid = curl.querySelector<HTMLElement>('[data-process-link] [data-process-pid]')!;
+	expect(pid.getAttribute('aria-label')).toBe('Details: curl (4242)');
+	click(pid);
+	await settle();
+	expect(card()?.dataset.inspect).toBe('process');
+	expect(compact(card()!.querySelector('[data-inspect-pid]'))).toBe('4242');
+	expect(compact(card()!.querySelector('[data-inspect-exe]'))).toBe('/usr/bin/curl');
+	expect(compact(card()!.querySelector('[data-inspect-routes]'))).toBe('Proxied 1');
+	click(curl.querySelector('[data-process-link] [data-process-pid]'));
+	expect(card()).toBeNull();
+	geo.reset();
 });

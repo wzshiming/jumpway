@@ -12,7 +12,23 @@ export const en = {
 	discardChanges: 'Discard unsaved changes?',
 	yaml: 'Advanced YAML',
 	settings: 'Settings',
-	webUI: 'Web UI',
+	webUI: 'Web UI address',
+	'settingsSection.webUI': 'Web UI',
+	'settingsSection.ip': 'IP',
+	'settingsSection.noProxy': 'No proxy',
+	'settingsSection.udp': 'UDP',
+	'settingsSection.dns': 'DNS',
+	'settingsSection.tun': 'TUN',
+	'settingsSection.tproxy': 'TPROXY',
+	'settingsSection.ipLocation': 'IP location',
+	noProxyIntro:
+		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
+	ipIntro:
+		'Which IP families JumpWay uses for the traffic TUN and TPROXY capture. UDP, DNS, TUN and TPROXY follow it: keeping one family leaves the other out of what they capture and resolve.',
+	ipFamilyFollows: 'Only {family} is used here, following the {link}.',
+	ipFamilyFollowsLink: 'IP settings',
+	captureIntro:
+		'Turn on TUN or TPROXY from the tray menu to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.',
 	webUIHint: 'Address of this page and the REST API. Only local addresses make sense here.',
 	host: 'Host',
 	port: 'Port',
@@ -90,7 +106,6 @@ export const en = {
 		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and with DNS over TCP the answers lose its addresses. DNS queries (port 53) are never refused.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
-	ipScope: 'For the connections the TUN and TPROXY entries capture, whichever rule carries them.',
 	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
 	tunScope:
 		"For the virtual network interface the TUN entry opens. Fields left at this machine's defaults are not saved.",
@@ -149,16 +164,20 @@ export const en = {
 	explainTCPListener: 'tcp listener on port {port}',
 	explainUDPSocket: 'udp socket on port {port}',
 	explainUDPPortSocket: 'udp socket of the datagrams to port {target} on port {port}',
-	explainSystem: 'Installed in the packet filter',
-	explainSystemHint:
-		"Matched in order by the packet filter, for every family listed above unless a rule says otherwise; the first that matches decides. JumpWay's own traffic always passes first. A pass rule is installed with its wide networks alone, IPv4 up to /16 and IPv6 up to /48, so the packet filter stays short; JumpWay passes the narrower ones, such as single no_proxy addresses.",
 	'explainAction.redirect': 'To JumpWay :{port}',
 	explainNarrow: '{count} narrower networks are passed by JumpWay, not the packet filter',
+	explainRules: 'Rules',
+	explainRulesHelp:
+		"Each rule in order, as the two steps read it. The packet filter matches first, for every family listed above unless a rule says otherwise: it redirects traffic to JumpWay or lets it pass, and JumpWay's own traffic always passes before it. JumpWay then matches the flows redirected to it, the first rule that matches deciding. A rule by protocol or domain is JumpWay's alone. A pass rule is installed with its wide networks only, IPv4 up to /16 and IPv6 up to /48, so the packet filter stays short; JumpWay passes the narrower ones, such as single no_proxy addresses.",
+	explainColumnFilter: 'Packet filter',
+	explainColumnJumpWay: 'JumpWay',
+	explainNotInFilter: 'Not in the filter',
 	explainSystemSniffs:
 		'Matched here by address and port alone; JumpWay then checks the protocol or domain',
 	explainFamilies: 'Families: {list}',
 	explainFamilyOnly: '{family} only',
 	explainNoNetworks: 'none',
+	explainMoreNetworks: '… {count} more',
 	explainCommands: 'Commands the backend runs',
 	explainShared: 'same for every family',
 	tproxyScope:
@@ -401,7 +420,7 @@ export const en = {
 	expandSidebar: 'Expand sidebar',
 	preferences: 'Preferences',
 	configure: 'Configure',
-	observe: 'Observe',
+	observe: 'Monitor',
 	runtime: 'Runtime',
 	language: 'Language',
 	english: 'English',
@@ -413,19 +432,34 @@ export const en = {
 	skipToContent: 'Skip to content',
 
 	// Page labels: navigation, headings, document titles and links to a page
-	'page.overview': 'Overview',
-	'page.stats': 'Rule Traffic',
-	'page.hosts': 'Proxy Hosts',
-	'page.targets': 'Target Hosts',
-	'page.connections': 'Live Connections',
-	'page.processes': 'Process Network',
-	'page.settings': 'Global Settings',
-	'page.yaml': 'Configuration File',
+	'page.overview': 'Rules',
+	'page.stats': 'Traffic by Rule',
+	'page.hosts': 'Proxy Servers',
+	'page.targets': 'Destinations',
+	'page.connections': 'Connections',
+	'page.processes': 'Processes',
+	'page.yaml': 'Config File',
+
+	// One-line descriptions under the page titles
+	'desc.page.overview':
+		"Each rule opens a port on this machine. Point an application at it, and its connections go out through the rule's proxies.",
+	'desc.page.stats':
+		'How much each rule has carried, and how its proxies and destinations are doing.',
+	'desc.page.hosts':
+		'The proxy servers your rules go through, with their traffic, latency and failures.',
+	'desc.page.targets':
+		'The sites and addresses reached through your rules, and those programs on this machine reach directly.',
+	'desc.page.connections': 'The connections open right now, and the route each one takes.',
+	'desc.page.processes':
+		'The programs on this machine that use the network, and whether their connections go through JumpWay.',
+	'desc.page.yaml':
+		'The whole configuration as YAML, for what the forms do not cover. Saving applies it at once.',
 
 	// Statistics
 	upload: 'Upload',
 	download: 'Download',
 	clearSearch: 'Clear search',
+	clearFilters: 'Clear filters',
 	active: 'Active',
 	peakSum: 'peak (sum)',
 	sortBy: 'Sort by',
@@ -538,6 +572,26 @@ export const en = {
 
 	// Forms and dialogs
 	general: 'General',
+	ruleKind: 'What this rule does',
+	'ruleKind.proxyHint':
+		'Applications use this port as their HTTP or SOCKS proxy and choose where to connect themselves.',
+	'ruleKind.forwardHint':
+		'Every connection to this port goes to one fixed address, such as a remote SSH server or database.',
+	chainHint: 'Preview: a connection passes through these stops from left to right.',
+	entryHint: 'Where clients connect to this rule.',
+	listenOnPort: 'Port on this machine',
+	virtualChannelOption: 'Virtual channel',
+	listenHostHint:
+		'127.0.0.1 accepts only this machine; 0.0.0.0 also accepts other machines on the network.',
+	listenVirtualHint:
+		'Opens no port: receives only the connections other rules forward to this channel.',
+	forwardTargetHint: 'Every connection to this rule is forwarded here.',
+	targetVirtualHint:
+		'Hands each connection to the rule listening on this channel, without an exit chain.',
+	exitChainHint: 'The proxies connections go through to reach their destination.',
+	remoteListen: 'Listen on a remote machine (advanced)',
+	authTitle: 'Client authentication',
+	perProtocolCredentials: 'Different credentials per protocol',
 	listen: 'Listen',
 	forwardTarget: 'Forward target',
 	ruleNameRequired: 'Rule name is required.',
@@ -556,6 +610,7 @@ export const en = {
 	ruleNotFound: 'Rule "{name}" was not found.',
 	breadcrumb: 'Breadcrumb',
 	chain: 'Chain',
+	routePreview: 'Route',
 	urlNumber: 'URL {number}',
 	actions: 'Actions',
 	search: 'Search',
@@ -615,7 +670,53 @@ export const en = {
 	'help.socketRoute.self':
 		'JumpWay\u2019s own: a connection JumpWay itself made or accepted, such as to a proxy or from a client.',
 	'help.page.processes':
-		'Every process on this machine with TCP or UDP sockets, and whether each connection goes through JumpWay. Processes with direct connections are reaching the network without it. Refreshed every two seconds while the page is open.'
+		'Every process on this machine with TCP or UDP sockets, and whether each connection goes through JumpWay. Processes with direct connections are reaching the network without it. Refreshed every two seconds while the page is open.',
+	'inspect.label': 'Details: {value}',
+	'inspect.close': 'Close details',
+	'inspect.copy': 'Copy',
+	'inspect.copied': 'Copied',
+	'inspect.kind.ip': 'IP address',
+	'inspect.kind.domain': 'Domain name',
+	'inspect.kind.other': 'Address',
+	'inspect.port': 'Port {port}',
+	'inspect.network': 'Network',
+	'inspect.publicScope': 'Public internet',
+	'inspect.location': 'Location',
+	'inspect.as': 'Operator',
+	'inspect.names': 'Domain names',
+	'inspect.namesHelp':
+		'Names seen resolving to this IP on this machine, latest first, then its reverse DNS names.',
+	'inspect.noNames': 'None seen',
+	'inspect.namesPending': 'Looking up reverse DNS…',
+	'inspect.resolvesTo': 'Resolves to',
+	'inspect.resolvesToHelp':
+		'Addresses this name resolved to on this machine; a proxy may resolve it differently.',
+	'inspect.pending': 'Looking up…',
+	'inspect.unknown': 'Nothing more is known about this address.',
+	'inspect.disabled': 'IP location is off: turn it on in Settings to see where addresses are.',
+	'inspect.notAddress': 'Not an IP address or domain name.',
+	'inspect.rule': 'Rule',
+	'inspect.ruleMissing': 'No rule of this name is running.',
+	'inspect.state': 'State',
+	'inspect.listen': 'Listens on',
+	'inspect.target': 'Forwards to',
+	'inspect.traffic': 'Traffic',
+	'inspect.active': 'Open connections',
+	'inspect.error': 'Last error',
+	'inspect.editRule': 'Edit rule',
+	'inspect.viewTraffic': 'Traffic',
+	'inspect.viewConnections': 'Connections',
+	'inspect.process': 'Process',
+	'inspect.pid': 'PID',
+	'inspect.sockets': 'Sockets',
+	'inspect.processGone': 'No longer running, or not visible to JumpWay.',
+	'inspect.viewProcesses': 'Show all processes',
+	'inspect.proxy': 'Proxy hop',
+	'inspect.channel': 'Virtual channel',
+	'inspect.noRules': 'None',
+	'inspect.rulesFailed': 'The rules could not be loaded.',
+	'inspect.notResolved': 'Not resolved on this machine yet',
+	'inspect.balanced': 'Connections are spread across these proxies.'
 };
 
 export type MessageKey = keyof typeof en;

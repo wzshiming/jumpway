@@ -58,8 +58,8 @@ test('the overview cards carry state, name, mode, address, target and chain size
 	api
 }) => {
 	await page.goto('/');
-	await expect(heading(page)).toHaveText('Overview');
-	await expect(page).toHaveTitle('Overview · JumpWay');
+	await expect(heading(page)).toHaveText('Rules');
+	await expect(page).toHaveTitle('Rules · JumpWay');
 	await expect(cards(page)).toHaveCount(4);
 	await expect(cards(page).locator('[data-state]')).toHaveText([
 		'Running',
@@ -86,7 +86,7 @@ test('the overview cards carry state, name, mode, address, target and chain size
 		'href',
 		'#/rules/office'
 	);
-	await expect(office.getByRole('link', { name: 'Rule Traffic' })).toHaveAttribute(
+	await expect(office.getByRole('link', { name: 'Traffic by Rule' })).toHaveAttribute(
 		'href',
 		'#/stats?rule=office'
 	);
@@ -173,7 +173,7 @@ test('an empty overview and an unknown rule show their empty states', async ({
 	await page.goto('/#/rules/ghost');
 	const banner = page.getByRole('main').getByRole('alert');
 	await expect(banner).toContainText('Rule "ghost" was not found.');
-	await expect(banner.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '#/');
+	await expect(banner.getByRole('link', { name: 'Rules' })).toHaveAttribute('href', '#/');
 	await expect(form(page)).toHaveCount(0);
 });
 
@@ -186,20 +186,20 @@ test('create from the overview, rename in the editor, then manage the new card f
 	await expect(page).toHaveURL(/#\/new$/);
 	await expect(heading(page)).toHaveText('New rule');
 	await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
-	await expect(page.getByLabel('Rule name')).toHaveValue('');
+	await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('');
 	await expect(page.getByLabel('Host', { exact: true })).toHaveValue('127.0.0.1');
 	await expect(page.getByLabel('Port', { exact: true })).toHaveValue('0');
 	await expect(unsaved(page)).toHaveCount(0);
 
 	// Validation happens before any request.
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
-	await expect(page.getByLabel('Rule name')).toBeFocused();
+	await expect(page.getByLabel('Rule name', { exact: true })).toBeFocused();
 	await expect(page.getByText('Rule name is required.')).toBeVisible();
 	expect(api.writes).toEqual([]);
 
-	await page.getByLabel('Rule name').fill('lab 2');
+	await page.getByLabel('Rule name', { exact: true }).fill('lab 2');
 	await page.getByLabel('Port', { exact: true }).fill('18101');
-	await page.getByLabel('Username').fill('demo');
+	await page.getByLabel('Username', { exact: true }).fill('demo');
 	await page.getByLabel('Password', { exact: true }).fill('placeholder');
 	await expect(unsaved(page)).toBeVisible();
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
@@ -224,11 +224,11 @@ test('create from the overview, rename in the editor, then manage the new card f
 	]);
 	await expect(page.getByRole('status').filter({ hasText: 'Saved and applied.' })).toBeVisible();
 	await expect(unsaved(page)).toHaveCount(0);
-	await expect(page.getByLabel('Rule name')).toHaveValue('lab 2');
+	await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('lab 2');
 	await expect(page.getByRole('button', { name: 'Delete' })).toBeVisible();
 
 	// Rename: PUT to the old name with the new body, then the route follows.
-	await page.getByLabel('Rule name').fill('lab-2');
+	await page.getByLabel('Rule name', { exact: true }).fill('lab-2');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(page).toHaveURL(/#\/rules\/lab-2$/);
 	await expect(heading(page)).toHaveText('lab-2');
@@ -242,7 +242,7 @@ test('create from the overview, rename in the editor, then manage the new card f
 	// The breadcrumb leads home, where the new card is edited and deleted like any other.
 	await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
 	await expect(page).toHaveURL(/#\/$/);
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	const created = cards(page).filter({
 		has: page.getByRole('link', { name: 'lab-2', exact: true })
 	});
@@ -279,7 +279,7 @@ test('a dirty editor asks before leaving: custom dialog in-app, native confirm o
 
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Proxy Hosts' })
+		.getByRole('link', { name: 'Proxy Servers' })
 		.click();
 	await expect(confirmDialog(page)).toContainText('Discard unsaved changes?');
 	await confirmDialog(page).getByRole('button', { name: 'Cancel' }).click();
@@ -295,7 +295,7 @@ test('a dirty editor asks before leaving: custom dialog in-app, native confirm o
 	native.control.accept = true;
 	await page.goBack();
 	await expect(page).toHaveURL(/#\/$/);
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	expect(native.seen).toHaveLength(2);
 
 	await page.goForward();
@@ -304,7 +304,7 @@ test('a dirty editor asks before leaving: custom dialog in-app, native confirm o
 	await page.getByLabel('Port', { exact: true }).fill('18198');
 	await page
 		.getByRole('navigation', { name: 'Navigation' })
-		.getByRole('link', { name: 'Proxy Hosts' })
+		.getByRole('link', { name: 'Proxy Servers' })
 		.click();
 	await confirmDialog(page).getByRole('button', { name: 'Confirm' }).click();
 	await expect(page).toHaveURL(/#\/hosts$/);
@@ -342,7 +342,7 @@ test('Cancel sits between Save & Apply and Duplicate/Delete: clean leaves at onc
 	await expect(cancel()).toHaveCSS('height', '32px');
 	await cancel().click();
 	await expect(page).toHaveURL(/#\/$/);
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	await expect(cards(page)).toHaveCount(4);
 	expect(api.writes).toEqual([]);
 
@@ -352,14 +352,14 @@ test('Cancel sits between Save & Apply and Duplicate/Delete: clean leaves at onc
 	await expect(heading(page)).toHaveText('office');
 	await loaded;
 	await page.goForward();
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	await newRule(page).click();
 	await expect(heading(page)).toHaveText('New rule');
 	await expect(form(page).locator('[data-form-actions] button')).toHaveText([
 		'Save & Apply',
 		'Cancel'
 	]);
-	const name = page.getByLabel('Rule name');
+	const name = page.getByLabel('Rule name', { exact: true });
 	await name.fill('draft');
 	await expect(unsaved(page)).toBeVisible();
 	// Enter inside a field submits through Save & Apply (the port is invalid, so nothing is sent).
@@ -419,17 +419,17 @@ test('mode switches hide credentials and reveal the target; the body follows the
 	api
 }) => {
 	await page.goto('/#/rules/lab');
-	await expect(page.getByLabel('Username')).toHaveValue('demo');
+	await expect(page.getByLabel('Username', { exact: true })).toHaveValue('demo');
 	await expect(page.getByLabel('Password', { exact: true })).toHaveValue('placeholder');
 	await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
 	await expect(page.getByRole('switch', { name: 'Enabled' })).not.toBeChecked();
 	await expect(page.getByRole('radio', { name: 'Proxy' })).toBeChecked();
 
 	await page.getByRole('radio', { name: 'Port forward' }).check();
-	await expect(page.getByLabel('Username')).toHaveCount(0);
+	await expect(page.getByLabel('Username', { exact: true })).toHaveCount(0);
 	await expect(page.getByText('Credentials apply to proxy rules only')).toBeVisible();
-	await page.getByLabel('Target host').fill('db.internal');
-	await page.getByLabel('Target port').fill('5432');
+	await page.getByLabel('Target host', { exact: true }).fill('db.internal');
+	await page.getByLabel('Target port', { exact: true }).fill('5432');
 	await expect(page.locator('[data-chain-summary]')).toHaveText('this machine → db.internal:5432');
 	await page.getByRole('switch', { name: 'Enabled' }).check();
 	await page.keyboard.press('ControlOrMeta+s');
@@ -448,7 +448,7 @@ test('mode switches hide credentials and reveal the target; the body follows the
 
 	// Back to proxy mode: the credential draft is still there and the target is dropped.
 	await page.getByRole('radio', { name: 'Proxy' }).check();
-	await expect(page.getByLabel('Username')).toHaveValue('demo');
+	await expect(page.getByLabel('Username', { exact: true })).toHaveValue('demo');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect.poll(() => api.writes.length).toBe(2);
 	expect(api.writes[1].body).toEqual({
@@ -555,19 +555,19 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	const dialog = builder(page);
 	await expect(dialog).toBeVisible();
 	expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(true);
-	await expect(dialog.getByLabel('Protocol')).toHaveValue('socks5');
-	await expect(dialog.getByLabel('Username')).toHaveValue('demo');
-	await expect(dialog.getByLabel('Username')).toBeFocused();
-	await expect(dialog.getByLabel('Password')).toHaveValue('placeholder');
-	await expect(dialog.getByLabel('Password')).toHaveAttribute('type', 'password');
+	await expect(dialog.getByLabel('Protocol', { exact: true })).toHaveValue('socks5');
+	await expect(dialog.getByLabel('Username', { exact: true })).toHaveValue('demo');
+	await expect(dialog.getByLabel('Username', { exact: true })).toBeFocused();
+	await expect(dialog.getByLabel('Password', { exact: true })).toHaveValue('placeholder');
+	await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
 	await expect(dialog.getByLabel('Host', { exact: true })).toHaveValue('hop-a.example');
 	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('1080');
 	const preview = dialog.locator('output');
 	await expect(preview).toHaveText('socks5://demo:placeholder@hop-a.example:1080');
 
 	// Golden 1: encoded credentials. Enter in a field submits only while the URL is valid.
-	await dialog.getByLabel('Username').fill('u');
-	await dialog.getByLabel('Password').fill('p@ss');
+	await dialog.getByLabel('Username', { exact: true }).fill('u');
+	await dialog.getByLabel('Password', { exact: true }).fill('p@ss');
 	await dialog.getByLabel('Host', { exact: true }).fill('');
 	await expect(preview).toHaveText('socks5://u:p%40ss@:1080');
 	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
@@ -586,14 +586,14 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 
 	// Golden 2: shadowsocks puts the cipher in the userinfo and defaults the port.
 	await wand.click();
-	await dialog.getByLabel('Protocol').selectOption('shadowsocks');
-	await expect(dialog.getByLabel('Encryption method')).toHaveValue('aes-256-gcm');
+	await dialog.getByLabel('Protocol', { exact: true }).selectOption('shadowsocks');
+	await expect(dialog.getByLabel('Encryption method', { exact: true })).toHaveValue('aes-256-gcm');
 	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('8379');
 	await expect(dialog.getByRole('button', { name: 'Use URL' })).toBeDisabled();
 	await expect(dialog.locator('#url-builder-hint')).toHaveText(
 		'Host, a numeric port, encryption method, and password are required.'
 	);
-	await dialog.getByLabel('Password').fill('secret');
+	await dialog.getByLabel('Password', { exact: true }).fill('secret');
 	await dialog.getByLabel('Host', { exact: true }).fill('host');
 	await expect(preview).toHaveText('ss://aes-256-gcm:secret@host:8379');
 	await dialog.getByRole('button', { name: 'Use URL' }).click();
@@ -601,12 +601,12 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 
 	// Prefill from an ss:// URL, then golden 3: ssh with an encoded identity file.
 	await wand.click();
-	await expect(dialog.getByLabel('Protocol')).toHaveValue('shadowsocks');
-	await expect(dialog.getByLabel('Encryption method')).toHaveValue('aes-256-gcm');
-	await expect(dialog.getByLabel('Password')).toHaveValue('secret');
-	await dialog.getByLabel('Protocol').selectOption('ssh');
+	await expect(dialog.getByLabel('Protocol', { exact: true })).toHaveValue('shadowsocks');
+	await expect(dialog.getByLabel('Encryption method', { exact: true })).toHaveValue('aes-256-gcm');
+	await expect(dialog.getByLabel('Password', { exact: true })).toHaveValue('secret');
+	await dialog.getByLabel('Protocol', { exact: true }).selectOption('ssh');
 	await expect(dialog.getByLabel('Port', { exact: true })).toHaveValue('22');
-	await dialog.getByLabel('Username').fill('user');
+	await dialog.getByLabel('Username', { exact: true }).fill('user');
 	await dialog.getByLabel('Host', { exact: true }).fill('host');
 	await dialog.getByText('Options', { exact: true }).click();
 	await dialog.getByLabel('Identity file').fill('~/.ssh/id_ed25519');
@@ -617,7 +617,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	// Golden 4: bare IPv6 gets brackets; Cancel and Escape change nothing.
 	await wand.click();
 	await expect(dialog.getByLabel('Identity file')).toHaveValue('~/.ssh/id_ed25519');
-	await dialog.getByLabel('Protocol').selectOption('socks5');
+	await dialog.getByLabel('Protocol', { exact: true }).selectOption('socks5');
 	await dialog.getByLabel('Host', { exact: true }).fill('::1');
 	await expect(preview).toHaveText('socks5://[::1]:1080');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -631,7 +631,7 @@ test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row un
 	await expect(row).toHaveValue('ssh://user@host:22?identity_file=~/.ssh/id_ed25519');
 	await expect(wand).toBeFocused();
 	await wand.click();
-	await dialog.getByLabel('Protocol').selectOption('socks5');
+	await dialog.getByLabel('Protocol', { exact: true }).selectOption('socks5');
 	await dialog.getByLabel('Host', { exact: true }).fill('::1');
 	await dialog.getByRole('button', { name: 'Use URL' }).click();
 	await expect(row).toHaveValue('socks5://[::1]:1080');
@@ -651,7 +651,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 	const port = dialog.getByLabel('Port', { exact: true });
 	const addLayer = stack.getByRole('button', { name: 'Add layer' });
 
-	await expect(stack.getByLabel('Protocol')).toHaveValue('socks5');
+	await expect(stack.getByLabel('Protocol', { exact: true })).toHaveValue('socks5');
 	await expect(network).toHaveValue('');
 	await addLayer.click();
 	await expect(stack.getByLabel('Layer 1')).toBeFocused();
@@ -682,7 +682,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 	await wand.click();
 	await expect(stack.getByLabel('Layer 3')).toHaveValue('quic');
 	await expect(network).toHaveValue('udp');
-	await stack.getByLabel('Protocol').selectOption('http');
+	await stack.getByLabel('Protocol', { exact: true }).selectOption('http');
 	await expect(port).toHaveValue('443');
 	await stack.getByRole('button', { name: 'Remove' }).nth(2).click();
 	await stack.getByRole('button', { name: 'Remove' }).nth(1).click();
@@ -692,7 +692,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 	await expect(preview).toHaveText('https://proxy.example:443');
 
 	// A unix network takes a socket path.
-	await stack.getByLabel('Protocol').selectOption('ssh');
+	await stack.getByLabel('Protocol', { exact: true }).selectOption('ssh');
 	await stack.getByRole('button', { name: 'Remove' }).click();
 	await network.selectOption('unix');
 	await expect(dialog.getByLabel('Host', { exact: true })).toHaveCount(0);
@@ -703,7 +703,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 	await expect(row).toHaveValue('ssh+unix:///run/proxy.sock');
 
 	await wand.click();
-	await stack.getByLabel('Protocol').selectOption('exec');
+	await stack.getByLabel('Protocol', { exact: true }).selectOption('exec');
 	await expect(network).toHaveCount(0);
 	await dialog.getByLabel('Command').fill('docker exec -i ctr');
 	await dialog.getByRole('button', { name: 'Use URL' }).click();
@@ -718,7 +718,7 @@ test('the URL builder: each layer shows its own options, each option once', asyn
 	const stack = dialog.locator('[data-builder-stack]');
 	const preview = dialog.locator('output');
 
-	await stack.getByLabel('Protocol').selectOption('ssh');
+	await stack.getByLabel('Protocol', { exact: true }).selectOption('ssh');
 	const ssh = stack.locator('[data-builder-options="ssh"]');
 	await expect(ssh.getByLabel('Identity file')).toBeHidden();
 	await ssh.getByText('Options', { exact: true }).click();
@@ -775,7 +775,7 @@ test('the URL builder: command and netcat hops take one raw command field, no ho
 	const wand = row.locator('..').getByRole('button', { name: 'Build…' });
 	await wand.click();
 	const dialog = builder(page);
-	const protocol = dialog.getByLabel('Protocol');
+	const protocol = dialog.getByLabel('Protocol', { exact: true });
 	const command = dialog.getByLabel('Command');
 	const fields = dialog.locator('[data-builder-fields] :is(input, select)');
 	const preview = dialog.locator('output');
@@ -880,7 +880,7 @@ test('"saved, but" leaves the form clean with a persistent warning and retries a
 		'POST /apis/configs/rules',
 		'saved, but reload failed: listen tcp 127.0.0.1:18102: bind: address already in use'
 	);
-	await page.getByLabel('Rule name').fill('clash');
+	await page.getByLabel('Rule name', { exact: true }).fill('clash');
 	await page.getByLabel('Port', { exact: true }).fill('18102');
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(page).toHaveURL(/#\/rules\/clash$/);
@@ -929,13 +929,13 @@ test('a "saved, but" delete is a delete: the list refreshes, the dirty editor re
 	api.fail.set('DELETE /apis/configs/rules/lab', reloadFailed);
 	await cards(page).nth(2).getByRole('link', { name: 'lab', exact: true }).click();
 	await expect(heading(page)).toHaveText('lab');
-	await page.getByLabel('Rule name').fill('lab-2');
+	await page.getByLabel('Rule name', { exact: true }).fill('lab-2');
 	await expect(unsaved(page)).toBeVisible();
 	expect(await armed()).toBe(true);
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
 	await confirmDialog(page).getByRole('button', { name: 'Delete' }).click();
 	await expect(page).toHaveURL(/#\/$/);
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	await expect(cardNames(page)).toHaveText(['office', 'db-tunnel']);
 	await expect(warnings).toHaveCount(2);
 	await expect(confirmDialog(page)).toHaveCount(0);
@@ -1139,60 +1139,59 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	page,
 	api
 }) => {
-	const general = page.getByRole('group', { name: 'General', exact: true });
-	const listen = page.getByRole('group', { name: 'Listen', exact: true });
-	const exit = page.getByRole('group', { name: 'Exit', exact: true });
+	const listen = page.getByRole('group', { name: 'Entry', exact: true });
+	const exit = page.getByRole('group', { name: 'Forward target', exact: true });
 	const peers = page.locator('[data-virtual-peers]');
 
 	await page.goto('/#/new');
-	await page.getByLabel('Rule name').fill('shared-exit');
+	await page.getByLabel('Rule name', { exact: true }).fill('shared-exit');
 	// Arrow keys move the segment like any radio group.
-	await general.getByRole('radio', { name: 'Address' }).focus();
+	await listen.getByRole('radio', { name: 'Port on this machine' }).focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(general.getByRole('radio', { name: 'Virtual' })).toBeChecked();
+	await expect(listen.getByRole('radio', { name: 'Virtual channel' })).toBeChecked();
 	await expect(page.getByLabel('Host', { exact: true })).toHaveCount(0);
 	await expect(page.getByLabel('Port', { exact: true })).toHaveCount(0);
-	await expect(page.getByText('Listen through')).toHaveCount(0);
-	await listen.getByLabel('Channel').fill('exit');
-	await page.getByLabel('Username').fill('demo');
+	await expect(page.getByText('Listen on a remote machine (advanced)')).toHaveCount(0);
+	await listen.getByLabel('Channel', { exact: true }).fill('exit');
+	await page.getByLabel('Username', { exact: true }).fill('demo');
 	await page.getByLabel('Password', { exact: true }).fill('placeholder');
 	expect(await chainStages(page)).toEqual([
 		'Clients',
-		'This machine virtual://exit',
+		'This machine virtual://exit Virtual channel',
 		'Direct',
-		'Target target'
+		'Target any host:port'
 	]);
 	await expect(peers).toHaveCount(0);
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(page).toHaveURL(/#\/rules\/shared-exit$/);
-	await expect(general.getByRole('radio', { name: 'Virtual' })).toBeChecked();
-	await expect(listen.getByLabel('Channel')).toHaveValue('exit');
+	await expect(listen.getByRole('radio', { name: 'Virtual channel' })).toBeChecked();
+	await expect(listen.getByLabel('Channel', { exact: true })).toHaveValue('exit');
 	await expect(unsaved(page)).toHaveCount(0);
 
 	await page.goto('/#/new');
-	await page.getByLabel('Rule name').fill('lan-entry');
+	await page.getByLabel('Rule name', { exact: true }).fill('lan-entry');
 	await page.getByLabel('Port', { exact: true }).fill('18101');
 	await page.getByRole('radio', { name: 'Port forward' }).check();
-	await exit.getByRole('radio', { name: 'Virtual' }).check();
-	await expect(page.getByLabel('Target host')).toHaveCount(0);
+	await exit.getByRole('radio', { name: 'Virtual channel' }).check();
+	await expect(page.getByLabel('Target host', { exact: true })).toHaveCount(0);
 	await expect(exitEditor(page)).toHaveCount(0);
-	await exit.getByLabel('Channel').fill('missing');
+	await exit.getByLabel('Channel', { exact: true }).fill('missing');
 	await expect(peers).toHaveText('No enabled rule listens on this channel.');
-	await exit.getByLabel('Channel').fill('exit');
+	await exit.getByLabel('Channel', { exact: true }).fill('exit');
 	await expect(peers).toContainText('Exit rule');
 	await expect(peers.getByRole('link', { name: 'shared-exit' })).toHaveAttribute(
 		'href',
-		'#/rules/shared-exit'
+		'#/stats?rule=shared-exit'
 	);
 	expect(await chainStages(page)).toEqual([
 		'Clients',
 		'This machine 127.0.0.1:18101',
 		'Direct',
-		'Target virtual://exit'
+		'Target virtual://exit Virtual channel'
 	]);
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(page).toHaveURL(/#\/rules\/lan-entry$/);
-	await expect(page.getByLabel('Rule name')).toHaveValue('lan-entry');
+	await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('lan-entry');
 	await expect(peers.getByRole('link', { name: 'shared-exit' })).toBeVisible();
 	expect(api.writes).toEqual([
 		{
@@ -1227,7 +1226,7 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	await expect(peers).toContainText('Incoming rules');
 	await expect(peers.getByRole('link', { name: 'lan-entry' })).toHaveAttribute(
 		'href',
-		'#/rules/lan-entry'
+		'#/stats?rule=lan-entry'
 	);
 
 	const exitCard = cards(page).filter({
@@ -1247,28 +1246,38 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 		await expect(exitCard.locator('[data-virtual-peers]')).toContainText('Incoming rules');
 		await expect(
 			exitCard.locator('[data-virtual-peers]').getByRole('link', { name: 'lan-entry' })
-		).toHaveAttribute('href', '#/rules/lan-entry');
+		).toHaveAttribute('href', '#/stats?rule=lan-entry');
 		await expect(entryCard).toContainText('Port forward');
 		await expect(entryCard).toContainText('127.0.0.1:18101');
 		await expect(entryCard).toContainText('virtual://exit');
 		await expect(
 			entryCard.locator('[data-virtual-peers]').getByRole('link', { name: 'shared-exit' })
-		).toHaveAttribute('href', '#/rules/shared-exit');
+		).toHaveAttribute('href', '#/stats?rule=shared-exit');
 		await page.goto('/#/stats');
+		// A peer is the usual rule chip: its card leads on to the rule's editor.
 		await page
 			.locator('main article[data-rule="lan-entry"] [data-virtual-peers]')
 			.getByRole('link', { name: 'shared-exit' })
-			.click({ timeout: 5000 });
+			.hover({ timeout: 5000 });
+		await page
+			.locator('#inspect[data-inspect="rule"]')
+			.getByRole('link', { name: 'Edit rule' })
+			.click();
 		await expect(page).toHaveURL(/#\/rules\/shared-exit$/);
-		await expect(page.getByLabel('Rule name')).toHaveValue('shared-exit');
+		await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('shared-exit');
 		await expect(peers.getByRole('link', { name: 'lan-entry' })).toBeVisible();
 		await page.goto('/#/stats');
+		// A peer is the usual rule chip: its card leads on to the rule's editor.
 		await page
 			.locator('main article[data-rule="shared-exit"] [data-virtual-peers]')
 			.getByRole('link', { name: 'lan-entry' })
-			.click({ timeout: 5000 });
+			.hover({ timeout: 5000 });
+		await page
+			.locator('#inspect[data-inspect="rule"]')
+			.getByRole('link', { name: 'Edit rule' })
+			.click();
 		await expect(page).toHaveURL(/#\/rules\/lan-entry$/);
-		await expect(page.getByLabel('Rule name')).toHaveValue('lan-entry');
+		await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('lan-entry');
 		await expect(peers.getByRole('link', { name: 'shared-exit' })).toBeVisible();
 	}
 
@@ -1297,8 +1306,8 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	);
 
 	await page.goto('/#/rules/lan-entry');
-	await expect(exit.getByRole('radio', { name: 'Virtual' })).toBeChecked();
-	await expect(exit.getByLabel('Channel')).toHaveValue('exit');
+	await expect(exit.getByRole('radio', { name: 'Virtual channel' })).toBeChecked();
+	await expect(exit.getByLabel('Channel', { exact: true })).toHaveValue('exit');
 	await expect(peers).toHaveText('No enabled rule listens on this channel.');
 });
 
@@ -1335,7 +1344,7 @@ test('Shadowsocks: checking it adds a row with a default cipher; the entry saves
 	api
 }) => {
 	const ss = page.getByRole('group', { name: 'Shadowsocks', exact: true });
-	const cipher = () => ss.getByLabel('Cipher');
+	const cipher = () => ss.getByLabel('Cipher', { exact: true });
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/#/new');
 	await expect(heading(page)).toHaveText('New rule');
@@ -1345,7 +1354,7 @@ test('Shadowsocks: checking it adds a row with a default cipher; the entry saves
 	await expect(cipher()).toHaveValue('aes-256-gcm');
 	await expect(cipher().locator('option').first()).toHaveText('aes-128-gcm');
 	await expect(cipher().locator('option', { hasText: 'aes-256-gcm' })).toHaveCount(1);
-	await page.getByLabel('Rule name').fill('ss');
+	await page.getByLabel('Rule name', { exact: true }).fill('ss');
 	await page.getByLabel('Port', { exact: true }).fill('18200');
 	await page.getByLabel('Password', { exact: true }).fill('placeholder');
 	await expect(unsaved(page)).toBeVisible();
@@ -1375,7 +1384,7 @@ test('Shadowsocks: checking it adds a row with a default cipher; the entry saves
 	await expect(heading(page)).toHaveText('ss');
 	await expect(page.getByRole('checkbox', { name: 'Shadowsocks' })).toBeChecked();
 	await expect(cipher()).toHaveValue('aes-256-gcm');
-	await expect(page.getByLabel('Username')).toHaveValue('');
+	await expect(page.getByLabel('Username', { exact: true })).toHaveValue('');
 	await page.getByRole('radio', { name: 'Port forward' }).check();
 	await expect(ss).toHaveCount(0);
 	await expect(page.getByRole('checkbox', { name: 'Shadowsocks' })).toHaveCount(0);
@@ -1390,7 +1399,7 @@ test('Shadowsocks: checking it adds a row with a default cipher; the entry saves
 	await shoot(page, 'mobile-editor-cipher');
 
 	await page.goto('/?lang=zh#/rules/ss');
-	await expect(ss.getByLabel('加密方式')).toHaveValue('aes-256-gcm');
+	await expect(ss.getByLabel('加密方式', { exact: true })).toHaveValue('aes-256-gcm');
 	await expect(ss.getByRole('checkbox', { name: '单独凭据' })).not.toBeChecked();
 });
 
@@ -1414,17 +1423,17 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/#/rules/lab');
 	await expect(heading(page)).toHaveText('lab');
-	// General carries name, switch, mode and listen type; the chain follows, then Listen and Exit.
+	// General carries name, switch and what the rule does; the route follows, then the entry and the exit chain.
 	await expect(form(page).locator('.band > .band-title')).toHaveText([
 		'General',
-		'Chain',
-		'Listen',
-		'Exit'
+		'Route',
+		'Entry',
+		'Exit chain'
 	]);
-	await expect(general.getByLabel('Rule name')).toHaveValue('lab');
+	await expect(general.getByLabel('Rule name', { exact: true })).toHaveValue('lab');
 	await expect(general.getByRole('switch', { name: 'Enabled' })).not.toBeChecked();
 	await expect(general.getByRole('radio', { name: 'Proxy' })).toBeChecked();
-	await expect(general.getByRole('radio', { name: 'Address' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Port on this machine' })).toBeChecked();
 	await expect(protocols.locator('label')).toHaveText([
 		'HTTP',
 		'SOCKS5',
@@ -1433,8 +1442,11 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 		'Shadowsocks'
 	]);
 	await expect.poll(checked).toEqual(['HTTP', 'SOCKS5', 'SOCKS4', 'SSH']);
+	// Shared credentials come first; a row of its own per protocol is folded until asked for.
+	await expect(row('HTTP')).toHaveCount(0);
+	await page.getByText('Different credentials per protocol').click();
 	await expect(row('HTTP').getByRole('checkbox', { name: 'Custom credentials' })).not.toBeChecked();
-	await expect(row('HTTP').getByLabel('Username')).toHaveCount(0);
+	await expect(row('HTTP').getByLabel('Username', { exact: true })).toHaveCount(0);
 
 	// Keyboard: Space toggles a protocol like any checkbox; one left checked is a single-protocol port.
 	await protocols.getByRole('checkbox', { name: 'HTTP' }).focus();
@@ -1458,9 +1470,14 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await protocols.getByRole('checkbox', { name: 'HTTP' }).check();
 	await protocols.getByRole('checkbox', { name: 'Shadowsocks' }).check();
 	await row('Shadowsocks').getByRole('checkbox', { name: 'Custom credentials' }).check();
-	await expect(row('Shadowsocks').getByLabel('Password')).toHaveAttribute('type', 'password');
-	await row('Shadowsocks').getByLabel('Password').fill('ss-secret');
-	await row('Shadowsocks').getByLabel('Cipher').selectOption('chacha20-ietf-poly1305');
+	await expect(row('Shadowsocks').getByLabel('Password', { exact: true })).toHaveAttribute(
+		'type',
+		'password'
+	);
+	await row('Shadowsocks').getByLabel('Password', { exact: true }).fill('ss-secret');
+	await row('Shadowsocks')
+		.getByLabel('Cipher', { exact: true })
+		.selectOption('chacha20-ietf-poly1305');
 	await expect(page.getByLabel('Password', { exact: true })).toHaveCount(2);
 	await shoot(page, 'desktop-editor-protocols-en');
 	await page.keyboard.press('ControlOrMeta+s');
@@ -1485,8 +1502,11 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await expect(
 		row('Shadowsocks').getByRole('checkbox', { name: 'Custom credentials' })
 	).toBeChecked();
-	await expect(row('Shadowsocks').getByLabel('Password')).toHaveValue('ss-secret');
-	await expect(row('Shadowsocks').getByLabel('Cipher')).toHaveValue('chacha20-ietf-poly1305');
+	await expect(row('Shadowsocks').getByLabel('Password', { exact: true })).toHaveValue('ss-secret');
+	await expect(row('Shadowsocks').getByLabel('Cipher', { exact: true })).toHaveValue(
+		'chacha20-ietf-poly1305'
+	);
+	await page.getByText('Different credentials per protocol').click();
 	await expect(
 		row('SOCKS5').getByRole('checkbox', { name: 'Custom credentials' })
 	).not.toBeChecked();
@@ -1496,7 +1516,7 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await expect(row('Shadowsocks')).toHaveCount(0);
 	await page.getByRole('radio', { name: 'Port forward' }).check();
 	await expect(protocols).toHaveCount(0);
-	await page.getByLabel('Target port').fill('5432');
+	await page.getByLabel('Target port', { exact: true }).fill('5432');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(page)).toHaveCount(0);
 	expect(api.writes.at(-1)!.body).toEqual({
@@ -1508,7 +1528,7 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await page.getByRole('radio', { name: 'Proxy' }).check();
 	await expect.poll(checked).toEqual(['HTTP', 'SOCKS5']);
 	await protocols.getByRole('checkbox', { name: 'Shadowsocks' }).check();
-	await expect(row('Shadowsocks').getByLabel('Password')).toHaveValue('ss-secret');
+	await expect(row('Shadowsocks').getByLabel('Password', { exact: true })).toHaveValue('ss-secret');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(page)).toHaveCount(0);
 	expect(api.writes.at(-1)!.body).toMatchObject({
@@ -1525,8 +1545,12 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await page.goto('/#/rules/ss-only');
 	await expect(heading(page)).toHaveText('ss-only');
 	await expect.poll(checked).toEqual(['Shadowsocks']);
-	await expect(row('Shadowsocks').getByLabel('Password')).toHaveValue('placeholder');
-	await expect(row('Shadowsocks').getByLabel('Cipher')).toHaveValue('chacha20-ietf-poly1305');
+	await expect(row('Shadowsocks').getByLabel('Password', { exact: true })).toHaveValue(
+		'placeholder'
+	);
+	await expect(row('Shadowsocks').getByLabel('Cipher', { exact: true })).toHaveValue(
+		'chacha20-ietf-poly1305'
+	);
 
 	// Mixed rule in Chinese on a phone with the SOCKS5 custom row open: labels, no overflow.
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -1534,7 +1558,7 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await expect(heading(page)).toHaveText('mixed');
 	const zhGeneral = page.getByRole('group', { name: '基本信息', exact: true });
 	await expect(zhGeneral.getByRole('radio', { name: '代理' })).toBeChecked();
-	await expect(zhGeneral.getByRole('radio', { name: '地址' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: '本机端口' })).toBeChecked();
 	await expect(page.getByRole('group', { name: '协议', exact: true }).locator('label')).toHaveText([
 		'HTTP',
 		'SOCKS5',
@@ -1543,13 +1567,13 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 		'Shadowsocks'
 	]);
 	await expect(row('SOCKS5').getByRole('checkbox', { name: '单独凭据' })).toBeChecked();
-	await expect(row('SOCKS5').getByLabel('用户名')).toHaveValue('socks-user');
-	await expect(row('SOCKS5').getByLabel('密码')).toHaveValue('socks-pass');
+	await expect(row('SOCKS5').getByLabel('用户名', { exact: true })).toHaveValue('socks-user');
+	await expect(row('SOCKS5').getByLabel('密码', { exact: true })).toHaveValue('socks-pass');
 	await expect(row('HTTP').getByRole('checkbox', { name: '单独凭据' })).not.toBeChecked();
-	await row('SOCKS5').getByLabel('密码').scrollIntoViewIfNeeded();
+	await row('SOCKS5').getByLabel('密码', { exact: true }).scrollIntoViewIfNeeded();
 	await shoot(page, 'mobile-editor-protocols-zh');
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await row('SOCKS5').getByLabel('密码').scrollIntoViewIfNeeded();
+	await row('SOCKS5').getByLabel('密码', { exact: true }).scrollIntoViewIfNeeded();
 	await shoot(page, 'desktop-editor-protocols-zh');
 	expect(api.writes).toHaveLength(4);
 });
@@ -1615,8 +1639,8 @@ test('listen and exit headings are spaced below the preceding separators', async
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 844 });
 		for (const [name, label] of [
-			['listen', '监听'],
-			['exit', '出口']
+			['listen', '入口'],
+			['exit', '出口链路']
 		]) {
 			const section = page.getByRole('group', { name: label, exact: true });
 			const gap = await section.evaluate((element) => {
@@ -1644,7 +1668,7 @@ test('Duplicate on a card opens a dirty copy named "<name>-copy"; once its port 
 	await duplicate.click();
 	await expect(page).toHaveURL(/#\/new\?rule=office$/);
 	await expect(heading(page)).toHaveText('New rule');
-	await expect(page.getByLabel('Rule name')).toHaveValue('office-copy');
+	await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('office-copy');
 	await expect(page.getByLabel('Port', { exact: true })).toHaveValue('18097');
 	await expect(unsaved(page)).toBeVisible();
 	await expect(form(page).locator('[data-form-actions] button')).toHaveText([
@@ -1708,8 +1732,8 @@ test('the editor duplicates through the router: a dirty draft asks first, a clea
 	await page.getByRole('button', { name: 'Duplicate rule' }).click();
 	await expect(page).toHaveURL(/#\/new\?rule=mirror$/);
 	await expect(heading(page)).toHaveText('New rule');
-	await expect(page.getByLabel('Rule name')).toHaveValue('mirror-copy');
-	await expect(page.getByLabel('Target port')).toHaveValue('5432');
+	await expect(page.getByLabel('Rule name', { exact: true })).toHaveValue('mirror-copy');
+	await expect(page.getByLabel('Target port', { exact: true })).toHaveValue('5432');
 	await expect(unsaved(page)).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Duplicate rule' })).toHaveCount(0);
 	expect(api.writes).toEqual([]);
@@ -1725,7 +1749,7 @@ test('a taken name, a "/" in it or a taken listen address is refused inline befo
 	page,
 	api
 }) => {
-	const name = page.getByLabel('Rule name');
+	const name = page.getByLabel('Rule name', { exact: true });
 	const port = page.getByLabel('Port', { exact: true });
 	await page.goto('/#/rules/mirror');
 	await expect(heading(page)).toHaveText('mirror');
@@ -1762,7 +1786,7 @@ test('a taken name, a "/" in it or a taken listen address is refused inline befo
 	expect(api.writes[0].body).toMatchObject({ name: 'mirror', listen: { port: 18100 } });
 
 	await page.goto('/?lang=zh#/rules/mirror');
-	await page.getByLabel('规则名称').fill('office');
+	await page.getByLabel('规则名称', { exact: true }).fill('office');
 	await page.getByLabel('端口', { exact: true }).fill('18097');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(page.locator('#rule-name-error')).toHaveText('已有同名规则。');

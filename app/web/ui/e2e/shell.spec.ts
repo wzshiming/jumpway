@@ -52,30 +52,44 @@ async function expectBrandBitmap(page: Page, name: 'icon_white' | 'icon_black') 
 }
 
 const EN_LABELS = [
-	'Overview',
-	'Rule Traffic',
-	'Proxy Hosts',
-	'Target Hosts',
-	'Live Connections',
-	'Process Network',
-	'Global Settings',
-	'Configuration File'
+	'Rules',
+	'Connections',
+	'Traffic by Rule',
+	'Proxy Servers',
+	'Destinations',
+	'Processes',
+	'Web UI',
+	'IP',
+	'No proxy',
+	'UDP',
+	'DNS',
+	'TUN',
+	'TPROXY',
+	'IP location',
+	'Config File'
 ];
 const ZH_LABELS = [
-	'概览',
-	'规则流量',
-	'跳板主机',
-	'目标主机',
+	'规则',
 	'活动连接',
-	'进程网络',
-	'全局设置',
+	'规则流量',
+	'代理服务器',
+	'访问目标',
+	'本机进程',
+	'Web UI',
+	'IP',
+	'不走代理',
+	'UDP',
+	'DNS',
+	'TUN',
+	'TPROXY',
+	'IP 归属地',
 	'配置文件'
 ];
 
 test('the overview shows KPIs and one card per rule from the API', async ({ page, api }) => {
 	await page.goto('/');
-	await expect(heading(page)).toHaveText('Overview');
-	await expect(page).toHaveTitle('Overview · JumpWay');
+	await expect(heading(page)).toHaveText('Rules');
+	await expect(page).toHaveTitle('Rules · JumpWay');
 	await expect(kpi(page, 'rules')).toHaveText('2 Running');
 	await expect(kpi(page, 'rule-states')).toHaveText('4 configured · 1 Retrying · 1 Disabled');
 	await expect(kpi(page, 'active')).toHaveText(String(snapshotTotals.active));
@@ -104,7 +118,7 @@ test('the overview shows KPIs and one card per rule from the API', async ({ page
 		'href',
 		'#/rules/office'
 	);
-	await expect(office.getByRole('link', { name: 'Rule Traffic' })).toHaveAttribute(
+	await expect(office.getByRole('link', { name: 'Traffic by Rule' })).toHaveAttribute(
 		'href',
 		'#/stats?rule=office'
 	);
@@ -485,11 +499,11 @@ test('the rate KPI and every card trace the recent rates: the lines fill in with
 test('sidebar links use current routes and unknown addresses return home', async ({ page }) => {
 	await page.goto('/');
 	await expectNavLabelsFit(page, EN_LABELS);
-	await nav(page).getByRole('link', { name: 'Rule Traffic' }).click();
+	await nav(page).getByRole('link', { name: 'Traffic by Rule' }).click();
 	await expect(page).toHaveURL(/#\/stats$/);
-	await expect(heading(page)).toHaveText('Rule Traffic');
+	await expect(heading(page)).toHaveText('Traffic by Rule');
 	await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '#/stats');
-	await expect(page).toHaveTitle('Rule Traffic · JumpWay');
+	await expect(page).toHaveTitle('Traffic by Rule · JumpWay');
 
 	for (const route of [
 		'web-ui',
@@ -501,20 +515,25 @@ test('sidebar links use current routes and unknown addresses return home', async
 	]) {
 		await page.goto(`/#/${route}?rule=office`);
 		await expect(page).toHaveURL(/#\/$/);
-		await expect(heading(page)).toHaveText('Overview');
+		await expect(heading(page)).toHaveText('Rules');
 		await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '#/');
 	}
 
+	// Each editor finishes loading before the next navigation, which would abort its requests.
 	await page.goto('/#/rules/office');
 	await expect(heading(page)).toHaveText('office');
 	await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '#/');
+	await expect(page.locator('#rule-name')).toHaveValue('office');
+	await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
 	await page.goto('/#/new');
 	await expect(heading(page)).toHaveText('New rule');
 	await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '#/');
+	await expect(page.locator('#rule-name')).toBeVisible();
+	await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
 
 	await page.goto('/#/nowhere');
 	await expect(page).toHaveURL(/#\/$/);
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 });
 
 test('desktop sidebar becomes a persistent icon rail with working preferences', async ({
@@ -533,12 +552,12 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
 	expect((await main.boundingBox())!.width).toBe(initialMainWidth + 160);
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.sidebarCollapsed'))).toBe('true');
-	await expect(nav(page).getByRole('link')).toHaveCount(8);
-	const connections = nav(page).getByRole('link', { name: 'Live Connections', exact: true });
+	await expect(nav(page).getByRole('link')).toHaveCount(15);
+	const connections = nav(page).getByRole('link', { name: 'Connections', exact: true });
 	await connections.focus();
-	await expect(page.locator('#tooltip')).toHaveText('Live Connections');
+	await expect(page.locator('#tooltip')).toHaveText('Connections');
 	await connections.click();
-	await expect(heading(page)).toHaveText('Live Connections');
+	await expect(heading(page)).toHaveText('Connections');
 	await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute(
 		'href',
 		'#/connections'
@@ -693,26 +712,26 @@ test('?lang=zh renders Chinese; the switch persists across reloads and ?lang= st
 	page
 }) => {
 	await page.goto('/?lang=zh#/');
-	await expect(heading(page)).toHaveText('概览');
+	await expect(heading(page)).toHaveText('规则');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 	await expectNavLabelsFit(page, ZH_LABELS);
 
 	await page.goto('/');
-	await expect(heading(page)).toHaveText('Overview');
+	await expect(heading(page)).toHaveText('Rules');
 	await page.getByRole('button', { name: '中文' }).click();
-	await expect(heading(page)).toHaveText('概览');
+	await expect(heading(page)).toHaveText('规则');
 	await expect(page.getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true');
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.lang'))).toBe('zh');
 
 	await page.reload();
-	await expect(heading(page)).toHaveText('概览');
-	await expect(page).toHaveTitle('概览 · JumpWay');
+	await expect(heading(page)).toHaveText('规则');
+	await expect(page).toHaveTitle('规则 · JumpWay');
 
-	await page.goto('/?lang=en#/settings');
-	await expect(heading(page)).toHaveText('Global Settings');
+	await page.goto('/?lang=en#/settings/no-proxy');
+	await expect(heading(page)).toHaveText('No proxy');
 	await page.getByRole('button', { name: '中文' }).click();
-	await expect(page).toHaveURL(/\?lang=zh#\/settings$/);
-	await expect(heading(page)).toHaveText('全局设置');
+	await expect(page).toHaveURL(/\?lang=zh#\/settings\/no-proxy$/);
+	await expect(heading(page)).toHaveText('不走代理');
 });
 
 test('the theme switch stamps data-theme, swaps the brand bitmap and persists', async ({
@@ -755,16 +774,16 @@ test.describe('mobile', () => {
 		await menu.click();
 		await expect(drawer).toHaveAttribute('open', '');
 		await expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await expect(drawer.getByRole('link', { name: 'Global Settings' })).toBeVisible();
+		await expect(drawer.getByRole('link', { name: 'Web UI' })).toBeVisible();
 		await expectNavLabelsFit(page, EN_LABELS);
 		await page.keyboard.press('Escape');
 		await expect(drawer).not.toHaveAttribute('open', '');
 		await expect(menu).toBeFocused();
 
 		await menu.click();
-		await drawer.getByRole('link', { name: 'Global Settings' }).click();
-		await expect(page).toHaveURL(/#\/settings$/);
-		await expect(heading(page)).toHaveText('Global Settings');
+		await drawer.getByRole('link', { name: 'Web UI' }).click();
+		await expect(page).toHaveURL(/#\/settings\/web-ui$/);
+		await expect(heading(page)).toHaveText('Web UI');
 		await expect(drawer).not.toHaveAttribute('open', '');
 		await expect(menu).toBeFocused();
 
@@ -856,12 +875,12 @@ test('stats poll every second on the overview and pause on a placeholder page', 
 }) => {
 	await page.goto('/');
 	await expect.poll(() => count(api, 'GET /apis/stats')).toBeGreaterThanOrEqual(3);
-	await nav(page).getByRole('link', { name: 'Global Settings' }).click();
-	await expect(heading(page)).toHaveText('Global Settings');
+	await nav(page).getByRole('link', { name: 'Web UI' }).click();
+	await expect(heading(page)).toHaveText('Web UI');
 	const paused = count(api, 'GET /apis/stats');
 	await page.waitForTimeout(2_500);
 	expect(count(api, 'GET /apis/stats')).toBeLessThanOrEqual(paused + 1);
-	await nav(page).getByRole('link', { name: 'Overview' }).click();
+	await nav(page).getByRole('link', { name: 'Rules' }).click();
 	await expect.poll(() => count(api, 'GET /apis/stats')).toBeGreaterThan(paused + 1);
 });
 
@@ -917,9 +936,9 @@ test('a card switch re-reads the rule, writes it back with only `disabled` chang
 	await expect.poll(() => count(api, 'GET /apis/configs/status')).toBeGreaterThan(statusReads);
 	// The card now draws the stored rule: the hop added behind its back is dialed first.
 	await expect(office.locator('[data-route-segment="forward"] [data-route-hop]')).toHaveText([
-		'third.example',
-		'bastion.example +1',
-		'hop-a.example'
+		'third.example ssh',
+		'bastion.example ssh +1',
+		'hop-a.example socks5'
 	]);
 
 	// Enabling drops `disabled` and keeps the credentials exactly as stored.
@@ -1131,7 +1150,7 @@ test.describe('application shell', () => {
 		state = await shell(page);
 		expect(state.pageScrollY).toBe(0);
 		expect(state.aside).toMatchObject({ top: 0, bottom: 800 });
-		await expect(nav(page).getByRole('link', { name: 'Overview' })).toBeInViewport();
+		await expect(nav(page).getByRole('link', { name: 'Rules' })).toBeInViewport();
 		await expect(page.locator('aside').getByRole('link', { name: 'GitHub' })).toBeInViewport();
 		await expect(save).toBeInViewport();
 
@@ -1144,15 +1163,17 @@ test.describe('application shell', () => {
 		const github = page.locator('aside').getByRole('link', { name: 'GitHub' });
 		await github.scrollIntoViewIfNeeded();
 		await expect(github).toBeInViewport();
-		await expect(nav(page).getByRole('link', { name: 'Configuration File' })).toBeInViewport();
+		await expect(nav(page).getByRole('link', { name: 'Config File' })).toBeInViewport();
 		const stack = await sidebarStack(page);
 		for (let index = 1; index < stack.length; index++) {
 			expect(stack[index].top, `sidebar part ${index}`).toBeGreaterThanOrEqual(
 				stack[index - 1].bottom
 			);
 		}
-		expect(stack[0].top).toBeGreaterThanOrEqual(0);
+		// Scrolled to its end the resources fit; scrolled back, the brand starts at the top.
 		expect(stack.at(-1)!.bottom).toBeLessThanOrEqual(600);
+		await page.locator('aside').evaluate((aside) => (aside.scrollTop = 0));
+		expect((await sidebarStack(page))[0].top).toBeGreaterThanOrEqual(0);
 
 		// Growing back: no stale height from the smaller viewport.
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -1163,8 +1184,8 @@ test.describe('application shell', () => {
 
 		// Navigating to another page starts it at the top.
 		await scrollMain(page, 900, 450);
-		await nav(page).getByRole('link', { name: 'Rule Traffic' }).click();
-		await expect(heading(page)).toHaveText('Rule Traffic');
+		await nav(page).getByRole('link', { name: 'Traffic by Rule' }).click();
+		await expect(heading(page)).toHaveText('Traffic by Rule');
 		expect((await shell(page)).main.scrollTop).toBe(0);
 	});
 
@@ -1217,7 +1238,7 @@ test.describe('screenshots', { tag: '@screenshots' }, () => {
 		await shoot(page, 'desktop-en-light');
 		await page.getByRole('button', { name: 'Dark' }).click();
 		await page.getByRole('button', { name: '中文' }).click();
-		await expect(heading(page)).toHaveText('概览');
+		await expect(heading(page)).toHaveText('规则');
 		await shoot(page, 'desktop-zh-dark');
 	});
 

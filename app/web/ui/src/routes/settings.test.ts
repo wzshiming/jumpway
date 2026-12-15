@@ -355,7 +355,7 @@ afterEach(() => {
 
 test('#/settings loads both resources; each form tracks and saves its own draft', async () => {
 	await render('#/settings');
-	expect(target.querySelector('h1')?.textContent).toBe('Global Settings');
+	expect(target.querySelector('h1')?.textContent).toBe('Web UI');
 	expect(field('web-ui-host').value).toBe('127.0.0.1');
 	expect(field('web-ui-port').value).toBe('1088');
 	expect(field('no-proxy-list').value).toBe('localhost\n127.0.0.1\n10.0.0.0/8');
@@ -415,6 +415,94 @@ test('#/settings loads both resources; each form tracks and saves its own draft'
 	(document.activeElement as HTMLElement | null)?.blur();
 	await shortcut();
 	expect(writes()).toHaveLength(2);
+});
+
+test('each settings form is a section of its own: a sidebar entry with its own address, titled by its name; a section with unsaved edits is marked there', async () => {
+	await render('#/settings');
+	const entries = () =>
+		Array.from(target.querySelectorAll<HTMLAnchorElement>('nav [data-nav-section]'));
+	const entry = (key: string) =>
+		target.querySelector<HTMLAnchorElement>(`nav [data-nav-section="${key}"]`)!;
+	const panel = (key: string) =>
+		target.querySelector<HTMLElement>(`[data-settings-panel="${key}"]`)!;
+	const current = () =>
+		entries()
+			.filter((link) => link.getAttribute('aria-current') === 'page')
+			.map((link) => link.dataset.navSection);
+	const open = async (key: string) => {
+		click(entry(key));
+		await settle();
+	};
+	expect(entries().map((link) => link.textContent?.trim())).toEqual([
+		'Web UI',
+		'IP',
+		'No proxy',
+		'UDP',
+		'DNS',
+		'TUN',
+		'TPROXY',
+		'IP location'
+	]);
+	// #/settings opens the first section; every section holds one form and stays mounted.
+	expect(current()).toEqual(['web-ui']);
+	expect(panel('web-ui').hidden).toBe(false);
+	expect(panel('web-ui').querySelectorAll('form')).toHaveLength(1);
+	expect(panel('web-ui').querySelector('#web-ui-host')).not.toBeNull();
+	expect(panel('ip-location').hidden).toBe(true);
+	expect(panel('ip-location').querySelector('[data-ip-location]')).not.toBeNull();
+	expect(panel('ip').querySelector('#ip-family')).not.toBeNull();
+	expect(panel('udp').contains(udpForm())).toBe(true);
+	expect(panel('tun').contains(tunForm())).toBe(true);
+	// A section is named by its form's heading, which the page header shows instead, with what it
+	// is for behind the question mark.
+	expect(panel('tun').getAttribute('aria-labelledby')).toBe('tun-heading');
+	expect(panel('tun').querySelector('legend')?.className).toBe('sr-only');
+
+	await open('no-proxy');
+	expect(location.hash).toBe('#/settings/no-proxy');
+	expect(current()).toEqual(['no-proxy']);
+	expect(document.title).toBe('No proxy \u00b7 JumpWay');
+	expect(target.querySelector('h1')?.textContent).toBe('No proxy');
+	expect(target.querySelector('main h1 + [data-help]')?.getAttribute('aria-label')).toContain(
+		'No proxy'
+	);
+	expect(panel('web-ui').hidden).toBe(true);
+	expect(panel('no-proxy').hidden).toBe(false);
+
+	// Moving between sections keeps the drafts and asks nothing; the sidebar marks the edited one.
+	type('no-proxy-env', 'NO_PROXY');
+	expect(entry('no-proxy').textContent).toContain('(Unsaved changes)');
+	expect(entry('web-ui').textContent).not.toContain('Unsaved');
+	await open('tproxy');
+	expect(current()).toEqual(['tproxy']);
+	expect(field('no-proxy-env').value).toBe('NO_PROXY');
+	expect(entry('no-proxy').textContent).toContain('(Unsaved changes)');
+
+	// An unfocused Ctrl+S that saves a form in another section shows that section first.
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	await settle();
+	expect(current()).toEqual(['no-proxy']);
+	expect(writes().map((call) => `${call.method} ${call.url}`)).toEqual([
+		'PUT /apis/configs/no-proxy'
+	]);
+	expect(entry('no-proxy').textContent).not.toContain('Unsaved');
+});
+
+const compact = (element: Element | null | undefined) =>
+	element?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+
+test('UDP, DNS, TUN and TPROXY say when they follow an IP settings that keeps one family', async () => {
+	ip = { disable_ipv6: true } as IP;
+	await render('#/settings/dns');
+	const notes = () =>
+		Array.from(target.querySelectorAll<HTMLElement>('[data-family-note]')).map(
+			(note) => note.closest<HTMLElement>('[data-settings-panel]')!.dataset.settingsPanel
+		);
+	expect(notes()).toEqual(['udp', 'dns', 'tun', 'tproxy']);
+	const note = target.querySelector<HTMLElement>('[data-settings-panel="dns"] [data-family-note]')!;
+	expect(compact(note)).toBe('Only IPv4 is used here, following the IP settings.');
+	expect(note.querySelector('a')?.getAttribute('href')).toBe('#/settings/ip');
 });
 
 test('every save area is the same control: iconed Save & Apply submit, page actions as plain buttons; a write in flight spins without changing the caption', async () => {
@@ -515,7 +603,7 @@ test('UDP: stored settings load into their own form, which validates the idle, s
 	expect(nat.value).toBe('symmetric');
 	expect(field('udp-idle').value).toBe('120');
 	expect(badge(udpForm())).toBeNull();
-	expect(udpForm().getAttribute('aria-describedby')).toBe('udp-scope');
+	expect(udpForm().getAttribute('aria-describedby')).toBe('udp-heading-help');
 
 	type('udp-idle', 'x');
 	expect(badge(udpForm())).toBe('Unsaved changes');
@@ -554,7 +642,7 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 		'Reset DNS idle timeout (s) to its default'
 	]);
 	expect(badge(dnsForm())).toBeNull();
-	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-scope');
+	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-heading-help');
 
 	type('dns-server', 'nonsense');
 	expect(badge(dnsForm())).toBe('Unsaved changes');
@@ -588,7 +676,7 @@ test('IP: the stored family loads into its own form, which saves alone the flag 
 	expect(family.value).toBe('ipv4');
 	expect(resetButtons(ipForm())).toEqual(['Reset IP families to its default']);
 	expect(badge(ipForm())).toBeNull();
-	expect(ipForm().getAttribute('aria-describedby')).toBe('ip-scope');
+	expect(ipForm().getAttribute('aria-describedby')).toBe('ip-heading-help');
 
 	family.value = 'ipv6';
 	family.dispatchEvent(new Event('change', { bubbles: true }));
@@ -621,7 +709,11 @@ test('unset fields show the defaults GET /defaults reports; a changed field offe
 	expect(field('udp-idle').value).toBe('60');
 	expect(field('dns-idle').value).toBe('10');
 	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
-	expect(target.querySelectorAll('main [data-reset]')).toHaveLength(0);
+	expect(
+		target.querySelectorAll(
+			'[data-settings-panel="traffic"] [data-reset], [data-settings-panel="capture"] [data-reset]'
+		)
+	).toHaveLength(0);
 
 	type('tun-mtu', '1400');
 	expect(resetButtons(tunForm())).toEqual(['Reset MTU to its default']);
@@ -665,7 +757,7 @@ test("TUN: stored settings load into their own form, which validates the MTU and
 	expect(field('tun-sets').value).toBe('office = 10.8.0.0/16');
 	expect(target.querySelector<HTMLSelectElement>('#tun-strict-routes')!.value).toBe('');
 	expect(badge(tunForm())).toBeNull();
-	expect(tunForm().getAttribute('aria-describedby')).toBe('tun-scope');
+	expect(tunForm().getAttribute('aria-describedby')).toBe('tun-heading-help');
 
 	type('tun-mtu', '576');
 	expect(badge(tunForm())).toBe('Unsaved changes');
@@ -732,7 +824,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	);
 	expect(field('tproxy-sets').value).toBe('office = 10.8.0.0/16');
 	expect(badge(tproxyForm())).toBeNull();
-	expect(tproxyForm().getAttribute('aria-describedby')).toBe('tproxy-scope');
+	expect(tproxyForm().getAttribute('aria-describedby')).toBe('tproxy-heading-help');
 
 	type('tproxy-sets', 'office');
 	expect(badge(tproxyForm())).toBe('Unsaved changes');
@@ -1033,7 +1125,7 @@ test('dirty settings ask before in-app navigation and keep the draft when cancel
 
 test('#/yaml shows the file verbatim; Ctrl+S PUTs the text, adopts the re-read and clears the badge', async () => {
 	await render('#/yaml');
-	expect(target.querySelector('h1')?.textContent).toBe('Configuration File');
+	expect(target.querySelector('h1')?.textContent).toBe('Config File');
 	const source = field('yaml-source') as HTMLTextAreaElement;
 	expect(source.value).toBe(rawFixture.yaml);
 	expect(source.getAttribute('spellcheck')).toBe('false');
@@ -1169,7 +1261,7 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	const bars = Array.from(wrapper!.querySelectorAll('[data-skeleton]'));
 	expect(bars.length).toBeGreaterThanOrEqual(4);
 	expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-	expect(wrapper!.querySelectorAll('.band')).toHaveLength(8);
+	expect(wrapper!.querySelectorAll('.band')).toHaveLength(1);
 	release();
 	await settle();
 	expect(skeletons()).toHaveLength(0);
@@ -1340,24 +1432,43 @@ test('TUN and TPROXY: the generated routes and system rules of the draft are exp
 	expect(tproxySection.querySelector('[data-explain-sockets]')!.textContent).toContain(
 		'udp socket of the datagrams to port 53 on port 65002 IPv4 only'
 	);
-	const systemRows = [...tproxySection.querySelectorAll('[data-system-rule]')].map((row) =>
+	// Each rule once, the packet filter's step beside JumpWay's; here JumpWay decides none.
+	const ruleRows = [...tproxySection.querySelectorAll('[data-explain-rule]')].map((row) =>
 		[...row.querySelectorAll('td')]
 			.map((cell) => cell.textContent!.replace(/\s+/g, ' ').trim())
 			.join(' | ')
 	);
-	expect(systemRows).toEqual([
-		'1 | udp->53 | To JumpWay :65002 | UDP IPv4 only Ports 53',
-		'2 | pass->@office | Direct | TCP, UDP To @office 1 narrower networks are passed by JumpWay, not the packet filter 10.1.2.3/32',
-		'3 | tcp | To JumpWay :65001 | TCP',
-		'– | Anything else | Direct | No rule matches'
+	expect(ruleRows).toEqual([
+		'1 | udp->53 | UDP To JumpWay :65002 IPv4 only | – | Ports 53',
+		'2 | pass->@office | TCP UDP Direct | – | To @office 1 narrower networks are passed by JumpWay, not the packet filter 10.1.2.3/32',
+		'3 | tcp | TCP To JumpWay :65001 | – | ',
+		'– | Anything else | Direct | – | No rule matches'
 	]);
+	// Each value in its usual form: networks are TCP/UDP chips, a set names its networks on hover,
+	// and an address or network carries its address's tag.
+	const office = tproxySection.querySelectorAll('[data-explain-rule]')[1];
+	expect(
+		[...office.querySelectorAll('[data-network]')].map((badge) =>
+			badge.getAttribute('data-network')
+		)
+	).toEqual(['tcp', 'udp']);
+	const set = office.querySelector<HTMLElement>('[data-match-set="office"]')!;
+	set.dispatchEvent(new Event('pointerenter'));
+	flushSync();
+	expect(target.querySelector('#tooltip')?.textContent).toBe('10.0.0.0/8');
+	set.dispatchEvent(new Event('pointerleave'));
+	const narrow = office.querySelector<HTMLElement>('[data-match-value="10.1.2.3/32"]')!;
+	expect(narrow.textContent).toBe('10.1.2.3/32');
+	expect(narrow.parentElement!.querySelector('button')?.getAttribute('aria-haspopup')).toBe(
+		'dialog'
+	);
 	expect(
 		[...tproxySection.querySelectorAll('[data-system-sets] [data-set-family]')].map((line) =>
 			line.textContent!.replace(/\s+/g, ' ').trim()
 		)
 	).toEqual(['IPv4 10.0.0.0/8', 'IPv6 none']);
-	expect(tproxySection.querySelectorAll('[data-explain-process]')).toHaveLength(1);
-	expect(tproxySection.querySelector('[data-explain-process]')!.textContent).toContain('None');
+	expect(tproxySection.querySelectorAll('[data-explain-process]')).toHaveLength(0);
+	expect(tproxySection.querySelector('[data-process-none]')!.textContent).toContain('None');
 	// The commands are folded, one family at a time, the parts every family runs alike marked so.
 	const commands = tproxySection.querySelector<HTMLDetailsElement>('[data-explain-commands]')!;
 	expect(commands.open).toBe(false);
@@ -1374,4 +1485,38 @@ test('TUN and TPROXY: the generated routes and system rules of the draft are exp
 		[...commands.querySelectorAll('[data-explain-system]')].map((part) => part.textContent)
 	).toEqual(['flush ruleset\n', '-A PREROUTING -j TPROXY6\n']);
 	expect(requested('PUT /apis/configs/tproxy')).toBe(0);
+});
+
+test('the web UI address, the no-proxy lists and the IP location choices reset to their defaults too', async () => {
+	await render('#/settings');
+	// The fixture keeps the default address; its no-proxy list is its own.
+	expect(resetButtons(addressForm())).toEqual([]);
+	expect(resetButtons(bypassForm())).toEqual(['Reset Hosts / CIDRs to its default']);
+	type('web-ui-port', '1099');
+	expect(resetButtons(addressForm())).toEqual(['Reset Port to its default']);
+	click(target.querySelector('#web-ui-port')!.closest('.min-w-0')!.querySelector('[data-reset]'));
+	expect(field('web-ui-port').value).toBe('1088');
+	await settle();
+	expect(document.activeElement).toBe(field('web-ui-port'));
+	expect(badge(addressForm())).toBeNull();
+
+	click(bypassForm().querySelector('[data-reset]'));
+	expect(field('no-proxy-list').value).toBe(
+		['127.0.0.1', 'localhost', '192.168.0.0/16', '10.0.0.0/8', 'FE80::/64', '::1', 'FD00::/8'].join(
+			'\n'
+		)
+	);
+	expect(resetButtons(bypassForm())).toEqual([]);
+	expect(badge(bypassForm())).toBe('Unsaved changes');
+
+	const ipLocation = target.querySelector('[data-ip-location]')!;
+	expect(resetButtons(ipLocation)).toEqual([]);
+	const interval = target.querySelector<HTMLSelectElement>('#ip-location-interval')!;
+	interval.value = '24h';
+	interval.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(resetButtons(ipLocation)).toEqual(['Reset Update interval to its default']);
+	click(ipLocation.querySelector('[data-reset]'));
+	expect(interval.value).toBe('');
+	expect(resetButtons(ipLocation)).toEqual([]);
 });

@@ -4,11 +4,12 @@
 	import { errorMessage } from '../../api';
 	import { busy } from '../../busy.svelte';
 	import { confirm } from '../../confirm';
-	import { DASH, formatDateTime } from '../../format';
-	import { t } from '../../i18n.svelte';
+	import { DASH } from '../../format';
+	import { around, t } from '../../i18n.svelte';
 	import { resetStats, stats } from '../../stats.svelte';
 	import { toasts } from '../../toast.svelte';
 	import Button from '../ui/Button.svelte';
+	import Time from '../ui/Time.svelte';
 
 	// Since, Prometheus and Reset for the three statistics pages.
 	async function reset() {
@@ -22,10 +23,11 @@
 			toasts.error(errorMessage(reason));
 		}
 	}
+	const since = $derived(around('statsSince', 'time'));
 </script>
 
 <p class="text-sm text-fg-muted tabular-nums" data-since>
-	{stats.data ? t('statsSince', { time: formatDateTime(stats.data.since) }) : DASH}
+	{#if stats.data}{since[0]}<Time value={stats.data.since} />{since[1]}{:else}{DASH}{/if}
 </p>
 <a href="/metrics" class="btn btn-secondary">
 	{t('prometheus')}

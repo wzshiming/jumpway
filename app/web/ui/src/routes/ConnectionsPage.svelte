@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { errorMessage } from '../lib/api';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
+	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
@@ -110,7 +111,11 @@
 	}
 </script>
 
-<PageHeader title={t('page.connections')} description={null} help={t('help.page.connections')}>
+<PageHeader
+	title={t('page.connections')}
+	description={t('desc.page.connections')}
+	help={t('help.page.connections')}
+>
 	<StatsToolbar />
 </PageHeader>
 
@@ -163,7 +168,16 @@
 			<SkeletonRows />
 		{/if}
 	{:else if shown.length === 0}
-		<p class="text-sm text-fg-muted">{t('noConnections')}</p>
+		<EmptyState
+			message={t('noConnections')}
+			onclear={all.length && filtering
+				? () => {
+						query = '';
+						network = '';
+						if (rule) selectRule('');
+					}
+				: undefined}
+		/>
 	{:else}
 		<div class="space-y-3" bind:this={listElement}>
 			{#each shown as connection (connection.id)}

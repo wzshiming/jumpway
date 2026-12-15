@@ -130,7 +130,7 @@
 	}
 </script>
 
-<PageHeader title={t('page.yaml')} description={null} />
+<PageHeader title={t('page.yaml')} description={t('desc.page.yaml')} />
 
 {#if loadError}
 	<Banner kind="error" title={errorMessage(loadError)} message={null}>

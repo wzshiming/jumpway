@@ -617,7 +617,7 @@ test.describe('mobile shell', () => {
 		}, ROUTER);
 		const menu = page.getByRole('button', { name: 'Open navigation' });
 		const drawer = page.locator('dialog#navigation-drawer');
-		const hosts = drawer.getByRole('link', { name: 'Proxy Hosts' });
+		const hosts = drawer.getByRole('link', { name: 'Proxy Servers' });
 		const question = page.getByRole('dialog').filter({ hasText: 'Discard unsaved changes?' });
 
 		await menu.click();
@@ -635,7 +635,7 @@ test.describe('mobile shell', () => {
 		await expect(question).toBeVisible();
 		await question.getByRole('button', { name: 'Confirm' }).click();
 		await expect(page).toHaveURL(/#\/hosts$/);
-		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Proxy Hosts');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Proxy Servers');
 		await expect(drawer).not.toHaveAttribute('open', '');
 		await expect(menu).toBeFocused();
 		expect(await page.evaluate(appProbe)).toMatchObject({
@@ -651,7 +651,7 @@ test('a question asked right after the previous answer stays open until it is an
 }) => {
 	const { seen } = dialogs(page);
 	await loadApp(page, '#/settings');
-	const opener = page.getByRole('navigation').getByRole('link', { name: 'Proxy Hosts' });
+	const opener = page.getByRole('navigation').getByRole('link', { name: 'Proxy Servers' });
 	await opener.focus();
 	await page.evaluate(async (path) => {
 		const { confirm } = (await import(path)) as {
