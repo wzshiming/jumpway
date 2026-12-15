@@ -1269,6 +1269,10 @@
       ],
       "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\nTPROXY is the packet filter capture the TPROXY entry installs.\n"
      },
+     "tray": {
+      "type": "boolean",
+      "description": "Tray tells whether JumpWay, started without a command, shows its tray; absent, it does. With false it runs\nheadless: the rules, the capture and the web UI alone. It takes effect at the next start.\n"
+     },
      "tun": {
       "allOf": [
        {

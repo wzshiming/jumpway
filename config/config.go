@@ -27,7 +27,13 @@ type Config struct {
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
 	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
 	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
+	// Tray tells whether JumpWay, started without a command, shows its tray; absent, it does. With false it runs
+	// headless: the rules, the capture and the web UI alone. It takes effect at the next start.
+	Tray *bool `yaml:"tray,omitempty" json:"tray,omitempty"`
 }
+
+// ShowTray tells whether JumpWay, started without a command, shows its tray, see Tray.
+func (c *Config) ShowTray() bool { return c.Tray == nil || *c.Tray }
 
 // Address is a local TCP listen address; an empty Host means 127.0.0.1.
 type Address struct {

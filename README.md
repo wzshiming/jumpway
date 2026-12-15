@@ -166,7 +166,15 @@ The implementation lives in [github.com/wzshiming/tproxy](https://github.com/wzs
 
 ## Headless and service
 
-`jumpway headless` runs JumpWay without the tray: the enabled rules, the TUN or TPROXY entry that `capture` in the config selects (see [TUN entry](#tun-entry)), and the Web UI on `web_ui`, logging to `~/.jumpway/logs` without desktop alerts, until it is interrupted or its service stops. It leaves the system proxy alone. `jumpway install` and `jumpway start` install and start an OS service; the service runs `jumpway headless` on every system: on Linux and Windows as root or LocalSystem with that account's home directory for the config, on macOS as a login item of the user's session with the user's config. The service runs no tray, so Power on in the tray menu, which installs it, no longer brings the tray up at login. A service installed by an earlier version runs the tray: `jumpway remove` then `jumpway install` makes it headless. `stop`, `remove` and `status` manage the service. Do not run the tray at the same time as a headless service of the same config, as both would listen on the same ports.
+`jumpway headless` runs JumpWay without the tray: the enabled rules, the TUN or TPROXY entry that `capture` in the config selects (see [TUN entry](#tun-entry)), and the Web UI on `web_ui`, logging to `~/.jumpway/logs` without desktop alerts, until it is interrupted or its service stops. It leaves the system proxy alone. `jumpway install` and `jumpway start` install and start an OS service; on Linux and Windows the service runs `jumpway headless`, as root or LocalSystem with that account's home directory for the config, while on macOS it is a login item of the user's session that runs `jumpway` with the user's config, so with the tray or headless as `tray` below chooses.
+
+`tray: false` in the config has `jumpway`, started without a command, run headless as `jumpway headless` does; absent or `true`, it shows the tray. It takes effect at the next start:
+
+```yaml
+tray: false
+```
+
+A service installed by an earlier version on Linux or Windows runs the tray: `jumpway remove` then `jumpway install` makes it headless. `stop`, `remove` and `status` manage the service. Do not run the tray at the same time as a headless service of the same config, as both would listen on the same ports.
 
 ## License
 

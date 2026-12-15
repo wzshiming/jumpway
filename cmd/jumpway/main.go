@@ -44,7 +44,7 @@ func main() {
 		os.Exit(2)
 	}
 	store := config.NewStore(dir)
-	if len(os.Args) == 2 {
+	if headlessMode(os.Args[1:], store) {
 		// The runtime and its web UI without a tray, as the OS service runs them, until the service stops or a signal.
 		server := headless.New(store)
 		if err := daemon.Run(server.Start, server.Stop); err != nil {
@@ -55,4 +55,20 @@ func main() {
 	}
 	a := tray.NewApp(store)
 	a.Run()
+}
+
+// headlessMode tells whether JumpWay runs without a tray: with the headless command, or without a command when the
+// config's tray is false. A config that cannot be read runs the tray, which reports it.
+func headlessMode(args []string, store *config.Store) bool {
+	if len(args) != 0 {
+		return len(args) == 1 && args[0] == daemon.HeadlessCommand
+	}
+	if err := store.Init(); err != nil {
+		return false
+	}
+	conf, err := store.Load()
+	if err != nil {
+		return false
+	}
+	return !conf.ShowTray()
 }
