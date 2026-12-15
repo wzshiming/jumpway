@@ -13,13 +13,7 @@ import (
 // dns.FilterAAAA do to the replies of DNS over TCP, or nil when neither is set. It returns a reply that does not parse,
 // or holds none of those addresses, as it is.
 func familyFilter(noIPv4, noIPv6 bool) func(reply []byte) []byte {
-	var filters []dns.Middleware
-	if noIPv4 {
-		filters = append(filters, dns.FilterA(nil))
-	}
-	if noIPv6 {
-		filters = append(filters, dns.FilterAAAA(nil))
-	}
+	filters := familyMiddleware(noIPv4, noIPv6)
 	if len(filters) == 0 {
 		return nil
 	}
@@ -35,6 +29,19 @@ func familyFilter(noIPv4, noIPv6 bool) func(reply []byte) []byte {
 		}
 		return filtered
 	}
+}
+
+// familyMiddleware is the middleware of a dns.Handler that takes the addresses of the families noIPv4 and noIPv6 out
+// of its replies, none when neither is set.
+func familyMiddleware(noIPv4, noIPv6 bool) []dns.Middleware {
+	var filters []dns.Middleware
+	if noIPv4 {
+		filters = append(filters, dns.FilterA(nil))
+	}
+	if noIPv6 {
+		filters = append(filters, dns.FilterAAAA(nil))
+	}
+	return filters
 }
 
 // filterDNSReplies wraps the conn of f so that the DNS replies its client gets, the datagrams of a UDP session from port
