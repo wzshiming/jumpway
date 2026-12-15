@@ -81,7 +81,8 @@ type udpExchange struct {
 	replies chan []byte
 	unread  []byte
 
-	// mu guards written, the bytes written not yet making a whole message, and queries, the queries sent by ID, kept to ask again a truncated reply.
+	// mu guards written, the bytes written not yet making a whole message, and queries, the queries sent by ID, kept to
+	// ask again a truncated reply.
 	mu      sync.Mutex
 	written []byte
 	queries map[uint16]sentQuery

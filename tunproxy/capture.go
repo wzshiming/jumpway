@@ -11,8 +11,8 @@ import (
 	"github.com/wzshiming/tun/bypass"
 )
 
-// Serve opens the device and serves Handler on it until ctx ends or the device fails.
-// The Rules decide the flows as tun.Options.Rules says, but from the Capture handed to Started, whose Update changes them.
+// Serve opens the device and serves Handler on it until ctx ends or the device fails. The Rules decide the flows as
+// tun.Options.Rules says, but from the Capture handed to Started, whose Update changes them.
 func Serve(ctx context.Context, opts Options) error {
 	open := opts.Open
 	if open == nil {
@@ -59,10 +59,9 @@ func (c *Capture) Device() *tun.Device { return c.dev }
 // tun.Device.Reconfigure, and then decides the flows that come next by rules and sets; the flows already served go on.
 // When it fails the rules stay those of before, while the device keeps what Reconfigure changed of it so far.
 func (c *Capture) Update(ctx context.Context, cfg tun.Config, rules []rule.Rule, sets rule.Sets) (warnings []string, err error) {
-	if len(rules) != 0 {
-		if err := rule.Check(rules, sets); err != nil {
-			return nil, fmt.Errorf("tun: %w", err)
-		}
+	// Checked before the device changes, so that bad rules change nothing.
+	if err := checkRules(rules, sets); err != nil {
+		return nil, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -76,18 +75,36 @@ func (c *Capture) Update(ctx context.Context, cfg tun.Config, rules []rule.Rule,
 	if err != nil {
 		return warnings, err
 	}
-	return warnings, c.setRules(rules, sets)
+	c.storeRules(rules, sets)
+	return warnings, nil
 }
 
 // setRules decides the flows by rules and sets, or hands every flow to the handler without rules, as tun.Serve does.
 func (c *Capture) setRules(rules []rule.Rule, sets rule.Sets) error {
+	if err := checkRules(rules, sets); err != nil {
+		return err
+	}
+	c.storeRules(rules, sets)
+	return nil
+}
+
+// checkRules reports why rules, unless empty, cannot be matched with sets.
+func checkRules(rules []rule.Rule, sets rule.Sets) error {
 	if len(rules) == 0 {
-		c.matcher.Store(nil)
 		return nil
 	}
 	if err := rule.Check(rules, sets); err != nil {
 		return fmt.Errorf("tun: %w", err)
 	}
-	c.matcher.Store(rule.NewMatcher(rules, sets))
 	return nil
+}
+
+// storeRules decides the flows that come next by rules and sets, checked already, or by the handler alone without
+// rules.
+func (c *Capture) storeRules(rules []rule.Rule, sets rule.Sets) {
+	if len(rules) == 0 {
+		c.matcher.Store(nil)
+		return
+	}
+	c.matcher.Store(rule.NewMatcher(rules, sets))
 }

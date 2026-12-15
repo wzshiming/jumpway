@@ -9,9 +9,9 @@ import (
 	"github.com/wzshiming/netflow/handler/dns"
 )
 
-// familyFilter returns what takes the addresses of the families noIPv4 and noIPv6 out of a DNS reply, as dns.FilterA and
-// dns.FilterAAAA do to the replies of DNS over TCP, or nil when neither is set. It returns a reply that does not parse,
-// or holds none of those addresses, as it is.
+// familyFilter returns what takes the addresses of the families noIPv4 and noIPv6 out of a DNS reply, as dns.FilterA
+// and dns.FilterAAAA do to the replies of DNS over TCP, or nil when neither is set. It returns a reply that does not
+// parse, or holds none of those addresses, as it is.
 func familyFilter(noIPv4, noIPv6 bool) func(reply []byte) []byte {
 	filters := familyMiddleware(noIPv4, noIPv6)
 	if len(filters) == 0 {
@@ -44,8 +44,8 @@ func familyMiddleware(noIPv4, noIPv6 bool) []dns.Middleware {
 	return filters
 }
 
-// filterDNSReplies wraps the conn of f so that the DNS replies its client gets, the datagrams of a UDP session from port
-// 53 and the messages of a TCP connection to port 53, pass through filter first.
+// filterDNSReplies wraps the conn of f so that the DNS replies its client gets, the datagrams of a UDP session from
+// port 53 and the messages of a TCP connection to port 53, pass through filter first.
 func filterDNSReplies(f netflow.Flow, conn net.Conn, filter func([]byte) []byte) net.Conn {
 	switch f.Network() {
 	case "udp":
