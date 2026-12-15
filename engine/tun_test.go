@@ -134,7 +134,7 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 			name:    "defaults",
 			noProxy: []string{"10.0.0.0/8", "192.0.2.7", "2001:db8::/32", "3fff::9", "example.invalid", "10.1.2.3/33"},
 			want: tun.Config{
-				Name: tunName(), Addresses: ttTUNAddresses, MTU: ttTUNMTU,
+				Name: ttTUNName(), Addresses: ttTUNAddresses, MTU: ttTUNMTU,
 				Routes: ttTUNRoutes(ttTUNAddresses, "10.0.0.0/8", "192.0.2.7/32", "2001:db8::/32", "3fff::9/128"),
 			},
 		},

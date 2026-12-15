@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,14 @@ import (
 var ttTUNAddresses = []netip.Prefix{netip.MustParsePrefix("198.18.0.1/30"), netip.MustParsePrefix("fd00:6a77:7761::1/64")}
 
 const ttTUNMTU = 1500
+
+// ttTUNName is the interface name every TUN entry is opened with.
+func ttTUNName() string {
+	if runtime.GOOS == "windows" {
+		return "JumpWay"
+	}
+	return "jumpway"
+}
 
 // ttCountDirectUDP counts the sockets newDirectUDP's listen configs open for the rest of test.
 func ttCountDirectUDP(test *testing.T) func() int {
