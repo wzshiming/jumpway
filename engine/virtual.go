@@ -10,18 +10,20 @@ import (
 	"github.com/wzshiming/jumpway/config"
 )
 
+// virtualAddr is the address of both ends of a connection on a virtual channel: the channel's name.
 type virtualAddr string
 
 func (virtualAddr) Network() string { return jumpway.VirtualNetwork }
 
 func (a virtualAddr) String() string { return config.VirtualScheme + string(a) }
 
-// virtualNetwork pairs the virtual listeners and dialers of one App by channel name.
+// virtualNetwork pairs the virtual listeners and dialers of one Engine by channel name.
 type virtualNetwork struct {
 	mu        sync.Mutex
 	listeners map[string]*virtualListener
 }
 
+// virtualListener accepts the connections dialed to its channel until it is closed.
 type virtualListener struct {
 	network *virtualNetwork
 	name    string
@@ -30,6 +32,7 @@ type virtualListener struct {
 	once    sync.Once
 }
 
+// virtualConn is one end of an in-memory pipe, addressed by its channel.
 type virtualConn struct {
 	net.Conn
 	addr virtualAddr
@@ -39,6 +42,7 @@ func (c virtualConn) LocalAddr() net.Addr { return c.addr }
 
 func (c virtualConn) RemoteAddr() net.Addr { return c.addr }
 
+// Listen opens the listener of the named channel; a channel has at most one listener at a time.
 func (n *virtualNetwork) Listen(name string) (net.Listener, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -53,6 +57,8 @@ func (n *virtualNetwork) Listen(name string) (net.Listener, error) {
 	return listener, nil
 }
 
+// Dial connects to the listener of the named channel through an in-memory pipe, waiting until it accepts, closes or
+// ctx ends.
 func (n *virtualNetwork) Dial(ctx context.Context, name string) (net.Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -86,6 +92,7 @@ func (l *virtualListener) Accept() (net.Conn, error) {
 	}
 }
 
+// Close stops the listener and frees its channel name, failing the dials still waiting for it.
 func (l *virtualListener) Close() error {
 	l.once.Do(func() {
 		close(l.done)
