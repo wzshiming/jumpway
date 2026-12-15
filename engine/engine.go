@@ -17,6 +17,7 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/routing"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 	"github.com/wzshiming/tun"
 	tunelevated "github.com/wzshiming/tun/elevated"
@@ -46,6 +47,8 @@ type Engine struct {
 	metrics *metrics.Registry
 	// geo locates IP addresses for the web UI, and is where geographic routing will look them up.
 	geo *geoip.Resolver
+	// routeHosts resolves the domains the routes match by address.
+	routeHosts *routing.HostCache
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
@@ -205,6 +208,7 @@ func New(store *config.Store, options Options) *Engine {
 		store:       store,
 		metrics:     metrics.NewRegistry(),
 		geo:         geoip.NewResolver(),
+		routeHosts:  routing.NewHostCache(nil, routeHostTTL, routeHostCacheSize),
 		geoDownload: newDownloadTransport(),
 		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
 			return tunelevated.Open(ctx, options.Launcher, cfg)

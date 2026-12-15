@@ -318,8 +318,8 @@ func TestEnabledRulesFoldUDPIntoProxyRules(test *testing.T) {
 		{Name: "proxy"},
 		{Name: "forward", Forward: config.Forward{Host: "127.0.0.1", Port: 5432}},
 	}
-	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", "")
-	_, after := enabledRules(rules, nil, config.UDP{Mode: config.UDPModeDirect}, config.DNS{}, config.IP{}, "", "", "")
+	_, before := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "", "", "", "")
+	_, after := enabledRules(rules, nil, config.UDP{Mode: config.UDPModeDirect}, config.DNS{}, config.IP{}, "", "", "", "")
 	if before["proxy"] == after["proxy"] || before["forward"] != after["forward"] {
 		test.Fatalf("fingerprints %q then %q, want only the proxy rule's changed", before, after)
 	}
@@ -328,15 +328,15 @@ func TestEnabledRulesFoldUDPIntoProxyRules(test *testing.T) {
 func TestEnabledRulesRestartTheCaptureWithTheWayOfTheDNSRule(test *testing.T) {
 	rules := []config.Rule{{Name: "alpha"}, {Name: "beta"}}
 	dns := config.DNS{Rule: "beta"}
-	_, before := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "")
+	_, before := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "", "")
 	rules[1].Forward.Way = []bridgeconfig.Node{{LB: []string{"socks5://192.0.2.1:1080"}}}
-	_, after := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "")
+	_, after := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "", "")
 	if before["alpha"] == after["alpha"] {
 		test.Fatal("the rule carrying the TUN kept its fingerprint when the way of dns.rule changed, want it restarted")
 	}
-	_, other := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", config.CaptureTUN, "")
+	_, other := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", config.CaptureTUN, "", "")
 	rules[1].Forward.Way = nil
-	_, unchanged := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", config.CaptureTUN, "")
+	_, unchanged := enabledRules(rules, nil, config.UDP{}, config.DNS{}, config.IP{}, "alpha", config.CaptureTUN, "", "")
 	if other["alpha"] != unchanged["alpha"] {
 		test.Fatal("the rule carrying the TUN changed its fingerprint with the way of a rule DNS does not use")
 	}

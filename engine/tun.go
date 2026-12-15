@@ -206,6 +206,8 @@ func (a *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		NoIPv6:   policy.ip.DisableIPv6,
 		WrapConn: a.metrics.Rule(rule.Name).WrapConn,
 		DNSReply: a.metrics.RecordDNS,
+		// The routes of domains match the server name or the Host the client sends first, as the address is an IP.
+		SniffDomains: policy.route.sniffs(rule.Forward),
 	}, nil
 }
 

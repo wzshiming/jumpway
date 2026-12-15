@@ -50,7 +50,8 @@ A cross-platform proxy GUI client
     - [x] With that off, the proxy servers in the rules are still resolved (`resolve_proxy_hosts: false` turns this off too)
     - [x] The settings page shows whether the databases are downloading, ready, or failed and why
     - [x] Download the databases through a proxy rule's forward way (`ip_location.download_rule`), or directly honoring `HTTP(S)_PROXY`
-    - [ ] Geographic routing: pick a way by the target's country
+    - [x] Geographic routing: pick a way by the target's country or autonomous system (see [Routing](#routing))
+- [x] Routing: send each destination of a proxy rule through its own way, directly, through another way, or refuse it, by IP, CIDR, set, domain, country, autonomous system, port, network and source, on every proxy listener as on the TUN and TPROXY entries (see [Routing](#routing))
 - [x] Support multiple proxy protocols on a port [Any Proxy](https://github.com/wzshiming/anyproxy)
 - [x] Proxy protocol
     - [x] [SSH Proxy](https://github.com/wzshiming/sshproxy)
@@ -58,6 +59,53 @@ A cross-platform proxy GUI client
     - [x] [Socks4](https://github.com/wzshiming/socks4)
     - [x] [Socks5](https://github.com/wzshiming/socks5)
     - [x] [Shadow Socks](https://github.com/wzshiming/shadowsocks)
+
+## Routing
+
+The top-level `route` decides, for every connection and datagram a proxy rule dials, where it goes: through the rule's own forward way, directly from this machine, refused, or through another way, an outbound. It applies to every proxy rule (a rule that forwards to a fixed target dials only that target), whichever way the traffic comes in: its HTTP, SOCKS4, SOCKS5, SSH and Shadowsocks listener, the system proxy pointing at it, and the TUN or TPROXY entry it carries.
+
+```yaml
+route:
+  rules:                          # the first rule that matches decides; what none matches goes through the rule's own way
+    - reject->*.ads.example.com   # refuse a domain and every domain under it
+    - reject:udp->443             # refuse QUIC, so that browsers use HTTPS over TCP
+    - direct->@reserved           # private networks and loopback, from this machine
+    - direct->geo:cn,*.cn         # a country, by the IP location databases, and a domain suffix
+    - office->@office,*.corp.example.com
+    - jp:tcp->geo:jp,asn:2516     # TCP to Japan, or to the autonomous system 2516
+    - us<-192.168.1.50            # everything a client at 192.168.1.50 sends
+    - proxy                       # the rest through the rule's own way, which needs no rule as it is the default
+  sets:                           # named sets of IPs and CIDRs, as those of tproxy
+    office: [10.8.0.0/16]
+  outbounds:                      # the ways rules may name besides proxy, direct and reject
+    office:
+      rule: office-vpn            # the forward way of this proxy rule, which may be disabled
+    jp:
+      way:                        # a way of its own, written as a forward way
+        - lb: [socks5://jp.example.com:1080]
+    us:
+      way:
+        - lb: [ssh://user@us.example.com:22]
+  resolve_domains: true           # resolve a domain on this machine for the rules of addresses; true when absent
+```
+
+- Rule syntax: `OUTBOUND[:tcp|udp][->DESTINATIONS][<-SOURCES]`. `OUTBOUND` is `proxy` (the rule's own forward way, from this machine for a rule without one), `direct` (from this machine), `reject` (the dial fails, so the client gets the refusal of its protocol) or the name of an outbound. Without `:tcp` or `:udp` the rule matches both. `DESTINATIONS` and `SOURCES` are those of the [TPROXY rules](#tproxy-entry): IPs, CIDRs, ports and port ranges (`443`, `8000..8999`), networks with their port (`10.0.0.0/8:443`, `[2001:db8::1]:53`), domains (`example.com` matches that name alone, `*.example.com` the names under it; destinations only) and sets after `@`: `@reserved`, the blocks the IANA reserves, and those of `sets`. Destinations also take `geo:CC`, the country of ISO 3166-1 code `CC` (`geo:us`), and `asn:N`, the autonomous system `N` (`asn:13335`), where the [IP location](#feature) databases put the destination's address. Ports match the destination together with the rest: `jp:tcp->geo:jp,443` matches TCP to port 443 in Japan. A rule matches neither a protocol nor `@local`, since a proxy dials before its client sends anything.
+- Domains and addresses: a destination named by a domain, as an HTTP proxy or a SOCKS5 client resolving remotely sends it, matches the domain rules by its name. A rule of addresses (IPs, CIDRs, sets, `geo:` and `asn:`) resolves the domain on this machine, once per connection and only when such a rule is reached before another decides it, and matches it when any of its addresses matches; the answers are kept for a minute. That query bypasses the proxies and its answer may differ from what the proxy's exit resolves: with `resolve_domains: false`, the rules of addresses never match a domain. A destination named by an IP, as the TUN and TPROXY entries capture it, matches the rules of addresses, and the domain rules match the server name of TLS or the Host of HTTP: while the rule carrying the entry has domain routes, the entry reads them from the first bytes of each TCP connection, which waits up to 300 ms for a protocol whose server speaks first, such as SSH.
+- Countries and autonomous systems: a rule of `geo:` or `asn:` needs the IP location databases, which `ip_location.disabled: true` turns off (the config is refused then). A dial waits up to 5 seconds for them to tell where its destination is, as while they download for the first time, and then goes on as if no such rule matched; a private or otherwise reserved address is in no country. The databases download through `ip_location.download_rule`'s way without its routes.
+- Outbounds: an outbound is the forward way of a proxy rule (`rule`), even a disabled one, without that rule's routes and `no_proxy`, or a way of its own (`way`), each hop a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI as in a forward way. Their names are lower-case letters, digits, `-` and `_`, starting with a letter. Like a rule's own way, they follow the `NO_PROXY` and `ONLY_PROXY` environment variables, and retry a failed dial.
+- Order with `no_proxy`: `no_proxy` comes first: what it matches goes directly before the routes see it.
+- Per rule: `forward.routes` of a proxy rule replaces `route.rules` for that rule alone, with the same sets and outbounds; `routes: [proxy]` sends everything through its own way, as two listeners, a smart one and a global one, may want:
+    ```yaml
+    rules:
+      - name: global
+        listen: {port: 1089}
+        forward:
+          way: [{lb: [socks5://proxy.example.com:1080]}]
+          routes: [proxy]
+    ```
+- UDP: the datagrams of a rule whose routes send anything elsewhere than its own way are dialed per destination by default, a TUN or TPROXY session's and, once `udp.mode` is set, a SOCKS5 association's alike, so that each destination follows the routes, as with `no_proxy` (see [SOCKS5 UDP](#socks5-udp)); `udp.nat: full-cone` keeps one association for a session, which follows the routes of its first destination alone.
+- Changes: changing `route`, or the way of a proxy rule an outbound names, restarts every proxy rule, as a `no_proxy` change does. The log tells, for each connection a route decides, which route matched, where it went, and the domain, address and country it matched by.
+- Check: `POST /apis/configs/route/decide` with `{"rule": "default", "address": "www.example.com:443"}` tells where the routes of the rule `default` (the global routes without `rule`) send a destination, without dialing it: the route that matched, the outbound and its way, the addresses the domain resolved to and the country. `network` (`tcp` or `udp`), `domain` (the name a captured client asks for an IP address), `source` (`ip:port`) and `route` (unsaved route settings) are optional. `GET` and `PUT /apis/configs/route` read and replace the route settings.
 
 ## SOCKS5 UDP
 

@@ -47,6 +47,47 @@ type Runtime interface {
 	ExplainTUN(settings config.TUN) (TUNExplanation, error)
 	// ExplainTPROXY tells how a TPROXY capture of the settings would split its traffic, see TPROXYExplanation.
 	ExplainTPROXY(settings config.TPROXY) (TPROXYExplanation, error)
+	// DecideRoute tells where a proxy rule's routes send a destination, see RouteQuery.
+	DecideRoute(query RouteQuery) (RouteDecision, error)
+}
+
+// RouteQuery is a destination to decide by the routes of a proxy rule, without dialing it.
+type RouteQuery struct {
+	// Rule names the proxy rule whose routes decide, its forward.routes or the global ones; empty takes the global routes.
+	Rule string `json:"rule,omitempty"`
+	// Network is tcp, the default, or udp.
+	Network string `json:"network,omitempty"`
+	// Address is the destination, host:port, the host an IP or a domain.
+	Address string `json:"address"`
+	// Domain, unless empty, is the domain a captured client asked for when Address is an IP, as the TUN and TPROXY entries find it.
+	Domain string `json:"domain,omitempty"`
+	// Source, unless empty, is the client's ip:port.
+	Source string `json:"source,omitempty"`
+	// Route, unless nil, are the route settings to decide by in place of the saved ones, as unsaved edits.
+	Route *config.Route `json:"route,omitempty"`
+}
+
+// RouteDecision is where the routes send a destination.
+type RouteDecision struct {
+	// Index is that of the route that matched, among the rules decided by; -1 when none did.
+	Index int `json:"index"`
+	// Route is the route that matched, as written; empty when none did.
+	Route string `json:"route,omitempty"`
+	// Outbound is where the destination goes: proxy (the rule's own way), direct, reject or an outbound's name.
+	Outbound string `json:"outbound"`
+	// Via are the proxies of the way the destination goes through, empty for direct and reject.
+	Via []string `json:"via,omitempty"`
+	// Domain is the domain the routes matched by.
+	Domain string `json:"domain,omitempty"`
+	// Addrs are the addresses the routes matched by: the IP of Address, or those its domain resolved to on this machine.
+	Addrs []string `json:"addrs,omitempty"`
+	// Addr is the address of Addrs the route matched.
+	Addr string `json:"addr,omitempty"`
+	// Country and ASN are where Addr is, for a route of a country or an autonomous system.
+	Country string `json:"country,omitempty"`
+	ASN     uint32 `json:"asn,omitempty"`
+	// ResolveError is why the domain did not resolve, which left the routes matching addresses unmatched.
+	ResolveError string `json:"resolve_error,omitempty"`
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,

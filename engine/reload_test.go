@@ -37,6 +37,7 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/routing"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
 	"github.com/wzshiming/shadowsocks"
@@ -1384,7 +1385,7 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
+	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), routeHosts: routing.NewHostCache(nil, routeHostTTL, routeHostCacheSize), geoDownload: newDownloadTransport(), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
 	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), metrics.NewHandler(app.metrics))
 	go func() {

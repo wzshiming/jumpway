@@ -63,10 +63,12 @@ var newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
 func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn, captured bool) netflow.PacketListener {
 	options := policy.udp
 	idle := time.Duration(options.Idle) * time.Second
+	// A rule whose routes send some destinations elsewhere dials each one through them, even without a way of its own.
+	routed := policy.route.routed(rule.Forward)
 	switch {
 	case options.Mode == config.UDPModeBlock:
 		return udpBlocked(rule.Name)
-	case options.Mode == config.UDPModeDirect || rule.Forward.Target() == "" && len(rule.Forward.Way) == 0:
+	case options.Mode == config.UDPModeDirect || rule.Forward.Target() == "" && len(rule.Forward.Way) == 0 && !routed:
 		if options.NAT == config.NATSymmetric {
 			return udpListenConfig{PacketListener: udp.Proxied(policy.base, udp.ProxiedOptions{Symmetric: true, IdleTimeout: idle}), account: account}
 		}
@@ -81,7 +83,7 @@ func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, acc
 		shunted = noProxyMatchesCaptured(policy.noProxy)
 	}
 	symmetric := options.NAT == config.NATSymmetric ||
-		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted)
+		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted || routed)
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
 }
 

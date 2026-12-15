@@ -124,7 +124,7 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tproxy on a forward rule: udp", before: with(tproxyAlpha, onDatabase), after: with(with(tproxyAlpha, onDatabase), udp), restarted: all},
 	} {
 		prints := func(a args) map[string]string {
-			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings)
+			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings, "")
 			var names []string
 			for _, rule := range enabled {
 				names = append(names, rule.Name)

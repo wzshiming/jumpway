@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"unicode"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/jumpway/routing"
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/shadowsocks"
 	_ "github.com/wzshiming/shadowsocks/init"
@@ -48,6 +50,9 @@ func Validate(conf *Config) error {
 		return err
 	}
 	if err := validateCapture("capture", conf.Capture); err != nil {
+		return err
+	}
+	if err := conf.validateRoute(); err != nil {
 		return err
 	}
 	names := make(map[string]struct{}, len(conf.Rules))
@@ -397,27 +402,9 @@ var noProxyPlaceholder = netip.MustParsePrefix("100::/64")
 // validateRules checks the rules of the TUN or the TPROXY entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
 // sets they name: a rule that does not parse, names a set sets has not, or is never reached, and rules that capture nothing.
 func validateRules(prefix string, rules []string, sets map[string][]string) error {
-	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}
-	for _, name := range slices.Sorted(maps.Keys(sets)) {
-		if name == NoProxySet {
-			return fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
-		}
-		if err := rule.CheckName(name); err != nil {
-			return fmt.Errorf("%s.sets: %w", prefix, err)
-		}
-		if len(sets[name]) == 0 {
-			return fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
-		}
-		if err := validateNetworks(prefix+".sets."+name, sets[name]); err != nil {
-			return err
-		}
-		for _, entry := range sets[name] {
-			network, _ := ParseNetwork(entry)
-			resolved[name] = append(resolved[name], network)
-		}
-	}
-	if err := resolved.Check(); err != nil {
-		return fmt.Errorf("%s.sets: %w", prefix, err)
+	resolved, err := validateSets(prefix, sets)
+	if err != nil {
+		return err
 	}
 	parsed := make([]rule.Rule, 0, len(rules))
 	for index, text := range rules {
@@ -439,6 +426,33 @@ func validateRules(prefix string, rules []string, sets map[string][]string) erro
 		return fmt.Errorf("%s.rules: %w", prefix, err)
 	}
 	return nil
+}
+
+// validateSets checks the sets of the rules of prefix and returns them with the set no_proxy, of a placeholder network.
+func validateSets(prefix string, sets map[string][]string) (rule.Sets, error) {
+	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		if name == NoProxySet {
+			return nil, fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
+		}
+		if err := rule.CheckName(name); err != nil {
+			return nil, fmt.Errorf("%s.sets: %w", prefix, err)
+		}
+		if len(sets[name]) == 0 {
+			return nil, fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
+		}
+		if err := validateNetworks(prefix+".sets."+name, sets[name]); err != nil {
+			return nil, err
+		}
+		for _, entry := range sets[name] {
+			network, _ := ParseNetwork(entry)
+			resolved[name] = append(resolved[name], network)
+		}
+	}
+	if err := resolved.Check(); err != nil {
+		return nil, fmt.Errorf("%s.sets: %w", prefix, err)
+	}
+	return resolved, nil
 }
 
 // validateNetworks checks that every entry is an IP or a CIDR.
@@ -477,6 +491,78 @@ func validateCapture(prefix string, capture Capture) error {
 	}
 	if strings.TrimSpace(capture.Rule) == "" {
 		return fmt.Errorf("%s.rule is empty", prefix)
+	}
+	return nil
+}
+
+// validateRoute checks the route: its sets, its outbounds, its rules and those of the proxy rules, which name its outbounds
+// and its sets; a rule of a country or an autonomous system needs the IP location databases.
+func (c *Config) validateRoute() error {
+	route := c.Route
+	sets, err := validateSets("route", route.Sets)
+	if err != nil {
+		return err
+	}
+	rules := make(map[string]Rule, len(c.Rules))
+	for _, r := range c.Rules {
+		rules[r.Name] = r
+	}
+	for _, name := range slices.Sorted(maps.Keys(route.Outbounds)) {
+		prefix := "route.outbounds." + name
+		if err := routing.CheckOutbound(name, false); err != nil {
+			return fmt.Errorf("%s: %w", prefix, err)
+		}
+		outbound := route.Outbounds[name]
+		switch {
+		case outbound.Rule != "" && len(outbound.Way) != 0:
+			return fmt.Errorf("%s has both a rule and a way, it goes through one of them", prefix)
+		case outbound.Rule != "":
+			r, ok := rules[outbound.Rule]
+			if !ok {
+				return fmt.Errorf("%s.rule %q is not a rule", prefix, outbound.Rule)
+			}
+			if !r.Forward.IsProxy() {
+				return fmt.Errorf("%s.rule %q forwards to a fixed target, an outbound takes the forward way of a proxy rule", prefix, outbound.Rule)
+			}
+		case len(outbound.Way) == 0:
+			return fmt.Errorf("%s has neither a rule nor a way: direct goes from this machine", prefix)
+		default:
+			if err := validateWay(prefix+".way", outbound.Way); err != nil {
+				return err
+			}
+		}
+	}
+	defined := func(name string) bool {
+		_, ok := route.Outbounds[name]
+		return ok
+	}
+	locates := false
+	check := func(prefix string, texts []string) error {
+		parsed, err := routing.Validate(texts, sets, defined, NoProxySet)
+		if err != nil {
+			return fmt.Errorf("%s%w", prefix, err)
+		}
+		for _, r := range parsed {
+			locates = locates || r.Locates()
+		}
+		return nil
+	}
+	if err := check("route.rules", route.Rules); err != nil {
+		return err
+	}
+	for index, r := range c.Rules {
+		if len(r.Forward.Routes) == 0 {
+			continue
+		}
+		if !r.Forward.IsProxy() {
+			return fmt.Errorf("rules[%d].forward.routes is only used by proxy rules", index)
+		}
+		if err := check(fmt.Sprintf("rules[%d].forward.routes", index), r.Forward.Routes); err != nil {
+			return err
+		}
+	}
+	if locates && c.IPLocation.Disabled {
+		return errors.New("route: a rule of geo: or asn: needs the IP location databases, which ip_location.disabled turns off")
 	}
 	return nil
 }

@@ -336,6 +336,41 @@ func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *api.
 	return &e, nil
 }
 
+// GetRoute returns where the proxy rules send what they dial, by its destination
+// #route:"GET /route"#
+func (s *ConfigsService) GetRoute() (route *config.Route, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &conf.Route, nil
+}
+
+// UpdateRoute replaces where the proxy rules send what they dial, by its destination
+// #route:"PUT /route"#
+func (s *ConfigsService) UpdateRoute(route *config.Route) (err error) {
+	if route == nil {
+		return errors.New("route is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.Route = *route
+		return nil
+	})
+}
+
+// DecideRoute returns where the routes of a proxy rule, or the global ones, send a destination, without dialing it or saving anything
+// #route:"POST /route/decide"#
+func (s *ConfigsService) DecideRoute(query *api.RouteQuery) (decision *api.RouteDecision, err error) {
+	if query == nil {
+		return nil, errors.New("query is nil")
+	}
+	d, err := s.runtime.DecideRoute(*query)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 // GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it
 // #route:"GET /capture"#
 func (s *ConfigsService) GetCapture() (capture *config.Capture, err error) {

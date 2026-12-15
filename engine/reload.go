@@ -45,7 +45,9 @@ type exit struct {
 	dns     config.DNS
 	dnsRule *config.Rule
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
-	ip     config.IP
+	ip config.IP
+	// route, unless nil, decides where the proxy rules send what they dial.
+	route  *routePlan
 	tun    bool
 	tproxy bool
 }
@@ -75,7 +77,7 @@ func (a *Engine) reload() error {
 	a.mu.Lock()
 	a.noProxy = noProxy
 	a.mu.Unlock()
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
+	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP, route: newRoutePlan(conf, noProxy)}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
@@ -96,7 +98,7 @@ func (a *Engine) reload() error {
 		policy.base, policy.packet = tproxyBase(&a.tproxyEscape)
 		captureRule, captureMode, label = tproxyRule, config.CaptureTPROXY, "TPROXY"
 	}
-	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf))
+	enabled, fingerprints := enabledRules(conf.Rules, noProxy, conf.UDP, conf.DNS, conf.IP, captureRule, captureMode, captureSettings(captureMode, conf), policy.route.key)
 	if captureRule != "" {
 		a.updateCapture(fingerprints, captureRule, label, policy.plan)
 	}
@@ -153,11 +155,11 @@ func (a *Engine) failReload(err error) error {
 }
 
 // enabledRules drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy
-// list and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
+// list, the route, routeKey, and the udp options (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule (captureRule, of
 // captureMode "tun" or "tproxy") selected every rule also folds in the mode, and the selected rule a marker of its mode
 // with the settings of the capture that it cannot change while it runs, captureSettings. What the capture changes in
 // place, its routes and rules, see capturePlan, restarts no rule: the bypass of every rule follows the routes.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings, routeKey string) ([]config.Rule, map[string]string) {
 	capture := captureRule != ""
 	enabled := make([]config.Rule, 0, len(rules))
 	fingerprints := make(map[string]string, len(rules))
@@ -183,7 +185,7 @@ func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns con
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
 		if rule.Forward.IsProxy() {
-			fingerprint += string(noProxyJSON)
+			fingerprint += string(noProxyJSON) + routeKey
 		}
 		if rule.Forward.IsProxy() || rule.Name == captureRule {
 			fingerprint += string(udpJSON)
@@ -413,12 +415,7 @@ func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 	}
 	if target == "" && len(rule.Forward.Way) > 0 {
 		// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.
-		if chain.OnlyProxy != nil {
-			dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
-		}
-		if chain.NoProxy != nil {
-			dialer = chain.NewShuntDialer(dialer, policy.base, chain.NoProxy)
-		}
+		dialer = envShunts(dialer, policy.base)
 	}
 	dialer = jumpway.NewRetryDialer(dialer, jumpway.DefaultDialRetries, jumpway.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name, "attempt", attempt, "err", err)
@@ -426,6 +423,15 @@ func (a *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 	dialer = jumpway.NewLogDialer(dialer, func(ctx context.Context, network, address string) {
 		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name)
 	})
+
+	// The routes choose, past no_proxy, between this way and the others.
+	if target == "" && policy.route != nil {
+		if table := policy.route.table(rule.Forward, a.routeOptions(policy.route.route)); table != nil {
+			if dialer, err = a.routedDialer(ctx, rule, table, dialer, policy); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.
 	if target == "" && len(policy.noProxy) != 0 {

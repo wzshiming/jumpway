@@ -21,6 +21,7 @@ import (
 	"github.com/wzshiming/netflow/handler/udp"
 	"github.com/wzshiming/netflow/relay"
 	"github.com/wzshiming/netflow/rule"
+	"github.com/wzshiming/netflow/sniff"
 	"github.com/wzshiming/tun"
 	"github.com/wzshiming/tun/bypass"
 	"golang.org/x/net/dns/dnsmessage"
@@ -85,6 +86,10 @@ type Options struct {
 	WrapConn func(net.Conn) net.Conn
 	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53, in either DNS mode.
 	DNSReply func(reply []byte)
+	// SniffDomains reads the first bytes of the TCP connections but DNS for the domain their client asks for, the server
+	// name of TLS or the Host of HTTP, which the ctx of the Dialer then carries, see netflow.Domain, so that the routes
+	// match it; a flow the capture rules sniffed already is not read again.
+	SniffDomains bool
 }
 
 // DNS configures the flows to port 53, over UDP and TCP; the zero value relays them as DNS over TCP through the Dialer.
@@ -257,7 +262,11 @@ func Handler(opts Options) netflow.Handler {
 		dial = opts.Dialer.DialContext
 	}
 	m := netflow.NewServeMux()
-	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
+	var tcpHandler netflow.Handler = &tcp.Handler{DialContext: dial}
+	if opts.SniffDomains {
+		tcpHandler = &sniff.Handler{Handler: tcpHandler}
+	}
+	m.Handle("tcp", "", tcpHandler)
 	if !opts.DNS.AsUDP {
 		handler := &dns.Handler{DialContext: dnsDial(opts), IdleTimeout: opts.DNS.Idle}
 		for _, server := range opts.DNS.Servers {
