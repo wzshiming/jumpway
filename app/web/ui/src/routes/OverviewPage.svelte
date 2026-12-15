@@ -45,7 +45,7 @@
 			if (ruleList.reading) ruleList.load();
 		},
 		forget(name) {
-			if (!ruleList.rules) return;
+			if (scope.signal.aborted || !ruleList.rules) return;
 			ruleList.rules = ruleList.rules.filter((rule) => rule.name !== name);
 			void status.refresh();
 			ruleList.load();

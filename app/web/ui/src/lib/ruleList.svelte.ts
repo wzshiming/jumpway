@@ -47,5 +47,6 @@ export class RuleList {
 	abort() {
 		this.#controller?.abort();
 		this.#controller = null;
+		this.loading = false;
 	}
 }

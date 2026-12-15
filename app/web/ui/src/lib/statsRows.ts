@@ -1,7 +1,7 @@
 import { text } from './format';
 import { t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
-import { ruleState, type RuleCardState } from './status.svelte';
+import { cardState, type RuleCardState } from './status.svelte';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel, type TrafficKey } from './traffic';
 import {
 	list,
@@ -57,10 +57,10 @@ export function buildRows(
 
 // The status chip of a row: the configuration wins, then the runtime entry, if the server has one yet.
 export function statsChip(row: StatsRow): { state: RuleCardState; label: string } {
-	if (row.rule?.disabled) return { state: 'disabled', label: t('disabled') };
-	if (!row.runtime) return { state: 'unknown', label: t('checking') };
-	const state = ruleState(row.runtime);
-	return { state, label: t(state, { attempt: row.runtime.attempt ?? 0 }) };
+	const state = cardState(row.rule ?? {}, row.runtime);
+	if (state === 'disabled') return { state, label: t('disabled') };
+	if (state === 'unknown') return { state, label: t('checking') };
+	return { state, label: t(state, { attempt: row.runtime?.attempt ?? 0 }) };
 }
 
 // Hops the server has seen carry the statistics; the configured way is the fallback.

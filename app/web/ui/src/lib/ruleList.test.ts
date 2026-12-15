@@ -110,6 +110,7 @@ describe('RuleList', () => {
 		rules.abort();
 		expect(reads[0].signal.aborted).toBe(true);
 		expect(rules.reading).toBe(false);
+		expect(rules.loading).toBe(false);
 		reads[0].resolve([rule('late')]);
 		await settle();
 		expect(rules.rules).toBeNull();
