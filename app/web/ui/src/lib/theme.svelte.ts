@@ -1,7 +1,9 @@
+import { readStorage, writeStorage } from './storage';
+
 export type Theme = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
-export const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
+const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
 export const THEME_STORAGE_KEY = 'jumpway.theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -16,12 +18,8 @@ function apply() {
 }
 
 function readStored(): Theme {
-	try {
-		const stored = localStorage.getItem(THEME_STORAGE_KEY);
-		return THEMES.includes(stored as Theme) ? (stored as Theme) : 'system';
-	} catch {
-		return 'system';
-	}
+	const stored = readStorage(THEME_STORAGE_KEY);
+	return THEMES.includes(stored as Theme) ? (stored as Theme) : 'system';
 }
 
 export const theme = {
@@ -33,11 +31,7 @@ export const theme = {
 	},
 	set(next: Theme) {
 		value = next;
-		try {
-			localStorage.setItem(THEME_STORAGE_KEY, next);
-		} catch {
-			// Storage may be denied; the choice still applies for this page.
-		}
+		writeStorage(THEME_STORAGE_KEY, next);
 		apply();
 	},
 	init(): () => void {
