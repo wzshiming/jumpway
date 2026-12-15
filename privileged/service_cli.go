@@ -31,19 +31,19 @@ func Main(args []string) int {
 			*user, err = invokingUser()
 		}
 		if err == nil {
-			err = install(*user)
+			err = installHere(*user)
 		}
 	case "remove":
-		err = remove()
+		err = removeHere()
 	case "status":
-		err = status()
+		err = logStatus()
 	case "run":
 		fs := flag.NewFlagSet(Command+" run", flag.ContinueOnError)
 		user := fs.String("user", "", "the user the service starts helpers for")
 		if err := fs.Parse(rest); err != nil {
 			return 2
 		}
-		err = run(*user)
+		err = runBroker(*user)
 	default:
 		usage(os.Stderr)
 		return 2

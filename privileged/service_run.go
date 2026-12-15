@@ -99,8 +99,9 @@ func (p *program) Stop(service.Service) error {
 	return nil
 }
 
-// run serves the broker for user until the OS service stops, or, run from a terminal, an interrupt.
-func run(user string) error {
+// runBroker serves the broker for user, in this process, until the OS service stops, or, run from a terminal, an
+// interrupt.
+func runBroker(user string) error {
 	if user == "" {
 		return errors.New("no user to start helpers for")
 	}

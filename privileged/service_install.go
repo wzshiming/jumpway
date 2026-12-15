@@ -94,8 +94,9 @@ func serviceConfig(exe, user string) *service.Config {
 	}
 }
 
-// install copies this executable to where the service runs it from and (re)installs and starts the service for user.
-func install(user string) error {
+// installHere copies this executable to where the service runs it from and (re)installs and starts the service for
+// user, in this process, which must have administrator privileges: Install asks for them.
+func installHere(user string) error {
 	if user == "" {
 		return errors.New("no user to start helpers for")
 	}
@@ -145,8 +146,8 @@ func install(user string) error {
 	return nil
 }
 
-// installWait bounds how long install waits for the service it started to answer, so that the status shown next is
-// the one the service settles in.
+// installWait bounds how long installHere waits for the service it started to answer, so that the status shown next
+// is the one the service settles in.
 const installWait = 5 * time.Second
 
 // waitAnswers reports whether the service answers on socket within d.
@@ -174,8 +175,9 @@ func answers(socket string) bool {
 	return true
 }
 
-// remove stops and removes the service and its copy of the executable.
-func remove() error {
+// removeHere stops and removes the service and its copy of the executable, in this process, which must have
+// administrator privileges: Remove asks for them.
+func removeHere() error {
 	exe, err := installedExecutable()
 	if err != nil {
 		return err
@@ -222,8 +224,8 @@ func Status() State {
 	return State{Supported: true, Elevated: elevate.IsElevated(), Installed: IsInstalled(), Listening: answers(socket), Socket: socket}
 }
 
-// status logs whether the service is installed and answers.
-func status() error {
+// logStatus logs whether the service is installed and answers, for `jumpway privileged-service status`.
+func logStatus() error {
 	st := Status()
 	if !st.Supported {
 		_, err := socketPath()
