@@ -3,6 +3,8 @@ package keepalive
 import (
 	"strings"
 	"testing"
+
+	"github.com/wzshiming/jumpway/watchdog"
 )
 
 func TestSystemdDropIn(t *testing.T) {
@@ -10,5 +12,16 @@ func TestSystemdDropIn(t *testing.T) {
 		if !strings.Contains(systemdDropIn, line) {
 			t.Errorf("drop-in lacks %q:\n%s", line, systemdDropIn)
 		}
+	}
+}
+
+// systemd must wait longer than package watchdog takes to end a process whose checks fail, so that the watchdog's
+// panic, whose report names what hung, comes first.
+func TestSystemdWatchdogOutlastsTheWatchdog(t *testing.T) {
+	// After the last check that passed told systemd that the process is alive, the watchdog checks Failures more
+	// times, Interval apart, and the last check fails after Timeout at most.
+	ends := watchdog.Interval*watchdog.Failures + watchdog.Timeout
+	if systemdWatchdog <= ends {
+		t.Fatalf("systemd watchdog %v, want longer than the %v the watchdog takes to end a hung process", systemdWatchdog, ends)
 	}
 }

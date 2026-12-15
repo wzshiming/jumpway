@@ -23,5 +23,6 @@ var systemdDropIn = "# Written by JumpWay: restart the service after it fails or
 	"WatchdogSec=" + strconv.Itoa(int(systemdWatchdog/time.Second)) + "\n" +
 	"NotifyAccess=main\n"
 
-// systemdWatchdog is how long systemd waits to be told that the service is alive.
+// systemdWatchdog is how long systemd waits to be told that the service is alive. It must be longer than package
+// watchdog takes to end a process whose checks fail; TestSystemdWatchdogOutlastsTheWatchdog checks it.
 const systemdWatchdog = 5 * time.Minute
