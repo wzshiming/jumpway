@@ -32,7 +32,7 @@ func TestOpenUsesCachePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l.country == nil || l.asn == nil {
-		t.Fatal("lookups missing")
+		t.Fatal("readers missing")
 	}
 	if _, err := (Settings{}).open(); err == nil {
 		t.Fatal("open without a cache path succeeded")
@@ -62,8 +62,8 @@ func TestRecordModels(t *testing.T) {
 		{src: fakeSource{err: fmt.Errorf("%w: ip", iplocation.ErrNotFound)}},
 		{src: fakeSource{err: errors.New("download failed")}, err: true},
 	} {
-		country, cerr := lookupCountry(tc.src)(addr)
-		asn, org, aerr := lookupASN(tc.src)(addr)
+		country, cerr := countryReader(tc.src)(addr)
+		asn, org, aerr := asnReader(tc.src)(addr)
 		if country != tc.country || asn != tc.asn || org != tc.org || (cerr != nil) != tc.err || (aerr != nil) != tc.err {
 			t.Errorf("%#v: country %q asn %d org %q errors %v %v", tc.src.v, country, asn, org, cerr, aerr)
 		}

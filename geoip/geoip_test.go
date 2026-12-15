@@ -21,12 +21,12 @@ type fakeDB struct {
 
 func (f *fakeDB) resolver() *Resolver {
 	r := NewResolver()
-	r.set(Settings{CountrySource: "fake"}, f.lookups())
+	r.set(Settings{CountrySource: "fake"}, f.readers())
 	return r
 }
 
-func (f *fakeDB) lookups() *lookups {
-	return &lookups{
+func (f *fakeDB) readers() *readers {
+	return &readers{
 		country: func(addr netip.Addr) (string, error) {
 			if f.block != nil {
 				<-f.block
@@ -194,7 +194,7 @@ func TestEvict(t *testing.T) {
 		addr := netip.AddrFrom4([4]byte{8, byte(i >> 16), byte(i >> 8), byte(i)})
 		r.cache[addr] = entry{status: StatusFound, expires: now.Add(time.Hour)}
 	}
-	r.resolve(r.lookups, netip.MustParseAddr("9.9.9.9"))
+	r.resolve(r.readers, netip.MustParseAddr("9.9.9.9"))
 	if n := len(r.cache); n >= cacheSize {
 		t.Fatalf("cache holds %d answers after eviction", n)
 	}
@@ -232,24 +232,24 @@ func TestConfigure(t *testing.T) {
 	if got := r.Settings(); got != settings {
 		t.Fatalf("Settings() = %+v", got)
 	}
-	l := r.lookups
+	l := r.readers
 	// New databases drop the old answers.
 	if len(r.cache) != 0 {
 		t.Fatalf("cache kept %d answers", len(r.cache))
 	}
 	// The same settings keep the databases.
-	if err := r.Configure(settings); err != nil || r.lookups != l {
+	if err := r.Configure(settings); err != nil || r.readers != l {
 		t.Fatalf("Configure with the same settings replaced the databases (err %v)", err)
 	}
 	// An answer from replaced databases is not cached.
-	r.resolve(f.lookups(), addr)
+	r.resolve(f.readers(), addr)
 	if len(r.cache) != 0 {
 		t.Fatal("answer of replaced databases was cached")
 	}
 	if err := r.Configure(Settings{CountrySource: "nope", CachePath: cache}); err == nil {
 		t.Fatal("unknown source accepted")
 	}
-	if r.lookups != l {
+	if r.readers != l {
 		t.Fatal("failed Configure replaced the databases")
 	}
 }

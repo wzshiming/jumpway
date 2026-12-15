@@ -84,8 +84,8 @@ type DatabaseStatus struct {
 	Error string `json:"error,omitempty"`
 }
 
-// lookups reads one configuration's databases.
-type lookups struct {
+// readers read one configuration's databases: the country one and the AS one.
+type readers struct {
 	country func(netip.Addr) (string, error)
 	asn     func(netip.Addr) (uint32, string, error)
 }
@@ -93,12 +93,12 @@ type lookups struct {
 // Resolver looks addresses up and remembers the answers. It is disabled until
 // Configure enables it.
 type Resolver struct {
-	now        func() time.Time
-	lookupHost func(ctx context.Context, host string) ([]netip.Addr, error)
+	now       func() time.Time
+	queryHost func(ctx context.Context, host string) ([]netip.Addr, error)
 
 	mu       sync.Mutex
 	settings Settings
-	lookups  *lookups
+	readers  *readers
 	cache    map[netip.Addr]entry
 	pending  map[netip.Addr]bool
 	queue    chan netip.Addr
@@ -108,7 +108,7 @@ type Resolver struct {
 	names map[string]nameEntry
 	// byAddr lists the names in names that resolved to each address.
 	byAddr      map[netip.Addr][]string
-	lookupAddr  func(ctx context.Context, addr netip.Addr) ([]string, error)
+	queryAddr   func(ctx context.Context, addr netip.Addr) ([]string, error)
 	ptr         map[netip.Addr]ptrEntry
 	ptrPending  map[netip.Addr]bool
 	proxyHosts  map[string]bool
@@ -128,13 +128,13 @@ type entry struct {
 func NewResolver() *Resolver {
 	return &Resolver{
 		now:         time.Now,
-		lookupHost:  lookupHost,
+		queryHost:   systemQueryHost,
 		names:       make(map[string]nameEntry),
 		namePending: make(map[string]bool),
 		nameSem:     make(chan struct{}, nameWorkers),
 		settings:    Settings{Disabled: true},
 		db:          DatabaseStatus{State: StateDisabled},
-		lookupAddr:  lookupAddr,
+		queryAddr:   systemQueryAddr,
 		byAddr:      make(map[netip.Addr][]string),
 		ptr:         make(map[netip.Addr]ptrEntry),
 		ptrPending:  make(map[netip.Addr]bool),
@@ -161,7 +161,7 @@ func (r *Resolver) Configure(s Settings) error {
 	if sameDBs {
 		return nil
 	}
-	var l *lookups
+	var l *readers
 	if !s.Disabled {
 		var err error
 		l, err = s.open()
@@ -180,11 +180,11 @@ func (r *Resolver) Settings() Settings {
 	return r.settings
 }
 
-func (r *Resolver) set(s Settings, l *lookups) {
+func (r *Resolver) set(s Settings, l *readers) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.settings = s
-	r.lookups = l
+	r.readers = l
 	r.db = DatabaseStatus{State: StateIdle}
 	if l == nil {
 		r.db.State = StateDisabled
@@ -201,7 +201,7 @@ func (r *Resolver) Lookup(addr netip.Addr) (Info, Status) {
 	addr = addr.Unmap()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lookups == nil {
+	if r.readers == nil {
 		return Info{}, StatusDisabled
 	}
 	if !Public(addr) {
@@ -229,7 +229,7 @@ func (r *Resolver) Lookup(addr netip.Addr) (Info, Status) {
 func (r *Resolver) Resolve(ctx context.Context, addr netip.Addr) (Info, error) {
 	addr = addr.Unmap()
 	r.mu.Lock()
-	l := r.lookups
+	l := r.readers
 	e, ok := r.cache[addr]
 	r.mu.Unlock()
 	if l == nil {
@@ -267,7 +267,7 @@ func (r *Resolver) Country(ctx context.Context, addr netip.Addr) (string, error)
 func (r *Resolver) work() {
 	for addr := range r.queue {
 		r.mu.Lock()
-		l := r.lookups
+		l := r.readers
 		queued := r.pending[addr]
 		r.mu.Unlock()
 		if l != nil && queued {
@@ -286,9 +286,9 @@ func (r *Resolver) Database() DatabaseStatus {
 // resolve reads both databases of l and caches the answer, unless l has been replaced meanwhile.
 // When only one database can be read, the answer holds what the other one knows, and it is
 // asked again sooner.
-func (r *Resolver) resolve(l *lookups, addr netip.Addr) (Info, error) {
+func (r *Resolver) resolve(l *readers, addr netip.Addr) (Info, error) {
 	r.mu.Lock()
-	if r.lookups == l && r.db.State != StateReady {
+	if r.readers == l && r.db.State != StateReady {
 		r.db = DatabaseStatus{State: StateLoading}
 	}
 	r.mu.Unlock()
@@ -309,7 +309,7 @@ func (r *Resolver) resolve(l *lookups, addr netip.Addr) (Info, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lookups != l {
+	if r.readers != l {
 		return info, err
 	}
 	if err != nil {

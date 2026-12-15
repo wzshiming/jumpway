@@ -51,7 +51,7 @@ func (f *fakeDNS) reverse(ctx context.Context, addr netip.Addr) ([]string, error
 	return names, nil
 }
 
-func (f *fakeDNS) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+func (f *fakeDNS) forward(ctx context.Context, host string) ([]netip.Addr, error) {
 	if f.block != nil {
 		select {
 		case <-f.block:
@@ -78,8 +78,8 @@ func (f *fakeDNS) count(host string) int {
 func namesResolver(t *testing.T, dns *fakeDNS) *Resolver {
 	t.Helper()
 	r := (&fakeDB{}).resolver()
-	r.lookupHost = dns.lookup
-	r.lookupAddr = dns.reverse
+	r.queryHost = dns.forward
+	r.queryAddr = dns.reverse
 	r.settings.ResolveNames = true
 	return r
 }
@@ -136,13 +136,13 @@ func TestLookupHostDisabled(t *testing.T) {
 	waitHost(t, r, "example.com", StatusFound)
 
 	// Turning resolution off keeps the databases and forgets the names.
-	l := r.lookups
+	l := r.readers
 	settings := r.Settings()
 	settings.ResolveNames = false
 	if err := r.Configure(settings); err != nil {
 		t.Fatal(err)
 	}
-	if r.lookups != l {
+	if r.readers != l {
 		t.Fatal("toggling name resolution replaced the databases")
 	}
 	if _, status := r.LookupHost("example.com"); status != StatusDisabled {

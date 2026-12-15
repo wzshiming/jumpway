@@ -63,11 +63,13 @@ type ptrEntry struct {
 	expires time.Time
 }
 
-func lookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
+// systemQueryHost resolves host with the system resolver.
+func systemQueryHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
-func lookupAddr(ctx context.Context, addr netip.Addr) ([]string, error) {
+// systemQueryAddr looks addr up in reverse DNS with the system resolver.
+func systemQueryAddr(ctx context.Context, addr netip.Addr) ([]string, error) {
 	return net.DefaultResolver.LookupAddr(ctx, addr.String())
 }
 
@@ -84,7 +86,7 @@ func (r *Resolver) SetProxyHosts(hosts []string) {
 
 // mayResolve reports whether host may be resolved now. Call with r.mu held.
 func (r *Resolver) mayResolve(host string) bool {
-	if r.lookups == nil {
+	if r.readers == nil {
 		return false
 	}
 	return r.settings.ResolveNames || r.settings.ResolveProxyHosts && r.proxyHosts[host]
@@ -131,12 +133,12 @@ func (r *Resolver) ResolveHost(ctx context.Context, host string) ([]netip.Addr, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
 	defer cancel()
-	return r.lookupHost(ctx, host)
+	return r.queryHost(ctx, host)
 }
 
 func (r *Resolver) resolveHost(gen uint64, host string) {
 	ctx, cancel := context.WithTimeout(context.Background(), nameTimeout)
-	addrs, err := r.lookupHost(ctx, host)
+	addrs, err := r.queryHost(ctx, host)
 	cancel()
 	for i, addr := range addrs {
 		addrs[i] = addr.Unmap()
@@ -198,7 +200,7 @@ func (r *Resolver) LookupNames(addr netip.Addr) ([]string, Status) {
 	addr = addr.Unmap()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.lookups == nil || !r.settings.ResolveNames || !namable(addr) {
+	if r.readers == nil || !r.settings.ResolveNames || !namable(addr) {
 		return nil, StatusDisabled
 	}
 	var names []string
@@ -228,7 +230,7 @@ func (r *Resolver) LookupNames(addr netip.Addr) ([]string, Status) {
 
 func (r *Resolver) resolveAddr(gen uint64, addr netip.Addr) {
 	ctx, cancel := context.WithTimeout(context.Background(), nameTimeout)
-	found, err := r.lookupAddr(ctx, addr)
+	found, err := r.queryAddr(ctx, addr)
 	cancel()
 	var names []string
 	for _, name := range found {

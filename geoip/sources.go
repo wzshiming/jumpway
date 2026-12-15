@@ -48,7 +48,7 @@ func sourceNames(match func(string) bool) []string {
 }
 
 // open makes private copies of the selected sources, cached under CachePath.
-func (s Settings) open() (*lookups, error) {
+func (s Settings) open() (*readers, error) {
 	s = s.Normalize()
 	if err := s.Validate(); err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func (s Settings) open() (*lookups, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &lookups{country: lookupCountry(country), asn: lookupASN(asn)}, nil
+	return &readers{country: countryReader(country), asn: asnReader(asn)}, nil
 }
 
 // record holds the fields geoip reads from any of the iplocation models,
@@ -83,8 +83,8 @@ type record struct {
 	Name           string `json:"name"`
 }
 
-// lookup returns a zero record without an error when the database has no record of addr.
-func lookup(src source.Source, addr netip.Addr) (record, error) {
+// readRecord returns a zero record without an error when the database has no record of addr.
+func readRecord(src source.Source, addr netip.Addr) (record, error) {
 	var rec record
 	v, err := src.Lookup(addr)
 	if err != nil {
@@ -100,16 +100,16 @@ func lookup(src source.Source, addr netip.Addr) (record, error) {
 	return rec, json.Unmarshal(data, &rec)
 }
 
-func lookupCountry(src source.Source) func(netip.Addr) (string, error) {
+func countryReader(src source.Source) func(netip.Addr) (string, error) {
 	return func(addr netip.Addr) (string, error) {
-		rec, err := lookup(src, addr)
+		rec, err := readRecord(src, addr)
 		return normalizeCountry(rec.CountryCode), err
 	}
 }
 
-func lookupASN(src source.Source) func(netip.Addr) (uint32, string, error) {
+func asnReader(src source.Source) func(netip.Addr) (uint32, string, error) {
 	return func(addr netip.Addr) (uint32, string, error) {
-		rec, err := lookup(src, addr)
+		rec, err := readRecord(src, addr)
 		if err != nil {
 			return 0, "", err
 		}
