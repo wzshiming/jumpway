@@ -398,6 +398,3 @@ func (proxy *ttConnectProxy) targets() []string {
 	defer proxy.mu.Unlock()
 	return slices.Clone(proxy.seen)
 }
-
-// tunDialer is capturedDialer by the name the tests of udp.go know it.
-type tunDialer = capturedDialer

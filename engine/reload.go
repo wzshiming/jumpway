@@ -20,9 +20,9 @@ import (
 // firstEventTimeout bounds how long reload waits for new rules to report their first listen result.
 const firstEventTimeout = 2 * time.Second
 
-// exit is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
+// rulePolicy is the outbound policy of one rule in a reload: the no-proxy list, its matcher, the first-hop base dialer, the
 // destinations a TUN captures, how direct UDP leaves while a capture runs, and whether the rule serves the TUN or the TPROXY entry.
-type exit struct {
+type rulePolicy struct {
 	noProxy []string
 	matcher hostmatcher.Matcher
 	base    permuteproxy.Network
@@ -65,7 +65,7 @@ func (e *Engine) reload() error {
 	e.mu.Lock()
 	e.noProxy = noProxy
 	e.mu.Unlock()
-	policy := exit{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
+	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
@@ -76,13 +76,14 @@ func (e *Engine) reload() error {
 		noProxy:         noProxy,
 		udp:             conf.UDP,
 		dns:             conf.DNS,
+		dnsRule:         policy.dnsRule,
 		ip:              conf.IP,
 		captureRule:     capture.rule,
-		captureMode:     capture.mode,
-		captureSettings: captureSettings(capture.mode, conf),
+		captureMode:     capture.kind.mode,
+		captureSettings: captureSettings(capture.kind.mode, conf),
 	}.enabled()
 	if capture.rule != "" {
-		e.updateCapture(fingerprints, capture.rule, capture.label, policy.plan)
+		e.updateCapture(fingerprints, capture.rule, capture.kind.name, policy.plan)
 	}
 	e.stopStaleRules(fingerprints)
 	e.tunRoutes.store(capture.routes)
@@ -109,15 +110,15 @@ func (e *Engine) loadValidConfig() (*config.Config, error) {
 	return conf, nil
 }
 
-// reloadCapture is the capture a reload selected: the rule serving it, its mode and log label, and, for a TUN, the
-// routes it captures.
+// reloadCapture is the capture a reload selected: the rule serving it, its kind and, for a TUN, the routes it captures.
 type reloadCapture struct {
-	rule, mode, label string
-	routes            netset.Prefixes
+	rule   string
+	kind   captureKind
+	routes netset.Prefixes
 }
 
 // capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
-func (e *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
+func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
 		policy.plan = tunPlan(policy.noProxy, conf.TUN)
@@ -126,18 +127,18 @@ func (e *Engine) capturePolicy(policy *exit, conf *config.Config, tunRule, tprox
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
 		policy.routes = e.tunRoutes.load
 		policy.base = bypassBase(policy.routes)
-		return reloadCapture{rule: tunRule, mode: config.CaptureTUN, label: "TUN", routes: routes}
+		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
 		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY)
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
-		return reloadCapture{rule: tproxyRule, mode: config.CaptureTPROXY, label: "TPROXY"}
+		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
 	}
 	return reloadCapture{}
 }
 
 // startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
 // capture, and returns the first listen errors they report within firstEventTimeout.
-func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, fingerprints map[string]string, policy exit, tunRule, tproxyRule string) []error {
+func (e *Engine) startNewRules(enabled []config.Rule, states []*Rule, fingerprints map[string]string, policy rulePolicy, tunRule, tproxyRule string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
@@ -145,10 +146,10 @@ func (e *Engine) startNewRules(enabled []config.Rule, states []*ruleState, finge
 		if _, ok := e.runtimes[rule.Name]; ok {
 			continue
 		}
-		rulePolicy := policy
-		rulePolicy.tun = rule.Name == tunRule
-		rulePolicy.tproxy = rule.Name == tproxyRule
-		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], rulePolicy)
+		forRule := policy
+		forRule.tun = rule.Name == tunRule
+		forRule.tproxy = rule.Name == tproxyRule
+		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], forRule)
 	}
 	return collectFirstErrors(enabled, firsts, timer.C)
 }
@@ -167,11 +168,6 @@ func (e *Engine) collectReloadFailures(failures []error) error {
 	return errors.Join(failures...)
 }
 
-// configError marks a reload that applied nothing because the stored config failed to load or validate.
-type configError struct{ error }
-
-func (c configError) Unwrap() error { return c.error }
-
 // failReload records a config error and tells the observer while the previous rules keep running.
 func (e *Engine) failReload(err error) error {
 	log.Error(err, i18n.ReloadConfig())
@@ -182,7 +178,7 @@ func (e *Engine) failReload(err error) error {
 		err = errors.Join(err, refreshErr)
 	}
 	e.updateStatus()
-	return configError{err}
+	return err
 }
 
 // ruleInputs are the config settings a reload fingerprints its rules with, see enabled.
@@ -191,26 +187,14 @@ type ruleInputs struct {
 	noProxy []string
 	udp     config.UDP
 	dns     config.DNS
+	// dnsRule is the rule dns.rule names, if any.
+	dnsRule *config.Rule
 	ip      config.IP
 	// captureRule, unless empty, is the rule serving the TUN or TPROXY entry, of captureMode "tun" or "tproxy", and
 	// captureSettings the settings of that capture it cannot change while it runs.
 	captureRule     string
 	captureMode     string
 	captureSettings string
-}
-
-// enabledRules is ruleInputs.enabled with the inputs as separate arguments, kept for the tests that call it.
-func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
-	return ruleInputs{
-		rules:           rules,
-		noProxy:         noProxy,
-		udp:             udp,
-		dns:             dns,
-		ip:              ip,
-		captureRule:     captureRule,
-		captureMode:     captureMode,
-		captureSettings: captureSettings,
-	}.enabled()
 }
 
 // enabled drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy list and the udp options
@@ -226,10 +210,8 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	udpJSON, _ := json.Marshal(in.udp)
 	// The DNS queries go through the way of the rule dns.rule names, which changes with it.
 	var dnsForward *config.Forward
-	for _, rule := range in.rules {
-		if in.dns.Rule != "" && rule.Name == in.dns.Rule {
-			dnsForward = &rule.Forward
-		}
+	if in.dnsRule != nil {
+		dnsForward = &in.dnsRule.Forward
 	}
 	dnsJSON, _ := json.Marshal(struct {
 		DNS        config.DNS
@@ -266,7 +248,7 @@ func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 	var stopped []*ruleRuntime
 	for name, runtime := range e.runtimes {
 		e.mu.Lock()
-		running := runtime.state.running
+		running := runtime.state.Running
 		e.mu.Unlock()
 		if fingerprint, ok := fingerprints[name]; ok && fingerprint == runtime.fingerprint && running {
 			continue
@@ -281,14 +263,14 @@ func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 }
 
 // syncRuleStates publishes the state of every enabled rule, reusing the state of runtimes that survived.
-func (e *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*ruleState {
-	rules := make([]*ruleState, 0, len(enabled))
+func (e *Engine) syncRuleStates(enabled []config.Rule, tunRule string, addresses []netip.Prefix) []*Rule {
+	rules := make([]*Rule, 0, len(enabled))
 	for _, rule := range enabled {
 		if runtime, ok := e.runtimes[rule.Name]; ok {
 			rules = append(rules, runtime.state)
 			continue
 		}
-		rules = append(rules, newRuleState(rule))
+		rules = append(rules, newRule(rule))
 	}
 	e.metrics.Sync(enabled, tunRule, addresses)
 	e.mu.Lock()
