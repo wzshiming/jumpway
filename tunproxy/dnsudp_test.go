@@ -32,11 +32,8 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 		{name: "truncated", truncate: true, listen: true},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
-			packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
-			if err != nil {
-				test.Fatal(err)
-			}
-			test.Cleanup(func() { packet.Close() })
+			// UDP and TCP on one port: the TCP side answers the query asked again in full.
+			packet, stream := testutil.ListenUDPAndTCP(test)
 			var datagrams atomic.Int32
 			go func() {
 				buf := make([]byte, 4096)
@@ -55,12 +52,6 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 				}
 			}()
 			address := packet.LocalAddr().String()
-			// The same port over TCP answers in full.
-			stream, err := net.Listen("tcp4", address)
-			if err != nil {
-				test.Fatal(err)
-			}
-			test.Cleanup(func() { stream.Close() })
 			tcpServer := &ttDNSServer{reply: reply}
 			go func() {
 				for {
