@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/permuteproxy"
 	"golang.org/x/crypto/ssh"
 )
@@ -220,6 +223,14 @@ func TestRetryDialerReturnsPermanentErrorsAtOnce(t *testing.T) {
 		{"prohibited", refusal(ssh.Prohibited), 1},
 		{"unknown_channel_type", refusal(ssh.UnknownChannelType), 1},
 		{"resource_shortage", refusal(ssh.ResourceShortage), 4},
+		{"connection_refused", &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, 1},
+		{"host_unreachable", &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}, 1},
+		{"network_unreachable", &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}, 1},
+		{"icmp_unreachable", fmt.Errorf("hop: %w", netflow.Unreachable(netflow.HostUnreachable)), 1},
+		{"no_such_host", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "example.invalid", IsNotFound: true}}, 1},
+		{"timeout", &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}, 1},
+		{"dns_temporary", &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "server misbehaving", Name: "example.com", IsTemporary: true}}, 4},
+		{"reset", &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}, 4},
 	} {
 		calls := 0
 		var attempts []int
@@ -230,7 +241,7 @@ func TestRetryDialerReturnsPermanentErrorsAtOnce(t *testing.T) {
 			attempts = append(attempts, attempt)
 		})
 		conn, err := dialer.DialContext(context.Background(), "tcp", "[2001::1]:443")
-		if conn != nil || !errors.Is(err, errors.Unwrap(scenario.err)) {
+		if conn != nil || !errors.Is(err, scenario.err) {
 			t.Fatalf("%s: DialContext = (%v, %v), want %v", scenario.name, conn, err, scenario.err)
 		}
 		if calls != scenario.calls || len(attempts) != calls {
