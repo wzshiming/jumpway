@@ -1,5 +1,30 @@
 import { isAborted } from './api';
 
+// One request of a kind at a time: starting another aborts the one before, whose outcome is then stale.
+export class LatestRequest {
+	#controller: AbortController | null = null;
+
+	start() {
+		this.#controller?.abort();
+		const own = new AbortController();
+		this.#controller = own;
+		return {
+			signal: own.signal,
+			// Whether no request has started or been aborted since this one.
+			current: () => this.#controller === own,
+			// Ends this request, if it is still the latest.
+			finish: () => {
+				if (this.#controller === own) this.#controller = null;
+			}
+		};
+	}
+
+	abort() {
+		this.#controller?.abort();
+		this.#controller = null;
+	}
+}
+
 export interface Loader<T> {
 	// A request is in flight.
 	readonly loading: boolean;
@@ -23,7 +48,7 @@ export function createLoader<T>(
 	let loading = $state(false);
 	let error = $state.raw<unknown>(null);
 	let value = $state.raw<T | undefined>(undefined);
-	let controller: AbortController | null = null;
+	const latest = new LatestRequest();
 
 	return {
 		get loading() {
@@ -36,31 +61,28 @@ export function createLoader<T>(
 			return value;
 		},
 		load() {
-			controller?.abort();
-			const own = new AbortController();
-			controller = own;
+			const request = latest.start();
 			loading = true;
 			error = null;
-			run(own.signal)
+			run(request.signal)
 				.then(
 					(result) => {
-						if (controller !== own) return;
+						if (!request.current()) return;
 						value = result;
 						onLoad?.(result);
 					},
 					(reason: unknown) => {
-						if (controller === own && !isAborted(reason)) error = reason;
+						if (request.current() && !isAborted(reason)) error = reason;
 					}
 				)
 				.finally(() => {
-					if (controller !== own) return;
-					controller = null;
+					if (!request.current()) return;
+					request.finish();
 					loading = false;
 				});
 		},
 		abort() {
-			controller?.abort();
-			controller = null;
+			latest.abort();
 			loading = false;
 		}
 	};
