@@ -14,9 +14,9 @@ export type Subject =
 
 export const INSPECT_ID = 'inspect';
 // A hover waits this long before opening a card, so moving across a list does not flash cards.
-export const INSPECT_HOVER_DELAY_MS = 250;
+const INSPECT_HOVER_DELAY_MS = 250;
 // And this long before closing it, so the pointer can move from the trigger into the card.
-export const INSPECT_LEAVE_DELAY_MS = 200;
+const INSPECT_LEAVE_DELAY_MS = 200;
 
 let subject = $state.raw<Subject | null>(null);
 let anchor = $state.raw<HTMLElement | null>(null);

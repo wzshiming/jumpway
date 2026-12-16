@@ -33,7 +33,7 @@ type captureKind struct {
 	// selected is the Engine field that holds the rule the entry runs from.
 	selected func(*Engine) *string
 	// setState records on state what the capture runs on, the TUN's interface or the TPROXY backend; "" once it stopped.
-	setState func(state *ruleState, on string)
+	setState func(state *Rule, on string)
 	// rules are the rules and sets plan has the capture decide its flows by.
 	rules func(plan capturePlan) ([]rule.Rule, rule.Sets)
 }
@@ -47,7 +47,7 @@ var tunKind = captureKind{
 	deniedMessage: i18n.TUNDenied,
 	failed:        i18n.TUNFailed,
 	selected:      func(e *Engine) *string { return &e.tunRule },
-	setState:      func(state *ruleState, on string) { state.tun = on },
+	setState:      func(state *Rule, on string) { state.Tun = on },
 	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.rules, plan.sets },
 }
 
@@ -60,7 +60,7 @@ var tproxyKind = captureKind{
 	deniedMessage: i18n.TPROXYDenied,
 	failed:        i18n.TPROXYFailed,
 	selected:      func(e *Engine) *string { return &e.tproxyRule },
-	setState:      func(state *ruleState, on string) { state.tproxy = on },
+	setState:      func(state *Rule, on string) { state.TProxy = on },
 	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.tproxy.Rules, plan.tproxy.Sets },
 }
 
@@ -86,10 +86,7 @@ func (e *Engine) selectCapture(kind captureKind, name string) {
 	// reload tells the observer, which may take proxyMu again.
 	e.proxyMu.Unlock()
 	log.Info(kind.label(), "rule", name)
-	conf, err := e.store.Load()
-	if err == nil {
-		err = config.Validate(conf)
-	}
+	conf, err := e.loadValidConfig()
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
 		_ = e.failReload(err)
@@ -135,7 +132,7 @@ func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 		return "", ""
 	}
 	if !slices.ContainsFunc(rules, func(rule config.Rule) bool {
-		return rule.Name == capture.Rule && !rule.Disabled && newRuleState(rule).tunCapable()
+		return rule.Name == capture.Rule && !rule.Disabled && newRule(rule).TUNCapable()
 	}) {
 		if previous == capture.Rule {
 			log.Info(kind.name+" rule removed", "rule", capture.Rule)
@@ -152,11 +149,11 @@ func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRu
 // captureRun is what startRule serves a capture entry of its rule with.
 type captureRun struct {
 	rule  config.Rule
-	state *ruleState
+	state *Rule
 	// dialer and listen carry the captured TCP and UDP flows through the rule.
 	dialer bridge.Dialer
 	listen netflow.PacketListener
-	policy exit
+	policy rulePolicy
 	// live has the capture take the plans of the reloads to come.
 	live *liveCapture
 }

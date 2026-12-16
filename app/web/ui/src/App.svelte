@@ -6,6 +6,7 @@
 	import InspectHost from './lib/components/inspect/InspectHost.svelte';
 	import Brand from './lib/components/shell/Brand.svelte';
 	import MobileDrawer from './lib/components/shell/MobileDrawer.svelte';
+	import MovedNotice from './lib/components/shell/MovedNotice.svelte';
 	import Sidebar from './lib/components/shell/Sidebar.svelte';
 	import Banner from './lib/components/ui/Banner.svelte';
 	import Button from './lib/components/ui/Button.svelte';
@@ -127,30 +128,7 @@
 	>
 		<div class="mx-auto w-full max-w-[1200px]">
 			{#if notice}
-				<Banner
-					kind="warning"
-					title={t(
-						notice.kind === 'moved'
-							? 'movedTo'
-							: notice.kind === 'maybe'
-								? 'saveUncertain'
-								: notice.kind === 'unconfirmed'
-									? 'movedUnconfirmed'
-									: 'movedUnknown'
-					)}
-					message={notice.kind === 'maybe'
-						? t('movedMaybe')
-						: notice.kind === 'unconfirmed'
-							? t('recoveryHint')
-							: null}
-				>
-					{#if notice.link}
-						{#if notice.kind === 'unconfirmed'}
-							<span class="text-fg-muted">{t('movedUnconfirmedAt')}</span>
-						{/if}
-						<a href={notice.link.href} class="btn btn-secondary font-mono">{notice.link.address}</a>
-					{/if}
-				</Banner>
+				<MovedNotice {notice} />
 			{/if}
 			{#if unreachable && (!notice || notice.kind === 'maybe')}
 				<Banner kind="error" title={t('unreachable')} message={t('recoveryHint')}>

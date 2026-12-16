@@ -4,7 +4,7 @@ import type { ObservedReport, ProcessReport } from './types';
 
 // A scan reads every process's sockets, so it runs less often than the statistics.
 export const PROCESSES_INTERVAL_MS = 2_000;
-export const PROCESSES_MAX_INTERVAL_MS = 16_000;
+const PROCESSES_MAX_INTERVAL_MS = 16_000;
 
 export const processes = createPoller<ProcessReport>({
 	load: (signal) => processesApi.get(signal),

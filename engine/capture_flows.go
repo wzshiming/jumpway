@@ -17,7 +17,7 @@ import (
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, and counted in its metrics; direct tells the DNS servers queried from this machine with directDialer.
 // The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct.
-func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy exit, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
+func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
 	udp, dns := policy.udp, policy.dns
 	dnsDialer, dnsListen, err := e.dnsWay(ctx, rule, policy, directDialer)
 	if err != nil {
@@ -43,7 +43,7 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 // dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks: from this machine
 // with dns.direct, through directDialer and the direct UDP sockets; through the way of dns.rule, built with ctx, its UDP
 // as udp.mode says; or nil for those of rule itself.
-func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
+func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy rulePolicy, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
 	switch {
 	case policy.dns.Direct:
 		return directDialer, policy.directUDP(), nil
@@ -51,16 +51,12 @@ func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy exit, dire
 		return nil, nil, nil
 	}
 	via := *policy.dnsRule
-	metrics := e.metrics.Rule(via.Name)
-	dialer, err := e.buildDialer(ctx, via, metrics, policy)
+	rs := e.metrics.Rule(via.Name)
+	dialer, err := e.buildDialer(ctx, via, rs, policy)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
 	}
-	var account func(context.Context, net.PacketConn) net.PacketConn
-	if metrics != nil {
-		account = metrics.WrapPacketConn
-	}
-	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, account, true), nil
+	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, accountPackets(rs), true), nil
 }
 
 // dnsServers are the servers of dns, which Validate checked.

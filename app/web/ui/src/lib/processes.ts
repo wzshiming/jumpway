@@ -3,7 +3,7 @@ import { fuzzyMatch, type ListSort } from './search';
 import { list, type ProcessEntry, type SocketRoute } from './types';
 
 // In the order a process's sockets are listed.
-export const SOCKET_ROUTES: readonly SocketRoute[] = [
+const SOCKET_ROUTES: readonly SocketRoute[] = [
 	'proxied',
 	'jumpway',
 	'direct',
