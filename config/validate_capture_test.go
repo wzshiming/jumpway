@@ -69,6 +69,17 @@ func TestValidateTPROXY(t *testing.T) {
 		{name: "tproxy_nftables", conf: &Config{TPROXY: TPROXY{Backend: "nftables"}}},
 		{name: "tproxy_default_rules", conf: &Config{TPROXY: TPROXY{Rules: DefaultTPROXYRules}}},
 		{name: "tproxy_windivert", conf: &Config{TPROXY: TPROXY{Backend: "windivert"}}},
+		{name: "compatibility_tailscale_on", conf: &Config{Compatibility: map[string]bool{"tailscale": true}}},
+		{name: "compatibility_tailscale_off", conf: &Config{Compatibility: map[string]bool{"tailscale": false}}},
+		{name: "compatibility_unknown", conf: &Config{Compatibility: map[string]bool{"tailscale": true, "zerotier": false}}, wantError: `compatibility: "zerotier" is unknown, the known ones are [tailscale]`},
+		// The rules name the sets of the plugins as their own, and their own sets take precedence.
+		{name: "tproxy_rule_of_the_set_of_a_plugin", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TPROXY: TPROXY{Rules: append([]string{"tcp->@tailscale"}, DefaultTPROXYRules...)}}},
+		{name: "tproxy_rule_of_the_set_of_a_plugin_off_by_default", conf: &Config{TPROXY: TPROXY{Rules: []string{"tcp->@tailscale"}}}, wantError: `tproxy.rules[0] "tcp->@tailscale" names the set "tailscale", which sets has not`},
+		{name: "tproxy_rule_of_a_set_named_as_that_of_a_plugin", conf: &Config{Compatibility: map[string]bool{"tailscale": false}, TPROXY: TPROXY{Rules: []string{"tcp->@tailscale"}, Sets: map[string][]string{"tailscale": {"100.100.0.0/16"}}}}},
+		// A rule that a rule of a plugin leaves unreached is left out, as the overlay networks a TUN let through before the plugin did.
+		{name: "tun_rule_a_plugin_leaves_unreached", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TUN: TUN{Rules: []string{"pass->100.64.0.0/10,fd7a:115c:a1e0::/48", "tcp", "udp"}}}},
+		{name: "tun_rules_capturing_only_what_a_plugin_lets_through", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TUN: TUN{Rules: []string{"tcp->100.100.0.0/16"}}}, wantError: `tun.rules after the rules of compatibility [tailscale]: no rule captures or rejects any traffic`},
+		{name: "tun_rules_capturing_only_what_a_plugin_off_by_default_lets_through", conf: &Config{TUN: TUN{Rules: []string{"tcp->100.100.0.0/16"}}}},
 		{name: "tproxy_unreachable_rule", conf: &Config{TPROXY: TPROXY{Rules: []string{"udp->53", "capture:udp->53"}}}, wantError: `tproxy.rules: rule 2 "udp->53" is never reached, rule 1 "udp->53" before it matches all of its traffic`},
 		{name: "tproxy_unknown_backend", conf: &Config{TPROXY: TPROXY{Backend: "nft"}}, wantError: `tproxy.backend "nft" is unknown`},
 		{name: "tproxy_bad_rule", conf: &Config{TPROXY: TPROXY{Rules: []string{"tcp", "drop:udp"}}}, wantError: `tproxy.rules[1]: rule "drop:udp": unknown "drop", the head of a rule is the action, capture, pass or reject, then the network, tcp or udp, or the protocol, tls, http, http2, ssh, socks4, socks5, quic, unknown, each optional and in lower case`},

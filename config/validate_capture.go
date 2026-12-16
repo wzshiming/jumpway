@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/netflow/rule"
 )
 
@@ -50,7 +51,7 @@ func (ip IP) disables(family ipFamily) bool {
 }
 
 // validateTUN checks the global tun settings: an address of a family ip keeps, and for the mixed stack one with a peer, is among them.
-func validateTUN(prefix string, tun TUN, ip IP) error {
+func validateTUN(prefix string, tun TUN, ip IP, plugins []plugin.Plugin) error {
 	if strings.TrimSpace(tun.Name) != tun.Name || strings.ContainsAny(tun.Name, "/\\") {
 		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
 	}
@@ -95,15 +96,15 @@ func validateTUN(prefix string, tun TUN, ip IP) error {
 	if tun.Stack == TUNStackMixed && !peered {
 		return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
 	}
-	return validateRules(prefix, tun.Rules, tun.Sets)
+	return validateRules(prefix, tun.Rules, tun.Sets, plugins, plugin.TUNRules(plugins), DefaultTUNRules)
 }
 
 // validateTPROXY checks the global tproxy settings: the backend, the rules as tproxy parses them and the sets they name.
-func validateTPROXY(prefix string, tproxy TPROXY) error {
+func validateTPROXY(prefix string, tproxy TPROXY, plugins []plugin.Plugin) error {
 	if err := checkEnum(prefix+".backend", tproxy.Backend, "", TPROXYBackendPF, TPROXYBackendIPTables, TPROXYBackendNFTables, TPROXYBackendWinDivert); err != nil {
 		return err
 	}
-	return validateRules(prefix, tproxy.Rules, tproxy.Sets)
+	return validateRules(prefix, tproxy.Rules, tproxy.Sets, plugins, plugin.TPROXYRules(plugins), DefaultTPROXYRules)
 }
 
 // noProxyPlaceholder stands for the networks of the set no_proxy while the rules are checked, which the config does not know:
@@ -111,8 +112,9 @@ func validateTPROXY(prefix string, tproxy TPROXY) error {
 var noProxyPlaceholder = netip.MustParsePrefix("100::/64")
 
 // validateRules checks the rules of the TUN or the TPROXY entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
-// sets they name: a rule that does not parse, names a set sets has not, or is never reached, and rules that capture nothing.
-func validateRules(prefix string, rules []string, sets map[string][]string) error {
+// sets they name: a rule that does not parse, names a set neither sets nor one of plugins has, or is never reached, and rules
+// that capture nothing; then the rules the entry takes, pluginRules before rules or else defaults, less those they leave unreached.
+func validateRules(prefix string, rules []string, sets map[string][]string, plugins []plugin.Plugin, pluginRules, defaults []string) error {
 	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}
 	for _, name := range slices.Sorted(maps.Keys(sets)) {
 		if name == NoProxySet {
@@ -132,6 +134,15 @@ func validateRules(prefix string, rules []string, sets map[string][]string) erro
 			resolved[name] = append(resolved[name], network)
 		}
 	}
+	// The sets of the plugins, unless sets has one of the name.
+	for name, list := range plugin.Sets(nil, plugins) {
+		if _, ok := resolved[name]; !ok {
+			for _, entry := range list {
+				network, _ := ParseNetwork(entry)
+				resolved[name] = append(resolved[name], network)
+			}
+		}
+	}
 	if err := resolved.Check(); err != nil {
 		return fmt.Errorf("%s.sets: %w", prefix, err)
 	}
@@ -148,11 +159,34 @@ func validateRules(prefix string, rules []string, sets map[string][]string) erro
 		}
 		parsed = append(parsed, r)
 	}
-	if len(parsed) == 0 {
+	if len(parsed) != 0 {
+		if err := rule.Check(parsed, resolved); err != nil {
+			return fmt.Errorf("%s.rules: %w", prefix, err)
+		}
+	}
+	if len(pluginRules) == 0 {
 		return nil
 	}
-	if err := rule.Check(parsed, resolved); err != nil {
-		return fmt.Errorf("%s.rules: %w", prefix, err)
+	var names []string
+	for _, p := range plugins {
+		names = append(names, p.Name)
+	}
+	taken := make([]rule.Rule, 0, len(pluginRules)+len(parsed))
+	for _, text := range pluginRules {
+		r, err := rule.Parse(text)
+		if err != nil {
+			return fmt.Errorf("%s: the rule %q of compatibility %v: %w", prefix, text, names, err)
+		}
+		taken = append(taken, r)
+	}
+	if len(parsed) == 0 {
+		for _, text := range defaults {
+			r, _ := rule.Parse(text)
+			parsed = append(parsed, r)
+		}
+	}
+	if err := rule.Check(Reachable(append(taken, parsed...), resolved), resolved); err != nil {
+		return fmt.Errorf("%s.rules after the rules of compatibility %v: %w", prefix, names, err)
 	}
 	return nil
 }

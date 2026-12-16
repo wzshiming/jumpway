@@ -172,7 +172,8 @@ func TestE2ETrayTPROXYUDPThroughRule(t *testing.T) {
 	ttE2ETPROXYGate(t)
 	// The runner's own TCP is forwarded on out of the capture; its foreign UDP is dropped.
 	proxy := ttStartE2ESOCKS5(t, bypass.NewDialer(), ttE2EUDPTarget4, ttE2EUDPTarget4Other)
-	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}}
+	// The plugin tailscale has the WireGuard sessions leave out of the way.
+	conf := &config.Config{Rules: []config.Rule{ttTUNRule("e2e", 0)}, Compatibility: ttTailscaleOn}
 	conf.Rules[0].Forward.Way = []bridgeconfig.Node{{LB: []string{"socks5://" + proxy.addr}}}
 	// Registered after the proxy, so the app and its capture stop before the proxy closes.
 	app := ttE2ETPROXYApp(t, conf)

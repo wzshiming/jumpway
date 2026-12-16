@@ -130,6 +130,7 @@ const NAV_LABELS = [
 	'DNS',
 	'TUN',
 	'TPROXY',
+	'Compatibility',
 	'IP location',
 	'Authorization',
 	'Config File'
@@ -212,6 +213,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'DNS',
 		'TUN',
 		'TPROXY',
+		'\u517c\u5bb9',
 		'IP \u5f52\u5c5e\u5730',
 		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'

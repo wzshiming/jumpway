@@ -7,26 +7,31 @@ import (
 
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/tproxy"
 	"github.com/wzshiming/tun"
 )
 
-// ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list of the last reload, as tun.Explain does.
+// ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list and the plugins of the last
+// reload, as tun.Explain does.
 func (e *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
-	return explainTUN(e.lastNoProxy(), settings)
+	noProxy, plugins := e.lastCapture()
+	return explainTUN(noProxy, settings.WithPlugins(plugins))
 }
 
-// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list of the last reload, as tproxy.Explain does.
+// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list and the plugins
+// of the last reload, as tproxy.Explain does.
 func (e *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
-	return explainTPROXY(e.lastNoProxy(), settings)
+	noProxy, plugins := e.lastCapture()
+	return explainTPROXY(noProxy, settings.WithPlugins(plugins))
 }
 
-// lastNoProxy is the no_proxy list the last reload applied; a list of files or URLs is read again only on reload.
-func (e *Engine) lastNoProxy() []string {
+// lastCapture is the no_proxy list and the plugins the last reload applied; a list of files or URLs is read again only on reload.
+func (e *Engine) lastCapture() ([]string, []plugin.Plugin) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.noProxy
+	return e.noProxy, e.plugins
 }
 
 func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {

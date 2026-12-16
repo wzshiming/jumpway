@@ -8,6 +8,7 @@ import { overview } from './zh/overview';
 import { help } from './zh/help';
 import { settings } from './zh/settings';
 import { capture } from './zh/capture';
+import { compatibility } from './zh/compatibility';
 import { ipLocation } from './zh/ipLocation';
 import { processes } from './zh/processes';
 import { inspect } from './zh/inspect';
@@ -22,6 +23,7 @@ export const zh = {
 	...help,
 	...settings,
 	...capture,
+	...compatibility,
 	...ipLocation,
 	...processes,
 	...inspect

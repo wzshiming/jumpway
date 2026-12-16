@@ -212,6 +212,23 @@ export interface RuleStatus {
 	tproxy?: string;
 }
 
+// A compatibility option, which lets the TUN and TPROXY entries coexist with another program such
+// as a VPN, as GET /configs/compatibility lists it.
+export interface CompatibilityOption {
+	name: string;
+	// Whether it is on in a config that does not name it.
+	default: boolean;
+	// Whether the config turns it on.
+	enabled: boolean;
+	// The rules it puts before those of the TUN and the TPROXY entries.
+	tun_rules?: Nullable<string[]>;
+	tproxy_rules?: Nullable<string[]>;
+	// The sets of IPs and CIDRs it adds for the rules to name.
+	sets?: Nullable<Record<string, string[]>>;
+	// Whether it tells the UDP of VPN tunnels apart, for it to leave the capture.
+	tunnel: boolean;
+}
+
 // The privileged service, which keeps the administrator authorization of the TUN and TPROXY entries.
 export interface PrivilegedStatus {
 	// This system has the service.

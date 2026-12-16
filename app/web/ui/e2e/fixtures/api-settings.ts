@@ -6,6 +6,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
 	TPROXY,
@@ -55,6 +56,18 @@ export const defaultsFixture: Defaults = {
 		rules: ['udp->53', 'tcp->53', 'pass->@reserved,@local,@no_proxy', 'tcp', 'udp']
 	}
 };
+
+// The compatibility options JumpWay has, as GET /compatibility lists them: tailscale, off as by default.
+export const compatibilityFixture: CompatibilityOption[] = [
+	{
+		name: 'tailscale',
+		default: false,
+		enabled: false,
+		tun_rules: ['pass->@tailscale'],
+		sets: { tailscale: ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'] },
+		tunnel: true
+	}
+];
 
 // Every field empty: the defaults.
 export const ipLocationFixture: IPLocation = {};

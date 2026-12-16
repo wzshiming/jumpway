@@ -62,14 +62,15 @@ func newDNSHandler(opts Options) *dns.Handler {
 	return handler
 }
 
-// udpListen opens the sockets of the UDP sessions: ListenConfig, with the VPN tunnels split off to TunnelUDP if set,
+// udpListen opens the sockets of the UDP sessions: ListenConfig, with the sessions of the datagrams Tunnel reports
+// split off to TunnelUDP if both are set,
 // or nil without ListenConfig, which dials each destination through Dialer.
 func udpListen(opts Options) netflow.PacketListener {
 	if opts.ListenConfig == nil {
 		return nil
 	}
-	if opts.TunnelUDP != nil {
-		return udp.Split(opts.ListenConfig, opts.TunnelUDP, isTunnelDatagram)
+	if opts.Tunnel != nil && opts.TunnelUDP != nil {
+		return udp.Split(opts.ListenConfig, opts.TunnelUDP, opts.Tunnel)
 	}
 	return opts.ListenConfig
 }

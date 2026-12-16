@@ -1,6 +1,7 @@
 package tunproxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -45,6 +46,42 @@ func TestHandlerServesEachFlowItsWay(test *testing.T) {
 			}
 			if scenario.idles {
 				ttWithin(test, done, "the end of the idle session")
+			}
+		})
+	}
+}
+
+func TestHandlerOpensTheSocketOfATunnelSessionWithTunnelUDP(test *testing.T) {
+	tunnel := []byte("tunnel datagram")
+	isTunnel := func(b []byte, _ net.Addr) bool { return bytes.Equal(b, tunnel) }
+	for _, scenario := range []struct {
+		name   string
+		query  []byte
+		tunnel func([]byte, net.Addr) bool
+		// diverted is whether TunnelUDP opens the socket, rather than ListenConfig.
+		diverted bool
+	}{
+		{name: "a tunnel datagram", query: tunnel, tunnel: isTunnel, diverted: true},
+		{name: "another datagram", query: []byte("plain"), tunnel: isTunnel},
+		{name: "without Tunnel", query: tunnel},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			listened, diverted := make(ttRecordingListenConfig, 1), make(ttRecordingListenConfig, 1)
+			opts := Options{Dialer: ttRecordingDialer(nil), ListenConfig: listened, TunnelUDP: diverted, Tunnel: scenario.tunnel}
+			flow := ttNewFlow("udp", "192.0.2.1:443")
+			flow.query = scenario.query
+			ttServeFlow(test, Handler(opts), flow)
+			want, other := listened, diverted
+			if scenario.diverted {
+				want, other = diverted, listened
+			}
+			if got := ttWithin(test, want, "the listen of the session"); got.network != "udp4" {
+				test.Fatalf("listened %+v, want udp4", got)
+			}
+			select {
+			case got := <-other:
+				test.Fatalf("the other listen config opened %+v too", got)
+			default:
 			}
 		})
 	}

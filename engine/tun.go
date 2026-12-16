@@ -102,7 +102,8 @@ func tunStack(settings config.TUN) tun.Stack {
 }
 
 // tunRules are the rules the TUN decides its flows by, the settings' or JumpWay's default rules, and the sets they name,
-// the set no_proxy that of the IPs and CIDRs of noProxy, see captureRules.
+// the set no_proxy that of the IPs and CIDRs of noProxy, see captureRules. The settings are those config.TUN.WithPlugins
+// makes, for the rules of the enabled plugins to apply.
 func tunRules(noProxy []string, settings config.TUN) ([]rule.Rule, rule.Sets) {
 	return captureRules(noProxy, orDefault(settings.Rules, config.DefaultTUNRules), settings.Sets)
 }

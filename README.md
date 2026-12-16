@@ -14,6 +14,7 @@ A cross-platform proxy GUI client
 - Several rules at once, each on its own port, with port forwarding and remote entry over SSH
 - Multiple proxy protocols on one port ([Any Proxy](https://github.com/wzshiming/anyproxy)): SSH, HTTP, SOCKS4, SOCKS5, Shadowsocks
 - System proxy, TUN and TPROXY entries on macOS, Linux and Windows
+- Compatibility options that let TUN and TPROXY coexist with another VPN, such as Tailscale (`compatibility: {tailscale: true}`)
 - Copy the proxy command to the clipboard for Shell, Cmd and PowerShell
 - Traffic statistics per rule, with Prometheus metrics at `/metrics`
 - IP location of peers and targets ([IP Location](https://github.com/wzshiming/iplocation))

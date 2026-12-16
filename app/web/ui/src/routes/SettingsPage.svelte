@@ -20,6 +20,7 @@
 		type IP,
 		type IPLocation,
 		type NoProxy,
+		type CompatibilityOption,
 		type PrivilegedStatus,
 		type TPROXY,
 		type TUN,
@@ -27,6 +28,7 @@
 	} from '../lib/types';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';
+	import CompatibilitySection from './settings/CompatibilitySection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
@@ -37,7 +39,7 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Nine resources, nine sections, each a form of its own with an address of its own: saving
+	// Ten resources, ten sections, each a form of its own with an address of its own: saving
 	// one never touches another's draft or dirty state. Every section stays mounted while the page
 	// is open, so moving between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms
 	// show the defaults in unset fields and save only what differs.
@@ -50,6 +52,7 @@
 		dns: DNS;
 		tun: TUN;
 		tproxy: TPROXY;
+		compatibility: CompatibilityOption[];
 		defaults: Defaults;
 		ipLocation: IPLocation;
 		sources: GeoSources;
@@ -72,6 +75,7 @@
 			dns,
 			tun,
 			tproxy,
+			compatibility,
 			defaults,
 			ipLocation,
 			sources,
@@ -85,6 +89,7 @@
 			configsApi.getDNS(signal),
 			configsApi.getTUN(signal),
 			configsApi.getTPROXY(signal),
+			configsApi.listCompatibility(signal),
 			configsApi.getDefaults(signal),
 			configsApi.getIPLocation(signal),
 			geoApi.sources(signal),
@@ -99,6 +104,7 @@
 			dns,
 			tun,
 			tproxy,
+			compatibility: list(compatibility),
 			defaults,
 			ipLocation,
 			sources,
@@ -125,6 +131,7 @@
 		dns: t('dnsScope'),
 		tun: t('captureIntro') + ' ' + t('tunScope'),
 		tproxy: t('captureIntro') + ' ' + t('tproxyScope'),
+		compatibility: t('compatibilityIntro'),
 		'ip-location':
 			t('ipLocationHint') +
 			(stored?.sources.cache_dir
@@ -212,6 +219,11 @@
 			family={keptFamily}
 			shown={section === 'tproxy'}
 			bind:dirty={dirtyBy.tproxy}
+		/>
+		<CompatibilitySection
+			stored={stored.compatibility}
+			shown={section === 'compatibility'}
+			bind:dirty={dirtyBy.compatibility}
 		/>
 		<IPLocationSection
 			stored={stored.ipLocation}

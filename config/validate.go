@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/wzshiming/jumpway/plugin"
 )
 
 // Validate checks conf as a whole, returning the first problem found. The messages name the offending field, as
@@ -33,10 +35,14 @@ func Validate(conf *Config) error {
 	if err := validateIP("ip", conf.IP); err != nil {
 		return err
 	}
-	if err := validateTUN("tun", conf.TUN, conf.IP); err != nil {
+	if err := plugin.Check(conf.Compatibility); err != nil {
+		return fmt.Errorf("compatibility: %w", err)
+	}
+	plugins := conf.EnabledPlugins()
+	if err := validateTUN("tun", conf.TUN, conf.IP, plugins); err != nil {
 		return err
 	}
-	if err := validateTPROXY("tproxy", conf.TPROXY); err != nil {
+	if err := validateTPROXY("tproxy", conf.TPROXY, plugins); err != nil {
 		return err
 	}
 	if err := validateCapture("capture", conf.Capture); err != nil {

@@ -29,6 +29,7 @@ export const SETTINGS_SECTIONS = [
 	'dns',
 	'tun',
 	'tproxy',
+	'compatibility',
 	'ip-location',
 	'authorization'
 ] as const;

@@ -11,6 +11,7 @@ import type {
 	IPLocation,
 	NoProxy,
 	ObservedReport,
+	CompatibilityOption,
 	PrivilegedStatus,
 	ProcessReport,
 	RawConfig,
@@ -189,6 +190,11 @@ export const configsApi = {
 			body: tproxy,
 			signal
 		}),
+	listCompatibility: (signal?: AbortSignal) =>
+		request<CompatibilityOption[]>(CONFIGS + '/compatibility', { signal }),
+	// Turns the compatibility options it names on or off; the others keep their setting.
+	updateCompatibility: (switches: Record<string, boolean>, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/compatibility', { method: 'PUT', body: switches, signal }),
 	getRaw: sections.raw.get,
 	updateRaw: sections.raw.update,
 	status: (signal?: AbortSignal) => request<Status>(CONFIGS + '/status', { signal }),

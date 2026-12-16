@@ -9,6 +9,7 @@ import type {
 	IPLocation,
 	NoProxy,
 	ObservedReport,
+	CompatibilityOption,
 	ProcessReport,
 	RawConfig,
 	Rule,
@@ -28,6 +29,7 @@ import {
 	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
+	compatibilityFixture,
 	processesFixture,
 	rawFixture,
 	rulesFixture,
@@ -67,6 +69,7 @@ export interface MockApi {
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	raw: RawConfig;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
@@ -157,6 +160,7 @@ export async function installMockApi(
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
 		tproxy: structuredClone(tproxyFixture),
+		compatibility: structuredClone(compatibilityFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
 		stopOnMove: false,
@@ -303,6 +307,8 @@ export async function installMockApi(
 					return json(api.raw);
 				case '/apis/configs/ip-location':
 					return json(api.ipLocation);
+				case '/apis/configs/compatibility':
+					return json(api.compatibility);
 				case '/apis/geo/sources':
 					return json(geoSourcesFixture);
 				case '/apis/privileged':
@@ -352,6 +358,12 @@ export async function installMockApi(
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/tproxy') {
 			api.tproxy = body as TPROXY;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/compatibility') {
+			const switches = body as Record<string, boolean>;
+			api.compatibility = api.compatibility.map((option) =>
+				option.name in switches ? { ...option, enabled: switches[option.name] } : option
+			);
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;

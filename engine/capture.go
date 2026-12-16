@@ -219,6 +219,8 @@ func captureError(kind captureKind, up bool, err error) error {
 
 // captureRules parses the validated rules of the TUN or the TPROXY entry, skipping any that does not parse, with the sets they
 // name: those of sets, and the set no_proxy of the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
+// A rule that one before it leaves unreached, such as a rule of the entry's own after that of a plugin deciding the same
+// traffic, is left out as well, see config.Reachable.
 func captureRules(noProxy, texts []string, sets map[string][]string) ([]rule.Rule, rule.Sets) {
 	var parsed rule.Sets
 	set := func(name string, prefixes []netip.Prefix) {
@@ -248,7 +250,7 @@ func captureRules(noProxy, texts []string, sets map[string][]string) ([]rule.Rul
 		}
 		rules = append(rules, r)
 	}
-	return rules, parsed
+	return config.Reachable(rules, parsed), parsed
 }
 
 // withoutNoProxy returns rule without the set no_proxy among its destinations and its sources, for want of no_proxy

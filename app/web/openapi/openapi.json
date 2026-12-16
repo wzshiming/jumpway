@@ -155,6 +155,64 @@
     }
    }
   },
+  "/configs/compatibility": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListCompatibility lists the compatibility options, by name, with whether the config turns each on",
+    "description": "ListCompatibility lists the compatibility options, by name, with whether the config turns each on\n\n\n#route:\"GET /compatibility\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CompatibilityOption"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateCompatibility turns the compatibility options it names on or off, by name; an option it does not name keeps",
+    "description": "UpdateCompatibility turns the compatibility options it names on or off, by name; an option it does not name keeps\nits setting, and the config names only those that differ from their default\n\n\n#route:\"PUT /compatibility\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/switches_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/defaults": {
    "get": {
     "tags": [
@@ -1304,6 +1362,57 @@
     },
     "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\n"
    },
+   "CompatibilityOption": {
+    "required": [
+     "name",
+     "default",
+     "enabled",
+     "tunnel"
+    ],
+    "type": "object",
+    "properties": {
+     "default": {
+      "type": "boolean",
+      "description": "Default is whether the option is on in a config whose compatibility does not name it.\n"
+     },
+     "enabled": {
+      "type": "boolean",
+      "description": "Enabled is whether the config turns the option on.\n"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name names the option in the config's compatibility.\n"
+     },
+     "sets": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "Sets are the sets of IPs and CIDRs the option adds to those the rules name.\n"
+     },
+     "tproxy_rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "tun_rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "TUNRules and TPROXYRules come before the rules of the TUN and the TPROXY entries.\n"
+     },
+     "tunnel": {
+      "type": "boolean",
+      "description": "Tunnel is whether the option tells the datagrams of VPN tunnels apart, for their UDP sessions to leave the capture.\n"
+     }
+    },
+    "description": "CompatibilityOption is a compatibility option, a plugin of package plugin, as the Settings page shows it: what it adds\nto the captures, and whether the config turns it on.\n"
+   },
    "Config": {
     "required": [
      "web_ui",
@@ -1320,6 +1429,13 @@
        }
       ],
       "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\nCapture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.\n"
+     },
+     "compatibility": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "description": "Compatibility turns the compatibility options, the plugins of package plugin, on, with true, or off, with false,\nby name: they let the TUN and the TPROXY entries coexist with other programs, such as Tailscale. An option it\ndoes not name keeps its default.\n"
      },
      "dns": {
       "allOf": [
@@ -3468,6 +3584,19 @@
      }
     }
    },
+   "options_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/CompatibilityOption"
+       }
+      }
+     }
+    }
+   },
    "raw_body": {
     "description": "Response code is 200",
     "content": {
@@ -3730,6 +3859,18 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Setting"
+      }
+     }
+    }
+   },
+   "switches_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "boolean"
+       }
       }
      }
     }

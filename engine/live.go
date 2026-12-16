@@ -10,6 +10,7 @@ import (
 
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/netflow/rule"
@@ -63,8 +64,11 @@ func planKey(noProxy, rules []string, sets map[string][]string) string {
 }
 
 // captureSettings are the settings of the capture of mode that it cannot change while it runs: a change restarts it.
+// The rules and the sets the plugins add are in the plan, which the capture takes in place.
 func captureSettings(mode string, conf *config.Config) string {
 	var settings any
+	// The plugins that tell the UDP of VPN tunnels apart, for it to leave the capture, are set when the capture opens.
+	tunnels := plugin.Tunnels(conf.EnabledPlugins())
 	switch mode {
 	case config.CaptureTUN:
 		settings = struct {
@@ -73,9 +77,13 @@ func captureSettings(mode string, conf *config.Config) string {
 			MTU          uint32
 			StrictRoutes bool
 			Stack        tun.Stack
-		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes, tunStack(conf.TUN)}
+			Tunnels      []string
+		}{conf.TUN.Name, conf.TUN.Addresses, conf.TUN.MTU, conf.TUN.StrictRoutes, tunStack(conf.TUN), tunnels}
 	case config.CaptureTPROXY:
-		settings = struct{ Backend string }{conf.TPROXY.Backend}
+		settings = struct {
+			Backend string
+			Tunnels []string
+		}{conf.TPROXY.Backend, tunnels}
 	default:
 		return ""
 	}

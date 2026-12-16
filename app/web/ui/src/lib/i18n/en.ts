@@ -8,6 +8,7 @@ import { overview } from './en/overview';
 import { help } from './en/help';
 import { settings } from './en/settings';
 import { capture } from './en/capture';
+import { compatibility } from './en/compatibility';
 import { ipLocation } from './en/ipLocation';
 import { processes } from './en/processes';
 import { inspect } from './en/inspect';
@@ -22,6 +23,7 @@ export const en = {
 	...help,
 	...settings,
 	...capture,
+	...compatibility,
 	...ipLocation,
 	...processes,
 	...inspect

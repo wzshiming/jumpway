@@ -20,6 +20,7 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/rule"
@@ -253,9 +254,10 @@ func TestSelectTPROXYOpenFailureStopsTheRule(test *testing.T) {
 func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	fake := &ttTPROXY{}
 	conf := &config.Config{
-		NoProxy: config.NoProxy{List: []string{"10.0.0.0/8"}},
-		Rules:   []config.Rule{ttTUNRule("alpha", 0)},
-		UDP:     config.UDP{Mode: config.UDPModeBlock},
+		NoProxy:       config.NoProxy{List: []string{"10.0.0.0/8"}},
+		Rules:         []config.Rule{ttTUNRule("alpha", 0)},
+		UDP:           config.UDP{Mode: config.UDPModeBlock},
+		Compatibility: ttTailscaleOn,
 		TPROXY: config.TPROXY{
 			Backend: config.TPROXYBackendNFTables,
 			Rules:   []string{"tcp->192.168.1.1,@office", "pass->@reserved,@local,@no_proxy", "pass:udp->3478", "tcp", "udp"},
@@ -273,10 +275,10 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	ttStart(test, app)
 	app.selectTPROXY("alpha")
 	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" })
-	// Whatever the rule's UDP mode, the capture's own UDP leaves through the sockets the capture leaves alone.
+	// With the plugin tailscale, whatever the rule's UDP mode, the UDP of VPN tunnels leaves through the sockets the capture leaves alone.
 	select {
 	case opts := <-served:
-		if opts.Flows.TunnelUDP != netflow.PacketListener(&app.tproxyEscape) {
+		if opts.Flows.TunnelUDP != netflow.PacketListener(&app.tproxyEscape) || opts.Flows.Tunnel == nil {
 			test.Fatalf("TPROXY served with TunnelUDP %#v, want the sockets the capture leaves alone", opts.Flows.TunnelUDP)
 		}
 	case <-time.After(ttWait):
@@ -288,6 +290,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 		Sets: rule.Sets{
 			"office":          {netip.MustParsePrefix("172.16.0.1/32"), netip.MustParsePrefix("fd00::/8")},
 			config.NoProxySet: {netip.MustParsePrefix("10.0.0.0/8")},
+			"tailscale":       ttTailscale,
 		},
 	}
 	if got := fake.request(0); !reflect.DeepEqual(got, want) {
@@ -313,7 +316,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	want = tproxy.Config{
 		Backend: config.TPROXYBackendNFTables,
 		Rules:   ttTPROXYRules(test, "udp->53", "tcp->53", "pass->@reserved,@local", "tcp", "udp"),
-		Sets:    rule.Sets{"office": want.Sets["office"]},
+		Sets:    rule.Sets{"office": want.Sets["office"], "tailscale": ttTailscale},
 	}
 	if got := fake.request(1); !reflect.DeepEqual(got, want) {
 		test.Fatalf("reopened TPROXY with %+v, want %+v", got, want)
@@ -324,6 +327,20 @@ func TestTPROXYConfigDropsARuleOfNoProxyAloneWithoutNoProxyNetworks(test *testin
 	got := tproxyConfig(nil, config.TPROXY{Rules: []string{"pass->@no_proxy", "pass->@no_proxy,@local", "pass->@no_proxy:443", "pass:tls->@no_proxy,example.com", "pass<-@no_proxy", "tcp->443<-@no_proxy,10.0.0.0/8", "tcp"}})
 	if want := ttTPROXYRules(test, "pass->@local", "pass:tls->example.com", "tcp->443<-10.0.0.0/8", "tcp"); !reflect.DeepEqual(got.Rules, want) || got.Sets != nil {
 		test.Fatalf("rules %v sets %v, want %v and no sets", got.Rules, got.Sets, want)
+	}
+}
+
+func TestCaptureRulesLeaveOutTheRulesThePluginsLeaveUnreached(test *testing.T) {
+	// A rule of the overlay networks of its own is never reached after the rule of the plugin tailscale once no_proxy
+	// holds no networks.
+	settings := config.TUN{Rules: []string{"pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy", "tcp", "udp"}}.WithPlugins(plugin.Enabled(ttTailscaleOn))
+	rules, _ := tunRules(nil, settings)
+	if want := ttTPROXYRules(test, "pass->@tailscale", "tcp", "udp"); !reflect.DeepEqual(rules, want) {
+		test.Fatalf("rules %v, want %v", rules, want)
+	}
+	rules, _ = tunRules([]string{"192.0.2.0/24"}, settings)
+	if want := ttTPROXYRules(test, append([]string{"pass->@tailscale"}, settings.Rules[1:]...)...); !reflect.DeepEqual(rules, want) {
+		test.Fatalf("rules with no_proxy %v, want %v", rules, want)
 	}
 }
 
@@ -351,6 +368,11 @@ func TestDNSDirectFollowsTheTCPRules(test *testing.T) {
 		}
 	}
 }
+
+// ttTailscale is the set the plugin tailscale adds to the captures, and ttTailscaleOn the plugins of a config that turns it on.
+var ttTailscale = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+
+var ttTailscaleOn = map[string]bool{"tailscale": true}
 
 func ttTPROXYRules(test *testing.T, texts ...string) []rule.Rule {
 	test.Helper()
