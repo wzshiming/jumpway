@@ -1,7 +1,7 @@
 import { changedFields, type Changed } from './changedFields';
+import { readLines } from './fields';
 import { text } from './format';
 import type { MessageKey } from './i18n/en';
-import { readLines } from './settings';
 import { list, type Nullable, type TPROXY, type TUN } from './types';
 
 // The global TUN and TPROXY settings as the Settings page edits them, unset fields filled with their

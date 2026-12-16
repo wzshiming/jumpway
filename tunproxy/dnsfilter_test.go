@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -144,7 +145,7 @@ func TestHandlerDNSAsUDPKeepsBackTheDisabledFamily(test *testing.T) {
 			} else {
 				opts.Dialer = &ttDNSServer{reply: reply}
 			}
-			query, _ := ttDNSMessages(0x6161, dnsmessage.TypeALL)
+			query, _ := testutil.DNSMessages(0x6161, dnsmessage.TypeALL)
 			got := ttAsk(test, Handler(opts), scenario.network, ttClientAddr, query)
 			if types := ttAnswerTypes(test, got); !slices.Equal(types, scenario.want) {
 				test.Fatalf("answers %v, want %v", types, scenario.want)

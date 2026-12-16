@@ -49,13 +49,13 @@ func TestStartTurnsTheSystemProxyOffUnlessLeftAlone(test *testing.T) {
 func TestSnapshotCopiesTheState(test *testing.T) {
 	e := &Engine{
 		webAddress: "127.0.0.1:1098", systemProxyRule: "alpha", tunRule: "beta",
-		rules: []*ruleState{
-			{name: "alpha", listenAddress: "0.0.0.0:1097", http: true},
-			{name: "beta", address: "127.0.0.1:1099", running: true, tun: "utun9"},
+		rules: []*Rule{
+			{Name: "alpha", ListenAddress: "0.0.0.0:1097", HTTP: true},
+			{Name: "beta", Address: "127.0.0.1:1099", Running: true, Tun: "utun9"},
 		},
 	}
 	snapshot := e.Snapshot()
-	e.rules[0].running = true
+	e.rules[0].Running = true
 	want := []Rule{
 		{Name: "alpha", ListenAddress: "0.0.0.0:1097", HTTP: true},
 		{Name: "beta", Address: "127.0.0.1:1099", Running: true, Tun: "utun9"},

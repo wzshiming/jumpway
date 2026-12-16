@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ApiError, errorMessage, privilegedApi } from '../../lib/api';
+	import { errorMessage, privilegedApi } from '../../lib/api';
 	import { busy } from '../../lib/busy.svelte';
 	import Banner from '../../lib/components/ui/Banner.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import StatusChip, { type ChipState } from '../../lib/components/ui/StatusChip.svelte';
 	import { confirm } from '../../lib/confirm';
 	import { t } from '../../lib/i18n.svelte';
-	import { writeFailure, type WriteFailure } from '../../lib/settings';
 	import { toasts } from '../../lib/toast.svelte';
 	import type { PrivilegedStatus } from '../../lib/types';
+	import { runWrite, writeFailure, type WriteFailure } from '../../lib/write';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The privileged service, which keeps the administrator authorization of the TUN and TPROXY
@@ -54,21 +54,23 @@
 		failure = null;
 		saving = true;
 		const wasInstalled = current.installed;
-		try {
-			current = await busy.run(() => privilegedApi.update(keep));
-		} catch (reason) {
-			saving = false;
-			if (reason instanceof ApiError && reason.saved) {
-				// The setting is saved; the service did not follow it.
-				toasts.warning(errorMessage(reason));
-				current = { ...current, keep };
-				void refresh();
-			} else {
-				failure = writeFailure(reason);
-			}
+		let updated = current;
+		const result = await runWrite(async () => {
+			updated = await busy.run(() => privilegedApi.update(keep));
+		});
+		saving = false;
+		if (result.kind === 'failed') {
+			failure = writeFailure(result.reason);
 			return;
 		}
-		saving = false;
+		if (result.kind === 'saved') {
+			// The setting is saved; the service did not follow it.
+			toasts.warning(errorMessage(result.reason));
+			current = { ...current, keep };
+			void refresh();
+			return;
+		}
+		current = updated;
 		keep = current.keep;
 		if (wasInstalled && !current.installed) toasts.success(t('privilegedRemoved'));
 		else if (!wasInstalled && current.installed) toasts.success(t('privilegedInstalled'));

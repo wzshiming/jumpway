@@ -94,7 +94,7 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
 // its chain only when the rule's forward way or the no-proxy list changed.
-func (e *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
+func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) error {
 	rule, ok := conf.DownloadRule()
 	rs := e.metrics.Rule(rule.Name)
 	key := ""
@@ -120,7 +120,7 @@ func (e *Engine) configureGeoDownload(conf *config.Config, policy exit) error {
 // configureGeo points the resolver at the configured databases, cached under the config
 // directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
 // databases; a changed download rule does not reload them either.
-func (e *Engine) configureGeo(conf *config.Config, policy exit) error {
+func (e *Engine) configureGeo(conf *config.Config, policy rulePolicy) error {
 	e.geo.SetProxyHosts(conf.ProxyHosts())
 	settings, err := conf.IPLocation.Settings(e.store.Dir())
 	if err == nil {

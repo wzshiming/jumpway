@@ -30,9 +30,9 @@ func ttRecordSystemProxy(test *testing.T) func() []string {
 func TestSystemProxySelectionReload(test *testing.T) {
 	app := &Engine{
 		systemProxyRule: "alpha",
-		rules: []*ruleState{
-			{name: "alpha", address: "127.0.0.1:1097", http: true},
-			{name: "beta", address: "127.0.0.1:1099", http: true},
+		rules: []*Rule{
+			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+			{Name: "beta", Address: "127.0.0.1:1099", HTTP: true},
 		},
 	}
 	address, changed, removed := app.syncSystemProxySelection()
@@ -42,7 +42,7 @@ func TestSystemProxySelectionReload(test *testing.T) {
 	if _, changed, _ := app.syncSystemProxySelection(); changed {
 		test.Fatal("unchanged address reapplied")
 	}
-	app.rules[0].address = "127.0.0.1:1197"
+	app.rules[0].Address = "127.0.0.1:1197"
 	if address, changed, _ := app.syncSystemProxySelection(); address != "127.0.0.1:1197" || !changed || app.systemProxyRule != "alpha" {
 		test.Fatalf("moved selection = %q, %v", address, changed)
 	}
@@ -51,8 +51,8 @@ func TestSystemProxySelectionReload(test *testing.T) {
 	if address != "" || !changed || removed != "alpha" || app.systemProxyRule != "" || app.Snapshot().SystemProxyRule != "" {
 		test.Fatalf("removed selection = %q, %v, %q", address, changed, removed)
 	}
-	for _, rule := range []*ruleState{{name: "beta", remote: true, http: true}, {name: "beta", target: "127.0.0.1:5432"}, {name: "beta", address: "virtual://x", virtual: true, http: true, running: true}, {name: "beta", address: "127.0.0.1:1081", running: true}} {
-		app.rules, app.systemProxyRule = []*ruleState{rule}, "beta"
+	for _, rule := range []*Rule{{Name: "beta", Remote: true, HTTP: true}, {Name: "beta", Target: "127.0.0.1:5432"}, {Name: "beta", Address: "virtual://x", Virtual: true, HTTP: true, Running: true}, {Name: "beta", Address: "127.0.0.1:1081", Running: true}} {
+		app.rules, app.systemProxyRule = []*Rule{rule}, "beta"
 		if address, _, removed := app.syncSystemProxySelection(); address != "" || removed != "beta" || app.systemProxyRule != "" {
 			test.Fatalf("non-local or non-HTTP proxy %+v remained selected", rule)
 		}
@@ -62,7 +62,7 @@ func TestSystemProxySelectionReload(test *testing.T) {
 func TestStopDisablesSystemProxy(test *testing.T) {
 	recorded := ttRecordSystemProxy(test)
 
-	app := &Engine{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
+	app := &Engine{rules: []*Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}}}
 	app.selectSystemProxy("alpha")
 	if calls := recorded(); !reflect.DeepEqual(calls, []string{"127.0.0.1:1097"}) {
 		test.Fatalf("selection calls = %q", calls)
@@ -116,7 +116,7 @@ func TestStopWaitsForPendingSystemProxy(test *testing.T) {
 		pending.Wait()
 	})
 
-	app := &Engine{rules: []*ruleState{{name: "alpha", address: "127.0.0.1:1097", http: true}}}
+	app := &Engine{rules: []*Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}}}
 	pending.Add(1)
 	go func() {
 		defer pending.Done()

@@ -50,6 +50,14 @@ jobs:
         CGO_ENABLED: "0"
       run: go build ./...
 
+    # The web API routes and spec are generated from the services' doc comments, so a commit that leaves them stale fails here.
+    - name: Verify generated web API
+      if: ${{ !cancelled() && runner.os == 'Linux' }}
+      run: |
+        make -C app/web generate
+        git add --intent-to-add .
+        git diff --exit-code || { echo "::error::run make -C app/web generate and commit the result"; exit 1; }
+
     - name: Build tray e2e
       id: e2e
       if: ${{ !cancelled() }}

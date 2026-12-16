@@ -11,13 +11,14 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
 func TestHandlerAnswersRepeatedDNSQueryFromCache(test *testing.T) {
-	query, reply := ttDNSMessages(0x1234, dnsmessage.TypeA)
+	query, reply := testutil.DNSMessages(0x1234, dnsmessage.TypeA)
 	server := &ttDNSServer{reply: reply}
 	var seen sync.Mutex
 	var replies [][]byte
@@ -59,7 +60,7 @@ func TestHandlerDNSKeepsBackTheDisabledFamily(test *testing.T) {
 		{name: "AAAA without IPv4", opts: Options{NoIPv4: true}, network: "udp", ask: dnsmessage.TypeAAAA, upstream: true},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
-			query, reply := ttDNSMessages(0x5151, scenario.ask)
+			query, reply := testutil.DNSMessages(0x5151, scenario.ask)
 			server := &ttDNSServer{reply: reply}
 			opts := scenario.opts
 			opts.Dialer = server
@@ -162,7 +163,7 @@ func TestDirectFallbackAsksTheAddressedDirectServerAfterTheGlobalOne(test *testi
 }
 
 func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
-	query, reply := ttDNSMessages(0x2468, dnsmessage.TypeA)
+	query, reply := testutil.DNSMessages(0x2468, dnsmessage.TypeA)
 	certificate, roots := ttCertificate(test, "dns.test")
 	for _, scenario := range []struct {
 		name       string

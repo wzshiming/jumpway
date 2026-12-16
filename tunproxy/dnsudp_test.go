@@ -10,12 +10,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
 func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
-	query, reply := ttDNSMessages(0x1357, dnsmessage.TypeA)
+	query, reply := testutil.DNSMessages(0x1357, dnsmessage.TypeA)
 	truncated := bytes.Clone(reply[:12])
 	truncated[2] |= 0x02
 	binary.BigEndian.PutUint16(truncated[6:], 0)

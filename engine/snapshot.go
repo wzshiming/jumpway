@@ -1,6 +1,7 @@
 package engine
 
-// Rule is what a user interface shows of an enabled rule.
+// Rule is what the engine knows of an enabled rule, running or not, and what a user interface shows of it. The
+// engine's own, which a rule's runtime updates, are guarded by Engine.mu; Snapshot hands out copies.
 type Rule struct {
 	Name string
 	// ListenAddress is the configured listen address; Address the bound one, or ListenAddress before the first bind.

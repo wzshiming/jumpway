@@ -13,6 +13,7 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/udp"
@@ -21,7 +22,7 @@ import (
 // newUDPListenConfig opens the sockets of rule's UDP sessions by policy's udp options: through dialer, its TCP
 // dialer, for mode proxy; from policy's base for mode direct or without a way, accounted by account unless nil; or none.
 // captured tells the sessions a TUN or TPROXY entry captures from those of the rule's SOCKS5 listener.
-func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn, captured bool) netflow.PacketListener {
+func newUDPListenConfig(rule config.Rule, policy rulePolicy, dialer bridge.Dialer, account func(context.Context, net.PacketConn) net.PacketConn, captured bool) netflow.PacketListener {
 	options := policy.udp
 	idle := time.Duration(options.Idle) * time.Second
 	switch {
@@ -44,6 +45,14 @@ func newUDPListenConfig(rule config.Rule, policy exit, dialer bridge.Dialer, acc
 	symmetric := options.NAT == config.NATSymmetric ||
 		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted)
 	return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: symmetric, IdleTimeout: idle})}
+}
+
+// accountPackets accounts the UDP sockets of a rule in rs; nil, for a rule that is not running, accounts none.
+func accountPackets(rs *metrics.Rule) func(context.Context, net.PacketConn) net.PacketConn {
+	if rs == nil {
+		return nil
+	}
+	return rs.WrapPacketConn
 }
 
 // noProxyMatchesCaptured reports whether a "*" or IP:port no_proxy entry can match a captured address.

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/flowtest"
 	"github.com/wzshiming/netflow/rule"
@@ -65,7 +66,13 @@ func (c *ttCapture) recorded() []tproxy.Config {
 	return append([]tproxy.Config(nil), c.requests...)
 }
 
-// ttServeTProxy runs ServeTProxy with capture in this process until the test ends, and returns once the capture is up.
+// serveTProxy is StartTProxy until the capture stops, see elevated.Serve. It returns ctx.Err() once ctx ends, and
+// otherwise why the capture stopped, elevated.ErrDenied when the prompt for the privileges was refused.
+func serveTProxy(ctx context.Context, opts TProxyOptions) error {
+	return elevated.Serve(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+}
+
+// ttServeTProxy runs serveTProxy with capture in this process until the test ends, and returns once the capture is up.
 func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netflow.Handler, *[]string) {
 	test.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -74,7 +81,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 	logged := &[]string{}
 	var logMu sync.Mutex
 	go func() {
-		done <- ServeTProxy(ctx, TProxyOptions{
+		done <- serveTProxy(ctx, TProxyOptions{
 			Config: cfg,
 			Run:    capture.run,
 			Up:     func(backend string) { up <- backend },
@@ -88,7 +95,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 	}()
 	test.Cleanup(func() {
 		cancel()
-		ttWithin(test, done, "the return of ServeTProxy")
+		ttWithin(test, done, "the return of serveTProxy")
 	})
 	select {
 	case backend := <-up:
@@ -96,7 +103,7 @@ func ttServeTProxy(test *testing.T, capture *ttCapture, cfg tproxy.Config) (netf
 			test.Fatalf("Up(%q), want tt-pf", backend)
 		}
 	case err := <-done:
-		test.Fatalf("ServeTProxy = %v before the capture was up", err)
+		test.Fatalf("serveTProxy = %v before the capture was up", err)
 	case <-time.After(10 * time.Second):
 		test.Fatal("the capture was not up within 10s")
 	}
@@ -109,7 +116,7 @@ func TestServeTProxyServesFlowsThroughTheHandler(test *testing.T) {
 	test.Run("tcp relayed", func(test *testing.T) {
 		local, far := net.Pipe()
 		defer far.Close()
-		flow := flowtest.NewFlow("tcp", ttTCPEcho(test), client, local)
+		flow := flowtest.NewFlow("tcp", testutil.TCPEcho(test), client, local)
 		served := make(chan struct{})
 		go func() {
 			defer close(served)
@@ -142,7 +149,7 @@ func TestServeTProxyServesFlowsThroughTheHandler(test *testing.T) {
 		}
 	})
 	test.Run("udp relayed", func(test *testing.T) {
-		target := ttUDPEcho(test).AddrPort()
+		target := testutil.UDPEcho(test).AddrPort()
 		session := flowtest.NewSession(client, target)
 		defer session.Close()
 		ctx, cancel := context.WithCancel(context.Background())
@@ -168,10 +175,10 @@ func TestServeTProxyFallsBackToTCPAndSinglePortUDPWithoutUDPRelay(test *testing.
 		}
 		return nil
 	}
-	cfg := tproxy.Config{Rules: ttRules(test, "udp->53", "pass->@reserved", "capture:udp->3478,3479", "tcp->192.0.2.0/24:443", "capture->198.51.100.0/24", "udp")}
+	cfg := tproxy.Config{Rules: testutil.Rules(test, "udp->53", "pass->@reserved", "capture:udp->3478,3479", "tcp->192.0.2.0/24:443", "capture->198.51.100.0/24", "udp")}
 	_, logged := ttServeTProxy(test, capture, cfg)
 	requests := capture.recorded()
-	want := ttRules(test, "udp->53", "pass->@reserved", "tcp->192.0.2.0/24:443", "tcp->198.51.100.0/24")
+	want := testutil.Rules(test, "udp->53", "pass->@reserved", "tcp->192.0.2.0/24:443", "tcp->198.51.100.0/24")
 	if len(requests) != 2 || !reflect.DeepEqual(requests[0], cfg) || !reflect.DeepEqual(requests[1].Rules, want) {
 		test.Fatalf("opened %+v, want with every rule, then with %v", requests, want)
 	}

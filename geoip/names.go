@@ -2,7 +2,6 @@ package geoip
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/netip"
 	"slices"
@@ -26,9 +25,6 @@ const (
 	// maxNames bounds the names kept per address.
 	maxNames = 8
 )
-
-// ErrNamesDisabled is returned by ResolveHost while resolving names is turned off.
-var ErrNamesDisabled = errors.New("geoip: resolving host names is disabled")
 
 // nameCache holds the resolved host names and reverse DNS answers, and the resolutions in flight.
 type nameCache struct {
@@ -148,24 +144,6 @@ func (r *Resolver) LookupHost(host string) ([]netip.Addr, Status) {
 		r.goResolve(func() { r.resolveHost(gen, host) })
 	}
 	return nil, StatusPending
-}
-
-// ResolveHost resolves host on this machine now.
-func (r *Resolver) ResolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
-	host = normalizeHost(host)
-	r.mu.Lock()
-	enabled := r.mayResolve(host)
-	e, ok := r.names[host]
-	r.mu.Unlock()
-	if !enabled {
-		return nil, ErrNamesDisabled
-	}
-	if ok && e.status == StatusFound && r.now().Before(e.expires) {
-		return e.addrs, nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, nameTimeout)
-	defer cancel()
-	return r.queryHost(ctx, host)
 }
 
 // goResolve runs resolve in the background, at most nameWorkers at a time.
