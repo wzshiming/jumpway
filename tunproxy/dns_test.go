@@ -96,7 +96,7 @@ func TestDNSDialSendsTheDirectServersThroughTheDirectDialer(test *testing.T) {
 			return nil, errors.ErrUnsupported
 		}),
 	}
-	got := dnsDial(Options{Dialer: netflow.DialFunc(dial), DNS: options})
+	got := newDNSDialer(Options{Dialer: netflow.DialFunc(dial), DNS: options}).DialContext
 	for _, address := range []string{"192.168.1.1:53", "8.8.8.8:53", "dns.example:53"} {
 		got(context.Background(), "tcp", address)
 	}
