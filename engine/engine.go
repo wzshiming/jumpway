@@ -73,6 +73,12 @@ type Engine struct {
 	wg            sync.WaitGroup
 	workerOnce    sync.Once
 
+	// queue holds the actions do queued that the worker has not taken yet, oldest first, and feeding tells that a
+	// goroutine hands them over; both are guarded by queueMu.
+	queueMu sync.Mutex
+	queue   []func()
+	feeding bool
+
 	proxyMu sync.Mutex
 	stopped bool
 	// delayedStart is the start that StartAfterFailures put off, which Stop cancels; guarded by proxyMu.

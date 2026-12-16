@@ -14,20 +14,43 @@ func (e *Engine) startWorker() {
 // Do runs fn on the actions worker, which serializes every change, without waiting for it.
 func (e *Engine) Do(fn func()) { e.do(fn) }
 
-// do runs fn on a dedicated worker so callers, such as menu callbacks, neither block the UI
-// thread nor overlap with each other.
+// do queues fn for the actions worker without waiting, so callers, such as menu callbacks, neither block the UI
+// thread nor overlap with each other. Actions run in the order do was called: two menu clicks in a row apply in
+// the order they were made.
 func (e *Engine) do(fn func()) {
-	go func() {
-		e.actions <- fn
-	}()
+	e.queueMu.Lock()
+	defer e.queueMu.Unlock()
+	e.queue = append(e.queue, fn)
+	if !e.feeding {
+		e.feeding = true
+		go e.feed()
+	}
 }
 
-// doSync runs fn on the actions worker and waits; never call it from the worker itself.
+// feed hands the queued actions to the worker, oldest first, and ends once the queue is empty.
+func (e *Engine) feed() {
+	for {
+		e.queueMu.Lock()
+		if len(e.queue) == 0 {
+			e.feeding = false
+			e.queueMu.Unlock()
+			return
+		}
+		fn := e.queue[0]
+		e.queue[0] = nil
+		e.queue = e.queue[1:]
+		e.queueMu.Unlock()
+		e.actions <- fn
+	}
+}
+
+// doSync queues fn for the actions worker, behind the actions queued before it, and waits; never call it from the
+// worker itself.
 func (e *Engine) doSync(fn func() error) error {
 	result := make(chan error, 1)
-	e.actions <- func() {
+	e.do(func() {
 		result <- fn()
-	}
+	})
 	return <-result
 }
 
