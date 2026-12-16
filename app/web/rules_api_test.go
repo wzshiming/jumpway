@@ -376,7 +376,7 @@ func TestCreateRulesConcurrent(t *testing.T) {
 			defer workers.Done()
 			<-start
 			body := fmt.Sprintf(`{"name":"rule-%d","forward":{"way":[{"lb":["socks5://h:1080"]}]}}`, index)
-			request := httptest.NewRequest(http.MethodPost, "/apis/configs/rules", strings.NewReader(body))
+			request := newRequest(http.MethodPost, "/apis/configs/rules", strings.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)

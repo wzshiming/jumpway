@@ -40,7 +40,7 @@ func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metri
 }
 
 // NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
-// Prometheus metrics at /metrics and pprof under /debug/pprof/.
+// Prometheus metrics at /metrics and pprof under /debug/pprof/. It refuses requests of other web sites, see guard.
 func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
 	routeDebug(m)
@@ -55,7 +55,13 @@ func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, proce
 	apiHandler := handlers.CombinedLoggingHandler(os.Stdout, apis)
 	m.PathPrefix("/apis/").Handler(http.StripPrefix("/apis", handlers.CompressHandler(http.MaxBytesHandler(apiHandler, 1<<20))))
 	m.PathPrefix("/").Handler(handlers.CompressHandler(cacheControl(http.FileServer(http.FS(staticsFS)))))
-	return handlers.RecoveryHandler()(m)
+	return handlers.RecoveryHandler()(guard(m, func() string {
+		address, err := svc.GetWebUI()
+		if err != nil {
+			return ""
+		}
+		return address.Host
+	}))
 }
 
 // routeDebug serves the pprof profiles under /debug/pprof/.

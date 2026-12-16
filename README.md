@@ -28,6 +28,7 @@ A cross-platform proxy GUI client
 - [x] Headless: `tray: false` in the config runs the rules, the capture entry its config selects and the Web UI without a tray (see [Headless and service](#headless-and-service))
 - [x] Configure the proxy with GUI (Web UI, see below)
     - [x] Configure the multi-level proxy
+    - [x] Refuse other web sites: a cross-origin request that changes something (CSRF), and a request for a host name other than an IP address, `localhost`, this machine's name (also with `.local`) or `web_ui.host` (DNS rebinding)
     - [ ] Support to get SSH proxy configuration from `~/.ssh/config`
 - [x] Multi-level proxy [Bridge](https://github.com/wzshiming/bridge)
     - [x] Each hop is a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI: a proxy over layers joined with `+`, outermost first
