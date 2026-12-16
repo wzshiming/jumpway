@@ -14,7 +14,7 @@ func TestValidateDNS(t *testing.T) {
 		{name: "dns_servers", conf: &Config{DNS: DNS{Servers: []string{"1.1.1.1:53", "udp://[2606:4700::1111]", "tcp://8.8.8.8", "tcp://dns.example", "tls://dns.google", "tls://[2606:4700::1111]:853?sni=one.one.one.one"}}}},
 		{name: "dns_rule", conf: &Config{DNS: DNS{Servers: []string{"tls://dns.google"}, Rule: "p"}, Rules: []Rule{{Name: "p", Disabled: true}}}},
 		{name: "dns_direct", conf: &Config{DNS: DNS{Servers: []string{"8.8.8.8:53"}, Direct: true}}},
-		// The servers keep the same protocol and address: those of udp:// and of host:port are one, those of tcp:// another.
+		// The servers keep the same protocol and address: those of udp:// and of host[:port] are one, those of tcp:// another.
 		{name: "dns_servers_of_another_protocol", conf: &Config{DNS: DNS{Servers: []string{"8.8.8.8:53", "tcp://8.8.8.8"}}}},
 		{name: "dns_tls_server_of_a_name_without_ipv6", conf: &Config{IP: IP{DisableIPv6: true}, DNS: DNS{Servers: []string{"tls://dns.google"}}}},
 		{name: "dns_server_of_the_disabled_family", conf: &Config{IP: IP{DisableIPv6: true}, DNS: DNS{Server: "[2606:4700::1111]:53"}}, wantError: `dns.server "[2606:4700::1111]:53" is an IPv6 address, the family ip.disable_ipv6 leaves out`},
@@ -138,6 +138,11 @@ func TestValidateDNS(t *testing.T) {
 			name:      "dns_servers_repeated_as_udp",
 			conf:      &Config{DNS: DNS{Servers: []string{"8.8.8.8:53", "udp://8.8.8.8"}}},
 			wantError: `dns.servers[1] "udp://8.8.8.8" repeats dns.servers[0]`,
+		},
+		{
+			name:      "dns_servers_repeated_without_the_port",
+			conf:      &Config{DNS: DNS{Servers: []string{"8.8.8.8:53", "8.8.8.8"}}},
+			wantError: `dns.servers[1] "8.8.8.8" repeats dns.servers[0]`,
 		},
 	})
 }

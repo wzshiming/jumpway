@@ -109,7 +109,9 @@ describe('global DNS settings', () => {
 	test('the servers are written as the Go config reads them', () => {
 		for (const server of [
 			'1.1.1.1:53',
+			'1.1.1.1',
 			'[2606:4700::1111]:53',
+			'[2606:4700::1111]',
 			'[::1]:1',
 			'udp://1.1.1.1',
 			'udp://[2606:4700::1111]:5353',
@@ -125,7 +127,7 @@ describe('global DNS settings', () => {
 			expect(isDNSServer(server), server).toBe(true);
 		}
 		for (const server of [
-			'1.1.1.1',
+			'dns.example',
 			'dns.example:53',
 			':53',
 			'[]:53',
@@ -135,7 +137,7 @@ describe('global DNS settings', () => {
 			'1.1.1.1:5x',
 			'::1:53',
 			'2606:4700::1111',
-			'[::1]',
+			'[1.1.1.1]',
 			'udp://dns.example',
 			'quic://1.1.1.1',
 			'https://dns.google/dns-query',

@@ -1551,7 +1551,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
+      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
     "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
@@ -1585,7 +1585,7 @@
       "items": {
        "type": "string"
       },
-      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
+      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
     "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"

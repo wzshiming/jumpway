@@ -89,7 +89,7 @@ export const rules = {
 	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	dnsServersInvalid:
-		'每行写一个服务器，格式为 IP:port、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
+		'每行写一个服务器，格式为 IP[:port]、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
 	dnsServersRepeated: '每个服务器只写一次。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
 	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
