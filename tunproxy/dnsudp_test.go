@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
@@ -98,5 +99,62 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 				test.Fatalf("dialed %q and asked over TCP %d times, want %q", dialed, tcpServer.frames.Load(), want)
 			}
 		})
+	}
+}
+
+func TestHandlerSendsAQueryLostOverUDPAgain(test *testing.T) {
+	query, reply := testutil.DNSMessages(0x2357, dnsmessage.TypeA)
+	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { packet.Close() })
+	var datagrams atomic.Int32
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, from, err := packet.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			// The first datagram is lost on the way, as one over a lossy relay may be.
+			if datagrams.Add(1) == 1 {
+				continue
+			}
+			answer := bytes.Clone(reply)
+			copy(answer, buf[:min(n, 2)])
+			packet.WriteTo(answer, from)
+		}
+	}()
+	// A SERVFAIL to the socket of the queries from elsewhere than the server, while the query awaits its reply, under
+	// any ID the query may have there, is no reply.
+	stray, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { stray.Close() })
+	listen := netflow.ListenPacketFunc(func(_ context.Context, network, address string) (net.PacketConn, error) {
+		socket, err := net.ListenPacket(network, address)
+		if err == nil {
+			time.AfterFunc(200*time.Millisecond, func() {
+				for id := range 16 {
+					forged := bytes.Clone(reply)
+					binary.BigEndian.PutUint16(forged, uint16(id))
+					forged[3] = forged[3]&0xf0 | byte(dnsmessage.RCodeServerFailure)
+					stray.WriteTo(forged, socket.LocalAddr())
+				}
+			})
+		}
+		return socket, err
+	})
+	handler := Handler(Options{DNS: DNS{
+		Servers:      []DNSServer{{Address: packet.LocalAddr().String(), Protocol: DNSOverUDP}},
+		ListenConfig: listen,
+	}})
+	if got := ttAsk(test, handler, "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
+		test.Fatalf("reply %x, want %x", got, reply)
+	}
+	if datagrams.Load() != 2 {
+		test.Fatalf("the server read %d datagrams, want the query lost and then sent again", datagrams.Load())
 	}
 }
