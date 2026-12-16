@@ -22,7 +22,7 @@ export const capture = {
 	dnsServers: 'DNS servers',
 	dnsServersPlaceholder: 'Server the query was sent to, over TCP',
 	dnsServersHelp:
-		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. 8.8.8.8:53 or udp://8.8.8.8 for DNS over UDP (an IP), tcp://host[:port] for DNS over TCP, tls://host[:port] for DNS over TLS (port 853; add ?sni=name to verify the certificate for a name other than the host). Empty asks the server each query was sent to, over TCP.',
+		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. udp://IP[:port] for DNS over UDP (an IP) and tcp://host[:port] for DNS over TCP, both on port 53 by default, and tls://host[:port] for DNS over TLS, on port 853 by default (add ?sni=name to verify the certificate for a name other than the host). A plain IP[:port], such as 8.8.8.8, is DNS over UDP too. Empty asks the server each query was sent to, over TCP.',
 	dnsVia: 'Ask through',
 	dnsViaHelp:
 		"Which way the queries to the DNS servers take. A proxy rule's way carries them even when the rule is stopped, and its traffic counts towards it; queries over UDP follow the UDP mode. Servers on the local network the capture rules let through are always asked directly.",

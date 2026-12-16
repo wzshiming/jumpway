@@ -291,7 +291,7 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await expect(servers).toBeFocused();
 	await expect(servers).toHaveAttribute('aria-invalid', 'true');
 	await expect(form.locator('#dns-servers-error')).toHaveText(
-		'Enter each server on its own line as IP:port, udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.'
+		'Enter each server on its own line as IP[:port], udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.'
 	);
 	await expect(idle).toHaveAttribute('aria-invalid', 'true');
 	await expect(form.locator('#dns-idle-error')).toHaveText(
@@ -417,7 +417,7 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	await expect(zh.getByText('JumpWay 不处理 DNS 查询')).toHaveCount(0);
 	await zh.getByRole('button', { name: '保存并应用' }).click();
 	await expect(zh.locator('#dns-servers-error')).toHaveText(
-		'每行写一个服务器，格式为 IP:port、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
+		'每行写一个服务器，格式为 IP[:port]、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
 	);
 	await zh.getByLabel('DNS 服务器', { exact: true }).fill('');
 	await zh.getByRole('button', { name: '保存并应用' }).click();

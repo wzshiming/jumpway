@@ -15,7 +15,7 @@ import (
 // the way of the rule that carries the entry.
 type DNS struct {
 	// Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]
-	// or host:port for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over
+	// or host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over
 	// TLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a
 	// UDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in
 	// time or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.
@@ -83,7 +83,8 @@ func ParseDNSServer(server string) (DNSServer, error) {
 	}
 	scheme, rest, found := strings.Cut(server, "://")
 	if !found {
-		address, err := dnsAddress(server, "")
+		// A server without a scheme is asked over UDP, as udp:// would ask it.
+		address, err := dnsAddress(server, DefaultDNSPort)
 		if err != nil {
 			return DNSServer{}, err
 		}
