@@ -1,4 +1,4 @@
-# Day-to-day tasks; see ARCHITECTURE.md. The web UI's own targets are in app/web/Makefile.
+# Day-to-day tasks. The web UI's own targets are in app/web/Makefile.
 
 .PHONY: all
 all: vet test build

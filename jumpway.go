@@ -1,5 +1,5 @@
-// Package jumpway names the application. The code lives in the packages below it: see ARCHITECTURE.md for the
-// layout, and cmd/jumpway for the entry point.
+// Package jumpway names the application. The code lives in the packages below it, and the entry point in
+// cmd/jumpway.
 package jumpway
 
 const (
