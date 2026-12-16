@@ -133,10 +133,44 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 			calls.Add(1)
 			return nil, errors.New("boom")
 		}
-		for range 2 {
+		// Tried again at each snapshot, up to processLookupAttempts, and then no more.
+		for snapshot := range processLookupAttempts + 2 {
 			connection := registry.Snapshot().Rules[0].Connections[0]
-			if calls.Load() != 1 || connection.Process != nil {
-				t.Fatalf("failed lookup: calls = %d, connection = %+v", calls.Load(), connection)
+			if want := int32(min(snapshot+1, processLookupAttempts)); calls.Load() != want || connection.Process != nil {
+				t.Fatalf("snapshot %d after failed lookups: calls = %d, want %d; connection = %+v", snapshot, calls.Load(), want, connection)
+			}
+		}
+	})
+	t.Run("error and then owners", func(t *testing.T) {
+		registry := NewRegistry()
+		registry.Sync([]config.Rule{{Name: "local"}}, "", nil)
+		dial(registry.Rule("local"), client)
+		var calls atomic.Int32
+		registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
+			if calls.Add(1) == 1 {
+				return nil, context.DeadlineExceeded
+			}
+			return owners, nil
+		}
+		if connection := registry.Snapshot().Rules[0].Connections[0]; connection.Process != nil {
+			t.Fatalf("timed-out lookup: connection = %+v", connection)
+		}
+		if process := registry.Snapshot().Rules[0].Connections[0].Process; calls.Load() != 2 || !reflect.DeepEqual(process, want) {
+			t.Fatalf("lookup after a timeout: calls = %d, process = %+v, want %+v", calls.Load(), process, want)
+		}
+	})
+	t.Run("unsupported", func(t *testing.T) {
+		registry := NewRegistry()
+		registry.Sync([]config.Rule{{Name: "local"}}, "", nil)
+		dial(registry.Rule("local"), client)
+		var calls atomic.Int32
+		registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
+			calls.Add(1)
+			return nil, sockowner.ErrUnsupported
+		}
+		for range 2 {
+			if connection := registry.Snapshot().Rules[0].Connections[0]; calls.Load() != 1 || connection.Process != nil {
+				t.Fatalf("unsupported lookup: calls = %d, connection = %+v", calls.Load(), connection)
 			}
 		}
 	})

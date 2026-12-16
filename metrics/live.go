@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/netip"
 	"sort"
@@ -13,6 +14,10 @@ import (
 // processLookupTimeout bounds the socket owner lookup a snapshot waits for.
 const processLookupTimeout = 2 * time.Second
 
+// processLookupAttempts is how many failed lookups a connection waits through for its process, one per snapshot, before
+// it goes without: a lookup that timed out or failed now may well work at the next snapshot.
+const processLookupAttempts = 3
+
 // liveConn is an open connection or UDP session of a rule, listed in snapshots until it closes.
 type liveConn struct {
 	id   uint64
@@ -23,6 +28,8 @@ type liveConn struct {
 	// clientNetwork is the transport the client reached this machine over: tcp or udp.
 	clientNetwork string
 	pending       sockowner.Socket
+	// failedLookups counts the lookups of pending that failed.
+	failedLookups int
 	process       sockowner.Process
 	target        string
 	host          string
@@ -70,11 +77,16 @@ func (r *Registry) resolveProcesses() {
 	}
 	defer r.resolving.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), processLookupTimeout)
-	owners, _ := lookup(ctx)
+	owners, err := lookup(ctx)
 	cancel()
 	r.mu.Lock()
 	for _, entry := range pending {
-		if process, ok := sockowner.Owner(owners, entry.pending); ok {
+		if err != nil {
+			// A platform that cannot tell the owners never will; any other failure is tried again at a later snapshot.
+			if entry.failedLookups++; entry.failedLookups < processLookupAttempts && !errors.Is(err, sockowner.ErrUnsupported) {
+				continue
+			}
+		} else if process, ok := sockowner.Owner(owners, entry.pending); ok {
 			entry.process = process
 		}
 		entry.pending = sockowner.Socket{}
