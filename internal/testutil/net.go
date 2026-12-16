@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -56,44 +57,45 @@ func TCPEcho(t testing.TB) netip.AddrPort {
 // tries fresh ports until both binds succeed. Both close when t ends.
 func ListenUDPAndTCP(t testing.TB) (net.PacketConn, net.Listener) {
 	t.Helper()
-	var last error
-	for range 20 {
-		packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		stream, err := net.Listen("tcp4", packet.LocalAddr().String())
-		if err != nil {
-			packet.Close()
-			last = err
-			continue
-		}
-		t.Cleanup(func() {
-			stream.Close()
-			packet.Close()
-		})
-		return packet, stream
+	packet, stream, err := listenUDPAndTCP()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("no loopback port free over both UDP and TCP: %v", last)
-	return nil, nil
+	t.Cleanup(func() {
+		stream.Close()
+		packet.Close()
+	})
+	return packet, stream
 }
 
 // ReservePort returns a loopback address whose port was free over TCP and UDP a moment ago.
 func ReservePort(t testing.TB) string {
 	t.Helper()
-	for range 10 {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := listener.Addr().String()
-		packet, err := net.ListenPacket("udp", address)
-		listener.Close()
-		if err == nil {
-			packet.Close()
-			return address
-		}
+	packet, stream, err := listenUDPAndTCP()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("no port free over both TCP and UDP")
-	return ""
+	stream.Close()
+	packet.Close()
+	return packet.LocalAddr().String()
+}
+
+// listenUDPAndTCP binds UDP to a free loopback port, then TCP to the same port, trying fresh ports until both
+// succeed. It starts from UDP: Windows gives out free TCP ports in sequence, so retries that start from TCP walk
+// through neighbouring ports and can all find them taken over UDP.
+func listenUDPAndTCP() (net.PacketConn, net.Listener, error) {
+	var last error
+	for range 20 {
+		packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, nil, err
+		}
+		stream, err := net.Listen("tcp4", packet.LocalAddr().String())
+		if err == nil {
+			return packet, stream, nil
+		}
+		packet.Close()
+		last = err
+	}
+	return nil, nil, fmt.Errorf("no loopback port free over both UDP and TCP: %w", last)
 }

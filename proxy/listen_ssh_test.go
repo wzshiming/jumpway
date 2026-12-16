@@ -16,6 +16,7 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/sshproxy"
 	_ "github.com/wzshiming/sshd/directtcp"
@@ -178,7 +179,7 @@ func TestNewListenConfigSSHRemoteBind(t *testing.T) {
 func TestNewListenConfigSSHOverLayers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	uri := "ssh+tls://user:pass@" + reservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
+	uri := "ssh+tls://user:pass@" + testutil.ReservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
 	server, err := permuteproxy.NewServer(uri)
 	if err != nil {
 		t.Fatal(err)
