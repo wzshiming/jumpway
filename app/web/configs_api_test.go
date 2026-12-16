@@ -170,7 +170,7 @@ func TestUpdateConfigBodyTooLarge(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	body := `{"web_ui":{"port":1098}}`
 	body += strings.Repeat(" ", (2<<20)-len(body))
-	request := httptest.NewRequest(http.MethodPut, "/apis/configs", strings.NewReader(body))
+	request := newRequest(http.MethodPut, "/apis/configs", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)

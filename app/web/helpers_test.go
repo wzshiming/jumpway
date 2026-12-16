@@ -50,6 +50,16 @@ func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *f
 	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), metricsHandler), fake, store, source
 }
 
+// webUIHost is the Host the tests' requests carry: the web UI's own, as a browser that opened it sends.
+const webUIHost = "127.0.0.1:1088"
+
+// newRequest is httptest.NewRequest for the web UI's own host; httptest's example.com is refused, see guard.
+func newRequest(method, target string, body io.Reader) *http.Request {
+	request := httptest.NewRequest(method, target, body)
+	request.Host = webUIHost
+	return request
+}
+
 func requestAPI(t *testing.T, handler http.Handler, method, target, body string, wantStatus int) *httptest.ResponseRecorder {
 	t.Helper()
 	return requestEncoded(t, handler, method, target, body, "", wantStatus)
@@ -57,7 +67,7 @@ func requestAPI(t *testing.T, handler http.Handler, method, target, body string,
 
 func requestEncoded(t *testing.T, handler http.Handler, method, target, body, acceptEncoding string, wantStatus int) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(method, target, strings.NewReader(body))
+	request := newRequest(method, target, strings.NewReader(body))
 	if method == http.MethodPut || method == http.MethodPost {
 		request.Header.Set("Content-Type", "application/json")
 	}

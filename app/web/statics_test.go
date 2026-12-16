@@ -183,7 +183,7 @@ func TestStaticsRangeError(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			responses := map[string]*httptest.ResponseRecorder{}
 			for _, encoding := range []string{"", "gzip"} {
-				request := httptest.NewRequest(http.MethodGet, target, nil)
+				request := newRequest(http.MethodGet, target, nil)
 				request.Header.Set("Range", "bytes=999999999-")
 				if encoding != "" {
 					request.Header.Set("Accept-Encoding", encoding)
