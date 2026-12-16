@@ -17,7 +17,7 @@ var layers = [][]string{
 	{"app"},
 	{"engine"},
 	{"proxy", "tunproxy", "metrics", "geoip", "config", "privileged", "daemon", "keepalive", "watchdog"},
-	{"log", "i18n", "sockowner", "icon", ""},
+	{"log", "i18n", "sockowner", "icon", "internal", ""},
 }
 
 func layerOf(t *testing.T, path string) int {
