@@ -245,6 +245,9 @@ func TestNewChainDialerFailsOverToTheLeastUsedURL(t *testing.T) {
 	}
 }
 
+// TestNewChainDialerSSHHopSurvivesRejectedDial and TestSSHHopSurvivesRejectedDial are near duplicates, both kept: an
+// open SSH tunnel must survive a dial the server rejects, whether the hop is built by NewChainDialer or by
+// chain.Default without its NO_PROXY shunt.
 func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -260,6 +263,61 @@ func TestNewChainDialerSSHHopSurvivesRejectedDial(t *testing.T) {
 	defer server.Close()
 	proxyURL := server.ProxyURL()
 	dialer, err := NewChainDialer(ctx, chain.Local, []config.Node{{LB: []string{proxyURL}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := dialer.DialContext(ctx, "tcp", echo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	roundTrip := func(message string) {
+		t.Helper()
+		if err := first.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			guard := time.AfterFunc(2*time.Second, func() { first.Close() })
+			defer guard.Stop()
+		}
+		if _, err := io.WriteString(first, message); err != nil {
+			t.Fatalf("first SSH tunnel write %q: %v", message, err)
+		}
+		reply := make([]byte, len(message))
+		if _, err := io.ReadFull(first, reply); err != nil {
+			t.Fatalf("first SSH tunnel read %q: %v", message, err)
+		}
+		if string(reply) != message {
+			t.Fatalf("first SSH tunnel echoed %q, want %q", reply, message)
+		}
+	}
+	roundTrip("before rejected dial\n")
+	rejected, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:1")
+	if rejected != nil {
+		rejected.Close()
+		t.Fatal("rejected dial returned a connection")
+	}
+	var channelError *ssh.OpenChannelError
+	if !errors.As(err, &channelError) {
+		t.Fatalf("rejected dial error = %v, want *ssh.OpenChannelError", err)
+	}
+	roundTrip("after rejected dial\n")
+}
+
+func TestSSHHopSurvivesRejectedDial(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	echo := startTCPEcho(t)
+	server, err := sshproxy.NewSimpleServer("ssh://u:p@127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Context = ctx
+	if err := server.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	// Mirrors a port-forward rule: one chain per hop URL, no NO_PROXY shunt.
+	forwardChain := *chain.Default
+	forwardChain.DialerFunc = nil
+	dialer, err := forwardChain.BridgeChainWithConfig(ctx, chain.Local, config.Node{LB: []string{server.ProxyURL()}})
 	if err != nil {
 		t.Fatal(err)
 	}
