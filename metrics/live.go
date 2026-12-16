@@ -61,10 +61,12 @@ func (r *Registry) resolveProcesses() {
 	r.mu.RLock()
 	lookup := r.lookup
 	var pending []*liveConn
+	var sockets []sockowner.Socket
 	if lookup != nil {
 		for _, entry := range r.live {
 			if entry.pending.Addr.IsValid() {
 				pending = append(pending, entry)
+				sockets = append(sockets, entry.pending)
 			}
 		}
 	}
@@ -77,7 +79,7 @@ func (r *Registry) resolveProcesses() {
 	}
 	defer r.resolving.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), processLookupTimeout)
-	owners, err := lookup(ctx)
+	owners, err := lookup(ctx, sockets)
 	cancel()
 	r.mu.Lock()
 	for _, entry := range pending {

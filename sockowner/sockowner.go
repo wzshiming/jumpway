@@ -1,6 +1,7 @@
 package sockowner
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 )
@@ -24,20 +25,44 @@ type Socket struct {
 // Owner returns the owner of socket in owners, as Owners returns them; an unconnected UDP socket
 // is known by the wildcard address it is bound to.
 func Owner(owners map[Socket]Process, socket Socket) (Process, bool) {
-	if process, ok := owners[socket]; ok {
-		return process, true
+	return find(owners, socket)
+}
+
+// find returns the value of socket in m, keyed by local socket as Owners keys its owners, as Owner does.
+func find[V any](m map[Socket]V, socket Socket) (V, bool) {
+	if v, ok := m[socket]; ok {
+		return v, true
 	}
 	if socket.Network != "udp" {
-		return Process{}, false
+		var zero V
+		return zero, false
 	}
 	port := socket.Addr.Port()
 	if socket.Addr.Addr().Is4() {
-		if process, ok := owners[Socket{"udp", netip.AddrPortFrom(netip.IPv4Unspecified(), port)}]; ok {
-			return process, true
+		if v, ok := m[Socket{"udp", netip.AddrPortFrom(netip.IPv4Unspecified(), port)}]; ok {
+			return v, true
 		}
 	}
-	process, ok := owners[Socket{"udp", netip.AddrPortFrom(netip.IPv6Unspecified(), port)}]
-	return process, ok
+	v, ok := m[Socket{"udp", netip.AddrPortFrom(netip.IPv6Unspecified(), port)}]
+	return v, ok
+}
+
+// Lookup returns the owners of sockets, keyed by the sockets as given, as Owner finds each in Owners; a socket left
+// out has no owner the caller can see. It costs less than Owners where the platform allows: Linux looks only for
+// the given sockets, and stops once it has found them all.
+func Lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
+	return lookup(ctx, sockets)
+}
+
+// pick returns the owners of sockets in owners, as Lookup does.
+func pick(owners map[Socket]Process, sockets []Socket) map[Socket]Process {
+	picked := make(map[Socket]Process, len(sockets))
+	for _, socket := range sockets {
+		if process, ok := Owner(owners, socket); ok {
+			picked[socket] = process
+		}
+	}
+	return picked
 }
 
 // socket is one TCP or UDP socket seen from the local host; remote is invalid for an unconnected one.

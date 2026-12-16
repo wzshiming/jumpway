@@ -1,0 +1,77 @@
+name: Benchmarks
+
+# Compares the benchmarks of a pull request with its base on every OS: the *_bench_test.go files of the pull request
+# run against both, interleaved to even out the runner's noise, and benchstat reports the difference in the job's
+# summary and log. A benchmark that does not compile against the base, as one of an API the pull request adds,
+# shows for the pull request alone.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: benchmarks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: head
+
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.base.sha }}
+        path: base
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: head/go.mod
+        cache-dependency-path: head/go.sum
+
+    - name: Benchmark
+      shell: bash
+      env:
+        EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
+      run: |
+        touch "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/head.txt"
+        packages=$(cd head && find . -name '*_bench_test.go' -not -path './app/web/ui/*' -exec dirname {} \; | sort -u)
+        if [ -z "$packages" ]; then
+          echo "No *_bench_test.go files." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        for package in $packages; do
+          if [ -d "base/$package" ]; then cp head/"$package"/*_bench_test.go "base/$package/"; fi
+        done
+        for side in base head; do
+          for package in $packages; do
+            (cd "$side" && go test -c -o "$RUNNER_TEMP/$side-$(echo "$package" | tr ./ __).test$EXE" "$package") ||
+              echo "::warning::the benchmarks of $package do not build against $side"
+          done
+        done
+        for round in 1 2 3 4 5 6; do
+          for side in base head; do
+            for package in $packages; do
+              test="$RUNNER_TEMP/$side-$(echo "$package" | tr ./ __).test$EXE"
+              [ -f "$test" ] || continue
+              (cd "$side/$package" && "$test" -test.run '^$' -test.bench . -test.benchmem -test.count 1) >> "$RUNNER_TEMP/$side.txt" ||
+                echo "::warning::the benchmarks of $package failed on $side"
+            done
+          done
+        done
+        {
+          echo '```'
+          (cd head && go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce base="$RUNNER_TEMP/base.txt" head="$RUNNER_TEMP/head.txt")
+          echo '```'
+        } | tee -a "$GITHUB_STEP_SUMMARY"

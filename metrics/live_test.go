@@ -16,7 +16,7 @@ import (
 
 func TestLiveClients(t *testing.T) {
 	registry := NewRegistry()
-	registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
+	registry.lookup = func(context.Context, []sockowner.Socket) (map[sockowner.Socket]sockowner.Process, error) {
 		t.Error("LiveClients resolved processes")
 		return nil, nil
 	}

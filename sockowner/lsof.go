@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"io"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -73,4 +74,22 @@ func parseLsof(reader io.Reader) []lsofSocket {
 		}
 	}
 	return sockets
+}
+
+// lsofSelectors are the lsof -i selectors of the ports of sockets, such as -iTCP:443,8080 and -iUDP:53.
+func lsofSelectors(sockets []Socket) []string {
+	ports := map[string][]string{}
+	for _, socket := range sockets {
+		port := strconv.Itoa(int(socket.Addr.Port()))
+		if network := strings.ToUpper(socket.Network); !slices.Contains(ports[network], port) {
+			ports[network] = append(ports[network], port)
+		}
+	}
+	var selectors []string
+	for _, network := range []string{"TCP", "UDP"} {
+		if len(ports[network]) != 0 {
+			selectors = append(selectors, "-i"+network+":"+strings.Join(ports[network], ","))
+		}
+	}
+	return selectors
 }
