@@ -23,7 +23,7 @@ require (
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
-	github.com/wzshiming/netflow v0.0.0-20261216112243-e18de0038716
+	github.com/wzshiming/netflow v0.0.0-20261216120308-82b890c0aedd
 	github.com/wzshiming/netflow/netset v0.0.0-20261215140056-bbbfe9f1d8b6
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
