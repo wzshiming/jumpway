@@ -131,7 +131,7 @@ func (e *Engine) updateCapture(fingerprints map[string]string, captureRule, labe
 		return
 	}
 	e.mu.Lock()
-	running := runtime.state.running
+	running := runtime.state.Running
 	e.mu.Unlock()
 	if !running {
 		return

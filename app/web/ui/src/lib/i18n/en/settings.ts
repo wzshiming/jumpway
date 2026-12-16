@@ -1,0 +1,48 @@
+// Settings: sections, Web UI, No proxy, config file and authorization.
+export const settings = {
+	webUI: 'Web UI address',
+	'settingsSection.webUI': 'Web UI',
+	'settingsSection.ip': 'IP',
+	'settingsSection.noProxy': 'No proxy',
+	'settingsSection.udp': 'UDP',
+	'settingsSection.dns': 'DNS',
+	'settingsSection.tun': 'TUN',
+	'settingsSection.tproxy': 'TPROXY',
+	'settingsSection.ipLocation': 'IP location',
+	'settingsSection.authorization': 'Authorization',
+	noProxyIntro:
+		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
+	ipIntro:
+		'Which IP families JumpWay uses for the traffic TUN and TPROXY capture. UDP, DNS, TUN and TPROXY follow it: keeping one family leaves the other out of what they capture and resolve.',
+	ipFamilyFollows: 'Only {family} is used here, following the {link}.',
+	ipFamilyFollowsLink: 'IP settings',
+	captureIntro:
+		'Turn on TUN or TPROXY from the tray menu to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.',
+	webUIHint: 'Address of this page and the REST API. Only local addresses make sense here.',
+	noProxy: 'No proxy',
+	hostsCIDRs: 'Hosts / CIDRs',
+	fromEnv: 'From environment variables',
+	fromFiles: 'From files or URLs',
+	listHint: 'Hosts, domains, or CIDRs that bypass the proxy, one per line.',
+	envHint: 'One environment variable name per line; each holds a comma-separated bypass list.',
+	filesHint: 'One file path or URL per line; each source lists one bypass entry per line.',
+	yamlSource: 'Configuration YAML',
+	authorizationIntro:
+		'Unless JumpWay runs with administrator privileges, the TUN and TPROXY entries need them for their helpers. JumpWay asks for them once per run, and installs the privileged service, which starts the helpers without asking, across restarts of JumpWay and of the machine.',
+	privilegedService: 'Privileged service',
+	privilegedKeep: 'Keep the privileged service installed',
+	privilegedKeepHint:
+		'On, JumpWay installs the service the first time it is authorized, and the TUN and TPROXY entries then open without the prompt. Off uninstalls it, and JumpWay asks once per run. Either may ask for administrator authorization now.',
+	privilegedListening: 'Installed and running',
+	privilegedNotListening: 'Installed, not running',
+	privilegedNotInstalled: 'Not installed',
+	privilegedUnsupported: 'This system has no privileged service.',
+	privilegedElevated:
+		'JumpWay runs with administrator privileges itself, and opens the TUN and TPROXY entries without the service.',
+	privilegedRemoveTitle: 'Uninstall the privileged service?',
+	privilegedRemoveMessage:
+		'The TUN and TPROXY entries will ask for administrator authorization once per run of JumpWay. Uninstalling may ask for it now.',
+	privilegedRemove: 'Uninstall',
+	privilegedRemoved: 'Privileged service uninstalled.',
+	privilegedInstalled: 'Privileged service installed.'
+};

@@ -1,8 +1,8 @@
 import { i18n } from './i18n.svelte';
 import { router } from './router.svelte';
-import { addressURL, movedHref, reportedAddress } from './settings';
 import { status } from './status.svelte';
 import type { Status } from './types';
+import { addressURL, movedHref, reportedAddress } from './webAddress';
 
 // Where this page can be reopened after a write changed the web UI address. The notice outlives
 // the page that caused it: once the old listener is gone the link is the only way forward.

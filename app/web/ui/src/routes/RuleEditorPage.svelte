@@ -16,6 +16,7 @@
 	import { HOME_ROUTE } from '../lib/routes';
 	import { chainSummary } from '../lib/rule';
 	import { RuleEditorPage } from '../lib/ruleEditorPage.svelte';
+	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import Breadcrumb from './ruleEditor/Breadcrumb.svelte';
 	import EntryStep from './ruleEditor/EntryStep.svelte';
 	import ExitStep from './ruleEditor/ExitStep.svelte';
@@ -45,7 +46,7 @@
 
 	onMount(() => editor.mount());
 
-	$effect(() => editor.warnBeforeUnload());
+	guardUnsaved(() => editor.dirty);
 
 	async function save() {
 		if (building) return;

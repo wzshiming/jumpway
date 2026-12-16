@@ -1,0 +1,47 @@
+import type { settings as en } from '../en/settings';
+
+export const settings = {
+	webUI: '网页界面地址',
+	'settingsSection.webUI': 'Web UI',
+	'settingsSection.ip': 'IP',
+	'settingsSection.noProxy': '不走代理',
+	'settingsSection.udp': 'UDP',
+	'settingsSection.dns': 'DNS',
+	'settingsSection.tun': 'TUN',
+	'settingsSection.tproxy': 'TPROXY',
+	'settingsSection.ipLocation': 'IP 归属地',
+	'settingsSection.authorization': '管理员授权',
+	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
+	ipIntro:
+		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',
+	ipFamilyFollows: '按{link}，这里只使用 {family}。',
+	ipFamilyFollowsLink: 'IP 设置',
+	captureIntro:
+		'在托盘菜单中开启 TUN 或 TPROXY 后，本机所有应用的流量都会经由选定的规则发出，应用无需设置代理。TUN 使用虚拟网卡，TPROXY 使用系统防火墙。这里的选项用于调整它们捕获哪些流量。',
+	webUIHint: '本页面和 REST API 的地址。此处应使用本机地址。',
+	noProxy: '不走代理',
+	hostsCIDRs: '主机 / CIDR',
+	fromEnv: '从环境变量读取',
+	fromFiles: '从文件或 URL 读取',
+	listHint: '不走代理的主机、域名或 CIDR，每行一项。',
+	envHint: '每行一个环境变量名；变量值为逗号分隔的不走代理列表。',
+	filesHint: '每行一个文件路径或 URL；每个来源的内容为每行一项的不走代理列表。',
+	yamlSource: 'YAML 配置',
+	authorizationIntro:
+		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。',
+	privilegedService: '特权服务',
+	privilegedKeep: '保持安装特权服务',
+	privilegedKeepHint:
+		'开启时，JumpWay 在首次获得授权后安装该服务，之后打开 TUN 和 TPROXY 入口不再弹出授权提示。关闭会卸载该服务，JumpWay 每次运行询问一次。两者都可能需要现在进行一次管理员授权。',
+	privilegedListening: '已安装，运行中',
+	privilegedNotListening: '已安装，未运行',
+	privilegedNotInstalled: '未安装',
+	privilegedUnsupported: '此系统不支持特权服务。',
+	privilegedElevated: 'JumpWay 本身以管理员权限运行，打开 TUN 和 TPROXY 入口不需要该服务。',
+	privilegedRemoveTitle: '卸载特权服务？',
+	privilegedRemoveMessage:
+		'TUN 和 TPROXY 入口将在每次运行 JumpWay 时询问一次管理员授权。卸载本身可能需要现在授权。',
+	privilegedRemove: '卸载',
+	privilegedRemoved: '特权服务已卸载。',
+	privilegedInstalled: '特权服务已安装。'
+} satisfies Record<keyof typeof en, string>;

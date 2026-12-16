@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { configsApi, errorMessage, geoApi, isAborted, privilegedApi } from '../lib/api';
-	import Banner from '../lib/components/ui/Banner.svelte';
-	import Button from '../lib/components/ui/Button.svelte';
+	import { configsApi, geoApi, privilegedApi } from '../lib/api';
+	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { ipDraftFrom, type IPDraft } from '../lib/ipSettings';
-	import { router } from '../lib/router.svelte';
+	import { createLoader } from '../lib/loader.svelte';
 	import { SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
 	import { isForward } from '../lib/rule';
 	import { cleanSections, SECTION_LABELS, settingsDirty } from '../lib/settingsSections.svelte';
@@ -26,6 +25,7 @@
 		type TUN,
 		type UDP
 	} from '../lib/types';
+	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
@@ -57,14 +57,62 @@
 		proxyRules: string[];
 	}
 
-	let stored = $state.raw<Stored | null>(null);
-	let loadError = $state.raw<unknown>(null);
-	let controller: AbortController | null = null;
 	// Which sections hold unsaved edits, as each section reports them.
 	let dirtyBy = $state(cleanSections());
 	// The family the saved IP settings keep, which UDP, DNS, TUN and TPROXY follow; '' keeps both.
 	let keptFamily = $state<IPDraft['family']>('');
 	let container = $state<HTMLElement | null>(null);
+
+	async function fetchStored(signal: AbortSignal): Promise<Stored> {
+		const [
+			web,
+			noProxy,
+			ip,
+			udp,
+			dns,
+			tun,
+			tproxy,
+			defaults,
+			ipLocation,
+			sources,
+			privileged,
+			rules
+		] = await Promise.all([
+			configsApi.getWebUI(signal),
+			configsApi.getNoProxy(signal),
+			configsApi.getIP(signal),
+			configsApi.getUDP(signal),
+			configsApi.getDNS(signal),
+			configsApi.getTUN(signal),
+			configsApi.getTPROXY(signal),
+			configsApi.getDefaults(signal),
+			configsApi.getIPLocation(signal),
+			geoApi.sources(signal),
+			privilegedApi.get(signal),
+			configsApi.listRules(signal)
+		]);
+		return {
+			web,
+			noProxy,
+			ip,
+			udp,
+			dns,
+			tun,
+			tproxy,
+			defaults,
+			ipLocation,
+			sources,
+			privileged,
+			proxyRules: list(rules)
+				.filter((rule) => !isForward(rule))
+				.map((rule) => rule.name)
+		};
+	}
+
+	const loader = createLoader(fetchStored, (loaded) => {
+		keptFamily = ipDraftFrom(loaded.ip, loaded.defaults.ip).family;
+	});
+	const stored = $derived(loader.value);
 
 	const section = $derived(shownSection());
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
@@ -85,93 +133,22 @@
 		authorization: t('authorizationIntro')
 	});
 
-	function load() {
-		controller?.abort();
-		const own = new AbortController();
-		controller = own;
-		loadError = null;
-		const { signal } = own;
-		Promise.all([
-			configsApi.getWebUI(signal),
-			configsApi.getNoProxy(signal),
-			configsApi.getIP(signal),
-			configsApi.getUDP(signal),
-			configsApi.getDNS(signal),
-			configsApi.getTUN(signal),
-			configsApi.getTPROXY(signal),
-			configsApi.getDefaults(signal),
-			configsApi.getIPLocation(signal),
-			geoApi.sources(signal),
-			privilegedApi.get(signal),
-			configsApi.listRules(signal)
-		])
-			.then(
-				([
-					web,
-					noProxy,
-					ip,
-					udp,
-					dns,
-					tun,
-					tproxy,
-					defaults,
-					ipLocation,
-					sources,
-					privileged,
-					rules
-				]) => {
-					if (controller !== own) return;
-					keptFamily = ipDraftFrom(ip, defaults.ip).family;
-					stored = {
-						web,
-						noProxy,
-						ip,
-						udp,
-						dns,
-						tun,
-						tproxy,
-						defaults,
-						ipLocation,
-						sources,
-						privileged,
-						proxyRules: list(rules)
-							.filter((rule) => !isForward(rule))
-							.map((rule) => rule.name)
-					};
-				},
-				(reason: unknown) => {
-					if (controller === own && !isAborted(reason)) loadError = reason;
-				}
-			)
-			.finally(() => {
-				if (controller === own) controller = null;
-			});
-	}
-
 	onMount(() => {
-		load();
-		// Another section of this page is no leave: its drafts stay.
-		const unregister = router.registerLeaveGuard((to) => to.kind !== 'settings' && dirty);
+		loader.load();
 		return () => {
-			unregister();
-			controller?.abort();
-			controller = null;
+			loader.abort();
 			settingsDirty.clear();
 		};
 	});
 
+	// Another section of this page is no leave: its drafts stay.
+	guardUnsaved(
+		() => dirty,
+		(to) => to.kind === 'settings'
+	);
+
 	// The sidebar marks the sections holding unsaved edits, so that none hide behind another.
 	$effect(() => settingsDirty.report({ ...dirtyBy }));
-
-	$effect(() => {
-		if (!dirty) return;
-		const warn = (event: BeforeUnloadEvent) => {
-			event.preventDefault();
-			event.returnValue = '';
-		};
-		window.addEventListener('beforeunload', warn);
-		return () => window.removeEventListener('beforeunload', warn);
-	});
 
 	// Ctrl/Cmd+S saves the form owning the focus, else the only dirty one, showing its section;
 	// ambiguity saves nothing.
@@ -191,10 +168,8 @@
 <div bind:this={container} use:shortcut={{ key: 's', handler: saveFocused }}>
 	<PageHeader title={t(SECTION_LABELS[section])} description={sectionHelp[section]} />
 
-	{#if loadError}
-		<Banner kind="error" title={errorMessage(loadError)} message={null}>
-			<Button variant="secondary" onclick={load}>{t('retry')}</Button>
-		</Banner>
+	{#if loader.error}
+		<ErrorBanner error={loader.error} onretry={loader.load} />
 	{:else if stored}
 		<WebUISection stored={stored.web} shown={section === 'web-ui'} bind:dirty={dirtyBy['web-ui']} />
 		<IPSection

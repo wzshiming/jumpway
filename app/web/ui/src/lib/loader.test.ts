@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ApiError } from './api';
-import { createLoader } from './loader.svelte';
+import { createLoader, LatestRequest } from './loader.svelte';
 
 type Pending<T> = {
 	resolve: (value: T) => void;
@@ -84,5 +84,43 @@ describe('createLoader', () => {
 		await settle();
 		expect(loader.error).toBeNull();
 		expect(onLoad).not.toHaveBeenCalled();
+	});
+});
+
+describe('LatestRequest', () => {
+	test('starting a request aborts the one before and makes it stale', () => {
+		const requests = new LatestRequest();
+		const first = requests.start();
+		expect(first.current()).toBe(true);
+		const second = requests.start();
+		expect(first.signal.aborted).toBe(true);
+		expect(first.current()).toBe(false);
+		expect(second.signal.aborted).toBe(false);
+		expect(second.current()).toBe(true);
+	});
+
+	test('abort ends the latest request', () => {
+		const requests = new LatestRequest();
+		const request = requests.start();
+		requests.abort();
+		expect(request.signal.aborted).toBe(true);
+		expect(request.current()).toBe(false);
+	});
+
+	test('a finished request is no longer current, and a later abort leaves it be', () => {
+		const requests = new LatestRequest();
+		const request = requests.start();
+		request.finish();
+		expect(request.current()).toBe(false);
+		requests.abort();
+		expect(request.signal.aborted).toBe(false);
+	});
+
+	test('a stale request does not end the one after it', () => {
+		const requests = new LatestRequest();
+		const first = requests.start();
+		const second = requests.start();
+		first.finish();
+		expect(second.current()).toBe(true);
 	});
 });
