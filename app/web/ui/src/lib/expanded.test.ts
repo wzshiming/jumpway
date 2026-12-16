@@ -20,4 +20,15 @@ describe('expandedRows', () => {
 		toggle('a');
 		expect(rows.has('a')).toBe(true);
 	});
+
+	test('open opens a closed row and leaves an open row open', () => {
+		const rows = expandedRows<string>();
+		const { open } = rows;
+		open('a');
+		expect(rows.has('a')).toBe(true);
+		open('a');
+		expect(rows.has('a')).toBe(true);
+		rows.toggle('a');
+		expect(rows.has('a')).toBe(false);
+	});
 });

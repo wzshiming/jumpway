@@ -4,9 +4,9 @@
 	import { t } from '../../i18n.svelte';
 	import { ruleRoute, statsRoute } from '../../routes';
 	import { stats } from '../../stats.svelte';
-	import { ruleState, status } from '../../status.svelte';
+	import { ruleChip, status } from '../../status.svelte';
 	import Address from './Address.svelte';
-	import StatusChip, { type ChipState } from '../ui/StatusChip.svelte';
+	import StatusChip from '../ui/StatusChip.svelte';
 
 	// What a rule is doing now: its state, where it listens and forwards, and its traffic.
 	interface Props {
@@ -20,11 +20,8 @@
 
 	const runtime = $derived(status.data?.rules?.find((rule) => rule.name === name) ?? null);
 	const traffic = $derived(stats.data?.rules?.find((rule) => rule.name === name)?.stats ?? null);
-	const chip = $derived.by((): { state: ChipState; label: string } => {
-		if (!runtime) return { state: 'unknown', label: t('checking') };
-		const state = ruleState(runtime);
-		return { state, label: t(state, { attempt: runtime.attempt ?? 0 }) };
-	});
+	// Only the runtime counts here: the configuration is not read.
+	const chip = $derived(ruleChip({}, runtime));
 </script>
 
 <header class="pr-7">

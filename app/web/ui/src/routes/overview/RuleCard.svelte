@@ -9,12 +9,12 @@
 	import RoutePath from '../../lib/components/rules/RoutePath.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
-	import StatusChip, { type ChipState } from '../../lib/components/ui/StatusChip.svelte';
+	import StatusChip from '../../lib/components/ui/StatusChip.svelte';
 	import { DASH, formatRate, redactCredentials } from '../../lib/format';
 	import { t } from '../../lib/i18n.svelte';
 	import { duplicateRoute, ruleRoute, statsRoute } from '../../lib/routes';
 	import { forwardTarget, isForward, listenAddress } from '../../lib/rule';
-	import { cardState } from '../../lib/status.svelte';
+	import { ruleChip } from '../../lib/status.svelte';
 	import { DIRECTIONS } from '../../lib/traffic';
 	import { trend } from '../../lib/trend.svelte';
 	import type { Rule, RuleStatus, Stats } from '../../lib/types';
@@ -46,12 +46,7 @@
 		if (input?.isConnected && document.activeElement === document.body)
 			input.focus({ preventScroll: true });
 	});
-	const chip = $derived.by((): { state: ChipState; label: string } => {
-		const state = cardState(rule, runtime);
-		if (state === 'disabled') return { state, label: t('disabled') };
-		if (state === 'unknown') return { state, label: t('checking') };
-		return { state, label: t(state, { attempt: runtime?.attempt ?? 0 }) };
-	});
+	const chip = $derived(ruleChip(rule, runtime));
 	const address = $derived(runtime?.address ?? listenAddress(rule));
 	const target = $derived(runtime?.target ?? forwardTarget(rule));
 	const titleId = $derived('rule-' + encodeURIComponent(rule.name));

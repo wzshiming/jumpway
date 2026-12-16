@@ -1,4 +1,5 @@
-import { configsApi, isAborted } from './api';
+import { configsApi } from './api';
+import { createLoader, type Loader } from './loader.svelte';
 import { list, type Rule } from './types';
 
 type ListRules = (signal: AbortSignal) => Promise<Rule[] | null>;
@@ -6,47 +7,35 @@ type ListRules = (signal: AbortSignal) => Promise<Rule[] | null>;
 // The configured rules as a page reads them: one read at a time, a newer read supersedes an older
 // one, and an aborted read changes nothing.
 export class RuleList {
+	// The page's copy: each read replaces it, and the page may replace it after a write.
 	rules = $state.raw<Rule[] | null>(null);
-	error = $state.raw<unknown>(null);
-	loading = $state(false);
-	#controller: AbortController | null = null;
-	readonly #listRules: ListRules;
+	readonly #loader: Loader<Rule[] | null>;
 
 	constructor(listRules: ListRules = (signal) => configsApi.listRules(signal)) {
-		this.#listRules = listRules;
+		this.#loader = createLoader(listRules, (value) => {
+			this.rules = list(value);
+		});
+	}
+
+	get error(): unknown {
+		return this.#loader.error;
+	}
+
+	get loading(): boolean {
+		return this.#loader.loading;
 	}
 
 	// Whether a read is still open: its answer may predate a write made meanwhile.
 	get reading(): boolean {
-		return this.#controller !== null;
+		return this.#loader.loading;
 	}
 
 	load = () => {
-		this.#controller?.abort();
-		const own = new AbortController();
-		this.#controller = own;
-		this.loading = true;
-		this.error = null;
-		this.#listRules(own.signal)
-			.then(
-				(value) => {
-					if (this.#controller === own) this.rules = list(value);
-				},
-				(reason: unknown) => {
-					if (this.#controller === own && !isAborted(reason)) this.error = reason;
-				}
-			)
-			.finally(() => {
-				if (this.#controller !== own) return;
-				this.#controller = null;
-				this.loading = false;
-			});
+		this.#loader.load();
 	};
 
 	// Leaving the page: an open read is dropped and its answer ignored.
 	abort() {
-		this.#controller?.abort();
-		this.#controller = null;
-		this.loading = false;
+		this.#loader.abort();
 	}
 }
