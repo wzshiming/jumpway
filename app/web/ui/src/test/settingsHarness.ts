@@ -7,6 +7,7 @@ import {
 	ipFixture,
 	ipLocationFixture,
 	noProxyFixture,
+	compatibilityFixture,
 	privilegedFixture,
 	rawFixture,
 	snapshotFixture,
@@ -27,6 +28,7 @@ import type {
 	IP,
 	IPLocation,
 	NoProxy,
+	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
 	TPROXY,
@@ -55,6 +57,7 @@ export interface SettingsState {
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	privileged: PrivilegedStatus;
 	raw: RawConfig;
@@ -218,6 +221,15 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.tproxy);
 			settings.tproxy = body as TPROXY;
 			return answer();
+		case '/apis/configs/compatibility':
+			if (method === 'GET') return json(settings.compatibility);
+			if (injected === undefined || injected.startsWith(SAVED_PREFIX)) {
+				const switches = body as Record<string, boolean>;
+				settings.compatibility = settings.compatibility.map((option) =>
+					option.name in switches ? { ...option, enabled: switches[option.name] } : option
+				);
+			}
+			return answer();
 		case '/apis/configs/ip-location':
 			if (method === 'GET') return json(settings.ipLocation);
 			settings.ipLocation = body as IPLocation;
@@ -250,6 +262,7 @@ export function stubApi() {
 	settings.ip = structuredClone(ipFixture);
 	settings.tun = structuredClone(tunFixture);
 	settings.tproxy = structuredClone(tproxyFixture);
+	settings.compatibility = structuredClone(compatibilityFixture);
 	settings.defaults = structuredClone(defaultsFixture);
 	settings.privileged = structuredClone(privilegedFixture);
 	settings.raw = structuredClone(rawFixture);
@@ -319,6 +332,7 @@ export const udpForm = () => form('udp');
 export const dnsForm = () => form('dns');
 export const tunForm = () => form('tun');
 export const tproxyForm = () => form('tproxy');
+export const compatibilityForm = () => form('compatibility');
 export const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 export const badge = (root: ParentNode) =>

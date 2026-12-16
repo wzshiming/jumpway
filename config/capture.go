@@ -50,6 +50,8 @@ const (
 // The reserved blocks hold, besides the private networks, the shared address space 100.64.0.0/10 and fc00::/7, where Tailscale and
 // other overlay networks put their hosts: their own interfaces route them, and JumpWay's own connections to such a host, a hop or
 // the DNS server 100.100.100.100, leave through those interfaces rather than the default one. TPROXY lets the same traffic through.
+// The rules of the enabled plugins come before them, such as that of the plugin tailscale, which lets its overlay networks
+// through whatever the rules of the TUN, see WithPlugins.
 var DefaultTUNRules = []string{
 	"pass->@reserved,@local,@" + NoProxySet,
 	"tcp",
@@ -90,7 +92,8 @@ const NoProxySet = "no_proxy"
 // DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself
 // and no_proxy through with the rule of DefaultTUNRules, and capture every other TCP connection and UDP datagram. The UDP a machine needs
 // on its local network, DHCP, NetBIOS, SSDP and mDNS, goes to broadcast, multicast or LAN addresses, all of them reserved, and a
-// captured session of a VPN tunnel, such as Tailscale's WireGuard, leaves from this machine out of the capture (see tunproxy.Options.TunnelUDP).
+// captured session of a VPN tunnel, such as Tailscale's WireGuard, leaves from this machine out of the capture while a plugin,
+// such as tailscale, tells it apart (see tunproxy.Options.Tunnel). The rules of the enabled plugins come before them, see WithPlugins.
 var DefaultTPROXYRules = []string{
 	"udp->53",
 	"tcp->53",

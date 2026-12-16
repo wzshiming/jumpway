@@ -11,6 +11,7 @@ import IconAppWindow from '~icons/lucide/app-window';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
 import IconMapPin from '~icons/lucide/map-pin';
 import IconNetwork from '~icons/lucide/network';
+import IconPuzzle from '~icons/lucide/puzzle';
 import IconRadio from '~icons/lucide/radio';
 import IconRouteOff from '~icons/lucide/route-off';
 import IconSignpost from '~icons/lucide/signpost';
@@ -49,6 +50,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	dns: IconSignpost,
 	tun: IconEthernetPort,
 	tproxy: IconSplit,
+	compatibility: IconPuzzle,
 	'ip-location': IconMapPin,
 	authorization: IconShieldCheck
 };

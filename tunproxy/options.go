@@ -31,9 +31,10 @@ type Options struct {
 	Dialer netflow.Dialer
 	// ListenConfig, unless nil, opens each UDP session's socket.
 	ListenConfig netflow.PacketListener
-	// TunnelUDP, unless nil, opens the socket of a UDP session once it sends a datagram of a VPN tunnel, WireGuard or
-	// the disco of Tailscale, in place of that of ListenConfig: the transport of a VPN leaves the machine as it is.
-	// It is used only with ListenConfig.
+	// Tunnel, unless nil, reports a datagram of the transport of a VPN tunnel, given with its destination: a UDP
+	// session that sends one has its socket opened by TunnelUDP from then on, in place of that of ListenConfig, so that
+	// the transport of a VPN leaves the machine as it is, see udp.Split. Both are used only with ListenConfig.
+	Tunnel    func(b []byte, addr net.Addr) bool
 	TunnelUDP netflow.PacketListener
 	// Up, unless nil, is called once with the open device before it is served.
 	Up func(*tun.Device)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/permuteproxy"
@@ -38,9 +40,14 @@ type rulePolicy struct {
 	dns     config.DNS
 	dnsRule *config.Rule
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
-	ip     config.IP
-	tun    bool
-	tproxy bool
+	ip config.IP
+	// tunnel, unless nil, reports the datagrams of VPN tunnels, which have the UDP sessions the TUN or TPROXY entry
+	// captures leave out of the capture once they send one, as the enabled plugins tell them, see plugin.Plugin.Tunnel.
+	tunnel func(b []byte, addr net.Addr) bool
+	// plugins are the enabled plugins, whose rules and sets the capture takes before its own.
+	plugins []plugin.Plugin
+	tun     bool
+	tproxy  bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -62,10 +69,13 @@ func (e *Engine) reload() error {
 
 	e.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
+	plugins := conf.EnabledPlugins()
 	e.mu.Lock()
 	e.noProxy = noProxy
+	e.plugins = plugins
 	e.mu.Unlock()
-	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP}
+	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP,
+		tunnel: plugin.Tunnel(plugins), plugins: plugins}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
@@ -121,7 +131,7 @@ type reloadCapture struct {
 func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
-		policy.plan = tunPlan(policy.noProxy, conf.TUN)
+		policy.plan = tunPlan(policy.noProxy, conf.TUN.WithPlugins(policy.plugins))
 		routes := netset.PrefixesOf(policy.plan.tun.Routes...)
 		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
@@ -129,7 +139,7 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 		policy.base = bypassBase(policy.routes)
 		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
-		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY)
+		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins))
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
 		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
 	}

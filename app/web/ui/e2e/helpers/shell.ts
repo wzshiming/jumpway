@@ -44,6 +44,7 @@ export const EN_LABELS = [
 	'DNS',
 	'TUN',
 	'TPROXY',
+	'Compatibility',
 	'IP location',
 	'Authorization',
 	'Config File'
@@ -62,6 +63,7 @@ export const ZH_LABELS = [
 	'DNS',
 	'TUN',
 	'TPROXY',
+	'兼容',
 	'IP 归属地',
 	'管理员授权',
 	'配置文件'

@@ -10,6 +10,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	dns: 'settingsSection.dns',
 	tun: 'settingsSection.tun',
 	tproxy: 'settingsSection.tproxy',
+	compatibility: 'settingsSection.compatibility',
 	'ip-location': 'settingsSection.ipLocation',
 	authorization: 'settingsSection.authorization'
 };

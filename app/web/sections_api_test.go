@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
 )
 
@@ -284,4 +285,54 @@ func TestTUNAndTPROXYExplainTheDraftWithoutSavingIt(t *testing.T) {
 	if len(fake.explained) != 2 || fake.reloads != 0 || !reflect.DeepEqual(before, after) {
 		t.Fatalf("explained %d, reloads %d, config %#v, want nothing more asked, reloaded or saved", len(fake.explained), fake.reloads, after)
 	}
+}
+
+func TestCompatibility(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	list := func() []configs.CompatibilityOption {
+		t.Helper()
+		response := requestAPI(t, handler, http.MethodGet, "/apis/configs/compatibility", "", http.StatusOK)
+		var options []configs.CompatibilityOption
+		if err := json.Unmarshal(response.Body.Bytes(), &options); err != nil {
+			t.Fatal(err)
+		}
+		return options
+	}
+	want := configs.CompatibilityOption{
+		Name: "tailscale", TUNRules: []string{"pass->@tailscale"},
+		Sets: map[string][]string{"tailscale": {"100.64.0.0/10", "fd7a:115c:a1e0::/48"}}, Tunnel: true,
+	}
+	if got := list(); !reflect.DeepEqual(got, []configs.CompatibilityOption{want}) {
+		t.Fatalf("compatibility = %#v, want tailscale off by default", got)
+	}
+
+	// An unknown plugin is refused, and nothing is saved.
+	response := requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `{"zerotier":true}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `compatibility: "zerotier" is unknown`) || fake.reloads != 0 {
+		t.Fatalf("body = %q and reloads = %d, want the unknown option refused without a reload", response.Body.String(), fake.reloads)
+	}
+	assertConfigYAML(t, store, testConfigYAML)
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `{"tailscale":true}`, http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(conf.Compatibility, map[string]bool{"tailscale": true}) || fake.reloads != 1 {
+		t.Fatalf("saved compatibility = %v and reloads = %d, want tailscale on and a reload", conf.Compatibility, fake.reloads)
+	}
+	want.Enabled = true
+	if got := list(); !reflect.DeepEqual(got, []configs.CompatibilityOption{want}) {
+		t.Fatalf("compatibility = %#v, want tailscale on", got)
+	}
+
+	// Back to its default, the config no longer names it.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `{"tailscale":false}`, http.StatusOK)
+	if conf, err = store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if conf.Compatibility != nil {
+		t.Fatalf("saved compatibility = %v, want none named", conf.Compatibility)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `null`, http.StatusBadRequest)
 }

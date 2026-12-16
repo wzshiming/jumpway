@@ -93,6 +93,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/dns',
 		'#/settings/tun',
 		'#/settings/tproxy',
+		'#/settings/compatibility',
 		'#/settings/ip-location',
 		'#/settings/authorization',
 		'#/yaml'
@@ -112,13 +113,14 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'DNS',
 		'TUN',
 		'TPROXY',
+		'Compatibility',
 		'IP location',
 		'Authorization',
 		'Config File'
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(9);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(10);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -270,6 +272,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'DNS',
 		'TUN',
 		'TPROXY',
+		'\u517c\u5bb9',
 		'IP \u5f52\u5c5e\u5730',
 		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'

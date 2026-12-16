@@ -22,6 +22,7 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
+	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/netset"
@@ -127,6 +128,7 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 		name    string
 		noProxy []string
 		tun     config.TUN
+		plugins map[string]bool
 		want    tun.Config
 	}{
 		// tun's unroutable blocks stay off the TUN beside the no_proxy IPs without its hostname and its malformed CIDR, and NAT64 on it.
@@ -138,19 +140,29 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 				Routes: ttTUNRoutes(ttTUNAddresses, "10.0.0.0/8", "192.0.2.7/32", "2001:db8::/32", "3fff::9/128"),
 			},
 		},
-		// The configured rules replace the defaults: the TUN routes the IPv4 of its address but the networks the first rule lets
-		// through, office's and no_proxy's, and the overlay networks, which the rules no longer leave out, are routed.
+		// The configured rules replace the defaults, after the rule of the plugin tailscale: the TUN routes the IPv4 of its
+		// address but the overlay networks and the networks the first rule of its own lets through, office's and no_proxy's.
+		{
+			name:    "configured with tailscale",
+			noProxy: []string{"10.0.0.0/8"},
+			tun:     ttConfiguredTUN,
+			plugins: ttTailscaleOn,
+			want: tun.Config{
+				Name: "tt-tun", Addresses: configured, MTU: 1400,
+				Routes: tun.DefaultRoutes(configured).Difference(ttWide(
+					netip.MustParsePrefix("100.64.0.0/10"),
+					netip.MustParsePrefix("203.0.113.0/24"),
+					netip.MustParsePrefix("192.0.2.9/32"),
+					netip.MustParsePrefix("10.0.0.0/8"),
+				)).Prefixes(),
+				Linux: tun.LinuxConfig{StrictRoutes: true},
+			},
+		},
+		// Without plugins, as by default, the overlay networks, which the rules no longer leave out, are routed.
 		{
 			name:    "configured",
 			noProxy: []string{"10.0.0.0/8"},
-			tun: config.TUN{
-				Name:         "tt-tun",
-				Addresses:    []string{"100.64.9.1/30"},
-				MTU:          1400,
-				Rules:        []string{"pass->@office,@no_proxy", "reject:quic", "tcp", "udp"},
-				Sets:         map[string][]string{"office": {"203.0.113.0/24", "192.0.2.9"}},
-				StrictRoutes: true,
-			},
+			tun:     ttConfiguredTUN,
 			want: tun.Config{
 				Name: "tt-tun", Addresses: configured, MTU: 1400,
 				Routes: tun.DefaultRoutes(configured).Difference(ttWide(
@@ -165,9 +177,10 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 		test.Run(scenario.name, func(test *testing.T) {
 			opener := &ttTUNOpener{}
 			app, recorder := ttNewTUNApp(test, &config.Config{
-				NoProxy: config.NoProxy{List: scenario.noProxy},
-				Rules:   []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)},
-				TUN:     scenario.tun,
+				NoProxy:       config.NoProxy{List: scenario.noProxy},
+				Rules:         []config.Rule{ttTUNRule("alpha", 0), ttTUNRule("beta", 0)},
+				TUN:           scenario.tun,
+				Compatibility: scenario.plugins,
 			}, opener)
 			for _, rule := range ttStart(test, app).Rules {
 				if rule.Tun != "" {
@@ -456,21 +469,22 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			direct := ttCountDirectUDP(test)
-			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, IP: scenario.globalIP})
+			// The plugin tailscale has the UDP of VPN tunnels leave out of the TUN.
+			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, IP: scenario.globalIP, Compatibility: ttTailscaleOn})
 			// The servers the rules let through are asked directly, off the TUN.
 			if opts.DNS.Direct == nil || opts.DNS.DirectDialer == nil || opts.DNS.DirectListenConfig == nil || opts.Direct == nil {
 				test.Fatalf("TUN served with DNS %+v and Direct %v, want the servers and the flows the rules let through relayed directly", opts.DNS, opts.Direct)
 			}
 			opts.DNS.Direct, opts.DNS.DirectDialer, opts.DNS.DirectListenConfig = nil, nil, nil
-			if rules, sets := tunRules(nil, config.TUN{}); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
+			if rules, sets := tunRules(nil, config.TUN{}.WithPlugins(plugin.Enabled(ttTailscaleOn))); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
 				test.Fatalf("TUN served with rules %v and sets %v, want the default rules %v", opts.Rules, opts.Sets, rules)
 			}
 			if opts.UDPIdle != scenario.udpIdle || !reflect.DeepEqual(opts.DNS, scenario.dns) || opts.NoIPv4 != scenario.noIPv4 || opts.NoIPv6 != scenario.noIPv6 {
 				test.Fatalf("TUN served with UDP idle %v, DNS %+v and no IPv4 %v, IPv6 %v, want %v, %+v, %v and %v", opts.UDPIdle, opts.DNS, opts.NoIPv4, opts.NoIPv6, scenario.udpIdle, scenario.dns, scenario.noIPv4, scenario.noIPv6)
 			}
-			// Whatever the rule's UDP mode, the TUN's own UDP leaves out of the TUN.
-			if opts.TunnelUDP == nil {
-				test.Fatal("the TUN served without TunnelUDP")
+			// Whatever the rule's UDP mode, the UDP of VPN tunnels leaves out of the TUN.
+			if opts.TunnelUDP == nil || opts.Tunnel == nil || !opts.Tunnel(append([]byte("TS\xf0\x9f\x92\xac"), make([]byte, 40)...), nil) {
+				test.Fatal("the TUN served without TunnelUDP, or without the Tunnel of the plugin tailscale")
 			}
 			conn, err := opts.TunnelUDP.ListenPacket(context.Background(), "udp4", ":0")
 			if err != nil {
@@ -482,6 +496,74 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSelectTUNWithoutPluginsByDefault(test *testing.T) {
+	// Rules of its own that do not pass the reserved blocks, which hold the overlay networks.
+	own := config.TUN{Rules: []string{"tcp", "udp"}}
+	conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: own}
+	app, opts := ttSelectTUNOptions(test, conf)
+	// Neither the rule nor the set of the plugin, and the UDP of VPN tunnels stays in the capture.
+	if rules, sets := tunRules(nil, own); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) || len(rules) != 2 {
+		test.Fatalf("TUN served with rules %v and sets %v, want its own rules %v alone", opts.Rules, opts.Sets, rules)
+	}
+	if opts.TunnelUDP != nil || opts.Tunnel != nil {
+		test.Fatal("the TUN served with TunnelUDP or Tunnel, which no plugin asks for")
+	}
+	if routes := netset.PrefixesOf(opts.Config.Routes...); !routes.Contains(netip.MustParseAddr("100.100.100.100")) {
+		test.Fatalf("the TUN leaves the overlay networks out of its routes %v", opts.Config.Routes)
+	}
+	explained, err := app.ExplainTUN(own)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if routes := ttParsePrefixes(test, explained.Routes...); !routes.Contains(netip.MustParseAddr("100.100.100.100")) {
+		test.Fatalf("ExplainTUN routes %v leave the overlay networks out without the plugin", explained.Routes)
+	}
+	// Turning the plugin on changes whether the UDP of VPN tunnels leaves the capture, which the TUN sets when it opens.
+	on := &config.Config{Compatibility: ttTailscaleOn}
+	if captureSettings(config.CaptureTUN, conf) == captureSettings(config.CaptureTUN, on) {
+		test.Fatal("the settings the TUN restarts for do not change with the plugin tailscale")
+	}
+	if captureSettings(config.CaptureTPROXY, conf) == captureSettings(config.CaptureTPROXY, on) {
+		test.Fatal("the settings the TPROXY capture restarts for do not change with the plugin tailscale")
+	}
+}
+
+func TestExplainTUNTakesThePluginsOfTheLastReload(test *testing.T) {
+	app, _ := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, Compatibility: ttTailscaleOn})
+	explained, err := app.ExplainTUN(config.TUN{Rules: []string{"tcp", "udp"}})
+	if err != nil {
+		test.Fatal(err)
+	}
+	routes := ttParsePrefixes(test, explained.Routes...)
+	if routes.Contains(netip.MustParseAddr("100.100.100.100")) || routes.Contains(netip.MustParseAddr("fd7a:115c:a1e0::53")) || !routes.Contains(netip.MustParseAddr("8.8.8.8")) {
+		test.Fatalf("ExplainTUN routes %v, want all but the overlay networks the plugin tailscale lets through", explained.Routes)
+	}
+}
+
+// ttParsePrefixes parses the prefixes of list.
+func ttParsePrefixes(test *testing.T, list ...string) netset.Prefixes {
+	test.Helper()
+	var prefixes []netip.Prefix
+	for _, entry := range list {
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			test.Fatal(err)
+		}
+		prefixes = append(prefixes, prefix)
+	}
+	return netset.PrefixesOf(prefixes...)
+}
+
+// ttConfiguredTUN is a TUN of settings and rules of its own, whose IPv4 address lies in the overlay networks.
+var ttConfiguredTUN = config.TUN{
+	Name:         "tt-tun",
+	Addresses:    []string{"100.64.9.1/30"},
+	MTU:          1400,
+	Rules:        []string{"pass->@office,@no_proxy", "reject:quic", "tcp", "udp"},
+	Sets:         map[string][]string{"office": {"203.0.113.0/24", "192.0.2.9"}},
+	StrictRoutes: true,
 }
 
 func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing.T) {

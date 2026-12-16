@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"net"
+
+	"github.com/wzshiming/jumpway/plugin"
 )
 
 // Config is the whole configuration, as config.yaml holds it.
@@ -31,7 +33,14 @@ type Config struct {
 	// TUN and TPROXY entries with administrator privileges without the prompt; absent, it does: it installs the service
 	// the first time it starts such a helper behind the prompt. With false it installs nothing, and asks once per run.
 	PrivilegedService *bool `yaml:"privileged_service,omitempty" json:"privileged_service,omitempty"`
+	// Compatibility turns the compatibility options, the plugins of package plugin, on, with true, or off, with false,
+	// by name: they let the TUN and the TPROXY entries coexist with other programs, such as Tailscale. An option it
+	// does not name keeps its default.
+	Compatibility map[string]bool `yaml:"compatibility,omitempty" json:"compatibility,omitempty"`
 }
+
+// EnabledPlugins are the plugins that Compatibility turns on, by name.
+func (c *Config) EnabledPlugins() []plugin.Plugin { return plugin.Enabled(c.Compatibility) }
 
 // ShowTray tells whether JumpWay shows its tray, see Tray.
 func (c *Config) ShowTray() bool { return c.Tray == nil || *c.Tray }
