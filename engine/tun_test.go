@@ -25,6 +25,7 @@ import (
 	"github.com/wzshiming/jumpway/plugin"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/netset"
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/socks5"
@@ -448,21 +449,21 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 		noIPv4, noIPv6 bool
 	}{
 		{name: "absent"},
-		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "1.1.1.1:53", Protocol: "tcp"}}, Idle: 30 * time.Second}},
+		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
 		{
 			name:      "servers",
 			globalDNS: config.DNS{Servers: []string{"1.1.1.1:53", "tcp://[2606:4700::1111]", "tls://dns.google", "tls://1.1.1.1:8853?sni=cloudflare-dns.com"}},
-			dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{
-				{Address: "1.1.1.1:53", Protocol: "udp"},
-				{Address: "[2606:4700::1111]:53", Protocol: "tcp"},
-				{Address: "dns.google:853", Protocol: "tls"},
-				{Address: "1.1.1.1:8853", Protocol: "tls", ServerName: "cloudflare-dns.com"},
+			dns: tunproxy.DNS{Servers: []dns.Upstream{
+				{Network: "udp", Address: "1.1.1.1:53"},
+				{Network: "tcp", Address: "[2606:4700::1111]:53"},
+				{Network: "tcp", Address: "dns.google:853", TLS: true, ServerName: "dns.google"},
+				{Network: "tcp", Address: "1.1.1.1:8853", TLS: true, ServerName: "cloudflare-dns.com"},
 			}},
 		},
 		{name: "explicit tcp", globalDNS: config.DNS{Mode: config.DNSModeTCP}},
 		{name: "udp", globalDNS: config.DNS{Mode: config.DNSModeUDP}, dns: tunproxy.DNS{AsUDP: true}},
 		{name: "no IPv6", globalIP: config.IP{DisableIPv6: true}, noIPv6: true},
-		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []tunproxy.DNSServer{{Address: "[2606:4700::1111]:53", Protocol: "tcp"}}}, noIPv4: true},
+		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "[2606:4700::1111]:53"}}}, noIPv4: true},
 		{name: "no IPv6 with DNS as UDP", globalDNS: config.DNS{Mode: config.DNSModeUDP}, globalIP: config.IP{DisableIPv6: true}, dns: tunproxy.DNS{AsUDP: true}, noIPv6: true},
 		{name: "udp direct", globalUDP: config.UDP{Mode: config.UDPModeDirect}},
 		{name: "udp block", globalUDP: config.UDP{Mode: config.UDPModeBlock}},

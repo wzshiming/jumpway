@@ -8,16 +8,18 @@ import (
 	"time"
 
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/addrport"
 )
 
 // listenPeer opens a socket of listen for the DNS server at address, an IP and port, as the conn a dns.Handler asks it
-// over UDP on: see peerConn.
+// over UDP on: see peerConn. dns.Handler.ListenPacket would open the socket itself, but it is not told the server the
+// socket is for, and the servers of DNS.Direct take their sockets from another listener than the rest.
 func listenPeer(ctx context.Context, listen netflow.PacketListener, address string) (net.Conn, error) {
 	server, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return nil, fmt.Errorf("dns over udp to %s: %w", address, err)
 	}
-	server = netip.AddrPortFrom(server.Addr().Unmap(), server.Port())
+	server = addrport.Unmap(server)
 	network := "udp4"
 	if server.Addr().Is6() {
 		network = "udp6"
@@ -50,13 +52,7 @@ func (c peerConn) Read(p []byte) (int, error) {
 
 // from reports whether addr, the source of a datagram as the socket tells it, is the peer.
 func (c peerConn) from(addr net.Addr) bool {
-	var source netip.AddrPort
-	if udp, ok := addr.(*net.UDPAddr); ok {
-		source = udp.AddrPort()
-	} else if parsed, err := netip.ParseAddrPort(addr.String()); err == nil {
-		source = parsed
-	}
-	return netip.AddrPortFrom(source.Addr().Unmap(), source.Port()) == c.peer
+	return addrport.Of(addr) == c.peer
 }
 
 func (c peerConn) Write(p []byte) (int, error) {

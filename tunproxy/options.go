@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/tun"
 )
@@ -73,7 +74,7 @@ type DNS struct {
 	// Servers, unless empty, are asked every query instead of the addressed server, in their order: a query goes on to
 	// the next when one cannot be reached, does not answer in time or answers SERVFAIL, see dns.Handler.Upstreams;
 	// a query sent to a server of Direct goes on to that server when they answer NXDOMAIN or fail, see directFallback.
-	Servers []DNSServer
+	Servers []dns.Upstream
 	// Idle ends a DNS session after this long without queries or replies, and gives up a query unanswered for as long;
 	// 0 means 10s.
 	Idle time.Duration
@@ -92,22 +93,4 @@ type DNS struct {
 	DirectListenConfig netflow.PacketListener
 	// TLS, unless nil, is the base of the TLS configuration of the Servers asked over TLS, whose ServerName each sets.
 	TLS *tls.Config
-}
-
-// DNS server protocols.
-const (
-	DNSOverUDP = "udp"
-	DNSOverTCP = "tcp"
-	DNSOverTLS = "tls"
-)
-
-// DNSServer is a server of DNS.Servers.
-type DNSServer struct {
-	// Address is the host:port asked; a server asked over UDP is an IP.
-	Address string
-	// Protocol is DNSOverUDP, DNSOverTCP or DNSOverTLS; empty means DNSOverTCP.
-	Protocol string
-	// ServerName, over TLS, is the name the certificate of the server is verified for and sent as SNI; empty means the
-	// host of Address.
-	ServerName string
 }

@@ -1,7 +1,6 @@
 package tunproxy
 
 import (
-	"context"
 	"net"
 	"sync"
 
@@ -13,22 +12,15 @@ import (
 // and dns.FilterAAAA do to the replies of DNS over TCP, or nil when neither is set. It returns a reply that does not
 // parse, or holds none of those addresses, as it is.
 func familyFilter(noIPv4, noIPv6 bool) func(reply []byte) []byte {
-	filters := familyMiddleware(noIPv4, noIPv6)
-	if len(filters) == 0 {
-		return nil
+	switch {
+	case noIPv4 && noIPv6:
+		return func(reply []byte) []byte { return dns.WithoutAAAA(dns.WithoutA(reply)) }
+	case noIPv4:
+		return dns.WithoutA
+	case noIPv6:
+		return dns.WithoutAAAA
 	}
-	return func(reply []byte) []byte {
-		var resolver dns.Resolver = dns.ResolverFunc(func(context.Context, *dns.Query) ([]byte, error) { return reply, nil })
-		for _, filter := range filters {
-			resolver = filter(resolver)
-		}
-		// A query of no message has no question, so the filters answer nothing themselves and filter the reply alone.
-		filtered, err := resolver.Resolve(context.Background(), &dns.Query{})
-		if err != nil || filtered == nil {
-			return reply
-		}
-		return filtered
-	}
+	return nil
 }
 
 // familyMiddleware is the middleware of a dns.Handler that takes the addresses of the families noIPv4 and noIPv6 out
@@ -77,11 +69,11 @@ func (c *dnsFilterStreamConn) Write(p []byte) (int, error) {
 	var out []byte
 	rest := c.pending
 	for {
-		message, next, ok := nextDNSFrame(rest)
+		message, next, ok := dns.CutFrame(rest)
 		if !ok {
 			break
 		}
-		out = appendDNSFrame(out, c.filter(message))
+		out = dns.AppendFrame(out, c.filter(message))
 		rest = next
 	}
 	c.pending = append(c.pending[:0], rest...)

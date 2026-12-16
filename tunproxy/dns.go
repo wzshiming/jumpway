@@ -5,29 +5,12 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"net/url"
 	"slices"
 
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
-
-// upstream is how a dns.Handler names s among its Upstreams, and dnsDial finds it: its Address over TCP, as the
-// addressed servers are, and a URL otherwise.
-func (s DNSServer) upstream() string {
-	switch s.Protocol {
-	case DNSOverUDP:
-		return "udp://" + s.Address
-	case DNSOverTLS:
-		name := "tls://" + s.Address
-		if s.ServerName != "" {
-			name += "?sni=" + url.QueryEscape(s.ServerName)
-		}
-		return name
-	}
-	return s.Address
-}
 
 // directFallback asks the server a query was sent to, when direct names it, once the upstreams answered NXDOMAIN, gave
 // no reply or failed: a server of the LAN, a VPN or the machine itself knows names the global server does not, such as

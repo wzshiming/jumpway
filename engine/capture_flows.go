@@ -12,6 +12,7 @@ import (
 	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/tunproxy"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 )
 
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
@@ -65,13 +66,29 @@ func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy rulePolicy
 	return capturedDialer{inner: dialer}, newUDPListenConfig(via, policy, dialer, accountPackets(rs), true), nil
 }
 
-// dnsServers are the servers of dns, which Validate checked.
-func dnsServers(dns config.DNS) []tunproxy.DNSServer {
-	var servers []tunproxy.DNSServer
-	for _, server := range dns.DNSServers() {
-		servers = append(servers, tunproxy.DNSServer{Address: server.Address, Protocol: server.Protocol, ServerName: server.ServerName})
+// dnsServers are the servers of settings, which Validate checked, as the DNS handler of a capture asks them.
+func dnsServers(settings config.DNS) []dns.Upstream {
+	var servers []dns.Upstream
+	for _, server := range settings.DNSServers() {
+		servers = append(servers, dnsUpstream(server))
 	}
 	return servers
+}
+
+// dnsUpstream is server as the DNS handler of a capture asks it: over TCP unless its protocol says UDP or TLS, and over
+// TLS with its certificate verified for its ServerName, or else for the host of its address.
+func dnsUpstream(server config.DNSServer) dns.Upstream {
+	switch server.Protocol {
+	case config.DNSProtocolUDP:
+		return dns.Upstream{Network: "udp", Address: server.Address}
+	case config.DNSProtocolTLS:
+		name := server.ServerName
+		if name == "" {
+			name, _, _ = net.SplitHostPort(server.Address)
+		}
+		return dns.Upstream{Network: "tcp", Address: server.Address, TLS: true, ServerName: name}
+	}
+	return dns.Upstream{Network: "tcp", Address: server.Address}
 }
 
 // capturedDialer dials the flows a TUN or a TPROXY capture hands a rule, and their DNS queries, with the rule's dialer.

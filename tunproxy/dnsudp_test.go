@@ -13,6 +13,7 @@ import (
 
 	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -72,7 +73,7 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 				var direct net.Dialer
 				return direct.DialContext(ctx, network, address)
 			})
-			options := DNS{Servers: []DNSServer{{Address: address, Protocol: DNSOverUDP}}, Dialer: dialer}
+			options := DNS{Servers: []dns.Upstream{{Network: "udp", Address: address}}, Dialer: dialer}
 			if scenario.listen {
 				options.ListenConfig = netflow.ListenPacketFunc(func(_ context.Context, network, address string) (net.PacketConn, error) {
 					return net.ListenPacket(network, address)
@@ -148,7 +149,7 @@ func TestHandlerSendsAQueryLostOverUDPAgain(test *testing.T) {
 		return socket, err
 	})
 	handler := Handler(Options{DNS: DNS{
-		Servers:      []DNSServer{{Address: packet.LocalAddr().String(), Protocol: DNSOverUDP}},
+		Servers:      []dns.Upstream{{Network: "udp", Address: packet.LocalAddr().String()}},
 		ListenConfig: listen,
 	}})
 	if got := ttAsk(test, handler, "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
