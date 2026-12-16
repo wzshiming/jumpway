@@ -19,7 +19,7 @@ require (
 	github.com/wzshiming/bridge v0.15.1-0.20261216133732-c3acca3c7a1b
 	github.com/wzshiming/cmux v0.6.0
 	github.com/wzshiming/elevate v0.0.0-20261215104939-4b2580eafc34
-	github.com/wzshiming/hostmatcher v0.0.4-0.20261216133530-8b619418ccfd
+	github.com/wzshiming/hostmatcher v0.0.4
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
