@@ -41,16 +41,18 @@ func (s *Store) Path() string {
 	return s.path
 }
 
-// Init writes the default config unless a non-empty one exists.
+// configMode is the mode of config.yaml, which holds the passwords of proxies and listeners: only its owner may read it.
+const configMode = 0o600
+
+// Init writes the default config unless a non-empty one exists, and takes away the access of other users to one
+// that exists, as JumpWay used to write it readable by everyone.
 func (s *Store) Init() error {
 	fi, err := os.Stat(s.path)
 	if err == nil && fi.Size() != 0 {
+		restrictMode(s.path, fi.Mode())
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
-		return err
-	}
-	return os.WriteFile(s.path, []byte(defaultConfig), 0644)
+	return s.SaveRaw([]byte(defaultConfig))
 }
 
 // Load reads and parses config.yaml; it does not validate it, see Validate.
@@ -95,7 +97,7 @@ func (s *Store) SaveRaw(data []byte) error {
 		tmpFile.Close()
 		return err
 	}
-	if err := tmpFile.Chmod(0644); err != nil {
+	if err := tmpFile.Chmod(configMode); err != nil {
 		tmpFile.Close()
 		return err
 	}

@@ -108,6 +108,62 @@ func TestStoreInit(t *testing.T) {
 	}
 }
 
+func TestStoreInitMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no Unix permission bits")
+	}
+	const existing = "# keep this\nweb_ui:\n  port: 1088\n"
+	for _, test := range []struct {
+		name    string
+		content string
+		mode    os.FileMode // of the file before Init; 0 for none
+		want    os.FileMode
+	}{
+		{"missing", "", 0, 0o600},
+		{"empty", "", 0o644, 0o600},
+		{"readable by everyone", existing, 0o644, 0o600},
+		{"readable by the group", existing, 0o640, 0o600},
+		{"executable by everyone", existing, 0o755, 0o700},
+		{"private", existing, 0o600, 0o600},
+		{"read-only", existing, 0o400, 0o400},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore(filepath.Join(t.TempDir(), ".jumpway"))
+			if test.mode != 0 {
+				if err := os.MkdirAll(store.Dir(), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(store.Path(), []byte(test.content), test.mode); err != nil {
+					t.Fatal(err)
+				}
+				// WriteFile's mode is masked by the umask.
+				if err := os.Chmod(store.Path(), test.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := store.Init(); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(store.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != test.want {
+				t.Fatalf("config mode = %04o, want %04o", info.Mode().Perm(), test.want)
+			}
+			if test.content != "" {
+				data, err := store.LoadRaw()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(data) != test.content {
+					t.Fatalf("LoadRaw() after Init() = %q, want %q", data, test.content)
+				}
+			}
+		})
+	}
+}
+
 func TestStoreSaveRawAtomic(t *testing.T) {
 	t.Run("replace", func(t *testing.T) {
 		store := NewStore(t.TempDir())
@@ -134,9 +190,9 @@ func TestStoreSaveRawAtomic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Windows has no Unix permission bits: Chmod(0644) only clears the
+		// Windows has no Unix permission bits: Chmod(0600) only clears the
 		// read-only attribute, and a writable file reports as 0666.
-		wantMode := os.FileMode(0o644)
+		wantMode := os.FileMode(0o600)
 		if runtime.GOOS == "windows" {
 			wantMode = 0o666
 		}
