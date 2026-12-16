@@ -15,6 +15,33 @@ import (
 // webShutdownTimeout is how long a replaced web UI server has to finish the requests in flight before it is closed.
 const webShutdownTimeout = 5 * time.Second
 
+// webUIState is the web UI listener's state, which the Engine embeds; guarded by Engine.mu.
+type webUIState struct {
+	// webListener is the web UI's listener while it listens, and webErr why it does not.
+	webListener net.Listener
+	webErr      error
+	// webListenAddress is the configured address, and webAddress the bound one, or the configured one before it
+	// binds, made dialable.
+	webListenAddress string
+	webAddress       string
+	webServer        *http.Server
+	// webAttempt counts the failures in a row of the web UI, and webRetry is its next listen; see recover.go.
+	webAttempt int
+	webRetry   *time.Timer
+}
+
+// SetWebHandler makes the web UI listener serve h; call it before Start.
+func (e *Engine) SetWebHandler(h http.Handler) { e.web = h }
+
+// WebURL is the URL of the web UI.
+func (e *Engine) WebURL() string { return e.webURL() }
+
+func (e *Engine) webURL() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return "http://" + e.webAddress
+}
+
 // listenWebUI has the web UI listen on address and serve the handler, unless it already listens there: it first
 // closes the listener of another address, and has a failure to listen retried later. Call it on the actions worker.
 func (e *Engine) listenWebUI(address string) {
@@ -108,9 +135,5 @@ func (e *Engine) countWebFailure(err error) int {
 // listen again later.
 func (e *Engine) webFailed(address string, err error, attempt int) {
 	delay := e.retryWebUI(address, attempt)
-	if attempt <= 1 {
-		log.Error(err, i18n.Listen(address), "web_ui", true, "attempt", attempt, "backoff", delay)
-	} else {
-		log.Warn(i18n.Listen(address), "err", err, "web_ui", true, "attempt", attempt, "backoff", delay)
-	}
+	logListenFailure(err, address, attempt, delay, "web_ui", true)
 }

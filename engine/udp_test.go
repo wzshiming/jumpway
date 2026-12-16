@@ -43,7 +43,7 @@ func TestUDPListenConfigPassesClientAddr(test *testing.T) {
 			var got ttDial
 			if scenario.tcp {
 				inner := &ttControlDialer{refuse: errors.New("refused")}
-				(tunDialer{inner: inner}).DialContext(scenario.ctx, "tcp", "192.0.2.1:443")
+				(capturedDialer{inner: inner}).DialContext(scenario.ctx, "tcp", "192.0.2.1:443")
 				got = inner.recorded()[0]
 			} else {
 				listen := udpListenConfig{PacketListener: ttListenPacket(func(ctx context.Context, network, address string) (net.PacketConn, error) {
@@ -80,7 +80,7 @@ func TestUDPListenConfigProxiesThroughRuleDialer(test *testing.T) {
 			envShuntSetenv(test, "", "")
 			dialer := &ttControlDialer{refuse: errors.New("tt refused")}
 			rule := config.Rule{Name: "proxied", Forward: config.Forward{Way: scenario.way}}
-			listen := newUDPListenConfig(rule, exit{base: directBase}, dialer, nil, true)
+			listen := newUDPListenConfig(rule, rulePolicy{base: directBase}, dialer, nil, true)
 			client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 			conn := ttSession(test, listen, client)
 			if _, err := conn.WriteTo([]byte("x"), &net.UDPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 53}); !errors.Is(err, dialer.refuse) {
@@ -126,7 +126,7 @@ func TestUDPListenConfigNAT(test *testing.T) {
 			calls := ttSeamTUNUDP(test, ttListenPacket(func(context.Context, string, string) (net.PacketConn, error) { return ttNewEchoConn(), nil }))
 			envShuntSetenv(test, scenario.envNo, scenario.envOnly)
 			rule := config.Rule{Name: "shunt", Forward: config.Forward{Way: scenario.way}}
-			policy := exit{noProxy: scenario.noProxy, base: directBase, udp: config.UDP{NAT: scenario.nat}}
+			policy := rulePolicy{noProxy: scenario.noProxy, base: directBase, udp: config.UDP{NAT: scenario.nat}}
 			client := &net.UDPAddr{IP: net.IPv4(203, 0, 113, 1), Port: 50000}
 			var capture []netip.Prefix
 			if !scenario.listener {
@@ -194,7 +194,7 @@ func TestUDPListenConfigModes(test *testing.T) {
 				registry.Sync([]config.Rule{rule}, "", nil)
 				capture := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
 				base, dialer := &ttControlDialer{}, &ttEchoDialer{}
-				listen := newUDPListenConfig(rule, exit{base: base, routes: ttRoutes(capture), udp: udp}, dialer, registry.Rule(rule.Name).WrapPacketConn, true)
+				listen := newUDPListenConfig(rule, rulePolicy{base: base, routes: ttRoutes(capture), udp: udp}, dialer, registry.Rule(rule.Name).WrapPacketConn, true)
 				client := &net.UDPAddr{IP: net.IPv4(198, 18, 0, 2), Port: 50000}
 				conn, err := listen.ListenPacket(netflow.WithClientAddr(context.Background(), client), "udp4", ":0")
 				mode := udp.Mode
@@ -364,7 +364,7 @@ func ttRuleUDP(test *testing.T, rule config.Rule, base *ttControlDialer, udp ...
 	registry := metrics.NewRegistry()
 	registry.Sync([]config.Rule{rule}, "", nil)
 	rs := registry.Rule(rule.Name)
-	policy := exit{base: base}
+	policy := rulePolicy{base: base}
 	if len(udp) != 0 {
 		policy.udp = udp[0]
 	}

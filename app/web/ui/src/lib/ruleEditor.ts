@@ -13,6 +13,9 @@ import {
 import { fieldsOf, layoutFor } from './urlBuilder';
 import { normalizeWay, serializeWay } from './way';
 
+// The idle and host:port readers live with the other field readers; kept here for old importers.
+export { idleText, isHostPort, parseIdle } from './fields';
+
 // The editor keeps ports as typed text so partial input never snaps to a number.
 
 export type Mode = 'proxy' | 'forward';
@@ -92,9 +95,6 @@ const hopsFrom = (way: Rule['listen']['way']): HopDraft[] =>
 	normalizeWay(way).map((hop) => newHop(hop.lb));
 
 const kindOf = (virtual: string | undefined): EndpointKind => (virtual ? 'virtual' : 'address');
-
-// 0 means the default, so it drafts as the empty field.
-export const idleText = (idle: number | undefined): string => (idle ? text(idle) : '');
 
 // An empty stored list means the legacy set; a stored ss entry may still take the flat cipher.
 function protocolsFrom(listen: Listen): ProtocolDraft[] {
@@ -196,22 +196,6 @@ function parsePort(value: string, minimum: 0 | 1): number | null {
 	const port = Number(trimmed);
 	if (!trimmed || !Number.isInteger(port) || port < minimum || port > 65535) return null;
 	return port;
-}
-
-// Whole seconds, stored as a uint32; empty is 0, the default.
-export function parseIdle(value: string): number | null {
-	const trimmed = value.trim();
-	if (!trimmed) return 0;
-	const idle = Number(trimmed);
-	return /^\d+$/.test(trimmed) && idle <= 0xffffffff ? idle : null;
-}
-
-// Like net.SplitHostPort: an IPv6 host needs brackets; the host must be non-empty, the port 1 to 65535.
-export function isHostPort(value: string): boolean {
-	const match = /^(?:\[([^\]]*)\]|([^:[\]]*)):(\d+)$/.exec(value);
-	if (!match) return false;
-	const port = Number(match[3]);
-	return !!(match[1] ?? match[2]) && port >= 1 && port <= 65535;
 }
 
 function parseChannel(value: string): string | null {

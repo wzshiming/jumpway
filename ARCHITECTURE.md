@@ -81,10 +81,12 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 
 | File                         | What                                                                                     |
 |------------------------------|------------------------------------------------------------------------------------------|
-| `engine.go`                  | the `Engine`, its public methods and its lifecycle (`Init`, `Start`, `Stop`)             |
+| `engine.go`                  | the `Engine` and its lifecycle (`Init`, `Start`, `Stop`)                                 |
+| `worker.go`                  | the actions worker, and the actions queued on it (`Reload`, `SelectTUN`, ...)            |
+| `status.go`                  | report the state: `Engine.Status`, `Engine.Snapshot`, and the `Observer` calls           |
 | `reload.go`                  | apply the stored config: restart the rules that changed, keep the rest running           |
 | `rule.go`                    | start one rule: build its listener, its dialer and serve it                              |
-| `snapshot.go`                | `Rule` and `Snapshot`, the state a user interface shows                                  |
+| `snapshot.go`                | `Rule`, the state of an enabled rule, and `Snapshot`, the state a user interface shows   |
 | `base.go`                    | the first hop of every rule: the networks of this machine, direct UDP                    |
 | `udp.go`, `virtual.go`       | a rule's UDP policy and its in-process (virtual) listeners                               |
 | `system_proxy.go`            | point the system proxy at a rule                                                         |
@@ -92,7 +94,7 @@ system proxy, of the TUN or of the TPROXY entry. The files of the package follow
 | `capture*.go`                | what the TUN and TPROXY entries share: their selection, serving, flows and DNS           |
 | `live.go`, `explain.go`      | update a running capture in place; explain how a capture would split traffic             |
 | `geo.go`                     | configure the IP location databases and the way they download through                    |
-| `webui.go`, `recover.go`     | listen for the web UI; start failed parts again with back-off                            |
+| `webui.go`, `recover.go`     | the web UI's state and listener; start failed parts again with back-off                  |
 | `delayed_start.go`           | put the start off after failed runs in a row (`StartAfterFailures`)                      |
 | `probes.go`                  | the checks the watchdog runs                                                             |
 

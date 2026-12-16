@@ -49,7 +49,7 @@ var newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
 }
 
 // directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session bound out of the TUN's routes.
-func (policy exit) directUDP() netflow.PacketListener {
+func (policy rulePolicy) directUDP() netflow.PacketListener {
 	if policy.packet != nil {
 		return policy.packet
 	}
