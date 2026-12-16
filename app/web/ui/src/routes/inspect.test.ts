@@ -1,0 +1,160 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import App from '../App.svelte';
+import { geo } from '../lib/geo.svelte';
+import type { GeoLocation } from '../lib/types';
+import {
+	NOW,
+	json,
+	settle,
+	compact,
+	click,
+	pageQueries,
+	resetGlobals,
+	stubApi
+} from '../test/statsHarness';
+
+// The detail card that addresses, rule links and processes open.
+
+let target: HTMLElement;
+let app: ReturnType<typeof mount> | null = null;
+
+const { button, rows } = pageQueries(() => target);
+
+async function render(hash: string) {
+	history.replaceState(null, '', '/' + hash);
+	target = document.body.appendChild(document.createElement('div'));
+	app = mount(App, { target });
+	flushSync();
+	await settle();
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.setSystemTime(NOW);
+	stubApi();
+});
+
+afterEach(() => {
+	if (app) unmount(app);
+	app = null;
+	target?.remove();
+	resetGlobals();
+});
+
+test('addresses, rule links and processes open one detail card: what a domain resolves to, where an IP is, a rule state and a process', async () => {
+	geo.reset();
+	const base = globalThis.fetch;
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string, init?: RequestInit) => {
+			if (url === '/apis/geo') {
+				const { addresses } = JSON.parse(String(init?.body)) as { addresses: string[] };
+				const known: Record<string, GeoLocation> = {
+					'example.com': {
+						status: 'found',
+						scope: 'public',
+						ip: '93.184.215.14',
+						resolved: ['93.184.215.14', '10.9.8.7'],
+						country: 'US'
+					},
+					'93.184.215.14': {
+						status: 'found',
+						scope: 'public',
+						ip: '93.184.215.14',
+						country: 'US',
+						asn: 15133,
+						org: 'Edgecast',
+						names: ['example.com']
+					},
+					'10.9.8.7': { status: 'local', scope: 'private', ip: '10.9.8.7' },
+					'127.0.0.1': { status: 'local', scope: 'loopback', ip: '127.0.0.1' }
+				};
+				return json({
+					locations: Object.fromEntries(
+						addresses
+							.filter((address) => known[address])
+							.map((address) => [address, known[address]])
+					)
+				});
+			}
+			if (url === '/apis/processes')
+				return json({
+					processes: [
+						{
+							pid: 4242,
+							name: 'curl',
+							exe: '/usr/bin/curl',
+							counts: { proxied: 1, jumpway: 0, direct: 0, local: 0, listen: 0, self: 0 },
+							sockets: []
+						}
+					],
+					unattributed: 0
+				});
+			return base(url, init);
+		})
+	);
+	await render('#/connections');
+	await settle();
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const curl = rows('main [data-connection]')[2];
+
+	// The header text toggles the item, so its tag opens the card; focus shows the card of a domain
+	// name: every address it resolves to, each with its own place.
+	expect(curl.querySelector('[data-target]')?.tagName).toBe('SPAN');
+	const domain = curl.querySelector<HTMLElement>('[data-header-identity] [data-geo]')!;
+	expect(domain.getAttribute('aria-haspopup')).toBe('dialog');
+	domain.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	await settle();
+	expect(card()?.getAttribute('role')).toBe('dialog');
+	expect(card()?.getAttribute('aria-label')).toBe('Details: example.com:443');
+	expect(domain.getAttribute('aria-expanded')).toBe('true');
+	expect(compact(card()!.querySelector('[data-inspect-kind]'))).toBe('Domain name · Port 443');
+	const resolved = Array.from(card()!.querySelectorAll('[data-inspect-resolved] li')).map(compact);
+	expect(resolved).toEqual(['93.184.215.14 example.com 🇺🇸 US AS15133 Edgecast', '10.9.8.7 LAN']);
+	document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+	flushSync();
+	expect(card()).toBeNull();
+	expect(domain.getAttribute('aria-expanded')).toBe('false');
+
+	// A click pins the card of an IP address: its network, until a click elsewhere.
+	click(curl.querySelector('[data-client] [data-geo]'));
+	await settle();
+	expect(compact(card()!.querySelector('[data-inspect-kind]'))).toBe('IP address · Port 18094');
+	expect(compact(card()!.querySelector('[data-inspect-value]'))).toBe('127.0.0.1');
+	expect(compact(card()!.querySelector('[data-inspect-scope]'))).toBe(
+		'This machine (127.0.0.0/8, ::1)'
+	);
+	expect(button('Close details', card()!)).toBeDefined();
+	document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+	flushSync();
+	expect(card()).toBeNull();
+
+	// A rule link's card: its state and where to go next; the link itself still navigates.
+	const rule = curl.querySelector<HTMLElement>('[data-rule-link]')!;
+	rule.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	expect(card()?.dataset.inspect).toBe('rule');
+	expect(compact(card()!.querySelector('[data-inspect-value]'))).toBe('office');
+	expect(card()!.querySelector('[data-state]')).not.toBeNull();
+	expect(
+		Array.from(card()!.querySelectorAll('nav a')).map((link) => link.getAttribute('href'))
+	).toEqual(['#/rules/office', '#/stats?rule=office', '#/connections?rule=office']);
+	rule.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+	await vi.advanceTimersByTimeAsync(500);
+	expect(card()).toBeNull();
+
+	// A process: its executable and how its sockets are routed, polled only while the card is open.
+	const pid = curl.querySelector<HTMLElement>('[data-process-link] [data-process-pid]')!;
+	expect(pid.getAttribute('aria-label')).toBe('Details: curl (4242)');
+	click(pid);
+	await settle();
+	expect(card()?.dataset.inspect).toBe('process');
+	expect(compact(card()!.querySelector('[data-inspect-pid]'))).toBe('4242');
+	expect(compact(card()!.querySelector('[data-inspect-exe]'))).toBe('/usr/bin/curl');
+	expect(compact(card()!.querySelector('[data-inspect-routes]'))).toBe('Proxied 1');
+	click(curl.querySelector('[data-process-link] [data-process-pid]'));
+	expect(card()).toBeNull();
+	geo.reset();
+});
