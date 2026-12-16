@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/netip"
 	"sync"
-	"time"
 
 	"github.com/wzshiming/netflow/addrport"
 )
@@ -43,7 +42,7 @@ func (c *conn) record(size int, read bool) {
 		return
 	}
 	up := read == c.accepted
-	now := time.Now().UnixNano()
+	now := transferNow()
 	c.count.addBytes(up, int64(size), now)
 	if c.extra != nil {
 		c.extra.addBytes(up, int64(size), now)
