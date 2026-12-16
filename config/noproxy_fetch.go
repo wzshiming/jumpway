@@ -29,7 +29,8 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		client := *httpCli
-		client.Transport = httpcache.NewRoundTripper(client.Transport,
+		client.Timeout = fetchTimeout
+		client.Transport = httpcache.NewRoundTripper(limitBody{client.Transport, maxSourceSize},
 			httpcache.WithKeyer(httpcache.KeyerFunc(func(req *http.Request) string {
 				return fileSafeKey(cacheKeyer.Key(req))
 			})),
@@ -68,7 +69,29 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 // The default httpcache host/path key, kept so existing caches stay valid.
 var cacheKeyer = httpcache.JointKeyer(httpcache.HostKeyer(), httpcache.PathKeyer())
 
-// httpCli downloads the no_proxy sources; it bounds the dial and the TLS handshake, not the response.
+// fetchTimeout bounds a download of a no_proxy source, its body included: a reload waits for it, and with it every
+// change the actions worker carries out, such as a tray selection. A source downloaded once is read from the cache
+// from then on, see openSource, so this bounds a first download, or one tried again after it failed.
+var fetchTimeout = 30 * time.Second
+
+// maxSourceSize is the most bytes a downloaded no_proxy source may have; a longer one fails, and is not cached.
+var maxSourceSize int64 = 32 << 20
+
+// limitBody fails the body of a response past max bytes, as the cache reads it whole.
+type limitBody struct {
+	http.RoundTripper
+	max int64
+}
+
+func (l limitBody) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := l.RoundTripper.RoundTrip(req)
+	if err == nil {
+		resp.Body = http.MaxBytesReader(nil, resp.Body, l.max)
+	}
+	return resp, err
+}
+
+// httpCli downloads the no_proxy sources; it bounds the dial and the TLS handshake, and openSource the whole download.
 var httpCli = &http.Client{
 	Transport: &http.Transport{
 		DialContext: (&net.Dialer{
