@@ -111,8 +111,8 @@ github.com/wzshiming/httpseek v0.8.0 h1:LhzIMco10BldlL1Yoxcs8CydlTjiFjhjqAohM+Cu
 github.com/wzshiming/httpseek v0.8.0/go.mod h1:YoZhlLIwNjTBDXIT8NpK5zRjOgZouRXPaBfjVXdqMMs=
 github.com/wzshiming/iplocation v0.3.0 h1:TT/GRZJcpEzDhPF8wFvdD/exDBRQGv2jHVke+i2t4U4=
 github.com/wzshiming/iplocation v0.3.0/go.mod h1:PCJH6HEoGYIfWLXdOkaNdZlJ+WijTxqPtiLINqZBIw0=
-github.com/wzshiming/netflow v0.0.0-20261216112243-e18de0038716 h1:gU5dUGMWFXp5D3H1x8gj3TB5EMmeINoD60oD5Z39lKA=
-github.com/wzshiming/netflow v0.0.0-20261216112243-e18de0038716/go.mod h1:G8EXTht7QWHqM3hnAQZK4lDSZKCJpOiYaeJtYbPEh74=
+github.com/wzshiming/netflow v0.0.0-20261216120308-82b890c0aedd h1:w2x9K/jYFW7VxLzfmBzdNEporEZv6S0qxKOdCeLGZ3E=
+github.com/wzshiming/netflow v0.0.0-20261216120308-82b890c0aedd/go.mod h1:G8EXTht7QWHqM3hnAQZK4lDSZKCJpOiYaeJtYbPEh74=
 github.com/wzshiming/netflow/defaultroute v0.0.0-20261215140056-bbbfe9f1d8b6 h1:yH8nd3bL54/Z2Z/8xYOqImeVoKjlzpdhVk3Q4mSm5t8=
 github.com/wzshiming/netflow/defaultroute v0.0.0-20261215140056-bbbfe9f1d8b6/go.mod h1:sihNw8XpCRE372tS7NK3WabyjcrejgxAI4lvaTBf2sw=
 github.com/wzshiming/netflow/netset v0.0.0-20261215140056-bbbfe9f1d8b6 h1:AnqtG47dVCgu9UNauIeWcN4RU+Q/YK0ZRwmR2hIfJG0=
