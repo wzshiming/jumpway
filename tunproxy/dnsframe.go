@@ -2,19 +2,11 @@ package tunproxy
 
 import (
 	"encoding/binary"
-	"io"
 	"net"
 )
 
-const (
-	// dnsHeaderLen is the length of a DNS message header; a shorter message is no DNS message.
-	dnsHeaderLen = 12
-	// dnsTruncated is the TC bit in the third byte of a DNS header, set on a reply cut to fit a datagram.
-	dnsTruncated = 0x02
-)
-
 // appendDNSFrame appends message to dst framed as DNS over TCP frames it: after its length in two big-endian bytes,
-// see RFC 1035 section 4.2.2. The conns of this package that carry DNS as a stream frame it so too.
+// see RFC 1035 section 4.2.2, as the TCP flows to port 53 carry it.
 func appendDNSFrame(dst, message []byte) []byte {
 	dst = binary.BigEndian.AppendUint16(dst, uint16(len(message)))
 	return append(dst, message...)
@@ -30,19 +22,6 @@ func nextDNSFrame(buf []byte) (message, rest []byte, ok bool) {
 		return nil, buf, false
 	}
 	return buf[2 : 2+size], buf[2+size:], true
-}
-
-// readDNSFrame reads one framed message from r.
-func readDNSFrame(r io.Reader) ([]byte, error) {
-	var size [2]byte
-	if _, err := io.ReadFull(r, size[:]); err != nil {
-		return nil, err
-	}
-	message := make([]byte, binary.BigEndian.Uint16(size[:]))
-	if _, err := io.ReadFull(r, message); err != nil {
-		return nil, err
-	}
-	return message, nil
 }
 
 // fromDNSPort reports whether addr, the source of a datagram to a client, is port 53.
