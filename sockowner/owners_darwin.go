@@ -42,3 +42,19 @@ func Owners(ctx context.Context) (map[Socket]Process, error) {
 	}
 	return owners, nil
 }
+
+// lookup lists with lsof the sockets on the ports of sockets alone, and picks the owners of sockets among them.
+func lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
+	if len(sockets) == 0 {
+		return map[Socket]Process{}, nil
+	}
+	listed, err := runLsof(ctx, lsofSelectors(sockets)...)
+	if err != nil {
+		return nil, err
+	}
+	owners := make(map[Socket]Process, len(listed))
+	for _, socket := range listed {
+		owners[Socket{socket.network, socket.local}] = socket.process
+	}
+	return pick(owners, sockets), nil
+}

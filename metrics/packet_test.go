@@ -100,7 +100,7 @@ func TestRuleWrapPacketConnResolvesUDPOwner(t *testing.T) {
 	registry.Sync([]config.Rule{{Name: "tun"}}, "tun", ttTUNPrefixes)
 	client := netip.MustParseAddrPort("198.18.0.1:50000")
 	want := sockowner.Process{PID: 4242, Name: "dig"}
-	registry.lookup = func(context.Context) (map[sockowner.Socket]sockowner.Process, error) {
+	registry.lookup = func(context.Context, []sockowner.Socket) (map[sockowner.Socket]sockowner.Process, error) {
 		return map[sockowner.Socket]sockowner.Process{
 			{Network: "tcp", Addr: client}: {PID: 1, Name: "tcp"},
 			{Network: "udp", Addr: netip.AddrPortFrom(netip.IPv4Unspecified(), client.Port())}: want,

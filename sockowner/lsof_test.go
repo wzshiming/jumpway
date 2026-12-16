@@ -3,6 +3,7 @@ package sockowner
 import (
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -78,5 +79,20 @@ n[::1]:123
 	}
 	if got := parseLsof(strings.NewReader(fixture)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("owners = %+v, want %+v", got, want)
+	}
+}
+
+func TestLsofSelectors(t *testing.T) {
+	sockets := []Socket{
+		{"tcp", netip.MustParseAddrPort("127.0.0.1:443")},
+		{"udp", netip.MustParseAddrPort("127.0.0.1:53")},
+		{"tcp", netip.MustParseAddrPort("[::1]:8080")},
+		{"tcp", netip.MustParseAddrPort("198.18.0.1:443")},
+	}
+	if got, want := lsofSelectors(sockets), []string{"-iTCP:443,8080", "-iUDP:53"}; !slices.Equal(got, want) {
+		t.Fatalf("lsofSelectors = %q, want %q", got, want)
+	}
+	if got := lsofSelectors(sockets[1:2]); !slices.Equal(got, []string{"-iUDP:53"}) {
+		t.Fatalf("lsofSelectors of a UDP socket = %q", got)
 	}
 }

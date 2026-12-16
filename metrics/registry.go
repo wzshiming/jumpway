@@ -17,14 +17,15 @@ const tickInterval = time.Second
 
 // Registry holds the statistics of the enabled rules and their live connections.
 type Registry struct {
-	mu        sync.RWMutex
-	nextID    atomic.Uint64
-	since     time.Time
-	lastTick  time.Time
-	rules     map[string]*Rule
-	order     []string
-	live      map[uint64]*liveConn
-	lookup    func(context.Context) (map[sockowner.Socket]sockowner.Process, error)
+	mu       sync.RWMutex
+	nextID   atomic.Uint64
+	since    time.Time
+	lastTick time.Time
+	rules    map[string]*Rule
+	order    []string
+	live     map[uint64]*liveConn
+	// lookup finds the owners of the client sockets of local connections, keyed by socket.
+	lookup    func(context.Context, []sockowner.Socket) (map[sockowner.Socket]sockowner.Process, error)
 	resolving sync.Mutex
 	hosts     hosts
 }
@@ -37,7 +38,7 @@ func NewRegistry() *Registry {
 		lastTick: now,
 		rules:    make(map[string]*Rule),
 		live:     make(map[uint64]*liveConn),
-		lookup:   sockowner.Owners,
+		lookup:   sockowner.Lookup,
 	}
 }
 
