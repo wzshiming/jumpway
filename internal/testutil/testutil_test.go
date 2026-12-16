@@ -132,3 +132,12 @@ func TestRulesParsesEachText(t *testing.T) {
 		t.Fatalf("Rules = %v, want two", rules)
 	}
 }
+
+func TestListenUDPAndTCPSharesOnePort(t *testing.T) {
+	packet, stream := ListenUDPAndTCP(t)
+	udp := packet.LocalAddr().(*net.UDPAddr)
+	tcp := stream.Addr().(*net.TCPAddr)
+	if udp.Port != tcp.Port || !udp.IP.Equal(tcp.IP) {
+		t.Fatalf("UDP on %v and TCP on %v, want one address", udp, tcp)
+	}
+}

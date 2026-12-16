@@ -51,6 +51,33 @@ func TCPEcho(t testing.TB) netip.AddrPort {
 	return ln.Addr().(*net.TCPAddr).AddrPort()
 }
 
+// ListenUDPAndTCP binds UDP and TCP to the same loopback port and keeps both open, so no other
+// process can take the port between the two binds. A free UDP port can be taken over TCP, so it
+// tries fresh ports until both binds succeed. Both close when t ends.
+func ListenUDPAndTCP(t testing.TB) (net.PacketConn, net.Listener) {
+	t.Helper()
+	var last error
+	for range 20 {
+		packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream, err := net.Listen("tcp4", packet.LocalAddr().String())
+		if err != nil {
+			packet.Close()
+			last = err
+			continue
+		}
+		t.Cleanup(func() {
+			stream.Close()
+			packet.Close()
+		})
+		return packet, stream
+	}
+	t.Fatalf("no loopback port free over both UDP and TCP: %v", last)
+	return nil, nil
+}
+
 // ReservePort returns a loopback address whose port was free over TCP and UDP a moment ago.
 func ReservePort(t testing.TB) string {
 	t.Helper()
