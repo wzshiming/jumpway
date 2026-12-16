@@ -3,8 +3,11 @@ package metrics
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/wzshiming/netflow/addrport"
 )
 
 type conn struct {
@@ -90,6 +93,20 @@ func (c *fullConeConn) ReadFrom(buffer []byte) (int, net.Addr, error) {
 
 func (c *fullConeConn) WriteTo(buffer []byte, addr net.Addr) (int, error) {
 	size, err := c.packet.WriteTo(buffer, addr)
+	c.record(size, false)
+	return size, err
+}
+
+// ReadFromAddrPort reads as ReadFrom does, without a *net.UDPAddr for the source; see package addrport.
+func (c *fullConeConn) ReadFromAddrPort(buffer []byte) (int, netip.AddrPort, error) {
+	size, addr, err := addrport.ReadFrom(c.packet, buffer)
+	c.record(size, true)
+	return size, addr, err
+}
+
+// WriteToAddrPort writes as WriteTo does, without a *net.UDPAddr for addr; see package addrport.
+func (c *fullConeConn) WriteToAddrPort(buffer []byte, addr netip.AddrPort) (int, error) {
+	size, err := addrport.WriteTo(c.packet, buffer, addr)
 	c.record(size, false)
 	return size, err
 }

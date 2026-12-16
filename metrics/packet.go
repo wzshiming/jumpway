@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/wzshiming/netflow/addrport"
 )
 
 // WrapPacketConn accounts a UDP session's socket as one connection of the rule from the client in ctx, from its first
@@ -33,8 +35,21 @@ type packetConn struct {
 }
 
 func (c *packetConn) WriteTo(p []byte, addr net.Addr) (int, error) {
-	c.open(addr)
+	c.open(func() string {
+		if udp, ok := addr.(*net.UDPAddr); ok {
+			return addrport.Unmap(udp.AddrPort()).String()
+		}
+		return addr.String()
+	})
 	size, err := c.PacketConn.WriteTo(p, addr)
+	c.record(size, false)
+	return size, err
+}
+
+// WriteToAddrPort writes as WriteTo does, without a *net.UDPAddr for addr; see package addrport.
+func (c *packetConn) WriteToAddrPort(p []byte, addr netip.AddrPort) (int, error) {
+	c.open(func() string { return addrport.Unmap(addr).String() })
+	size, err := addrport.WriteTo(c.PacketConn, p, addr)
 	c.record(size, false)
 	return size, err
 }
@@ -45,17 +60,21 @@ func (c *packetConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	return size, addr, err
 }
 
-// open starts the session's entries with addr as target, unless started or closed.
-func (c *packetConn) open(addr net.Addr) {
+// ReadFromAddrPort reads as ReadFrom does, without a *net.UDPAddr for the source; see package addrport.
+func (c *packetConn) ReadFromAddrPort(p []byte) (int, netip.AddrPort, error) {
+	size, addr, err := addrport.ReadFrom(c.PacketConn, p)
+	c.record(size, true)
+	return size, addr, err
+}
+
+// open starts the session's entries with the address target returns as target, unless started or closed.
+func (c *packetConn) open(target func() string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.count != nil || c.closed {
 		return
 	}
-	address := addr.String()
-	if udp, ok := addr.(*net.UDPAddr); ok {
-		address = netip.AddrPortFrom(udp.AddrPort().Addr().Unmap(), udp.AddrPort().Port()).String()
-	}
+	address := target()
 	registry := c.rule.registry
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
