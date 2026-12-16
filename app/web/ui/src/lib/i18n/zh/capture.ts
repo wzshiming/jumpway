@@ -23,7 +23,7 @@ export const capture = {
 	dnsServers: 'DNS 服务器',
 	dnsServersPlaceholder: '查询原本发往的服务器，经 TCP',
 	dnsServersHelp:
-		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。8.8.8.8:53 或 udp://8.8.8.8 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，tls://host[:port] 为 DNS over TLS（端口 853；证书按主机名校验，可加 ?sni=名称 改用其他名称）。留空则经 TCP 询问查询原本发往的服务器。',
+		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。udp://IP[:port] 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，二者默认端口 53；tls://host[:port] 为 DNS over TLS，默认端口 853（证书按主机名校验，可加 ?sni=名称 改用其他名称）。不带前缀的 IP:port（如 8.8.8.8:53）也是 DNS over UDP，此时必须写端口。留空则经 TCP 询问查询原本发往的服务器。',
 	dnsVia: '查询方式',
 	dnsViaHelp:
 		'发往 DNS 服务器的查询走哪条路径。代理规则即使未启用也可经由其链路，流量计入该规则；经 UDP 的查询遵循 UDP 模式。捕获规则放行的局域网服务器始终直连询问。',
