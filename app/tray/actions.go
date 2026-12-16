@@ -83,7 +83,7 @@ func (a *App) itemOpenConfigDir(menu *systray.Menu) {
 
 func (a *App) itemLog(menu *systray.Menu) {
 	menu.Add(i18n.OpenLog(), func() {
-		a.action(i18n.OpenLog(), func() error { return openFile(a.logPath) })
+		a.action(i18n.OpenLog(), func() error { return openFile(log.Path()) })
 	})
 }
 

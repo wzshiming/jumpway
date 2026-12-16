@@ -21,10 +21,9 @@ import (
 
 // App is the tray: its menu shows the engine's snapshot and drives the engine.
 type App struct {
-	engine  *engine.Engine
-	tray    *systray.SystemTray
-	store   *config.Store
-	logPath string
+	engine *engine.Engine
+	tray   *systray.SystemTray
+	store  *config.Store
 	// snapshot is the state the menu shows, the engine's.
 	snapshot func() engine.Snapshot
 
@@ -50,8 +49,7 @@ func NewApp(store *config.Store, launcher elevate.Launcher) *App {
 // Run shows the tray until Quit. It returns an error when JumpWay could not run, so that it exits with a failure,
 // which the OS service restarts it after, and not with the success of a Quit.
 func (a *App) Run() error {
-	logPath, stopWatchdog, err := boot.Start(a.store, a.engine, filepath.Join(a.store.Dir(), "logs"))
-	a.logPath = logPath
+	_, stopWatchdog, err := boot.Start(a.store, a.engine, filepath.Join(a.store.Dir(), "logs"))
 	if err != nil {
 		return err
 	}
