@@ -207,3 +207,32 @@ func TestStaticsRangeError(t *testing.T) {
 		})
 	}
 }
+
+func TestWebUICompression(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	response := requestEncoded(t, handler, http.MethodPut, "/apis/configs/web-ui", `{"host":"127.0.0.1","port":70000}`, "gzip", http.StatusBadRequest)
+	if mediaType := mediaTypeOf(t, response); mediaType != "text/plain" {
+		t.Fatalf("Content-Type = %q, want text/plain", response.Header().Get("Content-Type"))
+	}
+	if body := gunzip(t, response); !strings.Contains(string(body), "web_ui.port") {
+		t.Fatalf("body = %q, want invalid web_ui.port error", body)
+	}
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+	assertConfigYAML(t, store, testConfigYAML)
+	response = requestEncoded(t, handler, http.MethodPut, "/apis/configs/web-ui", `{"host":"localhost","port":1098}`, "gzip", http.StatusOK)
+	if body := gunzip(t, response); strings.TrimSpace(string(body)) != "null" {
+		t.Fatalf("body = %q, want null", body)
+	}
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.WebUI.Host != "localhost" || conf.WebUI.Port != 1098 {
+		t.Fatalf("saved web_ui = %#v, want localhost:1098", conf.WebUI)
+	}
+}

@@ -6,34 +6,13 @@ import (
 	"github.com/wzshiming/sysproxy"
 )
 
-// ruleAddress is the address of the named rule when it is a local HTTP proxy, else empty; only the tests call it.
-func (e *Engine) ruleAddress(name string) string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return localProxyAddress(e.rules, name)
-}
-
-// localProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty, as
-// Snapshot.LocalProxyAddress tells it of the rules' views.
-func localProxyAddress(rules []*ruleState, name string) string {
-	for _, rule := range rules {
-		if rule.name != name {
-			continue
-		}
-		if view := rule.view(); view.LocalProxy() {
-			return view.DisplayAddress()
-		}
-	}
-	return ""
-}
-
 // syncSystemProxySelection works out the address the system proxy is to point at: that of the selected rule, or
 // none. A selected rule that is gone or no longer a local HTTP proxy is dropped from the selection and returned as
 // removed; changed tells that the address differs from the one the system proxy was last set to.
 func (e *Engine) syncSystemProxySelection() (address string, changed bool, removed string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	address = localProxyAddress(e.rules, e.systemProxyRule)
+	address = e.snapshot().LocalProxyAddress(e.systemProxyRule)
 	if e.systemProxyRule != "" && address == "" {
 		removed = e.systemProxyRule
 		e.systemProxyRule = ""

@@ -577,17 +577,17 @@ func TestStopCancelsMetrics(test *testing.T) {
 }
 
 func TestPrimaryAddressFallback(test *testing.T) {
-	app := &Engine{rules: []*ruleState{
-		{name: "remote", listenAddress: "0.0.0.0:10000", address: "0.0.0.0:10000", remote: true, http: true, running: true},
-		{name: "forward", listenAddress: "0.0.0.0:10002", address: "127.0.0.1:20002", target: "127.0.0.1:5432", running: true},
-		{name: "virtual", listenAddress: "virtual://x", address: "virtual://x", virtual: true, http: true, running: true},
-		{name: "socks", listenAddress: "0.0.0.0:10003", address: "127.0.0.1:20003", running: true},
-		{name: "local", listenAddress: "0.0.0.0:10001", address: "127.0.0.1:20001", http: true},
+	app := &Engine{rules: []*Rule{
+		{Name: "remote", ListenAddress: "0.0.0.0:10000", Address: "0.0.0.0:10000", Remote: true, HTTP: true, Running: true},
+		{Name: "forward", ListenAddress: "0.0.0.0:10002", Address: "127.0.0.1:20002", Target: "127.0.0.1:5432", Running: true},
+		{Name: "virtual", ListenAddress: "virtual://x", Address: "virtual://x", Virtual: true, HTTP: true, Running: true},
+		{Name: "socks", ListenAddress: "0.0.0.0:10003", Address: "127.0.0.1:20003", Running: true},
+		{Name: "local", ListenAddress: "0.0.0.0:10001", Address: "127.0.0.1:20001", HTTP: true},
 	}}
 	if address := app.primaryAddress(); address != "127.0.0.1:10001" {
 		test.Fatalf("fallback address = %q", address)
 	}
-	app.rules[4].running = true
+	app.rules[4].Running = true
 	if address := app.primaryAddress(); address != "127.0.0.1:20001" {
 		test.Fatalf("running proxy address = %q", address)
 	}
@@ -595,7 +595,7 @@ func TestPrimaryAddressFallback(test *testing.T) {
 	if address := app.primaryAddress(); address != "" {
 		test.Fatalf("remote, forward or non-HTTP address used as local proxy: %q", address)
 	}
-	app.rules[1].running = false
+	app.rules[1].Running = false
 	if address := app.primaryAddress(); address != "" {
 		test.Fatalf("remote or forward address used as local fallback: %q", address)
 	}

@@ -266,3 +266,45 @@ func (*droppedListener) Close() error {
 func (*droppedListener) Addr() net.Addr {
 	return &net.TCPAddr{IP: net.IPv4zero, Port: 12345}
 }
+
+// primaryAddress is the address of the first running local HTTP proxy rule, or else the dialable listen address of
+// the first one.
+func (e *Engine) primaryAddress() string {
+	var fallback string
+	for _, rule := range e.Snapshot().Rules {
+		if !rule.LocalProxy() {
+			continue
+		}
+		if rule.Running {
+			return rule.Address
+		}
+		if fallback == "" {
+			fallback = formatAddress(rule.ListenAddress)
+		}
+	}
+	return fallback
+}
+
+// ruleAddress is the address of the named rule when it is a local HTTP proxy, else empty.
+func (e *Engine) ruleAddress(name string) string {
+	return e.Snapshot().LocalProxyAddress(name)
+}
+
+// enabledRules is ruleInputs.enabled with the inputs as separate arguments.
+func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
+	var dnsRule *config.Rule
+	if rule, ok := (&config.Config{Rules: rules, DNS: dns}).DNSRule(); ok {
+		dnsRule = &rule
+	}
+	return ruleInputs{
+		rules:           rules,
+		noProxy:         noProxy,
+		udp:             udp,
+		dns:             dns,
+		dnsRule:         dnsRule,
+		ip:              ip,
+		captureRule:     captureRule,
+		captureMode:     captureMode,
+		captureSettings: captureSettings,
+	}.enabled()
+}

@@ -7,6 +7,12 @@
 	import { geo } from '../../lib/geo.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
 	import { createPoller } from '../../lib/polling.svelte';
+	import {
+		ipLocationDraftFrom,
+		ipLocationSnapshot,
+		readIPLocation,
+		type IPLocationDraft
+	} from '../../lib/settings';
 	import { list, type GeoSources, type IPLocation } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
@@ -23,47 +29,13 @@
 
 	let { stored, sources, proxyRules, shown, dirty = $bindable(false) }: Props = $props();
 
-	interface IPLocationDraft {
-		enabled: boolean;
-		resolveProxyHosts: boolean;
-		resolveDomains: boolean;
-		country: string;
-		asn: string;
-		interval: string;
-		// The rule whose forward way downloads the databases; '' downloads them directly.
-		downloadRule: string;
-	}
-
 	const DATABASE_POLL_MS = 3_000;
-
-	// Defaults are saved as empty fields, so the config keeps following them.
-	const read = (draft: IPLocationDraft): IPLocation => {
-		const body: IPLocation = {};
-		if (!draft.enabled) body.disabled = true;
-		if (draft.country && draft.country !== sources.default_country)
-			body.country_source = draft.country;
-		if (draft.asn && draft.asn !== sources.default_asn) body.asn_source = draft.asn;
-		if (draft.interval) body.update_interval = draft.interval;
-		if (draft.downloadRule) body.download_rule = draft.downloadRule;
-		if (!draft.resolveProxyHosts) body.resolve_proxy_hosts = false;
-		if (!draft.resolveDomains) body.resolve_domains = false;
-		return body;
-	};
-	const snapshot = (draft: IPLocationDraft) => JSON.stringify(read(draft));
 
 	const form = createSectionForm({
 		section: 'ip-location',
-		draftFrom: (): IPLocationDraft => ({
-			enabled: !stored.disabled,
-			resolveProxyHosts: stored.resolve_proxy_hosts !== false,
-			resolveDomains: stored.resolve_domains !== false,
-			country: stored.country_source || sources.default_country,
-			asn: stored.asn_source || sources.default_asn,
-			interval: stored.update_interval ?? '',
-			downloadRule: stored.download_rule ?? ''
-		}),
-		snapshot,
-		read: (draft) => ({ ok: true, body: read(draft) }),
+		draftFrom: () => ipLocationDraftFrom(stored, sources),
+		snapshot: (draft: IPLocationDraft) => ipLocationSnapshot(draft, sources),
+		read: (draft) => ({ ok: true, body: readIPLocation(draft, sources) }),
 		put: (body) => configsApi.updateIPLocation(body),
 		ondirty: (value) => (dirty = value),
 		// Answers from the previous databases, or from while it was off, no longer hold.

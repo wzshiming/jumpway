@@ -9,13 +9,10 @@ import (
 
 	"github.com/wzshiming/elevate"
 
-	"github.com/wzshiming/jumpway/app/web"
+	"github.com/wzshiming/jumpway/app/boot"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
-	"github.com/wzshiming/jumpway/i18n"
-	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
-	"github.com/wzshiming/jumpway/watchdog"
 )
 
 // Server is the runtime and web UI of the config in a store.
@@ -50,21 +47,11 @@ func New(store *config.Store, launcher elevate.Launcher) *Server {
 // it does not wait for the rules to listen.
 func (s *Server) Start() error {
 	log.DisableAlerts()
-	if s.logDir != "" {
-		if _, err := log.RedirectDir(s.logDir); err != nil {
-			log.Error(err, i18n.RedirectLog())
-			return err
-		}
-		log.KeepCrashes(s.logDir)
-	}
-	if err := s.engine.Init(); err != nil {
-		log.Error(err, i18n.InitConfig())
+	_, stopWatchdog, err := boot.Start(s.store, s.engine, s.logDir)
+	if err != nil {
 		return err
 	}
-	s.engine.SetWebHandler(web.NewRuntimeHandler(s.store, s.engine, s.engine.Metrics(), s.engine.Geo()))
-	ctx, cancel := context.WithCancel(context.Background())
-	s.stopWatchdog = cancel
-	go watchdog.Run(ctx, s.engine.Probes()...)
+	s.stopWatchdog = stopWatchdog
 	if s.runDir != "" {
 		s.engine.StartAfterFailures(s.runDir)
 	} else {
@@ -96,9 +83,7 @@ func (s *Server) Stop() {
 		log.Warn("Stop without waiting for the rules any longer", "waited", stopTimeout)
 	}
 	if s.runDir != "" {
-		if err := keepalive.End(s.runDir); err != nil {
-			log.Warn("Record the clean exit", "err", err)
-		}
+		boot.End(s.runDir)
 	}
 	if s.logDir != "" {
 		if err := log.Close(); err != nil {

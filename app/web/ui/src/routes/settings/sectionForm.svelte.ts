@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { busy } from '../../lib/busy.svelte';
 import type { SettingsSection } from '../../lib/routes';
-import type { WriteFailure } from '../../lib/settings';
+import type { WriteFailure } from '../../lib/write';
 import { focusInvalid, writeSection } from './save';
 
 // What a draft reads as: the body the server takes, or the errors of the fields that do not read.

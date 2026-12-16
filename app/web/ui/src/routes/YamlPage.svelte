@@ -13,10 +13,9 @@
 	import { t } from '../lib/i18n.svelte';
 	import { createLoader } from '../lib/loader.svelte';
 	import { moved } from '../lib/moved.svelte';
-	import { writeFailure, type WriteFailure } from '../lib/settings';
 	import { toasts } from '../lib/toast.svelte';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
-	import { runWrite } from '../lib/write';
+	import { runWrite, writeFailure, type WriteFailure } from '../lib/write';
 
 	// config.yaml as text: nothing is parsed here, so comments and spacing round-trip untouched.
 

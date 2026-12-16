@@ -1,6 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import { router } from './router.svelte';
+import { routeFor, type Route } from './routes';
 import { guardUnsaved } from './unsavedGuard.svelte';
 
 let cleanup: (() => void) | null = null;
@@ -11,9 +12,9 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function mountGuard() {
+function mountGuard(stays?: (to: Route) => boolean) {
 	let dirty = $state(false);
-	cleanup = $effect.root(() => guardUnsaved(() => dirty));
+	cleanup = $effect.root(() => guardUnsaved(() => dirty, stays));
 	flushSync();
 	return {
 		set: (value: boolean) => {
@@ -55,4 +56,15 @@ test('registers a router leave guard for the component lifetime', () => {
 	cleanup?.();
 	cleanup = null;
 	expect(unregister).toHaveBeenCalledOnce();
+});
+
+test('navigation to a route it stays on is no leave, however dirty', () => {
+	const register = vi.spyOn(router, 'registerLeaveGuard').mockReturnValue(() => {});
+	const guard = mountGuard((to) => to.kind === 'settings');
+	const isDirty = register.mock.calls[0][0];
+	guard.set(true);
+	expect(isDirty(routeFor('#/settings/dns'))).toBe(false);
+	expect(isDirty(routeFor('#/yaml'))).toBe(true);
+	guard.set(false);
+	expect(isDirty(routeFor('#/yaml'))).toBe(false);
 });
