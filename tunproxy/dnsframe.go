@@ -2,7 +2,7 @@ package tunproxy
 
 import (
 	"encoding/binary"
-	"net"
+	"net/netip"
 )
 
 // appendDNSFrame appends message to dst framed as DNS over TCP frames it: after its length in two big-endian bytes,
@@ -25,10 +25,6 @@ func nextDNSFrame(buf []byte) (message, rest []byte, ok bool) {
 }
 
 // fromDNSPort reports whether addr, the source of a datagram to a client, is port 53.
-func fromDNSPort(addr net.Addr) bool {
-	if addr == nil {
-		return false
-	}
-	_, port, err := net.SplitHostPort(addr.String())
-	return err == nil && port == "53"
+func fromDNSPort(addr netip.AddrPort) bool {
+	return addr.IsValid() && addr.Port() == 53
 }

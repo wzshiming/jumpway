@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"reflect"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/netflow/addrport"
 )
 
 func TestRuleWrapListener(t *testing.T) {
@@ -165,5 +167,39 @@ func TestTargetCap(t *testing.T) {
 	}
 	if _, exists := rule.targets[targetKey{network: "tcp", address: "active:443"}]; exists || rule.targetsEvicted != 4 {
 		t.Fatal("oldest target was not evicted when every entry was active")
+	}
+}
+
+// ttAddrPortConn is a conn that has the AddrPort methods of the conns of netflow, see package addrport.
+type ttAddrPortConn interface {
+	ReadFromAddrPort([]byte) (int, netip.AddrPort, error)
+	WriteToAddrPort([]byte, netip.AddrPort) (int, error)
+}
+
+func TestWrappedPacketConnsKeepTheAddrPortMethods(t *testing.T) {
+	registry := NewRegistry()
+	registry.Sync([]config.Rule{{Name: "rule"}}, "", nil)
+	client := netip.MustParseAddrPort("198.18.0.2:50000")
+	inner, peer := net.Pipe()
+	closeOnCleanup(t, peer)
+	wrapped := registry.Rule("rule").WrapConn(&ttAddressedConn{Conn: inner, client: net.UDPAddrFromAddrPort(client), read: "abc"})
+	closeOnCleanup(t, wrapped)
+	if _, ok := wrapped.(ttAddrPortConn); !ok {
+		t.Fatalf("WrapConn returned %T, without the AddrPort methods netflow's relay reads and writes datagrams with", wrapped)
+	}
+	packet := wrapped.(net.PacketConn)
+	if n, from, err := addrport.ReadFrom(packet, make([]byte, 64)); err != nil || n != 3 || from != client {
+		t.Fatalf("ReadFromAddrPort = %d, %v, %v; want 3 bytes from %v", n, from, err, client)
+	}
+	if n, err := addrport.WriteTo(packet, []byte("hello"), client); err != nil || n != 5 {
+		t.Fatalf("WriteToAddrPort = %d, %v; want 5 bytes", n, err)
+	}
+	if stats := registry.Snapshot().Rules[0].Stats; stats.Up != 3 || stats.Down != 5 {
+		t.Fatalf("rule stats = %+v, want 3 bytes up and 5 down", stats)
+	}
+
+	session := registry.Rule("rule").WrapPacketConn(context.Background(), &ttPacketConn{reads: make(chan ttPacket)})
+	if _, ok := session.(ttAddrPortConn); !ok {
+		t.Fatalf("WrapPacketConn returned %T, without the AddrPort methods", session)
 	}
 }

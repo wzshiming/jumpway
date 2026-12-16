@@ -9,6 +9,7 @@ import (
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
+	"github.com/wzshiming/netflow/addrport"
 )
 
 type ttEntry struct {
@@ -17,6 +18,28 @@ type ttEntry struct {
 }
 
 func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
+	// The session is read and written through ReadFrom and WriteTo, or through the AddrPort methods netflow's relay
+	// uses, see package addrport, which take the first destination unmapped as the target all the same.
+	for _, viaAddrPort := range []bool{false, true} {
+		t.Run(map[bool]string{false: "net.Addr", true: "AddrPort"}[viaAddrPort], func(t *testing.T) {
+			testWrapPacketConnAccountsSessionAsOneEntry(t, viaAddrPort)
+		})
+	}
+}
+
+func testWrapPacketConnAccountsSessionAsOneEntry(t *testing.T, viaAddrPort bool) {
+	readFrom := func(conn net.PacketConn, b []byte) (int, net.Addr, error) { return conn.ReadFrom(b) }
+	writeTo := func(conn net.PacketConn, b []byte, to net.Addr) (int, error) { return conn.WriteTo(b, to) }
+	if viaAddrPort {
+		readFrom = func(conn net.PacketConn, b []byte) (int, net.Addr, error) {
+			n, from, err := addrport.ReadFrom(conn, b)
+			return n, net.UDPAddrFromAddrPort(from), err
+		}
+		writeTo = func(conn net.PacketConn, b []byte, to net.Addr) (int, error) {
+			ap := to.(*net.UDPAddr).AddrPort()
+			return addrport.WriteTo(conn, b, netip.AddrPortFrom(netip.AddrFrom16(ap.Addr().As16()), ap.Port()))
+		}
+	}
 	registry := NewRegistry()
 	registry.Sync([]config.Rule{{Name: "tun"}}, "tun", ttTUNPrefixes)
 	registry.lookup = nil
@@ -27,7 +50,7 @@ func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
 	ctx := proxy.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(client))
 	conn := registry.Rule("tun").WrapPacketConn(ctx, inner)
 	inner.reads <- ttPacket{size: 13, peer: second}
-	if _, _, err := conn.ReadFrom(make([]byte, 64)); err != nil {
+	if _, _, err := readFrom(conn, make([]byte, 64)); err != nil {
 		t.Fatal(err)
 	}
 	if rule := registry.Snapshot().Rules[0]; len(rule.Connections) != 0 || len(rule.Targets) != 0 {
@@ -37,14 +60,14 @@ func TestRuleWrapPacketConnAccountsSessionAsOneEntry(t *testing.T) {
 		size int
 		to   net.Addr
 	}{{3, first}, {5, second}, {2, first}} {
-		if _, err := conn.WriteTo(make([]byte, write.size), write.to); err != nil {
+		if _, err := writeTo(conn, make([]byte, write.size), write.to); err != nil {
 			t.Fatal(err)
 		}
 	}
 	inner.reads <- ttPacket{size: 7, peer: first}
 	inner.reads <- ttPacket{size: 11, peer: second}
 	for range 2 {
-		if _, _, err := conn.ReadFrom(make([]byte, 64)); err != nil {
+		if _, _, err := readFrom(conn, make([]byte, 64)); err != nil {
 			t.Fatal(err)
 		}
 	}
