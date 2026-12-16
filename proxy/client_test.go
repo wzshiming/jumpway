@@ -4,22 +4,17 @@ import (
 	"context"
 	"net"
 	"testing"
+
+	"github.com/wzshiming/netflow"
 )
 
-func TestClientAddr(t *testing.T) {
-	ctx := context.Background()
-	if got := ClientAddr(ctx); got != nil {
-		t.Fatalf("ClientAddr() = %v, want nil", got)
-	}
-	for _, addr := range []net.Addr{
-		&net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345},
-		&net.UDPAddr{IP: net.ParseIP("::1"), Port: 53},
-	} {
-		if got := ClientAddr(WithClientAddr(ctx, addr)); got != addr {
-			t.Fatalf("ClientAddr() = %v, want %v", got, addr)
-		}
-	}
-	if got := ClientAddr(WithClientAddr(WithClientAddr(ctx, &net.TCPAddr{}), nil)); got != nil {
-		t.Fatalf("ClientAddr(nil) = %v, want nil", got)
+// clientContext carries the client of conn as netflow's handlers carry that of a captured flow, so that metrics reads
+// both alike.
+func TestClientContextCarriesTheClientAsNetflowDoes(t *testing.T) {
+	conn, far := net.Pipe()
+	defer conn.Close()
+	defer far.Close()
+	if got := netflow.ClientAddr(clientContext(context.Background(), conn)); got != conn.RemoteAddr() {
+		t.Fatalf("netflow.ClientAddr = %v, want the remote address of the conn, %v", got, conn.RemoteAddr())
 	}
 }

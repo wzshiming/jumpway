@@ -16,8 +16,8 @@ import (
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
+	"github.com/wzshiming/netflow"
 )
 
 func TestRuleDialerTargets(t *testing.T) {
@@ -46,7 +46,7 @@ func TestRuleDialerTargets(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			client := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
-			ctx = proxy.WithClientAddr(ctx, client)
+			ctx = netflow.WithClientAddr(ctx, client)
 			var base bridge.Dialer = bridge.DialFunc(func(callCtx context.Context, network, address string) (net.Conn, error) {
 				if callCtx.Done() != ctx.Done() || network != "tcp" || address != "example.com:443" {
 					t.Fatal("outer dialer did not preserve context and arguments")
@@ -395,7 +395,7 @@ func TestRuleDialerPendingTUNClient(t *testing.T) {
 			}
 			inner, peer := net.Pipe()
 			closeOnCleanup(t, peer)
-			ctx := proxy.WithClientAddr(context.Background(), net.TCPAddrFromAddrPort(client))
+			ctx := netflow.WithClientAddr(context.Background(), net.TCPAddrFromAddrPort(client))
 			connected, err := registry.Rule(test.rule).WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 				return inner, nil
 			})).DialContext(ctx, "tcp", "example.com:443")

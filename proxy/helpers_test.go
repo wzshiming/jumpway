@@ -16,6 +16,7 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/shadowsocks"
 	"github.com/wzshiming/socks4"
 	"github.com/wzshiming/socks5"
@@ -23,7 +24,7 @@ import (
 
 // clientAddrString is the client address in ctx as a string, empty without one.
 func clientAddrString(ctx context.Context) string {
-	if addr := ClientAddr(ctx); addr != nil {
+	if addr := netflow.ClientAddr(ctx); addr != nil {
 		return addr.String()
 	}
 	return ""

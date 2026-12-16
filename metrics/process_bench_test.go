@@ -11,7 +11,7 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/proxy"
+	"github.com/wzshiming/netflow"
 )
 
 // This benchmark uses only the exported API, so that CI runs it on the base of a pull request as well, to compare.
@@ -85,7 +85,7 @@ func BenchmarkSnapshotResolvesProcess(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		ctx := proxy.WithClientAddr(context.Background(), client.LocalAddr())
+		ctx := netflow.WithClientAddr(context.Background(), client.LocalAddr())
 		conn, err := registry.Rule("rule").WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 			return client, nil
 		})).DialContext(ctx, "tcp", "example.com:443")

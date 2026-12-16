@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
-	"github.com/wzshiming/jumpway/proxy"
+	"github.com/wzshiming/netflow"
 )
 
 type hopDialer struct {
@@ -107,7 +107,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 
 // clientAddr is the address of the client in ctx, empty without one.
 func clientAddr(ctx context.Context) string {
-	if addr := proxy.ClientAddr(ctx); addr != nil {
+	if addr := netflow.ClientAddr(ctx); addr != nil {
 		return addr.String()
 	}
 	return ""
@@ -115,7 +115,7 @@ func clientAddr(ctx context.Context) string {
 
 // clientNetwork is the network of the client in ctx, such as tcp or udp, empty without one.
 func clientNetwork(ctx context.Context) string {
-	if addr := proxy.ClientAddr(ctx); addr != nil {
+	if addr := netflow.ClientAddr(ctx); addr != nil {
 		return addr.Network()
 	}
 	return ""
