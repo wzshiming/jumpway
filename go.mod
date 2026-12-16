@@ -16,14 +16,14 @@ require (
 	// clashes with goffi's (duplicated _cgo_init), breaking the macOS link.
 	github.com/shirou/gopsutil/v4 v4.24.8
 	github.com/wzshiming/anyproxy v0.10.0
-	github.com/wzshiming/bridge v0.15.0
+	github.com/wzshiming/bridge v0.15.1-0.20261216133732-c3acca3c7a1b
 	github.com/wzshiming/cmux v0.6.0
 	github.com/wzshiming/elevate v0.0.0-20261215104939-4b2580eafc34
-	github.com/wzshiming/hostmatcher v0.0.3
+	github.com/wzshiming/hostmatcher v0.0.4-0.20261216133530-8b619418ccfd
 	github.com/wzshiming/httpcache v0.4.0
 	github.com/wzshiming/httpproxy v0.7.1
 	github.com/wzshiming/iplocation v0.3.0
-	github.com/wzshiming/netflow v0.0.0-20261216120308-82b890c0aedd
+	github.com/wzshiming/netflow v0.0.0-20261216133449-76609b8fa951
 	github.com/wzshiming/netflow/netset v0.0.0-20261215140056-bbbfe9f1d8b6
 	github.com/wzshiming/notify v0.1.1
 	github.com/wzshiming/openapiui/v2 v2.0.0
@@ -37,7 +37,7 @@ require (
 	github.com/wzshiming/sysproxy v0.2.2
 	github.com/wzshiming/systheme v0.0.1
 	github.com/wzshiming/tproxy v0.0.0-20261215144109-65c82e8db75a
-	github.com/wzshiming/tun v0.0.0-20261215144117-53ec06b89dbf
+	github.com/wzshiming/tun v0.0.0-20261216134508-f0f18399f592
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
