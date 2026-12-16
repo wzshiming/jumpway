@@ -83,26 +83,6 @@ func startTCPEcho(t *testing.T) string {
 	return startTCPServer(t, func(conn net.Conn) { io.Copy(conn, conn) })
 }
 
-// reservePort returns a loopback address whose port was free over TCP and UDP a moment ago.
-func reservePort(t *testing.T) string {
-	t.Helper()
-	for range 10 {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := listener.Addr().String()
-		packet, err := net.ListenPacket("udp", address)
-		listener.Close()
-		if err == nil {
-			packet.Close()
-			return address
-		}
-	}
-	t.Fatal("no port free over both TCP and UDP")
-	return ""
-}
-
 const udpTestWait = 5 * time.Second
 
 // startUDPEcho answers every datagram with "<payload>|<sender port>".

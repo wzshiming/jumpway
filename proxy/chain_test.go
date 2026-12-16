@@ -16,6 +16,7 @@ import (
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/httpproxy"
+	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/all"
 	_ "github.com/wzshiming/permuteproxy/protocols/httpproxy"
@@ -419,9 +420,9 @@ func TestNewChainDialerStackedLayers(t *testing.T) {
 		t.Run(scheme, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			uri := scheme + "://user:pass@" + reservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
+			uri := scheme + "://user:pass@" + testutil.ReservePort(t) + "?tls_self_signed=true&tls_skip_verify=true"
 			if scheme == "ssh+zstd" {
-				uri = scheme + "://user:pass@" + reservePort(t)
+				uri = scheme + "://user:pass@" + testutil.ReservePort(t)
 			}
 			server, err := permuteproxy.NewServer(uri)
 			if err != nil {
