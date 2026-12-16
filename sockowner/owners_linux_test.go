@@ -46,9 +46,10 @@ func TestRecentPIDs(t *testing.T) {
 	}
 }
 
-// TestDiagMatchesProcNet checks that sock_diag reads the sockets /proc/net lists.
+// TestDiagMatchesProcNet checks that sock_diag reads the sockets of this test as /proc/net lists them. Only those:
+// the other processes of the machine open and close sockets between the two reads.
 func TestDiagMatchesProcNet(t *testing.T) {
-	client, _ := dialSelf(t, "tcp4")
+	client, server := dialSelf(t, "tcp4")
 	udp, err := net.ListenPacket("udp4", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -66,27 +67,25 @@ func TestDiagMatchesProcNet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set := func(sockets []procSocket) map[procSocket]bool {
-		set := make(map[procSocket]bool)
-		for _, socket := range sockets {
-			set[socket] = true
+	find := func(sockets []procSocket, local netip.AddrPort) (procSocket, bool) {
+		index := slices.IndexFunc(sockets, func(s procSocket) bool { return s.local == local })
+		if index < 0 {
+			return procSocket{}, false
 		}
-		return set
+		return sockets[index], true
 	}
-	for name, sides := range map[string][2][]procSocket{"tcp": {tcp, procTCP}, "udp": {udps, readProcNetUDP()}} {
-		diag := set(sides[0])
-		for socket := range set(sides[1]) {
-			if !diag[socket] {
-				t.Errorf("%s socket %+v of /proc/net missing from sock_diag", name, socket)
-			}
+	for _, conn := range []net.Conn{client, server} {
+		local := addrPort(t, conn.LocalAddr())
+		diag, inDiag := find(tcp, local)
+		proc, inProc := find(procTCP, local)
+		if !inDiag || !inProc || diag != proc || diag.inode == 0 || diag.remote != addrPort(t, conn.RemoteAddr()) {
+			t.Errorf("tcp %s: sock_diag %+v (%v), /proc/net %+v (%v); want the same socket, with its inode and peer", local, diag, inDiag, proc, inProc)
 		}
-	}
-	local := addrPort(t, client.LocalAddr())
-	if !slices.ContainsFunc(tcp, func(s procSocket) bool { return s.local == local && s.inode != 0 }) {
-		t.Errorf("sock_diag has no established socket at %s", local)
 	}
 	bound := netip.AddrPortFrom(netip.IPv4Unspecified(), uint16(udp.LocalAddr().(*net.UDPAddr).Port))
-	if !slices.ContainsFunc(udps, func(s procSocket) bool { return s.local == bound }) {
-		t.Errorf("sock_diag has no UDP socket at %s", bound)
+	diag, inDiag := find(udps, bound)
+	proc, inProc := find(readProcNetUDP(), bound)
+	if !inDiag || !inProc || diag != proc || diag.inode == 0 {
+		t.Errorf("udp %s: sock_diag %+v (%v), /proc/net %+v (%v); want the same socket, with its inode", bound, diag, inDiag, proc, inProc)
 	}
 }
