@@ -102,6 +102,7 @@ func TestConnLastTransfer(t *testing.T) {
 			wrapped.extra = extra
 			closeOnCleanup(t, wrapped)
 			setDeadlines(t, wrapped, peer)
+			rebaseTransferClock(time.Now())
 			before := time.Now().UnixNano()
 			if test.read {
 				transferBytes(t, peer, wrapped, 3)
@@ -119,8 +120,9 @@ func TestConnLastTransfer(t *testing.T) {
 				if last < before || last > after || untouched != 0 {
 					t.Fatalf("%s timestamp = %d, want in [%d, %d]; %s = %d, want zero", key, last, before, after, absent, untouched)
 				}
-				if current.lastActive.Load() != last {
-					t.Fatalf("activity = %d, want transfer time %d", current.lastActive.Load(), last)
+				// The activity is the transfer's time, or the conn's opening when that was within transferResolution of it.
+				if active := current.lastActive.Load(); active > last || active < last-transferResolution {
+					t.Fatalf("activity = %d, want within %v before transfer time %d", active, time.Duration(transferResolution), last)
 				}
 				data, err := json.Marshal(current.snapshot().stats)
 				if err != nil {
@@ -343,4 +345,35 @@ func ttUDPEcho(t *testing.T) *net.UDPAddr {
 		}
 	}()
 	return conn.LocalAddr().(*net.UDPAddr)
+}
+
+func TestTransferTimesLagWithinTheResolution(t *testing.T) {
+	count := &counter{}
+	rebaseTransferClock(time.Now())
+	first := transferNow()
+	count.addBytes(true, 1, first)
+	// A transfer within transferResolution leaves the times alone, one later moves them on.
+	count.addBytes(true, 1, first+transferResolution-1)
+	if got := count.lastUp.Load(); got != first || count.lastActive.Load() != first {
+		t.Fatalf("after a transfer within the resolution: last up %d, active %d; want %d", got, count.lastActive.Load(), first)
+	}
+	count.addBytes(true, 1, first+transferResolution)
+	if got := count.lastUp.Load(); got != first+transferResolution || count.lastActive.Load() != got {
+		t.Fatalf("after a transfer past the resolution: last up %d, active %d; want %d", got, count.lastActive.Load(), first+transferResolution)
+	}
+	// An earlier time never moves them back.
+	count.addBytes(true, 1, first)
+	if got := count.lastUp.Load(); got != first+transferResolution || count.up.Load() != 4 {
+		t.Fatalf("after an earlier transfer: last up %d, up %d", got, count.up.Load())
+	}
+}
+
+func TestTransferClockReadsTheWallClock(t *testing.T) {
+	rebaseTransferClock(time.Now())
+	before := time.Now().UnixNano()
+	now := transferNow()
+	after := time.Now().UnixNano()
+	if now < before-int64(time.Millisecond) || now > after+int64(time.Millisecond) {
+		t.Fatalf("transferNow = %d, want about [%d, %d]", now, before, after)
+	}
 }

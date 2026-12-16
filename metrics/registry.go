@@ -158,6 +158,7 @@ func (r *Registry) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			rebaseTransferClock(now)
 			r.tick(now)
 		}
 	}

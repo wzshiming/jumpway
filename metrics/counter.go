@@ -4,13 +4,21 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/sys/cpu"
 )
 
 type counter struct {
+	// up and down are added to by every read and write of the counter's conns, which may run at once on several
+	// CPUs: each has a cache line of its own, so that neither the other nor the fields read along with them bounce
+	// between the CPUs with it.
+	up   atomic.Int64
+	_    cpu.CacheLinePad
+	down atomic.Int64
+	_    cpu.CacheLinePad
+
 	mu           sync.Mutex
 	generation   uint64
-	up           atomic.Int64
-	down         atomic.Int64
 	rateUp       atomic.Int64
 	rateDown     atomic.Int64
 	peakUp       atomic.Int64
@@ -76,15 +84,27 @@ func (c *counter) touch(now int64) {
 	touchMax(&c.lastActive, now)
 }
 
+// transferResolution is how far behind lastUp, lastDown and lastActive may lag the last transfer: a transfer within
+// it of the time they hold leaves them alone, so that the conns of a busy counter, reading and writing on several
+// CPUs, seldom write to them.
+const transferResolution = int64(time.Millisecond)
+
 func (c *counter) addBytes(up bool, size int64, now int64) {
 	if up {
 		c.up.Add(size)
-		touchMax(&c.lastUp, now)
+		touchRecent(&c.lastUp, now)
 	} else {
 		c.down.Add(size)
-		touchMax(&c.lastDown, now)
+		touchRecent(&c.lastDown, now)
 	}
-	c.touch(now)
+	touchRecent(&c.lastActive, now)
+}
+
+// touchRecent raises field to now, as touchMax does, unless field is within transferResolution of now already.
+func touchRecent(field *atomic.Int64, now int64) {
+	if now-field.Load() >= transferResolution {
+		touchMax(field, now)
+	}
 }
 
 func touchMax(field *atomic.Int64, now int64) {

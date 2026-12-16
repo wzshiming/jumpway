@@ -114,7 +114,7 @@ func (c *packetConn) record(size int, read bool) {
 	if count == nil {
 		return
 	}
-	now := time.Now().UnixNano()
+	now := transferNow()
 	count.addBytes(up, int64(size), now)
 	if liveCount != nil {
 		liveCount.addBytes(up, int64(size), now)
