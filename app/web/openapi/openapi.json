@@ -1662,7 +1662,7 @@
       "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
      }
     },
-    "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out.\n"
+    "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out. IP is deliberately never\nset: both families are on unless the options turn one off, which its zero value already says.\n"
    },
    "Forward": {
     "type": "object",
