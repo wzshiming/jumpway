@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/bridge"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/permuteproxy"
 	"golang.org/x/crypto/ssh"
 )
@@ -26,7 +27,8 @@ type retryDialer struct {
 }
 
 // NewRetryDialer retries failed dials up to retries times with exponential backoff, but never an unsupported one, such
-// as UDP through a hop that carries none, nor one a hop refused, see refusedByHop.
+// as UDP through a hop that carries none, one a hop refused, see refusedByHop, nor one whose answer is final, see
+// final.
 func NewRetryDialer(dialer bridge.Dialer, retries int, backoff time.Duration, onRetry func(ctx context.Context, network, address string, attempt int, err error)) bridge.Dialer {
 	return &retryDialer{
 		dialer:  dialer,
@@ -51,7 +53,7 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 		if ctx.Err() != nil {
 			return nil, joinContextErr(errs, ctx.Err())
 		}
-		if attempt > r.retries || unsupported(err) || refusedByHop(err) {
+		if attempt > r.retries || unsupported(err) || refusedByHop(err) || final(err) {
 			return nil, errors.Join(errs...)
 		}
 		if err := sleepCtx(ctx, backoff); err != nil {
@@ -68,6 +70,21 @@ func (r *retryDialer) DialContext(ctx context.Context, network, address string) 
 func refusedByHop(err error) bool {
 	var open *ssh.OpenChannelError
 	return errors.As(err, &open) && open.Reason != ssh.ResourceShortage
+}
+
+// final reports whether err is an answer that dialing again within moments would only get again, while keeping the
+// client waiting for it, rather than trying another address of the target or failing over to it: the connection was
+// refused, or the host or network cannot be reached, as a socket or an ICMP error tells, see netflow.ICMPErrorOf; the
+// name of the target does not exist; or the dial timed out, which took long enough for one try.
+func final(err error) bool {
+	if _, ok := netflow.ICMPErrorOf(err); ok {
+		return true
+	}
+	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok && dnsErr.IsNotFound {
+		return true
+	}
+	netErr, ok := errors.AsType[net.Error](err)
+	return ok && netErr.Timeout()
 }
 
 // unsupported reports whether err says the way cannot do what was asked at all, which no retry changes.
