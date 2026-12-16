@@ -2,12 +2,10 @@ import { expect, test } from 'vitest';
 import {
 	addressURL,
 	movedHref,
-	parsePort,
 	reachableAddress,
-	readLines,
 	reportedAddress,
 	sameAddress
-} from './settings';
+} from './webAddress';
 
 // Ports of the legacy submittedAddress/addressURL/sameAddress/showMoved, with the wildcard and
 // hash cases the old UI did not cover.
@@ -130,22 +128,4 @@ test('movedHref keeps an explicit ?lang= and the route hash; the same address or
 	expect(movedHref('u:p@127.0.0.1:1099', options)).toBeNull();
 	expect(movedHref('//other.example:1099', options)).toBeNull();
 	expect(movedHref('\\\\other.example:1099', options)).toBeNull();
-});
-
-test('parsePort accepts whole decimal numbers from 0 to 65535 only', () => {
-	expect(parsePort('0')).toBe(0);
-	expect(parsePort(' 1088 ')).toBe(1088);
-	expect(parsePort('65535')).toBe(65535);
-	for (const bad of ['', ' ', '-1', '65536', '70000', '1.5', '1e3', '0x10', '+80', 'abc']) {
-		expect(parsePort(bad), bad).toBeNull();
-	}
-});
-
-test('readLines trims every line and drops blank ones, keeping order and duplicates', () => {
-	expect(readLines(' a.example \r\n\n  \n10.0.0.0/8\n a.example\n')).toEqual([
-		'a.example',
-		'10.0.0.0/8',
-		'a.example'
-	]);
-	expect(readLines('')).toEqual([]);
 });

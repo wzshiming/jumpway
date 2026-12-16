@@ -6,8 +6,8 @@
 	import FormActions from '../../lib/components/ui/FormActions.svelte';
 	import { around, t } from '../../lib/i18n.svelte';
 	import { settingsRoute, type SettingsSection } from '../../lib/routes';
-	import type { WriteFailure } from '../../lib/settings';
 	import type { IPDraft } from '../../lib/ipSettings';
+	import type { WriteFailure } from '../../lib/write';
 
 	// One settings section: a form of its own, shown while the address is the section's. The page
 	// header names and explains it, so its legend is for screen readers; the explanation stays the
