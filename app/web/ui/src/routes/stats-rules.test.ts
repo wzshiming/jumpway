@@ -398,6 +398,18 @@ test('an unknown ?rule= and a rule missing from the runtime status render withou
 	expect(compact(orphan.querySelector('[data-address]'))).toBe('\u2014');
 });
 
+test('a hop listing one URL in two slots shows both: the server keeps a slot per configured URL', async () => {
+	// ssh://u:a@h and ssh://u:b@h on one hop both read ssh://u:xxxxx@h once the password is hidden.
+	const office = snapshot.rules![0];
+	const hop = office.forward!.find((entry) => entry.urls?.length)!;
+	hop.urls = [hop.urls![0], { ...hop.urls![0] }, ...hop.urls!.slice(1)];
+	await render('#/stats?rule=office');
+	const slots = [...(office.listen ?? []), ...(office.forward ?? [])].flatMap(
+		(entry) => entry.urls ?? []
+	);
+	expect(target.querySelectorAll('main [data-url]')).toHaveLength(slots.length);
+});
+
 test('an expanded rule lists its targets most recently active first with their hop and counters, notes dropped targets only when there are any, and caps the list at 20', async () => {
 	await render('#/stats');
 	const office = rows()[0];

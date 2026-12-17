@@ -6,6 +6,7 @@
 	import FormActions from '../../lib/components/ui/FormActions.svelte';
 	import { around, t } from '../../lib/i18n.svelte';
 	import { settingsRoute, type SettingsSection } from '../../lib/routes';
+	import { sectionHelp } from '../../lib/settingsSections.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
 	import type { WriteFailure } from '../../lib/write';
 
@@ -16,6 +17,7 @@
 		section: SettingsSection;
 		shown: boolean;
 		title: string;
+		// The form's description; the section's own explanation unless given.
 		help?: string | null;
 		// The one IP family the saved IP settings keep, which this section follows; '' keeps both.
 		family?: IPDraft['family'];
@@ -36,7 +38,7 @@
 		section,
 		shown,
 		title,
-		help = null,
+		help,
 		family = '',
 		failure,
 		dirty,
@@ -48,6 +50,8 @@
 		...rest
 	}: Props = $props();
 	const heading = $derived(section + '-heading');
+	// Derived, not a prop fallback, which would keep the language it was first read in.
+	const description = $derived(help === undefined ? sectionHelp(section) : help);
 </script>
 
 <section aria-labelledby={heading} hidden={!shown} data-settings-panel={section}>
@@ -66,7 +70,7 @@
 		novalidate
 		autocomplete="off"
 		aria-labelledby={heading}
-		aria-describedby={help ? heading + '-help' : undefined}
+		aria-describedby={description ? heading + '-help' : undefined}
 		aria-busy={busy.value}
 		onsubmit={(event) => {
 			event.preventDefault();
@@ -74,7 +78,7 @@
 		}}
 	>
 		<fieldset class="band pt-0" disabled={busy.value} {...rest}>
-			<BandTitle hidden id={heading} {title} {help} />
+			<BandTitle hidden id={heading} {title} help={description} />
 			{#if failure}
 				<Banner kind="error" title={failure.title} message={failure.message} />
 			{/if}

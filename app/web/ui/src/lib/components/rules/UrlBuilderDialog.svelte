@@ -37,6 +37,9 @@
 	const options = $derived(stackOptions(layout, values));
 	// Which entries show their options: those whose options the URL sets, until toggled.
 	let expanded = $state<Record<string, boolean>>({});
+	// Parameters no field reads get one of their own, decided when the builder opens: emptying it
+	// keeps it (and focus in it).
+	let hasExtra = $state(false);
 	const built = $derived(buildURL(layout, values));
 
 	// Resolves with the chosen URL, or null on Cancel, Escape and unmount; one question at a time.
@@ -46,6 +49,7 @@
 		layout = parsed?.layout ?? layouts[0];
 		values = initialValues(layout, parsed?.values ?? {});
 		expanded = openOptions(layout, values);
+		hasExtra = Boolean(values.extra);
 		opener = document.activeElement;
 		active = true;
 		return new Promise<string | null>((resolve) => {
@@ -180,7 +184,7 @@
 					</Field>
 				{/each}
 			</div>
-			{#if layout.scheme && values.extra}
+			{#if layout.scheme && hasExtra}
 				<Field id="url-builder-extra" label={t('builderExtra')} optional>
 					{#snippet children()}
 						<input

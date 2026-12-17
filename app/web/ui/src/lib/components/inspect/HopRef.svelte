@@ -24,7 +24,7 @@
 	<span class="min-w-0 truncate font-mono text-[12px] text-fg">{host}</span>
 	<button
 		type="button"
-		class="relative z-10 ml-1 inline-flex shrink-0 cursor-help items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 align-middle font-sans text-xs leading-4 font-medium whitespace-nowrap text-fg-muted hover:bg-line"
+		class="tag relative z-10 ml-1 inline-flex shrink-0 cursor-help items-center gap-1 align-middle whitespace-nowrap text-fg-muted hover:bg-line"
 		aria-label={label}
 		data-hop-tag
 		use:inspect={{ kind: 'proxy', title, urls }}

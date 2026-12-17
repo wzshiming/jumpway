@@ -205,6 +205,29 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	expect(chain()).toContain('Hop 1 \u00b7 exit node ss://ss.example:8379');
 });
 
+test('the URL builder keeps its extra parameters field, and focus in it, while it is emptied', async () => {
+	await render('#/rules/office');
+	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	type(row.id, 'socks5://hop-a.example:1080?foo=bar');
+	click(button('Build\u2026', row.parentElement!)!);
+	await settle();
+	const dialog = target.querySelector<HTMLDialogElement>(
+		'dialog[open][aria-labelledby="url-builder-title"]'
+	)!;
+	const extra = () => dialog.querySelector<HTMLInputElement>('#url-builder-extra');
+	const preview = () => dialog.querySelector('output')!.textContent!.trim();
+	expect(extra()?.value).toBe('foo=bar');
+	extra()!.focus();
+	type('url-builder-extra', '');
+	expect(extra()).not.toBeNull();
+	expect(document.activeElement).toBe(extra());
+	expect(preview()).toBe('socks5://hop-a.example:1080');
+	type('url-builder-extra', 'foo=baz');
+	expect(preview()).toBe('socks5://hop-a.example:1080?foo=baz');
+	click(button('Cancel', dialog));
+	await settle();
+});
+
 test('the URL builder stacks any layers under the protocol, over any network', async () => {
 	await render('#/rules/office');
 	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;

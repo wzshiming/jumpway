@@ -5,6 +5,7 @@ export const urlBuilder = {
 	useURL: 'Use URL',
 	preview: 'Preview',
 	builderHint: 'Host and a numeric port are required.',
+	builderHostHint: 'A host cannot contain spaces.',
 	builderShadowsocksHint: 'Host, a numeric port, encryption method, and password are required.',
 	builderPathHint: 'An absolute socket path is required.',
 	builderCommandHint: 'A command is required.',

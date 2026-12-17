@@ -1,4 +1,4 @@
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import {
 	adapterOf,
 	catalog,
@@ -163,6 +163,7 @@ interface BuiltURL {
 	hint: Extract<
 		MessageKey,
 		| 'builderHint'
+		| 'builderHostHint'
 		| 'builderShadowsocksHint'
 		| 'builderCommandHint'
 		| 'builderPathHint'
@@ -258,11 +259,13 @@ export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 	const port = values.port || defaultPort(layout, values);
 	const url = scheme + userinfo + host + ':' + port + search;
 	const validPort = /^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
-	const addressOK = Boolean(host) && validPort && credentialsOK;
+	// The server's URL parser refuses a host with a space; say so here rather than at save.
+	const spaced = /\s/.test(host);
+	const addressOK = Boolean(host) && !spaced && validPort && credentialsOK;
 	return {
 		url,
 		valid: addressOK && !stack,
-		hint: addressOK ? null : (credentialsHint ?? 'builderHint'),
+		hint: addressOK ? null : spaced ? 'builderHostHint' : (credentialsHint ?? 'builderHint'),
 		stack
 	};
 }
@@ -291,6 +294,10 @@ function parseScheme(scheme: string): { layout: ProxyLayout; values: BuilderValu
 	return { layout, values };
 }
 
+// What Go's strconv.ParseBool reads as true, as permuteproxy reads a switch option; any other
+// value leaves the switch off there.
+const TRUE_VALUES = new Set(['1', 't', 'T', 'TRUE', 'true', 'True']);
+
 // Reads the options of the stack's layers, keeping the others in extra as they were written.
 function parseQuery(layout: ProxyLayout, raw: string, values: BuilderValues) {
 	const known = new Map<string, LayerOption>();
@@ -302,7 +309,8 @@ function parseQuery(layout: ProxyLayout, raw: string, values: BuilderValues) {
 		const [key, value = ''] = pair.split(/=(.*)/s).map((part) => decode(part.replace(/\+/g, ' ')));
 		const option = known.get(key);
 		if (!option) extra.push(pair);
-		else if (option.kind === 'bool') values[optionField(key)] = value === 'true' ? 'true' : '';
+		else if (option.kind === 'bool')
+			values[optionField(key)] = TRUE_VALUES.has(value) ? 'true' : '';
 		else values[optionField(key)] = value;
 	}
 	values.extra = extra.join('&');

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { closeInspector, inspect, inspector } from './actions/inspect.svelte';
 import { hashLinks } from './actions/links';
 import { shortcut } from './actions/shortcut';
 import { TOOLTIP_ID, hideTooltip, tooltip, tooltipState } from './actions/tooltip.svelte';
@@ -50,6 +51,34 @@ describe('tooltip action', () => {
 		fire(button, 'focusout');
 		await hidden();
 		expect(tooltipState.owner).toBeNull();
+	});
+
+	test('a tooltip repeating the aria-label shows without describing the host again', () => {
+		const { button, action } = mount('Close');
+		button.setAttribute('aria-label', 'Close');
+		fire(button, 'pointerenter', { bubbles: false });
+		expect(tooltipState).toMatchObject({ visible: true, text: 'Close', owner: button });
+		expect(button.hasAttribute('aria-describedby')).toBe(false);
+		action.update?.('Close the panel');
+		expect(button.getAttribute('aria-describedby')).toBe(TOOLTIP_ID);
+		action.update?.('Close');
+		expect(button.hasAttribute('aria-describedby')).toBe(false);
+	});
+
+	test('a tooltip repeating the aria-label and the host’s own description does not describe it again', () => {
+		const details = document.body.appendChild(document.createElement('span'));
+		details.id = 'details';
+		details.textContent = '127.0.0.1:8080';
+		const { button, action } = mount('Runtime: Running\n127.0.0.1:8080');
+		button.setAttribute('aria-label', 'Runtime: Running');
+		button.setAttribute('aria-describedby', 'details');
+		fire(button, 'pointerenter', { bubbles: false });
+		expect(tooltipState).toMatchObject({ visible: true, owner: button });
+		expect(button.getAttribute('aria-describedby')).toBe('details');
+		// Saying more than that still describes it, beside its own description.
+		action.update?.('Runtime: Running\n127.0.0.1:8080\nlisten failed');
+		expect(button.getAttribute('aria-describedby')).toBe(`details ${TOOLTIP_ID}`);
+		details.remove();
 	});
 
 	test('hides on Escape, scroll and resize', () => {
@@ -189,6 +218,48 @@ describe('tooltip action', () => {
 	});
 });
 
+describe('inspect action', () => {
+	function mount(name: string) {
+		const button = document.body.appendChild(document.createElement('button'));
+		const action = inspect(button, { kind: 'rule', name })!;
+		mountedActions.push(action);
+		return { button, action };
+	}
+
+	afterEach(() => {
+		closeInspector();
+		vi.useRealTimers();
+	});
+
+	test('a hover opens its card after a delay, which removing another trigger does not cancel', () => {
+		vi.useFakeTimers();
+		const a = mount('a');
+		const b = mount('b');
+		fire(b.button, 'pointerenter', { bubbles: false });
+		// A poll drops another row while the pointer rests on b.
+		a.action.destroy?.();
+		a.button.remove();
+		fire(a.button, 'focusout');
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toEqual({ kind: 'rule', name: 'b' });
+		expect(inspector.anchor).toBe(b.button);
+		expect(b.button.getAttribute('aria-expanded')).toBe('true');
+	});
+
+	test('leaving or removing the hovered trigger cancels its card', () => {
+		vi.useFakeTimers();
+		const a = mount('a');
+		fire(a.button, 'pointerenter', { bubbles: false });
+		fire(a.button, 'pointerleave', { bubbles: false });
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toBeNull();
+		fire(a.button, 'pointerenter', { bubbles: false });
+		a.action.destroy?.();
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toBeNull();
+	});
+});
+
 describe('shortcut action', () => {
 	test('Ctrl/Cmd+key runs the handler once, prevents the default and stops after destroy', () => {
 		const handler = vi.fn();
@@ -206,9 +277,20 @@ describe('shortcut action', () => {
 		expect(replacement).toHaveBeenCalledTimes(1);
 		expect(handler).toHaveBeenCalledTimes(2);
 
+		// A dialog over the page: the key does nothing, not even the browser's own save.
+		const dialog = document.body.appendChild(document.createElement('dialog'));
+		dialog.open = true;
+		expect(key({ key: 's', ctrlKey: true }).defaultPrevented).toBe(true);
+		expect(replacement).toHaveBeenCalledTimes(1);
+		// One the node is in does not count.
+		dialog.append(node);
+		key({ key: 's', ctrlKey: true });
+		expect(replacement).toHaveBeenCalledTimes(2);
+		dialog.remove();
+
 		action.destroy!();
 		expect(key({ key: 's', ctrlKey: true }).defaultPrevented).toBe(false);
-		expect(replacement).toHaveBeenCalledTimes(1);
+		expect(replacement).toHaveBeenCalledTimes(2);
 	});
 });
 

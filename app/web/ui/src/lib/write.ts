@@ -1,5 +1,7 @@
 import { ApiError, errorMessage } from './api';
+import { busy } from './busy.svelte';
 import { t } from './i18n.svelte';
+import { toasts } from './toast.svelte';
 
 // How a config write ended:
 // - applied: written and reloaded;
@@ -19,14 +21,42 @@ export async function runWrite(put: () => Promise<unknown>): Promise<WriteResult
 	}
 }
 
-// What a form's error banner says about a write that failed.
-export interface WriteFailure {
-	title: string;
-	message: string;
+// A write to the config, the page busy meanwhile. A "saved, but not applied" one is warned about
+// here; what an applied or failed one does is the caller's.
+export async function writeConfig(put: () => Promise<unknown>): Promise<WriteResult> {
+	const result = await runWrite(() => busy.run(put));
+	if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
+	return result;
 }
 
-// A write without an answer may still have been applied; only an answered failure is a plain error.
-export const writeFailure = (reason: unknown): WriteFailure =>
-	reason instanceof ApiError && reason.unreachable
-		? { title: t('saveUncertain'), message: t('recoveryHint') }
-		: { title: t('requestFailed'), message: errorMessage(reason) };
+// What a form's error banner says about a request that failed.
+export interface WriteFailure {
+	readonly title: string;
+	readonly message: string;
+}
+
+// Worded when it is read, so a banner follows a change of language.
+class RequestFailure implements WriteFailure {
+	readonly #reason: unknown;
+	readonly #uncertain: boolean;
+
+	constructor(reason: unknown, write: boolean) {
+		this.#reason = reason;
+		// A write without an answer may still have been applied; only an answered failure is a
+		// plain error.
+		this.#uncertain = write && reason instanceof ApiError && reason.unreachable;
+	}
+
+	get title() {
+		return t(this.#uncertain ? 'saveUncertain' : 'requestFailed');
+	}
+
+	get message() {
+		return this.#uncertain ? t('recoveryHint') : errorMessage(this.#reason);
+	}
+}
+
+export const writeFailure = (reason: unknown): WriteFailure => new RequestFailure(reason, true);
+
+// A read: nothing was written, whatever happened to it.
+export const readFailure = (reason: unknown): WriteFailure => new RequestFailure(reason, false);

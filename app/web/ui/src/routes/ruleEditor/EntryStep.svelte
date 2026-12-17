@@ -5,12 +5,12 @@
 	import ListenProtocols from '../../lib/components/rules/ListenProtocols.svelte';
 	import VirtualPeers from '../../lib/components/rules/VirtualPeers.svelte';
 	import BandTitle from '../../lib/components/ui/BandTitle.svelte';
-	import Field from '../../lib/components/ui/Field.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import { LISTEN_ROLES } from '../../lib/rule';
 	import { emptyDraft, type DraftErrors, type RuleDraft } from '../../lib/ruleEditor';
 	import type { Rule } from '../../lib/types';
+	import EndpointFields from './EndpointFields.svelte';
 	import EndpointKindSwitch from './EndpointKindSwitch.svelte';
 	import VirtualChannelField from './VirtualChannelField.svelte';
 
@@ -71,53 +71,20 @@
 			<VirtualPeers side="listen" channel={listen.virtual} {rules} {self} />
 		</div>
 	{:else}
-		<div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-			<Field
-				id="listen-host"
-				label={t('host')}
-				hint={t('listenHostHint')}
-				changed={listen.host !== DEFAULTS.host}
-				onreset={() => (listen.host = DEFAULTS.host)}
-			>
-				{#snippet children({ describedBy })}
-					<input
-						id="listen-host"
-						class="input font-mono text-[13px]"
-						type="text"
-						bind:value={listen.host}
-						placeholder="127.0.0.1"
-						aria-describedby={describedBy}
-						spellcheck="false"
-					/>
-				{/snippet}
-			</Field>
-			<Field
-				id="listen-port"
-				label={t('port')}
-				changed={listen.port.trim() !== DEFAULTS.port}
-				onreset={() => {
-					listen.port = DEFAULTS.port;
-					errors.listenPort = undefined;
-				}}
-				error={errors.listenPort
-					? t(errors.listenPort, { name: errors.listenAddressOwner ?? '' })
-					: null}
-			>
-				{#snippet children({ describedBy, invalid })}
-					<input
-						id="listen-port"
-						class="input font-mono text-[13px]"
-						type="text"
-						inputmode="numeric"
-						bind:value={listen.port}
-						oninput={() => (errors.listenPort = undefined)}
-						required
-						aria-invalid={invalid || undefined}
-						aria-describedby={describedBy}
-					/>
-				{/snippet}
-			</Field>
-		</div>
+		<EndpointFields
+			id="listen"
+			bind:host={listen.host}
+			bind:port={listen.port}
+			hostLabel={t('host')}
+			hostHint={t('listenHostHint')}
+			portLabel={t('port')}
+			hostDefault={DEFAULTS.host}
+			portDefault={DEFAULTS.port}
+			portError={errors.listenPort
+				? t(errors.listenPort, { name: errors.listenAddressOwner ?? '' })
+				: null}
+			clearPortError={() => (errors.listenPort = undefined)}
+		/>
 	{/if}
 	{#if forwarding}
 		<p class="mt-3 text-xs text-fg-muted">{t('credentialsProxyOnly')}</p>

@@ -1,5 +1,6 @@
 import { parsePort, readLines } from './fields';
-import { list, type Address, type GeoSources, type IPLocation, type NoProxy } from './types';
+import { list } from './list';
+import type { Address, GeoSources, IPLocation, NoProxy } from './types';
 
 // The web UI, no-proxy and IP location settings as the Settings page edits them.
 

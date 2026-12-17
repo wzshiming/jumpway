@@ -9,7 +9,8 @@ import {
 	processRoutes,
 	sortProcesses
 } from './processes';
-import { list, type ProcessEntry } from './types';
+import { list } from './list';
+import type { ProcessEntry } from './types';
 
 const all = (): ProcessEntry[] => list(structuredClone(processesFixture).processes);
 const names = (processes: ProcessEntry[]) => processes.map((process) => process.name);

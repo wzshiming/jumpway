@@ -1,20 +1,10 @@
 import { text } from './format';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import { isVirtualChannel, joinHostPort, virtualAddress } from './rule';
-import {
-	list,
-	type Address,
-	type Forward,
-	type Listen,
-	type Protocol,
-	type Rule,
-	type WayHop
-} from './types';
+import { list } from './list';
+import type { Address, Forward, Listen, Protocol, Rule, WayHop } from './types';
 import { fieldsOf, layoutFor } from './urlBuilder';
 import { normalizeWay, serializeWay } from './way';
-
-// The idle and host:port readers live with the other field readers; kept here for old importers.
-export { idleText, isHostPort, parseIdle } from './fields';
 
 // The editor keeps ports as typed text so partial input never snaps to a number.
 
@@ -269,6 +259,8 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 	const name = draft.name.trim();
 	if (!name) errors.name = 'ruleNameRequired';
 	else if (name.includes('/')) errors.name = 'ruleNameSlash';
+	// The rule is addressed as /rules/{name}, where a URL resolves these away.
+	else if (name === '.' || name === '..') errors.name = 'ruleNameDots';
 	else if (context?.others.some((rule) => rule.name === name && rule.name !== context.self))
 		errors.name = 'ruleNameTaken';
 	const listenVirtual = draft.listen.kind === 'virtual';

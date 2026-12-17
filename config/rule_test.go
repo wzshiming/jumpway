@@ -279,3 +279,36 @@ func TestListenProtocolsSchema(t *testing.T) {
 		t.Fatalf("json roundtrip = %#v, want %#v", fromJSON, listen)
 	}
 }
+
+func TestRuleJSONKeepsHops(t *testing.T) {
+	const piped = "cmd:sh -c 'nc %h %p | tee log'"
+	rule := Rule{
+		Name:    "r",
+		Listen:  Listen{Port: 9000, Way: []bridgeconfig.Node{{LB: []string{"ssh://u@h:22"}}}},
+		Forward: Forward{Way: []bridgeconfig.Node{{LB: []string{piped}}, {LB: []string{"socks5://a:1", "socks5://b:1"}}}},
+	}
+	data, err := json.Marshal(rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every hop is an object, even one of a single URL, so the "|" inside it is not read as a separator.
+	const want = `{"name":"r","listen":{"host":"","port":9000,"way":[{"lb":["ssh://u@h:22"]}]},"forward":{"way":[{"lb":["cmd:sh -c 'nc %h %p | tee log'"]},{"lb":["socks5://a:1","socks5://b:1"]}]}}`
+	if string(data) != want {
+		t.Fatalf("json = %s, want %s", data, want)
+	}
+	var back Rule
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back, rule) {
+		t.Fatalf("round trip = %#v, want %#v", back, rule)
+	}
+	// No hops: the field is left out, as before.
+	data, err = json.Marshal(Rule{Name: "d", Forward: Forward{Port: 5432}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"name":"d","listen":{"host":"","port":0},"forward":{"port":5432}}`; string(data) != want {
+		t.Fatalf("json = %s, want %s", data, want)
+	}
+}

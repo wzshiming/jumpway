@@ -113,6 +113,11 @@ export function routeFor(hash: string): Route {
 	return home();
 }
 
+// Which page a route shows, mounted afresh when it changes: its kind, the rule it edits and the rule
+// a new one starts from. Another settings section or ?rule= of a statistics page keeps the page.
+export const pageKey = (route: Route): string =>
+	route.kind + '\u0000' + (route.name ?? '') + (route.kind === 'new' ? route.rule : '');
+
 export const ruleRoute = (name: string): string => '#/rules/' + encodeURIComponent(name);
 
 // The new-rule page prefilled from a stored rule.

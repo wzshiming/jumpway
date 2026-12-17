@@ -12,8 +12,7 @@
 	}
 
 	let { name, interactive = true }: Props = $props();
-	const classes =
-		'-my-0.5 inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-xs leading-4 font-medium text-fg-subtle';
+	const classes = 'tag -my-0.5 inline-flex items-center gap-1 text-fg-subtle';
 </script>
 
 {#if interactive}

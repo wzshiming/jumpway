@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
+	import ListBody from '../lib/components/stats/ListBody.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
-	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import { i18n, t } from '../lib/i18n.svelte';
@@ -25,7 +24,7 @@
 		type StatsRow
 	} from '../lib/statsRows';
 	import { status } from '../lib/status.svelte';
-	import { list } from '../lib/types';
+	import { list } from '../lib/list';
 	import RuleItem from './stats/RuleItem.svelte';
 
 	const ruleList = new RuleList();
@@ -103,28 +102,26 @@
 			{/if}
 		{/snippet}
 	</ListControls>
-	{#if !ready}
-		{#if !ruleList.error && !stats.error}
-			<SkeletonRows />
-		{/if}
-	{:else if shown.length === 0}
-		<EmptyState message={t('noRules')} onclear={rows.length ? () => (query = '') : undefined} />
-	{:else}
-		<div class="space-y-3">
-			{#each shown as row (row.name)}
-				<RuleItem
-					{row}
-					{rules}
-					address={addressOf(row)}
-					target={targetOf(row)}
-					expanded={expanded.has(row.name)}
-					ontoggle={expanded.toggle}
-					bind:toggle={
-						() => toggles.get(row.name) ?? null,
-						(node) => (node ? toggles.set(row.name, node) : toggles.delete(row.name))
-					}
-				/>
-			{/each}
-		</div>
-	{/if}
+	<ListBody
+		items={ready ? shown : null}
+		failed={!!(ruleList.error || stats.error)}
+		key={(row) => row.name}
+		empty={t('noRules')}
+		onclear={rows.length ? () => (query = '') : undefined}
+	>
+		{#snippet children(row)}
+			<RuleItem
+				{row}
+				{rules}
+				address={addressOf(row)}
+				target={targetOf(row)}
+				expanded={expanded.has(row.name)}
+				ontoggle={expanded.toggle}
+				bind:toggle={
+					() => toggles.get(row.name) ?? null,
+					(node) => (node ? toggles.set(row.name, node) : toggles.delete(row.name))
+				}
+			/>
+		{/snippet}
+	</ListBody>
 </section>

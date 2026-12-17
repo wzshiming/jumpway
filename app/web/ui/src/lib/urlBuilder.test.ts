@@ -5,7 +5,6 @@ import {
 	addressFieldsOf,
 	buildURL,
 	catalog,
-	changeStack,
 	checkStack,
 	defaultPort,
 	fieldsOf,
@@ -156,6 +155,11 @@ describe('buildURL validation', () => {
 			valid: true
 		});
 		expect(buildURL(socks5, { host: 'h', port: 'abc' }).hint).toBe('builderHint');
+		// The server would refuse it at save.
+		expect(buildURL(socks5, { host: 'my host', port: '1080' })).toMatchObject({
+			valid: false,
+			hint: 'builderHostHint'
+		});
 	});
 
 	test('shadowsocks also needs a cipher and a password', () => {
@@ -400,6 +404,18 @@ describe('protocol stacks', () => {
 				.url
 		).toBe(
 			'ssh+quic://h:22?identity_file=~/k&tls_server_name=proxy.example&tls_ca_file=/etc/ca.pem&tls_skip_verify=true'
+		);
+	});
+
+	test('a switch option is on for every spelling permuteproxy reads as true, and off otherwise', () => {
+		const skip = (value: string) =>
+			parseURL(`socks5+tls://h:1080?tls_skip_verify=${value}`)?.values['opt.tls_skip_verify'];
+		for (const value of ['1', 't', 'T', 'TRUE', 'true', 'True']) expect(skip(value)).toBe('true');
+		for (const value of ['0', 'false', 'yes', '']) expect(skip(value)).toBe('');
+		// Opened to change the port, the hop keeps skipping verification.
+		const { layout: socks, values } = parseURL('socks5+tls://h:1080?tls_skip_verify=1')!;
+		expect(buildURL(socks, { ...values, port: '1081' }).url).toBe(
+			'socks5+tls://h:1081?tls_skip_verify=true'
 		);
 	});
 

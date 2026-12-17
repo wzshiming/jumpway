@@ -1,5 +1,7 @@
 import { flushSync } from 'svelte';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { router } from '../lib/router.svelte';
+import { settingsRoute } from '../lib/routes';
 import type { IPLocation } from '../lib/types';
 import {
 	badge,
@@ -7,6 +9,7 @@ import {
 	click,
 	field,
 	render,
+	requested,
 	settle,
 	useSettingsHarness,
 	writes
@@ -44,8 +47,10 @@ test('IP location: sources grouped by provider, defaults saved as empty fields, 
 	};
 	const toggle = form().querySelector<HTMLInputElement>('input[role="switch"]')!;
 
-	expect(form().querySelector('[data-cache-dir]')?.textContent?.trim()).toBe(
-		'Stored in /home/alice/.jumpway/cache/iplocation'
+	// Where the databases are stored ends the form's description.
+	expect(form().getAttribute('aria-describedby')).toBe('ip-location-heading-help');
+	expect(target.querySelector('#ip-location-heading-help')?.textContent).toMatch(
+		/ Stored in \/home\/alice\/\.jumpway\/cache\/iplocation$/
 	);
 	expect(toggle.checked).toBe(true);
 	expect(select('ip-location-country').value).toBe('sapics-geolite2-country');
@@ -105,4 +110,21 @@ test('IP location: sources grouped by provider, defaults saved as empty fields, 
 		url: '/apis/configs/ip-location',
 		body: { disabled: true }
 	});
+});
+
+test('IP location: the databases are polled while the section is shown, not behind another', async () => {
+	const polls = () => requested('GET /apis/geo/status');
+	await render(settingsRoute('udp'));
+	await vi.advanceTimersByTimeAsync(10_000);
+	expect(polls()).toBe(0);
+
+	await router.navigate(settingsRoute('ip-location'));
+	await settle();
+	expect(polls()).toBe(1);
+	await vi.advanceTimersByTimeAsync(3_000);
+	expect(polls()).toBe(2);
+
+	await router.navigate(settingsRoute('dns'));
+	await vi.advanceTimersByTimeAsync(10_000);
+	expect(polls()).toBe(2);
 });

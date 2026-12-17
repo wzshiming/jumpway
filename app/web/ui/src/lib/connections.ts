@@ -1,20 +1,13 @@
 import { displayClient, text } from './format';
 import { i18n, t } from './i18n.svelte';
-import { fuzzyMatch, type ListSort, type SortDirection } from './search';
+import { fuzzyMatch, type ListSort } from './search';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel } from './traffic';
-import {
-	list,
-	type Connection,
-	type Network,
-	type Nullable,
-	type RuleStats,
-	type Stats
-} from './types';
+import { list } from './list';
+import type { Connection, Network, Nullable, RuleStats, Stats } from './types';
 
 export type RuleConnection = Connection & { rule: string };
 
 export type ConnectionSortKey = 'rule' | 'client' | 'target' | 'started' | keyof Stats;
-export type { SortDirection };
 
 export type ConnectionSort = ListSort<ConnectionSortKey>;
 
@@ -106,7 +99,7 @@ export const CONNECTION_SORT_KEYS: readonly ConnectionSortKey[] = [
 export function connectionSortLabel(key: ConnectionSortKey): string {
 	switch (key) {
 		case 'started':
-			return t('duration');
+			return t('started');
 		case 'target':
 			return t('target');
 		case 'client':

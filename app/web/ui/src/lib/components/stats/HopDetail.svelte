@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from '../../i18n.svelte';
-	import { list, type Hop, type RuleStats } from '../../types';
+	import { list } from '../../list';
+	import type { Hop, RuleStats } from '../../types';
 	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import type { HopStage } from '../rules/ChainFlow.svelte';
 	import TrafficDetail from './TrafficDetail.svelte';
@@ -30,7 +31,8 @@
 		<TrafficDetail stats={hop.stats} compact />
 	</div>
 	<ul class="mt-3 divide-y divide-line border-l-2 border-line pl-3">
-		{#each list(hop.urls) as url (url.url)}
+		<!-- One slot per configured URL: two may show the same URL once its password is hidden. -->
+		{#each list(hop.urls) as url, position (position)}
 			<li class="py-2.5 first:pt-0 last:pb-0" data-url>
 				<p class="mb-1.5 text-[13px] text-fg">
 					<ProxyRef url={url.url} data-endpoint />

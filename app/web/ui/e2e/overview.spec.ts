@@ -583,7 +583,7 @@ test('a list answer that predates an accepted write cannot undo it: a switch ans
 	const cards = page.getByRole('article');
 	await expect(cards).toHaveCount(4);
 	const section = page.getByRole('main').locator('section[aria-label="Rules"]');
-	const confirmDialog = page.locator('dialog[open][aria-describedby="confirm-message"]');
+	const confirmDialog = page.locator('dialog[open][data-confirm]');
 	// The re-read after the delete is slow; its payload is fixed when the request arrives.
 	let release!: () => void;
 	api.delay.set(
@@ -635,4 +635,41 @@ test('a list answer that predates an accepted write cannot undo it: a switch ans
 			.getByRole('switch', { name: 'Enabled' })
 			.evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).checked))
 	).toEqual(api.rules.map((rule) => !rule.disabled));
+});
+
+test('Back while a delete question is open leaves the overview and closes the question unanswered', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/hosts');
+	await page.goto('/#/');
+	const cards = page.getByRole('article');
+	await expect(cards).toHaveCount(4);
+	const confirmDialog = page.locator('dialog[open][data-confirm]');
+	await cards.nth(0).getByRole('button', { name: 'Delete' }).click();
+	await expect(confirmDialog).toContainText('Delete rule "office"?');
+	await expect(page.getByRole('dialog', { name: 'Delete rule "office"?' })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/#\/hosts$/);
+	await expect(heading(page)).toHaveText('Proxy Servers');
+	await expect(confirmDialog).toHaveCount(0);
+	expect(api.writes).toEqual([]);
+});
+
+test('a delete question cancelled from the keyboard gives focus back to Delete', async ({
+	page
+}) => {
+	await page.goto('/');
+	const cards = page.getByRole('article');
+	await expect(cards).toHaveCount(4);
+	const remove = cards.nth(0).getByRole('button', { name: 'Delete' });
+	await remove.focus();
+	await page.keyboard.press('Enter');
+	const question = page.getByRole('dialog', { name: 'Delete rule "office"?' });
+	await expect(question).toBeVisible();
+	await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(question).toBeHidden();
+	await expect(remove).toBeEnabled();
+	await expect(remove).toBeFocused();
 });

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"net/url"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
@@ -24,6 +25,30 @@ type Listen struct {
 	Password  string              `yaml:"password,omitempty" json:"password,omitempty"`
 	Cipher    string              `yaml:"cipher,omitempty" json:"cipher,omitempty"`
 	Protocols []Protocol          `yaml:"protocols,omitempty" json:"protocols,omitempty"`
+}
+
+// MarshalJSON writes Way with every hop as an object, see hopsJSON.
+func (l Listen) MarshalJSON() ([]byte, error) {
+	type plain Listen
+	return json.Marshal(struct {
+		plain
+		Way hopsJSON `json:"way,omitempty"`
+	}{plain(l), hopsJSON(l.Way)})
+}
+
+// hopsJSON writes every hop as {"lb":[...]}. bridge writes a hop of one URL as a bare string, which it reads back
+// split at "|": a URL holding one, as a cmd: hop with a pipe does, came back from the API as two URLs.
+type hopsJSON []bridgeconfig.Node
+
+func (hops hopsJSON) MarshalJSON() ([]byte, error) {
+	type hop struct {
+		LB []string `json:"lb"`
+	}
+	out := make([]hop, len(hops))
+	for i, node := range hops {
+		out[i] = hop{LB: node.LB}
+	}
+	return json.Marshal(out)
 }
 
 // Protocol is one proxy scheme served on the entry; empty credentials inherit the shared Listen ones.
@@ -109,6 +134,15 @@ type Forward struct {
 	Port    uint32              `yaml:"port,omitempty" json:"port,omitempty"`
 	Virtual string              `yaml:"virtual,omitempty" json:"virtual,omitempty"`
 	Way     []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
+}
+
+// MarshalJSON writes Way with every hop as an object, see hopsJSON.
+func (f Forward) MarshalJSON() ([]byte, error) {
+	type plain Forward
+	return json.Marshal(struct {
+		plain
+		Way hopsJSON `json:"way,omitempty"`
+	}{plain(f), hopsJSON(f.Way)})
 }
 
 // IsProxy reports whether the rule serves proxy protocols instead of forwarding to a fixed target.

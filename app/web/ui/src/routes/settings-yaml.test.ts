@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { rawFixture } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
+import { i18n } from '../lib/i18n.svelte';
+import { en } from '../lib/i18n/en';
+import { zh } from '../lib/i18n/zh';
 import { toasts } from '../lib/toast.svelte';
 import type { RawConfig } from '../lib/types';
 import {
@@ -95,6 +98,18 @@ test('#/yaml shows the file verbatim; Ctrl+S PUTs the text, adopts the re-read a
 	expect(alerts()).toEqual([]);
 });
 
+test('a file written with CRLF line breaks is not unsaved once an edit is undone', async () => {
+	raw = { yaml: 'web_ui:\r\n  port: 18097\r\nrules: []\r\n' };
+	await render('#/yaml');
+	const source = field('yaml-source') as HTMLTextAreaElement;
+	expect(source.value).toBe('web_ui:\n  port: 18097\nrules: []\n');
+	type('yaml-source', source.value + '#');
+	expect(badge(yamlForm())).toBe('Unsaved changes');
+	type('yaml-source', source.value.slice(0, -1));
+	expect(badge(yamlForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+});
+
 test('YAML reload asks only when dirty; cancel keeps the draft without a request; confirm restores the file', async () => {
 	await render('#/yaml');
 	click(button('Reload from disk'));
@@ -168,6 +183,23 @@ test('a YAML write without an answer stays dirty and is not reported as saved', 
 		'The request did not complete. The change may or may not have been applied.'
 	);
 	expect(field('yaml-source').value).toBe('rules: []\n');
+});
+
+test('a YAML save failure follows a change of language: the banner is worded when shown', async () => {
+	await render('#/yaml');
+	down.add('PUT /apis/configs/raw');
+	type('yaml-source', 'rules: []\n');
+	click(button('Save & Apply'));
+	await settle();
+	expect(alerts()[0]).toContain(en.saveUncertain);
+	try {
+		i18n.setLanguage('zh');
+		await settle();
+		expect(alerts()[0]).toContain(zh.saveUncertain);
+		expect(alerts()[0]).toContain(zh.recoveryHint);
+	} finally {
+		i18n.setLanguage('en');
+	}
 });
 
 test('a YAML save that moves web_ui links to the address the status reports and skips the re-read', async () => {

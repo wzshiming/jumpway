@@ -21,7 +21,9 @@
 	let { id, title, help, snapshot, run, disabled = false, children }: Props = $props();
 
 	let result = $state<{ value: T; snapshot: string } | null>(null);
-	let failure = $state<string | null>(null);
+	// Why the last request failed; worded when shown, in the language shown.
+	let failed = $state.raw<{ reason: unknown } | null>(null);
+	const failure = $derived(failed && errorMessage(failed.reason));
 	let pending = $state(false);
 	let controller: AbortController | null = null;
 
@@ -33,13 +35,13 @@
 		if (!promise) return;
 		controller = current;
 		pending = true;
-		failure = null;
+		failed = null;
 		try {
 			result = { value: await promise, snapshot: from };
 		} catch (reason) {
 			if (isAborted(reason)) return;
 			result = null;
-			failure = errorMessage(reason);
+			failed = { reason };
 		} finally {
 			if (controller === current) {
 				controller = null;

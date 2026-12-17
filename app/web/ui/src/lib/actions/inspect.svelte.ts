@@ -22,7 +22,11 @@ let subject = $state.raw<Subject | null>(null);
 let anchor = $state.raw<HTMLElement | null>(null);
 let pinned = $state(false);
 let openTimer: ReturnType<typeof setTimeout> | undefined;
+// The trigger whose hover openTimer waits to open; only its own leave or removal cancels it.
+let opening: HTMLElement | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
+// The trigger focus is being given back to: its focusin must not open the card again.
+let returning: HTMLElement | null = null;
 
 // The single InspectHost renders the card of `subject` anchored to `anchor` under id INSPECT_ID.
 export const inspector = {
@@ -49,8 +53,15 @@ function mark(node: HTMLElement | null, open: boolean) {
 	node?.setAttribute('aria-expanded', String(open));
 }
 
-export function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
+// Cancels the pending hover open: any trigger's, or only `of`'s when given.
+function cancelOpen(of?: HTMLElement) {
+	if (of && opening !== of) return;
 	clearTimeout(openTimer);
+	opening = null;
+}
+
+function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
+	cancelOpen();
 	clearTimeout(closeTimer);
 	if (anchor !== node) mark(anchor, false);
 	hideTooltip();
@@ -61,12 +72,26 @@ export function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
 }
 
 export function closeInspector() {
-	clearTimeout(openTimer);
+	cancelOpen();
 	clearTimeout(closeTimer);
 	mark(anchor, false);
 	anchor = null;
 	subject = null;
 	pinned = false;
+}
+
+// Closes the card. When focus was inside it, focus goes back to the trigger, which does not open
+// the card again.
+export function dismissInspector(card: HTMLElement | null) {
+	const back = card?.contains(document.activeElement) ? anchor : null;
+	closeInspector();
+	if (!back) return;
+	returning = back;
+	try {
+		back.focus();
+	} finally {
+		returning = null;
+	}
 }
 
 function scheduleClose() {
@@ -76,29 +101,31 @@ function scheduleClose() {
 
 const sameSubject = (a: Subject, b: Subject) => JSON.stringify(a) === JSON.stringify(b);
 
-// Hover or focus shows the card of `value`; a click pins it until Escape, a click elsewhere or
-// another click on the trigger.
+// Hover or focus shows the card of `value`; a click pins it, and gives it focus, until Escape, a
+// click elsewhere, another click on the trigger or focus leaving it.
 export const inspect: Action<HTMLElement, Subject | null | undefined> = (node, value) => {
 	let current = value ?? null;
 	node.setAttribute('aria-haspopup', 'dialog');
 	node.setAttribute('aria-controls', INSPECT_ID);
 	mark(node, false);
 	const enter = (event: Event) => {
-		if (!current || (anchor === node && pinned)) return;
+		if (!current || returning === node || (anchor === node && pinned)) return;
 		clearTimeout(closeTimer);
 		if (anchor === node) return;
 		const target = current;
-		clearTimeout(openTimer);
+		cancelOpen();
 		if (event.type === 'focusin') {
 			openInspector(node, target, false);
 			return;
 		}
+		opening = node;
 		openTimer = setTimeout(() => {
+			opening = null;
 			if (node.isConnected) openInspector(node, target, false);
 		}, INSPECT_HOVER_DELAY_MS);
 	};
 	const leave = () => {
-		clearTimeout(openTimer);
+		cancelOpen(node);
 		if (anchor === node && !pinned) scheduleClose();
 	};
 	const click = (event: MouseEvent) => {
@@ -124,7 +151,7 @@ export const inspect: Action<HTMLElement, Subject | null | undefined> = (node, v
 			}
 		},
 		destroy() {
-			clearTimeout(openTimer);
+			cancelOpen(node);
 			if (anchor === node) closeInspector();
 			node.removeEventListener('pointerenter', enter);
 			node.removeEventListener('focusin', enter);

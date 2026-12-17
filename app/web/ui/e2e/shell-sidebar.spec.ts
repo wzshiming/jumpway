@@ -268,7 +268,8 @@ test.describe('mobile', () => {
 		const github = drawer.getByRole('link', { name: 'GitHub' });
 		await github.focus();
 		await expect(tip).toHaveText('GitHub');
-		await expect(github).toHaveAttribute('aria-describedby', 'tooltip');
+		// The tip repeats the link's name, so it does not describe the link as well.
+		await expect(github).not.toHaveAttribute('aria-describedby', /tooltip/);
 		// In the top layer after the modal drawer, so it is painted over it rather than behind it.
 		expect(await tip.evaluate((element) => element.matches(':popover-open'))).toBe(true);
 		const box = (await tip.boundingBox())!;
@@ -300,4 +301,40 @@ test.describe('mobile', () => {
 		await menu.blur();
 		await expect(tip).toHaveCount(0);
 	});
+});
+
+test('the preferences menu is drawn beside its button from its first frame, not in the corner first', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.addInitScript(() => localStorage.setItem('jumpway.sidebarCollapsed', 'true'));
+	await page.goto('/');
+	const preferences = page
+		.locator('aside')
+		.getByRole('button', { name: 'Preferences', exact: true });
+	await expect(preferences).toBeVisible();
+	// Where the menu is in each of its first three frames.
+	await page.evaluate(() => {
+		const menu = document.getElementById('preferences-menu')!;
+		const frames: string[] = ((window as unknown as { frames: string[] }).frames = []);
+		const watch = () => {
+			if (menu.matches(':popover-open')) {
+				const { left, top } = menu.getBoundingClientRect();
+				frames.push(`${Math.round(left)},${Math.round(top)}`);
+			}
+			if (frames.length < 3) requestAnimationFrame(watch);
+		};
+		requestAnimationFrame(watch);
+	});
+	await preferences.click();
+	await expect(page.locator('#preferences-menu')).toBeVisible();
+	const frames = await page.evaluate(async () => {
+		const seen = (window as unknown as { frames: string[] }).frames;
+		while (seen.length < 3) await new Promise((resolve) => requestAnimationFrame(resolve));
+		return seen;
+	});
+	const button = (await preferences.boundingBox())!;
+	expect(new Set(frames).size).toBe(1);
+	const [left] = frames[0].split(',').map(Number);
+	expect(left).toBeGreaterThan(button.x + button.width);
 });

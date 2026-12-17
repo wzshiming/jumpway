@@ -1,13 +1,7 @@
-import { sumStats } from './hosts';
+import { bucketOf, byTraffic, byTrafficThenHost, sumStats, type HostGroup } from './hosts';
 import { fuzzyMatch } from './search';
-import {
-	list,
-	type Network,
-	type Nullable,
-	type ObservedTarget,
-	type RuleStats,
-	type Stats
-} from './types';
+import { list } from './list';
+import type { Network, Nullable, ObservedTarget, RuleStats, Stats } from './types';
 
 // One rule and exit (proxy URL, or empty for direct) a target address was reached through.
 export interface TargetUse {
@@ -67,12 +61,6 @@ interface EndpointBucket {
 	observed?: ObservedUse;
 }
 
-interface HostBucket {
-	host: string;
-	rules: Set<string>;
-	endpoints: Map<string, EndpointBucket>;
-}
-
 // Sums observed uses: their processes merged and sorted, the newest last seen.
 function mergeObserved(uses: readonly ObservedUse[]): ObservedUse | undefined {
 	if (uses.length === 0) return undefined;
@@ -95,29 +83,25 @@ export function aggregateTargetHosts(
 	rules: Nullable<RuleStats[]>,
 	observed: Nullable<ObservedTarget[]> = null
 ): TargetHostAggregate[] {
-	const hosts = new Map<string, HostBucket>();
+	const groups = new Map<string, HostGroup<EndpointBucket>>();
 	const bucket = (hostname: string, network: Network | undefined, address: string) => {
-		let host = hosts.get(hostname);
-		if (!host) {
-			host = { host: hostname, rules: new Set(), endpoints: new Map() };
-			hosts.set(hostname, host);
-		}
 		const key = (network ?? '') + '\n' + address;
-		let endpoint = host.endpoints.get(key);
-		if (!endpoint) {
-			endpoint = { key, network, address, uses: [], samples: [] };
-			host.endpoints.set(key, endpoint);
-		}
-		return { host, endpoint };
+		return bucketOf(groups, hostname, key, () => ({
+			key,
+			network,
+			address,
+			uses: [],
+			samples: []
+		}));
 	};
 	for (const rule of list(rules)) {
 		for (const target of list(rule.targets)) {
-			const { host, endpoint } = bucket(
+			const { group, bucket: endpoint } = bucket(
 				target.host || targetHostname(target.address),
 				target.network,
 				target.address
 			);
-			host.rules.add(rule.name);
+			group.rules.add(rule.name);
 			endpoint.samples.push(target.stats || {});
 			const via = target.via || '';
 			if (!endpoint.uses.some((use) => use.rule === rule.name && use.via === via)) {
@@ -126,7 +110,7 @@ export function aggregateTargetHosts(
 		}
 	}
 	for (const target of list(observed)) {
-		const { endpoint } = bucket(
+		const { bucket: endpoint } = bucket(
 			target.host || targetHostname(target.address),
 			target.network,
 			target.address
@@ -141,17 +125,16 @@ export function aggregateTargetHosts(
 			}
 		]);
 	}
-	const totalBytes = (value: { stats: Stats }) => value.stats.up + value.stats.down;
-	return Array.from(hosts.values(), (host) => {
-		const buckets = Array.from(host.endpoints.values());
+	return Array.from(groups.values(), (group) => {
+		const buckets = Array.from(group.endpoints.values());
 		const observedUses = buckets.flatMap((endpoint) =>
 			endpoint.observed ? [endpoint.observed] : []
 		);
 		const lastSeen = (endpoint: TargetEndpoint) =>
 			Date.parse(endpoint.observed?.lastSeen ?? '') || 0;
 		return {
-			host: host.host,
-			rules: Array.from(host.rules),
+			host: group.host,
+			rules: Array.from(group.rules),
 			stats: sumStats(buckets.flatMap((endpoint) => endpoint.samples)),
 			endpoints: buckets
 				.map((endpoint): TargetEndpoint => ({
@@ -162,14 +145,10 @@ export function aggregateTargetHosts(
 					stats: sumStats(endpoint.samples),
 					...(endpoint.observed ? { observed: endpoint.observed } : {})
 				}))
-				.sort(
-					(left, right) => totalBytes(right) - totalBytes(left) || lastSeen(right) - lastSeen(left)
-				),
+				.sort((left, right) => byTraffic(left, right) || lastSeen(right) - lastSeen(left)),
 			...(observedUses.length ? { observed: mergeObserved(observedUses) } : {})
 		};
-	}).sort(
-		(left, right) => totalBytes(right) - totalBytes(left) || left.host.localeCompare(right.host)
-	);
+	}).sort(byTrafficThenHost);
 }
 
 export function filterTargetHosts(

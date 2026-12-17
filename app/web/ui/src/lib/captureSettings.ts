@@ -1,8 +1,9 @@
 import { changedFields, type Changed } from './changedFields';
 import { readLines } from './fields';
 import { text } from './format';
-import type { MessageKey } from './i18n/en';
-import { list, type Nullable, type TPROXY, type TUN } from './types';
+import type { MessageKey } from './i18n.svelte';
+import { list } from './list';
+import type { Nullable, TPROXY, TUN } from './types';
 
 // The global TUN and TPROXY settings as the Settings page edits them, unset fields filled with their
 // defaults. Lists are edited one entry per line; the server checks the addresses, IPs, CIDRs and rules.

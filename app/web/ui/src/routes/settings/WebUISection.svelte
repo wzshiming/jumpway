@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { ApiError, configsApi, errorMessage } from '../../lib/api';
-	import { busy } from '../../lib/busy.svelte';
+	import { ApiError, configsApi } from '../../lib/api';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import { moved } from '../../lib/moved.svelte';
@@ -14,7 +13,7 @@
 	import { toasts } from '../../lib/toast.svelte';
 	import type { Address } from '../../lib/types';
 	import { reachableAddress } from '../../lib/webAddress';
-	import { runWrite, writeFailure } from '../../lib/write';
+	import { writeConfig, writeFailure } from '../../lib/write';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -41,7 +40,7 @@
 			const candidate = reachableAddress(body, location.hostname);
 			moved.beginWrite();
 			setSaving(true);
-			const result = await runWrite(() => busy.run(() => configsApi.updateWebUI(body)));
+			const result = await writeConfig(() => configsApi.updateWebUI(body));
 			setSaving(false);
 			if (result.kind === 'failed') {
 				const { reason } = result;
@@ -49,7 +48,6 @@
 				if (!unanswered || !moved.uncertain(candidate)) setFailure(writeFailure(reason));
 				return;
 			}
-			if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
 			const applied = result.kind === 'applied';
 			rebaseline();
 			if (applied) toasts.success(t('saved'));

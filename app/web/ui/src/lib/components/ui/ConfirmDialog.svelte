@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { confirmService, type ConfirmOptions } from '../../confirm';
 	import { closeModal, openModal } from '../../dialog';
 	import { t } from '../../i18n.svelte';
+	import { router } from '../../router.svelte';
 	import Button from './Button.svelte';
 
 	let dialog: HTMLDialogElement;
@@ -22,6 +23,16 @@
 		opener = null;
 		resolve?.(value);
 	}
+
+	// A question is about the page that asked it: leaving that page (Back, Forward) answers no, so
+	// it does not stay up over the next one. The router's own question holds the page until it is
+	// answered.
+	$effect(() => {
+		void router.route;
+		untrack(() => {
+			if (pending) settle(false);
+		});
+	});
 
 	onMount(() => {
 		const unregister = confirmService.register((request) => {
@@ -45,11 +56,13 @@
 	});
 </script>
 
+<!-- Named by its title, or by the question itself when it has none. -->
 <dialog
 	bind:this={dialog}
 	class="m-auto w-[min(420px,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-0 text-fg shadow-xl"
-	aria-labelledby={options?.title ? 'confirm-title' : undefined}
-	aria-describedby={options ? 'confirm-message' : undefined}
+	data-confirm
+	aria-labelledby={options ? (options.title ? 'confirm-title' : 'confirm-message') : undefined}
+	aria-describedby={options?.title ? 'confirm-message' : undefined}
 	onclose={() => {
 		// dialog.close() delivers its event a task later; if a new question reopened the dialog by then, the event is stale.
 		if (pending && !dialog.open) settle(false);

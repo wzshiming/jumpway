@@ -1,12 +1,10 @@
 import { tick } from 'svelte';
-import { errorMessage } from '../../lib/api';
-import { busy } from '../../lib/busy.svelte';
 import { t } from '../../lib/i18n.svelte';
 import { router } from '../../lib/router.svelte';
 import { settingsRoute, type SettingsSection } from '../../lib/routes';
 import { status } from '../../lib/status.svelte';
 import { toasts } from '../../lib/toast.svelte';
-import { runWrite, writeFailure, type WriteFailure } from '../../lib/write';
+import { writeConfig, writeFailure, type WriteFailure } from '../../lib/write';
 
 // The section the settings page shows: its address's, the first one for a bare #/settings.
 export const shownSection = (): SettingsSection => router.route.section || 'web-ui';
@@ -34,13 +32,12 @@ export async function writeSection(
 ) {
 	setFailure(null);
 	setSaving(true);
-	const result = await runWrite(() => busy.run(put));
+	const result = await writeConfig(put);
 	setSaving(false);
 	if (result.kind === 'failed') {
 		setFailure(writeFailure(result.reason));
 		return;
 	}
-	if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
 	rebaseline();
 	if (result.kind === 'applied') toasts.success(t('saved'));
 	void status.refresh();

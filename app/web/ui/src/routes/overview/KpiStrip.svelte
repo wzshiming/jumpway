@@ -11,7 +11,8 @@
 	import { countRuleStates, status, type RuleCardState } from '../../lib/status.svelte';
 	import { DIRECTIONS, type Direction } from '../../lib/traffic';
 	import { trend } from '../../lib/trend.svelte';
-	import { list, type Rule } from '../../lib/types';
+	import { list } from '../../lib/list';
+	import type { Rule } from '../../lib/types';
 
 	// The overview's headline figures: rules by state, connections, current rate and total traffic.
 	interface Props {

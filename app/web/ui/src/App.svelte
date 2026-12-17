@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, untrack, type Component } from 'svelte';
 	import IconMenu from '~icons/lucide/menu';
 	import { hashLinks } from './lib/actions/links';
 	import { ApiError } from './lib/api';
@@ -20,6 +20,7 @@
 	import { moved } from './lib/moved.svelte';
 	import { pageTitle } from './lib/nav';
 	import { router } from './lib/router.svelte';
+	import { pageKey, type PageKind } from './lib/routes';
 	import { SIDEBAR_ID, sidebar } from './lib/sidebar.svelte';
 	import { runtimeState, status } from './lib/status.svelte';
 	import { theme } from './lib/theme.svelte';
@@ -34,6 +35,19 @@
 	import YamlPage from './routes/YamlPage.svelte';
 
 	const DRAWER_ID = 'navigation-drawer';
+
+	// The page of every kind but the rule editor's, which takes the rule it edits: a kind added
+	// without a page fails to compile instead of showing another page.
+	const PAGES: Record<Exclude<PageKind, 'new' | 'rule'>, Component> = {
+		overview: OverviewPage,
+		stats: StatsRulesPage,
+		hosts: HostsPage,
+		targets: TargetsPage,
+		connections: ConnectionsPage,
+		processes: ProcessesPage,
+		settings: SettingsPage,
+		yaml: YamlPage
+	};
 
 	// Language, route and sidebar width are resolved before the first render so nothing flashes.
 	i18n.init();
@@ -135,28 +149,13 @@
 					<Button variant="secondary" onclick={() => void status.refresh()}>{t('retry')}</Button>
 				</Banner>
 			{/if}
-			{#key route.kind + '\u0000' + (route.name ?? '') + (route.kind === 'new' ? route.rule : '')}
+			{#key pageKey(route)}
 				<div class="motion-safe:animate-page-enter">
-					{#if route.kind === 'overview'}
-						<OverviewPage />
-					{:else if route.kind === 'new'}
-						<RuleEditorPage name={null} />
-					{:else if route.kind === 'rule'}
-						<RuleEditorPage name={route.name ?? ''} />
-					{:else if route.kind === 'stats'}
-						<StatsRulesPage />
-					{:else if route.kind === 'hosts'}
-						<HostsPage />
-					{:else if route.kind === 'targets'}
-						<TargetsPage />
-					{:else if route.kind === 'connections'}
-						<ConnectionsPage />
-					{:else if route.kind === 'processes'}
-						<ProcessesPage />
-					{:else if route.kind === 'settings'}
-						<SettingsPage />
+					{#if route.kind === 'new' || route.kind === 'rule'}
+						<RuleEditorPage name={route.kind === 'rule' ? (route.name ?? '') : null} />
 					{:else}
-						<YamlPage />
+						{@const Page = PAGES[route.kind]}
+						<Page />
 					{/if}
 				</div>
 			{/key}

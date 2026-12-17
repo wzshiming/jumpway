@@ -3,7 +3,8 @@
 	import { around, t } from '../../i18n.svelte';
 	import { statsRoute } from '../../routes';
 	import { visibleTargets } from '../../statsRows';
-	import { list, type RuleStats } from '../../types';
+	import { list } from '../../list';
+	import type { RuleStats } from '../../types';
 	import Address from '../inspect/Address.svelte';
 	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import HelpTip from '../ui/HelpTip.svelte';

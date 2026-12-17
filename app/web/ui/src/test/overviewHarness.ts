@@ -5,7 +5,8 @@ import { vi } from 'vitest';
 import { snapshotFixture, summaryOf } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
 import { sumStats } from '../lib/hosts';
-import { list, type Rule, type Snapshot, type Status } from '../lib/types';
+import { list } from '../lib/list';
+import type { Rule, Snapshot, Status } from '../lib/types';
 
 export interface Call {
 	method: string;
@@ -108,8 +109,7 @@ export function overviewQueries(root: () => HTMLElement) {
 		if (!found) throw new Error('missing card ' + name);
 		return found;
 	};
-	const confirmDialog = () =>
-		root().querySelector<HTMLDialogElement>('dialog[open][aria-describedby="confirm-message"]');
+	const confirmDialog = () => root().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 	return {
 		cards,
 		card,

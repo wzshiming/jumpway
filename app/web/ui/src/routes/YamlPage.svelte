@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { configsApi, errorMessage } from '../lib/api';
+	import { configsApi } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
@@ -15,7 +15,7 @@
 	import { moved } from '../lib/moved.svelte';
 	import { toasts } from '../lib/toast.svelte';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
-	import { runWrite, writeFailure, type WriteFailure } from '../lib/write';
+	import { readFailure, writeConfig, writeFailure, type WriteFailure } from '../lib/write';
 
 	// config.yaml as text: nothing is parsed here, so comments and spacing round-trip untouched.
 
@@ -28,9 +28,12 @@
 
 	const dirty = $derived(ready && text !== baseline);
 
+	// A textarea gives its text back with "\n" line breaks, so the file is held that way too: a file
+	// written with "\r\n" is not unsaved after an edit is undone.
 	function adopt(yaml: string) {
-		text = yaml;
-		baseline = yaml;
+		const normal = yaml.replace(/\r\n?/g, '\n');
+		text = normal;
+		baseline = normal;
 		ready = true;
 	}
 
@@ -52,13 +55,12 @@
 		const yaml = text;
 		moved.beginWrite();
 		saving = true;
-		const result = await runWrite(() => busy.run(() => configsApi.updateRaw({ yaml })));
+		const result = await writeConfig(() => configsApi.updateRaw({ yaml }));
 		saving = false;
 		if (result.kind === 'failed') {
 			failure = writeFailure(result.reason);
 			return;
 		}
-		if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
 		const applied = result.kind === 'applied';
 		// On disk from here on; whatever the re-read does, the text is not unsaved.
 		baseline = yaml;
@@ -68,7 +70,7 @@
 			const raw = await busy.run(() => configsApi.getRaw());
 			if (text === yaml) adopt(raw.yaml);
 		} catch (reason) {
-			failure = { title: t('requestFailed'), message: errorMessage(reason) };
+			failure = readFailure(reason);
 		}
 	}
 
@@ -88,7 +90,7 @@
 			adopt(raw.yaml);
 			toasts.success(t('reloaded'));
 		} catch (reason) {
-			failure = { title: t('requestFailed'), message: errorMessage(reason) };
+			failure = readFailure(reason);
 		}
 	}
 </script>

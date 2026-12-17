@@ -16,7 +16,7 @@ import { sumStats } from './lib/hosts';
 import { stats, statsSummary } from './lib/stats.svelte';
 import { status } from './lib/status.svelte';
 import { toasts } from './lib/toast.svelte';
-import { list } from './lib/types';
+import { list } from './lib/list';
 import { click, json, settle } from './test/libHarness';
 
 let target: HTMLElement;

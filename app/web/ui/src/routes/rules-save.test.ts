@@ -1,6 +1,7 @@
 import { flushSync, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SAVED_PREFIX } from '../lib/api';
+import { router } from '../lib/router.svelte';
 import { toasts } from '../lib/toast.svelte';
 import type { Address, Rule } from '../lib/types';
 import {
@@ -215,6 +216,12 @@ test('deleting from the editor asks once, marks the form clean and returns to th
 	await settle();
 	const question = confirmDialog()!;
 	expect(question.textContent).toContain('Delete rule "lab"?');
+	// Ctrl+S under the question does not save the form behind it.
+	document.dispatchEvent(
+		new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+	);
+	await settle();
+	expect(writes()).toEqual([]);
 	click(button('Delete', question));
 	await settle();
 	expect(writes()).toEqual([{ method: 'DELETE', url: '/apis/configs/rules/lab', body: undefined }]);
@@ -266,4 +273,38 @@ test('editor delete: an ordinary 400 keeps the dirty form; "saved, but" cleans i
 	]);
 	expect(unload()).toBe(false);
 	expect(requested('GET /apis/configs/status')).toBe(2);
+});
+
+test('a save without an answer may have been applied: the banner says so and the draft stays', async () => {
+	await render('#/new');
+	const answer = vi.mocked(fetch).getMockImplementation()!;
+	vi.mocked(fetch).mockImplementation(async (url, init) => {
+		if (init?.method !== 'POST') return answer(url, init);
+		calls.push({ method: 'POST', url: String(url), body: JSON.parse(String(init.body)) });
+		throw new TypeError('Failed to fetch');
+	});
+	type('rule-name', 'lost');
+	type('listen-port', '18110');
+	await save();
+	expect(requested('POST /apis/configs/rules')).toBe(1);
+	const banner = target.querySelector('main [role="alert"]')!;
+	expect(banner.textContent).toContain(
+		'The request did not complete. The change may or may not have been applied.'
+	);
+	expect(location.hash).toBe('#/new');
+	expect(badge()).toBe('Unsaved changes');
+});
+
+test('leaving the editor while its delete question is open closes it unanswered: nothing is deleted', async () => {
+	await render('#/rules/lab');
+	click(button('Delete'));
+	await settle();
+	expect(confirmDialog()?.textContent).toContain('Delete rule "lab"?');
+	// Back or Forward while the question is open.
+	expect(await router.navigate('#/stats')).toBe(true);
+	await settle();
+	expect(confirmDialog()).toBeNull();
+	expect(writes()).toEqual([]);
+	expect(location.hash).toBe('#/stats');
+	expect(rules.some((rule) => rule.name === 'lab')).toBe(true);
 });

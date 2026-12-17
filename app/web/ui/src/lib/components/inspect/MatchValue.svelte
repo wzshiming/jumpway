@@ -35,7 +35,7 @@
 
 {#if set !== null}
 	<span
-		class="-my-0.5 inline-block rounded-md bg-surface-2 px-1.5 py-0.5 align-middle font-mono text-xs leading-4 text-fg {hint
+		class="tag -my-0.5 inline-block align-middle font-mono font-normal text-fg {hint
 			? 'cursor-help'
 			: ''}"
 		data-match-set={set}

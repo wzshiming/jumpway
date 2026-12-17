@@ -103,7 +103,7 @@
 		use:shortcut={{ key: 's', handler: () => form?.requestSubmit() }}
 	>
 		{#if editor.saveError}
-			<Banner kind="error" title={t('requestFailed')} message={editor.saveError} />
+			<Banner kind="error" title={editor.saveError.title} message={editor.saveError.message} />
 		{/if}
 
 		<GeneralStep bind:draft={editor.draft} bind:errors={editor.errors} />

@@ -28,8 +28,7 @@ export const toast = (page: Page, text: string) =>
 	page.getByRole('status').filter({ hasText: text });
 export const warning = (page: Page, text: string) =>
 	page.locator('[aria-label="Notifications"]').getByRole('alert').filter({ hasText: text });
-export const confirmDialog = (page: Page) =>
-	page.locator('dialog[open][aria-describedby="confirm-message"]');
+export const confirmDialog = (page: Page) => page.locator('dialog[open][data-confirm]');
 export const writes = (api: MockApi) => api.writes.map((write) => `${write.method} ${write.path}`);
 // Chrome logs its own console line for a 400 the test expects; refused or reset requests are
 // reported too.

@@ -84,6 +84,7 @@ export const rules = {
 	listen: 'Listen',
 	forwardTarget: 'Forward target',
 	ruleNameRequired: 'Rule name is required.',
+	ruleNameDots: 'Names must not be "." or "..".',
 	ruleNameSlash: 'Names must not contain "/".',
 	ruleNameTaken: 'A rule with this name already exists.',
 	listenAddressTaken: 'Already used by rule "{name}".',

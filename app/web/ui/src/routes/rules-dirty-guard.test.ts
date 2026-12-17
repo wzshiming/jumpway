@@ -76,6 +76,12 @@ test('Cancel on a dirty draft asks: declining keeps every input, discarding retu
 	await settle();
 	const question = confirmDialog()!;
 	expect(question.textContent).toContain('Discard unsaved changes?');
+	// A question without a title is named by itself.
+	const name = question.getAttribute('aria-labelledby');
+	expect(name && document.getElementById(name)?.textContent?.trim()).toBe(
+		'Discard unsaved changes?'
+	);
+	expect(question.hasAttribute('aria-describedby')).toBe(false);
 	click(question.querySelectorAll('button')[0]);
 	await settle();
 	expect(confirmDialog()).toBeNull();

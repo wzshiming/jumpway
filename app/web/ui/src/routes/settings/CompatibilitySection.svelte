@@ -41,7 +41,6 @@
 	section="compatibility"
 	{shown}
 	title={t('compatibilityOptions')}
-	help={t('compatibilityIntro')}
 	failure={form.failure}
 	{dirty}
 	saving={form.saving}

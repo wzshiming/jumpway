@@ -11,7 +11,8 @@ import { formatRate } from '../lib/format';
 import { sumStats } from '../lib/hosts';
 import { toasts } from '../lib/toast.svelte';
 import { trend } from '../lib/trend.svelte';
-import { list, type Rule, type Snapshot, type Status } from '../lib/types';
+import { list } from '../lib/list';
+import type { Rule, Snapshot, Status } from '../lib/types';
 import {
 	type Call,
 	compact,

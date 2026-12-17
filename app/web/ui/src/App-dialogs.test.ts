@@ -177,7 +177,8 @@ test('the tooltip host follows the hovered control and stays inside the viewport
 	flushSync();
 	const tip = target.parentElement!.querySelector<HTMLElement>('#tooltip')!;
 	expect(tip.textContent?.trim()).toBe('Dark');
-	expect(owner.getAttribute('aria-describedby')).toBe('tooltip');
+	// The tooltip is the button's own name, so it describes nothing.
+	expect(owner.hasAttribute('aria-describedby')).toBe(false);
 	expect(tip.style.left).toBe('896px');
 	expect(tip.style.top).toBe('538px');
 	owner.dispatchEvent(new Event('pointerleave'));

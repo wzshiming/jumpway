@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { configsApi, geoApi } from '../../lib/api';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
@@ -13,7 +13,9 @@
 		readIPLocation,
 		type IPLocationDraft
 	} from '../../lib/settings';
-	import { list, type GeoSources, type IPLocation } from '../../lib/types';
+	import { list } from '../../lib/list';
+	import { sectionHelp } from '../../lib/settingsSections.svelte';
+	import type { GeoSources, IPLocation } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -42,10 +44,13 @@
 		saved: () => geo.reset()
 	});
 
-	// The databases download on the first lookup; their state is polled while the page is open.
+	// The databases download on the first lookup; their state is polled while this section is
+	// shown, not while another section of the page is, which keeps this one mounted.
 	const databasePoller = createPoller({ load: geoApi.status, intervalMs: DATABASE_POLL_MS });
 	const database = $derived(databasePoller.data);
-	onMount(() => databasePoller.subscribe());
+	$effect(() => {
+		if (shown) return untrack(() => databasePoller.subscribe());
+	});
 
 	// A saved interval outside the offered ones stays selectable.
 	const intervals = $derived(
@@ -83,19 +88,13 @@
 	section="ip-location"
 	{shown}
 	title={t('ipLocation')}
-	help={t('ipLocationHint') +
-		(sources.cache_dir ? ' ' + t('ipLocationCacheDir', { dir: sources.cache_dir }) : '')}
+	help={sectionHelp('ip-location', sources.cache_dir)}
 	failure={form.failure}
 	{dirty}
 	saving={form.saving}
 	onsave={() => void form.save()}
 	data-ip-location
 >
-	{#if sources.cache_dir}
-		<p class="sr-only" data-cache-dir>
-			{t('ipLocationCacheDir', { dir: sources.cache_dir })}
-		</p>
-	{/if}
 	{#if database && database.state !== 'disabled'}
 		<p
 			class="mb-3 text-xs [overflow-wrap:anywhere] {database.state === 'failed'

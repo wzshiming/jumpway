@@ -101,6 +101,21 @@ describe('sumStats', () => {
 		});
 	});
 
+	test("the last latency is the newest measured part's: a failed dial is active but measures nothing", () => {
+		// A load-balanced hop with one server down: its last dial failed after the other's succeeded.
+		const up = {
+			dials: 5,
+			latency_ms: 50,
+			avg_latency_ms: 50,
+			last_active: '2026-09-19T08:59:00Z'
+		};
+		const down = { dials: 1, dial_failures: 1, last_active: '2026-09-19T08:59:59Z' };
+		const total = sumStats([up, down]);
+		expect(total.last_active).toBe(down.last_active);
+		expect(total.latency_ms).toBe(50);
+		expect(sumStats([down, up]).latency_ms).toBe(50);
+	});
+
 	test('all-failed dials yield zero average latency and nulls count as zero', () => {
 		expect(sumStats([{ dials: 2, dial_failures: 2, avg_latency_ms: 9, latency_ms: 3 }])).toEqual({
 			...ZERO,
@@ -210,6 +225,34 @@ describe('aggregateHosts', () => {
 	test('tolerates null snapshots', () => {
 		expect(aggregateHosts(null)).toEqual([]);
 	});
+
+	test('a hop listing one redacted URL in two slots counts its shared counter once', () => {
+		const shared = stats({
+			up: 10,
+			down: 20,
+			total: 1,
+			dials: 1,
+			latency_ms: 1,
+			avg_latency_ms: 1,
+			last_active: '2026-09-19T08:59:00Z'
+		});
+		const url = { url: 'ssh://u:xxxxx@h:22', stats: shared };
+		const [host] = aggregateHosts([
+			{
+				name: 'rule',
+				stats: shared,
+				listen: [],
+				forward: [{ index: 0, parent_index: -1, stats: shared, urls: [url, { ...url }] }],
+				targets: [],
+				connections: [],
+				targets_evicted: 0
+			}
+		]);
+		expect(host.stats).toEqual(shared);
+		expect(host.endpoints).toHaveLength(1);
+		expect(host.endpoints[0].stats).toEqual(shared);
+		expect(host.endpoints[0].uses).toEqual([{ rule: 'rule', way: 'forward', index: 0 }]);
+	});
 });
 
 describe('host sort and filter', () => {
@@ -281,6 +324,12 @@ describe('host sort and filter', () => {
 		expect(names(filterHosts(hosts, 'zzz', 'en'))).toEqual([]);
 	});
 
+	test('filterHosts also matches the rules that use a host', () => {
+		const used = [{ ...hosts[2], rules: ['office-vpn'] }, hosts[3]];
+		expect(names(filterHosts(used, 'office', 'en'))).toEqual(['edge.example']);
+		expect(names(filterHosts(used, 'OFFVPN', 'en'))).toEqual(['edge.example']);
+	});
+
 	test('the default traffic sort keeps the aggregate order and reverses it ascending; ties keep that order', () => {
 		expect(names(sortHosts(hosts, DEFAULT_HOST_SORT, 'en'))).toEqual(names(hosts));
 		expect(sortHosts(hosts, DEFAULT_HOST_SORT, 'en')).not.toBe(hosts);
@@ -334,6 +383,24 @@ describe('host sort and filter', () => {
 			'hop-9.example'
 		]);
 	});
+});
+
+test('a host without a successful dial sorts last by latency in either direction', () => {
+	const host = (name: string, partial: Partial<Stats>): HostAggregate => ({
+		host: name,
+		rules: [],
+		stats: stats(partial),
+		endpoints: []
+	});
+	const hosts = [
+		host('down.example', { dials: 3, dial_failures: 3 }),
+		host('slow.example', { dials: 2, avg_latency_ms: 90 }),
+		host('fast.example', { dials: 2, avg_latency_ms: 5 })
+	];
+	const order = (direction: 'ascending' | 'descending') =>
+		sortHosts(hosts, { key: 'latency', direction }, 'en').map((item) => item.host);
+	expect(order('ascending')).toEqual(['fast.example', 'slow.example', 'down.example']);
+	expect(order('descending')).toEqual(['slow.example', 'fast.example', 'down.example']);
 });
 
 describe('connections', () => {
@@ -471,7 +538,7 @@ describe('connections', () => {
 			'last_up'
 		]);
 		expect(CONNECTION_SORT_KEYS.map(connectionSortLabel)).toEqual([
-			'Duration',
+			'Started',
 			'Target',
 			'Client',
 			'Rule',
@@ -486,7 +553,7 @@ describe('connections', () => {
 		]);
 		i18n.setLanguage('zh');
 		expect(connectionSortLabel('rate_down')).toBe('\u4e0b\u8f7d \u00b7 \u5f53\u524d');
-		expect(connectionSortLabel('started')).toBe('\u6301\u7eed\u65f6\u95f4');
+		expect(connectionSortLabel('started')).toBe('\u5f00\u59cb\u65f6\u95f4');
 		// Keys without a caption (never offered) fall back to themselves.
 		expect(connectionSortLabel('dials')).toBe('dials');
 	});
