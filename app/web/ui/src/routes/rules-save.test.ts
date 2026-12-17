@@ -295,7 +295,7 @@ test('a save without an answer may have been applied: the banner says so and the
 	expect(badge()).toBe('Unsaved changes');
 });
 
-test('a delete confirmed after the editor was left is not made', async () => {
+test('leaving the editor while its delete question is open closes it unanswered: nothing is deleted', async () => {
 	await render('#/rules/lab');
 	click(button('Delete'));
 	await settle();
@@ -303,8 +303,7 @@ test('a delete confirmed after the editor was left is not made', async () => {
 	// Back or Forward while the question is open.
 	expect(await router.navigate('#/stats')).toBe(true);
 	await settle();
-	click(button('Delete', confirmDialog()!));
-	await settle();
+	expect(confirmDialog()).toBeNull();
 	expect(writes()).toEqual([]);
 	expect(location.hash).toBe('#/stats');
 	expect(rules.some((rule) => rule.name === 'lab')).toBe(true);

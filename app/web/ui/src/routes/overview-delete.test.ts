@@ -211,20 +211,20 @@ test('a card with a write in flight cannot be deleted, and a card being deleted 
 	]);
 });
 
-test('leaving the overview while the delete question is open: a late "Delete" answer deletes nothing and says nothing', async () => {
+test('leaving the overview while the delete question is open closes it unanswered: nothing is deleted or said', async () => {
 	await render();
 	click(deleteButton('lab'));
 	await settle();
 	const question = confirmDialog()!;
 	expect(question.textContent).toContain('Delete rule "lab"?');
-	// A browser Back is not blocked by a page-level question; the overview unmounts under it.
+	// A browser Back is not blocked by a page-level question; the overview unmounts under it, and
+	// the question goes with it rather than staying up over the next page.
 	await router.navigate('#/hosts');
 	await settle();
 	expect(location.hash).toBe('#/hosts');
 	expect(target.querySelector('main h1')?.textContent).toBe('Proxy Servers');
-	expect(question.open).toBe(true);
-	click(question.querySelectorAll('button')[1]);
-	await settle();
+	expect(question.open).toBe(false);
+	expect(confirmDialog()).toBeNull();
 	await settle();
 	expect(writes()).toEqual([]);
 	expect(rules.map((rule) => rule.name)).toContain('lab');

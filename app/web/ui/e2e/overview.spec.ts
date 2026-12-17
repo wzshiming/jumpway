@@ -636,3 +636,22 @@ test('a list answer that predates an accepted write cannot undo it: a switch ans
 			.evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).checked))
 	).toEqual(api.rules.map((rule) => !rule.disabled));
 });
+
+test('Back while a delete question is open leaves the overview and closes the question unanswered', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/hosts');
+	await page.goto('/#/');
+	const cards = page.getByRole('article');
+	await expect(cards).toHaveCount(4);
+	const confirmDialog = page.locator('dialog[open][data-confirm]');
+	await cards.nth(0).getByRole('button', { name: 'Delete' }).click();
+	await expect(confirmDialog).toContainText('Delete rule "office"?');
+	await expect(page.getByRole('dialog', { name: 'Delete rule "office"?' })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/#\/hosts$/);
+	await expect(heading(page)).toHaveText('Proxy Servers');
+	await expect(confirmDialog).toHaveCount(0);
+	expect(api.writes).toEqual([]);
+});

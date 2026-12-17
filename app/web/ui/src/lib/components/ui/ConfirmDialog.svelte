@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { confirmService, type ConfirmOptions } from '../../confirm';
 	import { closeModal, openModal } from '../../dialog';
 	import { t } from '../../i18n.svelte';
+	import { router } from '../../router.svelte';
 	import Button from './Button.svelte';
 
 	let dialog: HTMLDialogElement;
@@ -22,6 +23,16 @@
 		opener = null;
 		resolve?.(value);
 	}
+
+	// A question is about the page that asked it: leaving that page (Back, Forward) answers no, so
+	// it does not stay up over the next one. The router's own question holds the page until it is
+	// answered.
+	$effect(() => {
+		void router.route;
+		untrack(() => {
+			if (pending) settle(false);
+		});
+	});
 
 	onMount(() => {
 		const unregister = confirmService.register((request) => {
