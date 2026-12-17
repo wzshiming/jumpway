@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { errorMessage, privilegedApi } from '../../lib/api';
+	import { privilegedApi } from '../../lib/api';
 	import { busy } from '../../lib/busy.svelte';
 	import Banner from '../../lib/components/ui/Banner.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
@@ -9,7 +9,7 @@
 	import { t } from '../../lib/i18n.svelte';
 	import { toasts } from '../../lib/toast.svelte';
 	import type { PrivilegedStatus } from '../../lib/types';
-	import { runWrite, writeFailure, type WriteFailure } from '../../lib/write';
+	import { writeConfig, writeFailure, type WriteFailure } from '../../lib/write';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The privileged service, which keeps the administrator authorization of the TUN and TPROXY
@@ -55,8 +55,8 @@
 		saving = true;
 		const wasInstalled = current.installed;
 		let updated = current;
-		const result = await runWrite(async () => {
-			updated = await busy.run(() => privilegedApi.update(keep));
+		const result = await writeConfig(async () => {
+			updated = await privilegedApi.update(keep);
 		});
 		saving = false;
 		if (result.kind === 'failed') {
@@ -64,8 +64,7 @@
 			return;
 		}
 		if (result.kind === 'saved') {
-			// The setting is saved; the service did not follow it.
-			toasts.warning(errorMessage(result.reason));
+			// The setting is saved, which writeConfig warned of; the service did not follow it.
 			current = { ...current, keep };
 			void refresh();
 			return;

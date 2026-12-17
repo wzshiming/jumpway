@@ -15,7 +15,7 @@
 	import { moved } from '../lib/moved.svelte';
 	import { toasts } from '../lib/toast.svelte';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
-	import { runWrite, writeFailure, type WriteFailure } from '../lib/write';
+	import { writeConfig, writeFailure, type WriteFailure } from '../lib/write';
 
 	// config.yaml as text: nothing is parsed here, so comments and spacing round-trip untouched.
 
@@ -52,13 +52,12 @@
 		const yaml = text;
 		moved.beginWrite();
 		saving = true;
-		const result = await runWrite(() => busy.run(() => configsApi.updateRaw({ yaml })));
+		const result = await writeConfig(() => configsApi.updateRaw({ yaml }));
 		saving = false;
 		if (result.kind === 'failed') {
 			failure = writeFailure(result.reason);
 			return;
 		}
-		if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
 		const applied = result.kind === 'applied';
 		// On disk from here on; whatever the re-read does, the text is not unsaved.
 		baseline = yaml;

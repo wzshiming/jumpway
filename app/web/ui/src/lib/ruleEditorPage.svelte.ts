@@ -20,16 +20,7 @@ import {
 import { status } from './status.svelte';
 import { toasts } from './toast.svelte';
 import type { Address, Rule } from './types';
-import { runWrite } from './write';
-
-// Runs a change to the config: resolves true once it is applied, and false once it is saved but not applied, which
-// it warns about. Any other failure rejects.
-export async function commit(change: () => Promise<unknown>): Promise<boolean> {
-	const result = await busy.run(() => runWrite(change));
-	if (result.kind === 'failed') throw result.reason;
-	if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
-	return result.kind === 'applied';
-}
+import { writeConfig, writeFailure, type WriteFailure } from './write';
 
 // How save ended: the draft did not read as a rule (errors says why), the request failed (saveError says why), or the
 // rule was saved. skipped: nothing was asked, as a load or another request was running.
@@ -48,7 +39,7 @@ export class RuleEditorPage {
 	loading = $state(false);
 	saving = $state(false);
 	loadError = $state.raw<unknown>(null);
-	saveError = $state<string | null>(null);
+	saveError = $state<WriteFailure | null>(null);
 	errors = $state<DraftErrors>({});
 	// All rules, for virtual peer links and channel suggestions; null while unknown.
 	peerRules = $state.raw<Rule[] | null>(null);
@@ -59,6 +50,8 @@ export class RuleEditorPage {
 	#rule = new LatestRequest();
 	#peers = new LatestRequest();
 	#webUI = new LatestRequest();
+	// Aborted when the page is left: a delete confirmed after that is not made.
+	#scope = new AbortController();
 
 	readonly dirty = $derived(this.ready && snapshot(this.draft) !== this.#baseline);
 	readonly forwarding = $derived(this.draft.mode === 'forward');
@@ -98,6 +91,7 @@ export class RuleEditorPage {
 	mount(): () => void {
 		this.load();
 		return () => {
+			this.#scope.abort();
 			this.#rule.abort();
 			this.#peers.abort();
 			this.#webUI.abort();
@@ -142,32 +136,30 @@ export class RuleEditorPage {
 	// Saves the draft once it reads as a rule, and moves to the rule's route, which a new or renamed rule changes.
 	async save(): Promise<SaveOutcome> {
 		if (!this.ready || busy.value || this.loading) return 'skipped';
-		const result = readRule(this.draft, {
+		const read = readRule(this.draft, {
 			others: this.peerRules ?? [],
 			self: this.savedName,
 			webUI: this.webUI
 		});
-		if (!result.ok) {
-			this.errors = result.errors;
+		if (!read.ok) {
+			this.errors = read.errors;
 			return 'invalid';
 		}
 		this.errors = {};
 		this.saveError = null;
-		const rule = result.rule;
+		const rule = read.rule;
 		const previous = this.savedName;
-		let applied: boolean;
 		this.saving = true;
-		try {
-			// On disk but not applied: the rule exists under its new name, so a retry must not POST again.
-			applied = await commit(() =>
-				previous === null ? configsApi.createRule(rule) : configsApi.updateRule(previous, rule)
-			);
-		} catch (reason) {
-			this.saveError = errorMessage(reason);
-			this.saving = false;
+		const written = await writeConfig(() =>
+			previous === null ? configsApi.createRule(rule) : configsApi.updateRule(previous, rule)
+		);
+		this.saving = false;
+		if (written.kind === 'failed') {
+			this.saveError = writeFailure(written.reason);
 			return 'failed';
 		}
-		this.saving = false;
+		// On disk, applied or not: the rule exists under its new name, so a retry must not POST again.
+		const applied = written.kind === 'applied';
 		this.#markClean();
 		this.savedName = rule.name;
 		if (this.peerRules) {
@@ -189,17 +181,16 @@ export class RuleEditorPage {
 			confirmLabel: t('deleteRule'),
 			danger: true
 		});
-		if (!ok) return;
+		// Back or Forward can leave the page while the question is open.
+		if (!ok || this.#scope.signal.aborted || busy.value) return;
 		this.saveError = null;
-		let applied: boolean;
-		try {
-			applied = await commit(() => configsApi.deleteRule(current));
-		} catch (reason) {
-			this.saveError = errorMessage(reason);
+		const result = await writeConfig(() => configsApi.deleteRule(current));
+		if (result.kind === 'failed') {
+			this.saveError = writeFailure(result.reason);
 			return;
 		}
 		this.#markClean();
-		if (applied) toasts.success(t('deleted'));
+		if (result.kind === 'applied') toasts.success(t('deleted'));
 		void status.refresh();
 		await router.navigate(HOME_ROUTE, { replace: true });
 	}

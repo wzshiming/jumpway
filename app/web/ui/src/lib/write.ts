@@ -1,5 +1,7 @@
 import { ApiError, errorMessage } from './api';
+import { busy } from './busy.svelte';
 import { t } from './i18n.svelte';
+import { toasts } from './toast.svelte';
 
 // How a config write ended:
 // - applied: written and reloaded;
@@ -17,6 +19,14 @@ export async function runWrite(put: () => Promise<unknown>): Promise<WriteResult
 		if (reason instanceof ApiError && reason.saved) return { kind: 'saved', reason };
 		return { kind: 'failed', reason };
 	}
+}
+
+// A write to the config, the page busy meanwhile. A "saved, but not applied" one is warned about
+// here; what an applied or failed one does is the caller's.
+export async function writeConfig(put: () => Promise<unknown>): Promise<WriteResult> {
+	const result = await runWrite(() => busy.run(put));
+	if (result.kind === 'saved') toasts.warning(errorMessage(result.reason));
+	return result;
 }
 
 // What a form's error banner says about a write that failed.
