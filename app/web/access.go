@@ -2,6 +2,8 @@ package web
 
 import (
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -39,11 +41,43 @@ func logRequests(next http.Handler) http.Handler {
 			"duration", time.Since(start),
 		}
 		if failed {
-			log.Warn("API request failed", append(attrs, "err", strings.TrimSpace(string(rec.body)))...)
+			log.Warn("API request failed", append(attrs, "err", redactCredentials(strings.TrimSpace(string(rec.body))))...)
 			return
 		}
 		log.Info("API request", attrs...)
 	})
+}
+
+// urlToken is a URL in a message: Go's %q escapes a quote inside it, which does not end it.
+var urlToken = regexp.MustCompile(`(?i)[a-z][a-z\d+.-]*://(?:\\"|[^\s"])+`)
+
+// urlAuthority is the scheme of a URL token, and what follows it up to the path, query or fragment.
+var urlAuthority = regexp.MustCompile(`(?i)^([a-z][a-z\d+.-]*://)([^/?#]*)`)
+
+// redactCredentials masks the userinfo of the URLs in message, as the web UI does when it shows one: the messages of
+// failures quote the proxy URLs of the config, whose passwords config.yaml keeps from other users, unlike the log.
+func redactCredentials(message string) string {
+	return urlToken.ReplaceAllStringFunc(message, redactURL)
+}
+
+// redactURL masks the whole userinfo of token, as for ss:// the username is the secret. A token that does not parse
+// is masked up to its last "@", wherever that is.
+func redactURL(token string) string {
+	match := urlAuthority.FindStringSubmatch(token)
+	if match == nil {
+		return token
+	}
+	scheme, span := match[1], match[2]
+	if parsed, err := url.Parse(token); err != nil {
+		span = token[len(scheme):]
+	} else if parsed.User.String() == "" {
+		return token
+	}
+	separator := strings.LastIndex(span, "@")
+	if separator <= 0 {
+		return token
+	}
+	return scheme + "xxxxx" + span[separator:] + token[len(scheme)+len(span):]
 }
 
 // changes tells whether r is one that changes something.

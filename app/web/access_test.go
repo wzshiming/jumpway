@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,5 +48,38 @@ func TestLogRequestsLogsChangesAndFailures(t *testing.T) {
 	}
 	if !strings.Contains(lines[0], `err="Not found 'GET /nope'"`) {
 		t.Errorf("line 0 = %s, want the message of the 404", lines[0])
+	}
+}
+
+// A failed request's message keeps the URLs it quotes, but not their credentials: the log file is readable by others,
+// unlike config.yaml.
+func TestLogRequestsMasksTheCredentialsOfURLs(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	logfile := filepath.Join(t.TempDir(), "jumpway.log")
+	if err := log.Redirect(logfile); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+
+	// An invalid escape: the URL does not parse, and the message quotes it twice.
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/rules", `{"name":"b","listen":{"port":1089},"forward":{"way":[{"lb":["socks5://alice:hunter2%zz@proxy.example:1080"]}]}}`, http.StatusBadRequest)
+	// Valid URLs in a reload's error: Shadowsocks has its secret in the username.
+	fake.err = errors.New(`rule "c": dial ss://c2VjcmV0@proxy.example:8388 then socks5://alice:s3cret@other.example:1: refused`)
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/rules", `{"name":"c","listen":{"port":1090}}`, http.StatusBadRequest)
+
+	data, err := os.ReadFile(logfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, secret := range []string{"hunter2", "alice", "c2VjcmV0", "s3cret"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("log =\n%s\nwant no %q", text, secret)
+		}
+	}
+	for _, masked := range []string{"socks5://xxxxx@proxy.example:1080", "ss://xxxxx@proxy.example:8388", "socks5://xxxxx@other.example:1"} {
+		if !strings.Contains(text, masked) {
+			t.Errorf("log =\n%s\nwant %s", text, masked)
+		}
 	}
 }
