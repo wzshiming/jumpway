@@ -1,4 +1,4 @@
-import type { MessageKey } from './i18n.svelte';
+import { t, type MessageKey } from './i18n.svelte';
 import { SETTINGS_SECTIONS, type SettingsSection } from './routes';
 
 // The names of the settings sections in the sidebar and the page title.
@@ -14,6 +14,35 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	'ip-location': 'settingsSection.ipLocation',
 	authorization: 'settingsSection.authorization'
 };
+
+// What a section is for: behind the page header's question mark, and its form's description. The
+// IP location one names where the databases are stored, once the page knows.
+export function sectionHelp(section: SettingsSection, cacheDir = ''): string | null {
+	switch (section) {
+		case 'web-ui':
+			return null;
+		case 'ip':
+			return t('ipIntro');
+		case 'no-proxy':
+			return t('noProxyIntro');
+		case 'udp':
+			return t('udpScope');
+		case 'dns':
+			return t('dnsScope');
+		case 'tun':
+			return t('captureIntro') + ' ' + t('tunScope');
+		case 'tproxy':
+			return t('captureIntro') + ' ' + t('tproxyScope');
+		case 'compatibility':
+			return t('compatibilityIntro');
+		case 'ip-location':
+			return (
+				t('ipLocationHint') + (cacheDir ? ' ' + t('ipLocationCacheDir', { dir: cacheDir }) : '')
+			);
+		case 'authorization':
+			return t('authorizationIntro');
+	}
+}
 
 // Every section, none holding unsaved edits.
 export const cleanSections = (): Record<SettingsSection, boolean> =>

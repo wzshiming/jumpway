@@ -43,7 +43,6 @@
 	section="no-proxy"
 	{shown}
 	title={t('noProxy')}
-	help={t('noProxyIntro')}
 	failure={form.failure}
 	{dirty}
 	saving={form.saving}

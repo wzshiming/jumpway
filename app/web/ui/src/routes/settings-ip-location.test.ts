@@ -47,8 +47,10 @@ test('IP location: sources grouped by provider, defaults saved as empty fields, 
 	};
 	const toggle = form().querySelector<HTMLInputElement>('input[role="switch"]')!;
 
-	expect(form().querySelector('[data-cache-dir]')?.textContent?.trim()).toBe(
-		'Stored in /home/alice/.jumpway/cache/iplocation'
+	// Where the databases are stored ends the form's description.
+	expect(form().getAttribute('aria-describedby')).toBe('ip-location-heading-help');
+	expect(target.querySelector('#ip-location-heading-help')?.textContent).toMatch(
+		/ Stored in \/home\/alice\/\.jumpway\/cache\/iplocation$/
 	);
 	expect(toggle.checked).toBe(true);
 	expect(select('ip-location-country').value).toBe('sapics-geolite2-country');

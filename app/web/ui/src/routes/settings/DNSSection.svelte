@@ -68,7 +68,6 @@
 	section="dns"
 	{shown}
 	title={t('dns')}
-	help={t('dnsScope')}
 	{family}
 	failure={form.failure}
 	{dirty}

@@ -56,7 +56,6 @@
 	section="tun"
 	{shown}
 	title={t('tun')}
-	help={t('captureIntro') + ' ' + t('tunScope')}
 	{family}
 	failure={form.failure}
 	{dirty}

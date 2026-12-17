@@ -27,8 +27,8 @@ test('#/settings/ip-location: IP location picks databases and an update interval
 	);
 	await expect(form.getByLabel('AS database', { exact: true })).toHaveValue('sapics-origin-asn');
 	await expect(form.getByLabel('Update interval', { exact: true })).toHaveValue('');
-	await expect(form.locator('[data-cache-dir]')).toHaveText(
-		'Stored in /home/alice/.jumpway/cache/iplocation'
+	await expect(form).toHaveAccessibleDescription(
+		/ Stored in \/home\/alice\/\.jumpway\/cache\/iplocation$/
 	);
 
 	await expect(form.getByRole('status')).toHaveText('Databases ready');

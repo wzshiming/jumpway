@@ -14,6 +14,7 @@
 		type IPLocationDraft
 	} from '../../lib/settings';
 	import { list } from '../../lib/list';
+	import { sectionHelp } from '../../lib/settingsSections.svelte';
 	import type { GeoSources, IPLocation } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
@@ -87,19 +88,13 @@
 	section="ip-location"
 	{shown}
 	title={t('ipLocation')}
-	help={t('ipLocationHint') +
-		(sources.cache_dir ? ' ' + t('ipLocationCacheDir', { dir: sources.cache_dir }) : '')}
+	help={sectionHelp('ip-location', sources.cache_dir)}
 	failure={form.failure}
 	{dirty}
 	saving={form.saving}
 	onsave={() => void form.save()}
 	data-ip-location
 >
-	{#if sources.cache_dir}
-		<p class="sr-only" data-cache-dir>
-			{t('ipLocationCacheDir', { dir: sources.cache_dir })}
-		</p>
-	{/if}
 	{#if database && database.state !== 'disabled'}
 		<p
 			class="mb-3 text-xs [overflow-wrap:anywhere] {database.state === 'failed'

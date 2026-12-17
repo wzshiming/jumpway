@@ -47,7 +47,6 @@
 	section="udp"
 	{shown}
 	title={t('udp')}
-	help={t('udpScope')}
 	{family}
 	failure={form.failure}
 	{dirty}

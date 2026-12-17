@@ -44,7 +44,6 @@
 	section="ip"
 	{shown}
 	title={t('ip')}
-	help={t('ipIntro')}
 	failure={form.failure}
 	{dirty}
 	saving={form.saving}

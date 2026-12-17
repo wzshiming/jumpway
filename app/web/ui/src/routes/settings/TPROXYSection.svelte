@@ -56,7 +56,6 @@
 	section="tproxy"
 	{shown}
 	title={t('tproxy')}
-	help={t('captureIntro') + ' ' + t('tproxyScope')}
 	{family}
 	failure={form.failure}
 	{dirty}

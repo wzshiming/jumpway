@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { privilegedFixture } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
+import { i18n } from '../lib/i18n.svelte';
+import { en } from '../lib/i18n/en';
+import { zh } from '../lib/i18n/zh';
 import { toasts } from '../lib/toast.svelte';
 import type { PrivilegedStatus } from '../lib/types';
 import {
@@ -101,4 +104,14 @@ test('Authorization: a system without the privileged service says so, with nothi
 	expect(authorizationForm()).toBeNull();
 	const panel = target.querySelector('[data-settings-panel="authorization"]')!;
 	expect(panel.textContent).toContain('This system has no privileged service.');
+});
+
+test('Authorization: the form is described by the section explanation, in the language shown', async () => {
+	await render('#/settings/authorization');
+	const description = () =>
+		target.querySelector(`#${authorizationForm().getAttribute('aria-describedby')}`)?.textContent;
+	expect(description()).toBe(en.authorizationIntro);
+	i18n.setLanguage('zh');
+	await settle();
+	expect(description()).toBe(zh.authorizationIntro);
 });

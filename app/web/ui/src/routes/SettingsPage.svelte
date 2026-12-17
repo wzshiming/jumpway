@@ -10,7 +10,12 @@
 	import { createLoader } from '../lib/loader.svelte';
 	import { SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
 	import { isForward } from '../lib/rule';
-	import { cleanSections, SECTION_LABELS, settingsDirty } from '../lib/settingsSections.svelte';
+	import {
+		cleanSections,
+		SECTION_LABELS,
+		sectionHelp,
+		settingsDirty
+	} from '../lib/settingsSections.svelte';
 	import { list } from '../lib/list';
 	import type {
 		Address,
@@ -123,22 +128,7 @@
 	const section = $derived(shownSection());
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
-	const sectionHelp = $derived<Record<SettingsSection, string | null>>({
-		'web-ui': null,
-		ip: t('ipIntro'),
-		'no-proxy': t('noProxyIntro'),
-		udp: t('udpScope'),
-		dns: t('dnsScope'),
-		tun: t('captureIntro') + ' ' + t('tunScope'),
-		tproxy: t('captureIntro') + ' ' + t('tproxyScope'),
-		compatibility: t('compatibilityIntro'),
-		'ip-location':
-			t('ipLocationHint') +
-			(stored?.sources.cache_dir
-				? ' ' + t('ipLocationCacheDir', { dir: stored.sources.cache_dir })
-				: ''),
-		authorization: t('authorizationIntro')
-	});
+	const help = $derived(sectionHelp(section, stored?.sources.cache_dir));
 
 	onMount(() => {
 		loader.load();
@@ -173,7 +163,7 @@
 </script>
 
 <div bind:this={container} use:shortcut={{ key: 's', handler: saveFocused }}>
-	<PageHeader title={t(SECTION_LABELS[section])} description={sectionHelp[section]} />
+	<PageHeader title={t(SECTION_LABELS[section])} description={help} />
 
 	{#if loader.error}
 		<ErrorBanner error={loader.error} onretry={loader.load} />
