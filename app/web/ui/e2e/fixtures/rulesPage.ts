@@ -16,7 +16,7 @@ export const newRule = (page: Page) =>
 export const form = (page: Page) => page.getByRole('main').locator('form');
 export const unsaved = (page: Page) => page.getByRole('main').getByText('Unsaved changes');
 export const confirmDialog = (page: Page) =>
-	page.locator('dialog[open][aria-describedby="confirm-message"]');
+	page.locator('dialog[open][data-confirm]');
 export const builder = (page: Page) =>
 	page.locator('dialog[open][aria-labelledby="url-builder-title"]');
 export const exitEditor = (page: Page) => page.locator('#exit-hint').locator('..');

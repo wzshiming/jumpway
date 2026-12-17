@@ -583,7 +583,7 @@ test('a list answer that predates an accepted write cannot undo it: a switch ans
 	const cards = page.getByRole('article');
 	await expect(cards).toHaveCount(4);
 	const section = page.getByRole('main').locator('section[aria-label="Rules"]');
-	const confirmDialog = page.locator('dialog[open][aria-describedby="confirm-message"]');
+	const confirmDialog = page.locator('dialog[open][data-confirm]');
 	// The re-read after the delete is slow; its payload is fixed when the request arrives.
 	let release!: () => void;
 	api.delay.set(

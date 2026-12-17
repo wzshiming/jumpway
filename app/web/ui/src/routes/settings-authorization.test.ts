@@ -69,6 +69,11 @@ test('Authorization: the privileged service shows whether it runs, and saving it
 	await settle();
 	const question = confirmDialog()!;
 	expect(question.textContent).toContain('Uninstall the privileged service?');
+	// Named by its title, described by its message.
+	const read = (attribute: string) =>
+		document.getElementById(question.getAttribute(attribute)!)?.textContent?.trim();
+	expect(read('aria-labelledby')).toBe(en.privilegedRemoveTitle);
+	expect(read('aria-describedby')).toBe(en.privilegedRemoveMessage);
 	// Cancelled: nothing is written, the draft stays.
 	click(question.querySelectorAll('button')[0]);
 	await settle();

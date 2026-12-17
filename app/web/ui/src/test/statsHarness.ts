@@ -227,7 +227,7 @@ export function pageQueries(mounted: () => HTMLElement) {
 				element.textContent?.trim() === name || element.getAttribute('aria-label') === name
 		);
 	const confirmDialog = () =>
-		mounted().querySelector<HTMLDialogElement>('dialog[open][aria-describedby="confirm-message"]');
+		mounted().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 	const rows = (selector = 'main article[data-rule]') =>
 		Array.from(mounted().querySelectorAll<HTMLElement>(selector));
 	const tooltipText = () => mounted().querySelector('#tooltip')?.textContent ?? null;

@@ -347,7 +347,7 @@ export const alerts = () =>
 export const notice = () => settings.target.querySelector('main [role="alert"]');
 export const confirmDialog = () =>
 	settings.target.querySelector<HTMLDialogElement>(
-		'dialog[open][aria-describedby="confirm-message"]'
+		'dialog[open][data-confirm]'
 	);
 export const yamlForm = () => settings.target.querySelector('main form')!;
 

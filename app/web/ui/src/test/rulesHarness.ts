@@ -176,7 +176,7 @@ export function rulesDom(root: () => HTMLElement) {
 
 	const form = () => root().querySelector<HTMLFormElement>('main form');
 	const confirmDialog = () =>
-		root().querySelector<HTMLDialogElement>('dialog[open][aria-describedby="confirm-message"]');
+		root().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 	const badge = () => root().querySelector('main [role="status"]')?.textContent?.trim() ?? null;
 	const inputs = () =>
 		Object.fromEntries(

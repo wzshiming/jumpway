@@ -110,7 +110,7 @@ export function overviewQueries(root: () => HTMLElement) {
 		return found;
 	};
 	const confirmDialog = () =>
-		root().querySelector<HTMLDialogElement>('dialog[open][aria-describedby="confirm-message"]');
+		root().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 	return {
 		cards,
 		card,
