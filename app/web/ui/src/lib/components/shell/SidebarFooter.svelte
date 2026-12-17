@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import IconActivity from '~icons/lucide/activity';
 	import IconBookOpen from '~icons/lucide/book-open';
 	import IconFlame from '~icons/lucide/flame';
@@ -52,6 +53,15 @@
 
 	function positionMenu() {
 		if (menuButton && menu) menuAt = placeBeside(menuButton, menu);
+	}
+
+	// Placed before it shows, so its first frame is not drawn where it was last (or at the corner):
+	// beside the button, as far as a box not shown yet can be measured, then exactly once open.
+	function onMenuBeforeToggle(event: ToggleEvent) {
+		if (event.newState === 'open') {
+			positionMenu();
+			flushSync();
+		}
 	}
 
 	function onMenuToggle(event: ToggleEvent) {
@@ -168,6 +178,7 @@
 			class="fixed inset-auto m-0 hidden flex-col items-start gap-3 rounded-md border border-line bg-surface p-3 text-fg shadow-lg [&:popover-open]:flex"
 			style:left="{menuAt.left}px"
 			style:top="{menuAt.top}px"
+			onbeforetoggle={onMenuBeforeToggle}
 			ontoggle={onMenuToggle}
 			onfocusout={onMenuFocusOut}
 		>
