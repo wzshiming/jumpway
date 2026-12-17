@@ -6,9 +6,6 @@ import type { Address, Forward, Listen, Protocol, Rule, WayHop } from './types';
 import { fieldsOf, layoutFor } from './urlBuilder';
 import { normalizeWay, serializeWay } from './way';
 
-// The idle and host:port readers live with the other field readers; kept here for old importers.
-export { idleText, isHostPort, parseIdle } from './fields';
-
 // The editor keeps ports as typed text so partial input never snaps to a number.
 
 export type Mode = 'proxy' | 'forward';

@@ -11,12 +11,9 @@
 		process: ProcessRules;
 		// What to say when JumpWay matches no rule at all.
 		none: string;
-		// Lists the sets the rules name with their networks; off where the page lists them already.
-		// The set chips show their networks either way.
-		listSets?: boolean;
 	}
 
-	let { process, none, listSets = true }: Props = $props();
+	let { process, none }: Props = $props();
 
 	const sets = $derived(new Map(process.sets.map((set) => [set.name, set.networks])));
 </script>
@@ -76,7 +73,7 @@
 				</tbody>
 			</table>
 		</div>
-		{#if listSets && process.sets.length}
+		{#if process.sets.length}
 			<h5 class="mt-2 text-xs font-medium text-fg-muted">{t('explainSets')}</h5>
 			<dl class="mt-1 grid gap-1 text-[12px]" data-process-sets>
 				{#each process.sets as set (set.name)}

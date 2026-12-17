@@ -1,6 +1,6 @@
 import { displayClient, text } from './format';
 import { i18n, t } from './i18n.svelte';
-import { fuzzyMatch, type ListSort, type SortDirection } from './search';
+import { fuzzyMatch, type ListSort } from './search';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel } from './traffic';
 import { list } from './list';
 import type { Connection, Network, Nullable, RuleStats, Stats } from './types';
@@ -8,7 +8,6 @@ import type { Connection, Network, Nullable, RuleStats, Stats } from './types';
 export type RuleConnection = Connection & { rule: string };
 
 export type ConnectionSortKey = 'rule' | 'client' | 'target' | 'started' | keyof Stats;
-export type { SortDirection };
 
 export type ConnectionSort = ListSort<ConnectionSortKey>;
 

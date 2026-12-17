@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tooltip } from '../../actions/tooltip.svelte';
-	import { DASH, formatAgo, formatBytes, formatRate } from '../../format';
+	import { DASH, formatBytes, formatRate } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import {
 		DIRECTIONS,
@@ -41,7 +41,8 @@
 					: TRAFFIC_METRIC_HELP[metric]
 		);
 
-	function valueOf(direction: Direction, metric: TrafficMetric): string {
+	// The last activity is a <Time> of its own.
+	function valueOf(direction: Direction, metric: Exclude<TrafficMetric, 'last'>): string {
 		if (!stats) return DASH;
 		switch (metric) {
 			case 'rate':
@@ -50,8 +51,6 @@
 				return formatRate(stats[direction.peak]);
 			case 'total':
 				return formatBytes(stats[direction.total]);
-			case 'last':
-				return formatAgo(stats[direction.last]);
 		}
 	}
 </script>
