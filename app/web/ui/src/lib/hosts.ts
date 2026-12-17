@@ -81,6 +81,45 @@ export interface HostAggregate {
 	endpoints: HostEndpoint[];
 }
 
+// Endpoints grouped by host, as the hosts and targets pages list them.
+export interface HostGroup<B> {
+	host: string;
+	rules: Set<string>;
+	endpoints: Map<string, B>;
+}
+
+// The bucket of endpoint `key` in the group of `host`, each made on first use.
+export function bucketOf<B>(
+	groups: Map<string, HostGroup<B>>,
+	host: string,
+	key: string,
+	create: () => B
+): { group: HostGroup<B>; bucket: B } {
+	let group = groups.get(host);
+	if (!group) {
+		group = { host, rules: new Set(), endpoints: new Map() };
+		groups.set(host, group);
+	}
+	let bucket = group.endpoints.get(key);
+	if (!bucket) {
+		bucket = create();
+		group.endpoints.set(key, bucket);
+	}
+	return { group, bucket };
+}
+
+const trafficOf = (stats: Stats) => stats.up + stats.down;
+
+// Most traffic, both ways, first: the order of a host's endpoints.
+export const byTraffic = (left: { stats: Stats }, right: { stats: Stats }): number =>
+	trafficOf(right.stats) - trafficOf(left.stats);
+
+// The order of hosts: most traffic first, then by name.
+export const byTrafficThenHost = (
+	left: { host: string; stats: Stats },
+	right: { host: string; stats: Stats }
+): number => byTraffic(left, right) || left.host.localeCompare(right.host);
+
 interface EndpointBucket {
 	endpoint: string;
 	urls: Set<string>;
@@ -89,10 +128,7 @@ interface EndpointBucket {
 }
 
 export function aggregateHosts(rules: Nullable<RuleStats[]>): HostAggregate[] {
-	const hosts = new Map<
-		string,
-		{ host: string; rules: Set<string>; endpoints: Map<string, EndpointBucket> }
-	>();
+	const groups = new Map<string, HostGroup<EndpointBucket>>();
 	for (const rule of list(rules)) {
 		for (const way of ['listen', 'forward'] as const) {
 			for (const hop of list(rule[way])) {
@@ -103,18 +139,19 @@ export function aggregateHosts(rules: Nullable<RuleStats[]>): HostAggregate[] {
 					} catch {
 						// cmd:/nc: hops are not URLs; the raw string is the host key.
 					}
-					let host = hosts.get(hostname);
-					if (!host) {
-						host = { host: hostname, rules: new Set(), endpoints: new Map() };
-						hosts.set(hostname, host);
-					}
 					const label = displayURL(entry.url);
-					let endpoint = host.endpoints.get(label);
-					if (!endpoint) {
-						endpoint = { endpoint: label, urls: new Set(), uses: [], samples: [] };
-						host.endpoints.set(label, endpoint);
-					}
-					host.rules.add(rule.name);
+					const { group, bucket: endpoint } = bucketOf(
+						groups,
+						hostname,
+						label,
+						(): EndpointBucket => ({
+							endpoint: label,
+							urls: new Set(),
+							uses: [],
+							samples: []
+						})
+					);
+					group.rules.add(rule.name);
 					endpoint.urls.add(entry.url);
 					endpoint.samples.push(entry.stats || {});
 					if (
@@ -128,12 +165,11 @@ export function aggregateHosts(rules: Nullable<RuleStats[]>): HostAggregate[] {
 			}
 		}
 	}
-	const totalBytes = (value: { stats: Stats }) => value.stats.up + value.stats.down;
-	return Array.from(hosts.values(), (host) => {
-		const buckets = Array.from(host.endpoints.values());
+	return Array.from(groups.values(), (group) => {
+		const buckets = Array.from(group.endpoints.values());
 		return {
-			host: host.host,
-			rules: Array.from(host.rules),
+			host: group.host,
+			rules: Array.from(group.rules),
 			stats: sumStats(buckets.flatMap((endpoint) => endpoint.samples)),
 			endpoints: buckets
 				.map((endpoint) => ({
@@ -142,11 +178,9 @@ export function aggregateHosts(rules: Nullable<RuleStats[]>): HostAggregate[] {
 					uses: endpoint.uses,
 					stats: sumStats(endpoint.samples)
 				}))
-				.sort((left, right) => totalBytes(right) - totalBytes(left))
+				.sort(byTraffic)
 		};
-	}).sort(
-		(left, right) => totalBytes(right) - totalBytes(left) || left.host.localeCompare(right.host)
-	);
+	}).sort(byTrafficThenHost);
 }
 
 export type HostSortKey = 'traffic' | 'host' | 'rate' | 'active' | 'dial_failures' | 'latency';
@@ -206,7 +240,7 @@ interface Sortable {
 const hostValue = (host: Sortable, key: Exclude<HostSortKey, 'host'>): number => {
 	switch (key) {
 		case 'traffic':
-			return host.stats.up + host.stats.down;
+			return trafficOf(host.stats);
 		case 'rate':
 			return host.stats.rate_up + host.stats.rate_down;
 		case 'active':

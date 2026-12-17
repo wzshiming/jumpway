@@ -53,6 +53,25 @@ function append(samples: readonly RateSample[] | undefined, next: RateSample): R
 	return all.length > TREND_SAMPLES ? all.slice(all.length - TREND_SAMPLES) : all;
 }
 
+// One more sample of each host's rate and of each of its endpoints'.
+function recordHosts<E extends { stats: Stats }>(
+	previous: ReadonlyMap<string, HostTrend>,
+	hosts: readonly { host: string; stats: Stats; endpoints: readonly E[] }[],
+	keyOf: (endpoint: E) => string
+): Map<string, HostTrend> {
+	const next = new Map<string, HostTrend>();
+	for (const host of hosts) {
+		const before = previous.get(host.host);
+		const endpoints = new Map<string, readonly RateSample[]>();
+		for (const endpoint of host.endpoints) {
+			const key = keyOf(endpoint);
+			endpoints.set(key, append(before?.endpoints.get(key), sample(endpoint.stats)));
+		}
+		next.set(host.host, { samples: append(before?.samples, sample(host.stats)), endpoints });
+	}
+	return next;
+}
+
 // Copy-on-write; a new `since` (stats reset) always records, so the old series vanish at once.
 export function recordTrend(state: TrendState, snapshot: Snapshot, now: number): TrendState {
 	return record(state, snapshot.since, list(snapshot.rules), list(snapshot.rules), now);
@@ -91,23 +110,15 @@ function record(
 			connections.set(id, append(previous.connections.get(id), sample(stats)));
 		}
 	}
-	const hosts = new Map<string, HostTrend>();
-	for (const host of aggregateHosts(detail)) {
-		const before = previous.hosts.get(host.host);
-		const endpoints = new Map<string, readonly RateSample[]>();
-		for (const { endpoint, stats } of host.endpoints) {
-			endpoints.set(endpoint, append(before?.endpoints.get(endpoint), sample(stats)));
-		}
-		hosts.set(host.host, { samples: append(before?.samples, sample(host.stats)), endpoints });
-	}
-	const targets = new Map<string, HostTrend>();
-	for (const host of aggregateTargetHosts(detail)) {
-		const before = previous.targets.get(host.host);
-		const endpoints = new Map<string, readonly RateSample[]>();
-		for (const { key, stats } of host.endpoints) {
-			endpoints.set(key, append(before?.endpoints.get(key), sample(stats)));
-		}
-		targets.set(host.host, { samples: append(before?.samples, sample(host.stats)), endpoints });
-	}
+	const hosts = recordHosts(
+		previous.hosts,
+		aggregateHosts(detail),
+		(endpoint) => endpoint.endpoint
+	);
+	const targets = recordHosts(
+		previous.targets,
+		aggregateTargetHosts(detail),
+		(endpoint) => endpoint.key
+	);
 	return { since, lastAt: now, series, hosts, targets, connections };
 }
