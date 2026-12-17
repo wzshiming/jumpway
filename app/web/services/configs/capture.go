@@ -34,7 +34,7 @@ func (s *ConfigsService) UpdateTUN(tun *config.TUN) (err error) {
 // ExplainTUN returns the routes the TUN settings generate and the rules JumpWay then decides their flows by, without saving the settings or opening anything
 // #route:"POST /tun/explain"#
 func (s *ConfigsService) ExplainTUN(tun *config.TUN) (explanation *api.TUNExplanation, err error) {
-	return explain("tun", tun, func(tun config.TUN) *config.Config { return &config.Config{TUN: tun} }, s.runtime.ExplainTUN)
+	return explain(s, "tun", tun, func(conf *config.Config) *config.TUN { return &conf.TUN }, s.runtime.ExplainTUN)
 }
 
 // GetTPROXY returns the settings of the transparent proxy capture the TPROXY entry installs
@@ -52,15 +52,22 @@ func (s *ConfigsService) UpdateTPROXY(tproxy *config.TPROXY) (err error) {
 // ExplainTPROXY returns what the TPROXY settings install in the packet filter and the rules JumpWay then decides the captured flows by, without saving the settings or installing anything
 // #route:"POST /tproxy/explain"#
 func (s *ConfigsService) ExplainTPROXY(tproxy *config.TPROXY) (explanation *api.TPROXYExplanation, err error) {
-	return explain("tproxy", tproxy, func(tproxy config.TPROXY) *config.Config { return &config.Config{TPROXY: tproxy} }, s.runtime.ExplainTPROXY)
+	return explain(s, "tproxy", tproxy, func(conf *config.Config) *config.TPROXY { return &conf.TPROXY }, s.runtime.ExplainTPROXY)
 }
 
-// explain validates draft as the only section of a config, then has run explain it; name is the section in the error for a nil draft.
-func explain[S, E any](name string, draft *S, wrap func(section S) *config.Config, run func(section S) (E, error)) (*E, error) {
+// explain validates draft in the stored config, in the section pick selects, as saving it would, then has run explain it;
+// name is the section in the error for a nil draft. What the draft may name, such as the sets of the compatibility
+// options, and what it must agree with, such as the IP families, is in the rest of the config.
+func explain[S, E any](s *ConfigsService, name string, draft *S, pick func(conf *config.Config) *S, run func(section S) (E, error)) (*E, error) {
 	if draft == nil {
 		return nil, errors.New(name + " is nil")
 	}
-	if err := config.Validate(wrap(*draft)); err != nil {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	*pick(conf) = *draft
+	if err := config.Validate(conf); err != nil {
 		return nil, err
 	}
 	e, err := run(*draft)
