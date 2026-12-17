@@ -418,6 +418,13 @@ func RouteStatsService(router *mux.Router, _statsService *githubComWzshimingJump
 		_routeStats.Use(fs...)
 	}
 
+	// Registered routing GET /stats/summary
+	var __operationGetStatsSummary http.Handler
+	__operationGetStatsSummary = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetStatsSummary(_statsService, w, r)
+	})
+	_routeStats.Methods("GET").Path("/summary").Handler(__operationGetStatsSummary)
+
 	// Registered routing GET /stats
 	var __operationGetStats http.Handler
 	__operationGetStats = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2493,6 +2500,53 @@ func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.Stats
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationGetStatsSummary Is the route of GetSummary
+func _operationGetStatsSummary(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.summary
+	var _summary *githubComWzshimingJumpwayMetrics.Summary
+	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.err
+	var _err_4 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.
+	_summary, _err_4 = s.GetSummary()
+
+	// Response code 200 OK for summary.
+	if _summary != nil {
+		var __summary []byte
+		__summary, _err_4 = json.Marshal(_summary)
+		if _err_4 != nil {
+			http.Error(w, _err_4.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__summary)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
+		return
+	}
+
+	var __summary []byte
+	__summary, _err_4 = json.Marshal(_summary)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__summary)
 
 	return
 }

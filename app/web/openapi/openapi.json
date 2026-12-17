@@ -1223,8 +1223,8 @@
     "tags": [
      "StatsService"
     ],
-    "summary": "Get the traffic statistics of every enabled rule",
-    "description": "Get the traffic statistics of every enabled rule\n\n\n#route:\"GET /\"#",
+    "summary": "Get the traffic statistics of every enabled rule, with their hops, targets and live connections",
+    "description": "Get the traffic statistics of every enabled rule, with their hops, targets and live connections\n\n\n#route:\"GET /\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -1283,6 +1283,38 @@
      }
     ],
     "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/stats/summary": {
+   "get": {
+    "tags": [
+     "StatsService"
+    ],
+    "summary": "GetSummary gets the totals of every enabled rule, without their hops, targets and live connections",
+    "description": "GetSummary gets the totals of every enabled rule, without their hops, targets and live connections\n\n\n#route:\"GET /summary\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Summary"
+        }
+       }
+      }
+     },
      "400": {
       "description": "Response code is 400",
       "content": {
@@ -2647,6 +2679,27 @@
     },
     "description": "RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.\n"
    },
+   "RuleSummary": {
+    "required": [
+     "name",
+     "stats"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "stats": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Stats"
+       }
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
+     }
+    },
+    "description": "RuleSummary is a rule's own statistics.\n"
+   },
    "Scope": {
     "enum": [
      "unspecified",
@@ -2932,6 +2985,25 @@
     ],
     "type": "string",
     "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\n"
+   },
+   "Summary": {
+    "required": [
+     "since",
+     "rules"
+    ],
+    "type": "object",
+    "properties": {
+     "rules": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleSummary"
+      }
+     },
+     "since": {
+      "type": "string"
+     }
+    },
+    "description": "Summary is the totals of every enabled rule, in configuration order: a Snapshot without the hops, targets and live\nconnections of the rules.\n"
    },
    "TPROXY": {
     "type": "object",
@@ -3706,6 +3778,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DatabaseStatus"
+      }
+     }
+    }
+   },
+   "summary_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Summary"
       }
      }
     }

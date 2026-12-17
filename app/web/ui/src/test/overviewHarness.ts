@@ -2,7 +2,7 @@
 // own state (the mounted target, the stub's rules and calls) and passes getters for it here.
 import { flushSync } from 'svelte';
 import { vi } from 'vitest';
-import { snapshotFixture } from '../../e2e/fixtures/api';
+import { snapshotFixture, summaryOf } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
 import { sumStats } from '../lib/hosts';
 import { list, type Rule, type Snapshot, type Status } from '../lib/types';
@@ -18,7 +18,8 @@ export interface ApiState {
 	rules: Rule[];
 	// What GET /apis/configs/status answers; the fixture unless a test replaces it.
 	runtime: Status;
-	// What GET /apis/stats answers; tests mutate it between polls.
+	// What GET /apis/stats answers, and GET /apis/stats/summary the totals of; tests mutate it
+	// between polls.
 	snapshot: Snapshot;
 	calls: Call[];
 	// `${method} ${url}` → 400 text. A "saved, but " text still applies the mutation first.
@@ -55,6 +56,7 @@ export function stubOverviewApi(state: () => ApiState) {
 				};
 				if (url === '/apis/configs/status') return json(runtime);
 				if (url === '/apis/stats') return json(snapshot);
+				if (url === '/apis/stats/summary') return json(summaryOf(snapshot));
 				if (url === '/apis/configs/rules') return json(rules);
 				const match = /^\/apis\/configs\/rules\/([^/]+)$/.exec(url);
 				if (!match) return text(404, 'not found');

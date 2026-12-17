@@ -18,6 +18,7 @@ import type {
 	Rule,
 	Snapshot,
 	Status,
+	Summary,
 	TPROXY,
 	TPROXYExplanation,
 	TUN,
@@ -210,6 +211,7 @@ export const configsApi = {
 
 export const statsApi = {
 	get: (signal?: AbortSignal) => request<Snapshot>(STATS, { signal }),
+	summary: (signal?: AbortSignal) => request<Summary>(STATS + '/summary', { signal }),
 	reset: (signal?: AbortSignal) => request<null>(STATS, { method: 'DELETE', signal }),
 	disconnect: (id: number, signal?: AbortSignal) =>
 		request<null>(STATS + '/connections/' + id, { method: 'DELETE', signal })

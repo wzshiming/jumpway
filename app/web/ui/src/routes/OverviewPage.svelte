@@ -8,7 +8,7 @@
 	import { NEW_RULE_ROUTE } from '../lib/routes';
 	import { ruleActions } from '../lib/ruleActions';
 	import { RuleList } from '../lib/ruleList.svelte';
-	import { stats } from '../lib/stats.svelte';
+	import { statsSummary } from '../lib/stats.svelte';
 	import { status } from '../lib/status.svelte';
 	import { list } from '../lib/types';
 	import KpiStrip from './overview/KpiStrip.svelte';
@@ -23,7 +23,7 @@
 
 	onMount(() => {
 		ruleList.load();
-		const unsubscribe = stats.subscribe();
+		const unsubscribe = statsSummary.subscribe();
 		return () => {
 			scope.abort();
 			ruleList.abort();
@@ -55,7 +55,7 @@
 	const runtimeRules = $derived(list(status.data?.rules));
 	const runtimeOf = (name: string) => runtimeRules.find((rule) => rule.name === name) ?? null;
 	const statsOf = (name: string) =>
-		list(stats.data?.rules).find((rule) => rule.name === name)?.stats ?? null;
+		list(statsSummary.data?.rules).find((rule) => rule.name === name)?.stats ?? null;
 </script>
 
 <PageHeader title={t('page.overview')} description={t('desc.page.overview')} />

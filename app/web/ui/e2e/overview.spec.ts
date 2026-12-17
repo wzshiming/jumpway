@@ -246,7 +246,7 @@ test('the rate KPI and every card trace the recent rates: the lines fill in with
 		for (let step = 1; step <= steps; step++) {
 			office.rate_up = 12_288 * (1 + (step % 3));
 			office.rate_down = 1_048_576 / (1 + (step % 4));
-			await page.waitForResponse((response) => response.url().endsWith('/apis/stats'));
+			await page.waitForResponse((response) => response.url().endsWith('/apis/stats/summary'));
 		}
 	};
 	// Rates whose strings are 8, 9 and 11 characters long: the text slot must not resize.
@@ -258,7 +258,7 @@ test('the rate KPI and every card trace the recent rates: the lines fill in with
 	const rate = async (value: number, text: string) => {
 		office.rate_up = value;
 		office.rate_down = value;
-		await page.waitForResponse((response) => response.url().endsWith('/apis/stats'));
+		await page.waitForResponse((response) => response.url().endsWith('/apis/stats/summary'));
 		await expect.poll(() => compact(cardRates)).toBe(`Upload ${text} Download ${text}`);
 	};
 	const at = async (locator: Locator) => {
@@ -425,14 +425,17 @@ test('stats poll every second on the overview and pause on a placeholder page', 
 	api
 }) => {
 	await page.goto('/');
-	await expect.poll(() => count(api, 'GET /apis/stats')).toBeGreaterThanOrEqual(3);
+	// The overview shows the rules' totals alone: it never reads their targets and connections.
+	await expect.poll(() => count(api, 'GET /apis/stats/summary')).toBeGreaterThanOrEqual(3);
+	expect(count(api, 'GET /apis/stats')).toBe(0);
 	await nav(page).getByRole('link', { name: 'Web UI' }).click();
 	await expect(heading(page)).toHaveText('Web UI');
-	const paused = count(api, 'GET /apis/stats');
+	const paused = count(api, 'GET /apis/stats/summary');
 	await page.waitForTimeout(2_500);
-	expect(count(api, 'GET /apis/stats')).toBeLessThanOrEqual(paused + 1);
+	expect(count(api, 'GET /apis/stats/summary')).toBeLessThanOrEqual(paused + 1);
 	await nav(page).getByRole('link', { name: 'Rules' }).click();
-	await expect.poll(() => count(api, 'GET /apis/stats')).toBeGreaterThan(paused + 1);
+	await expect.poll(() => count(api, 'GET /apis/stats/summary')).toBeGreaterThan(paused + 1);
+	expect(count(api, 'GET /apis/stats')).toBe(0);
 });
 
 test('a card switch re-reads the rule, writes it back with only `disabled` changed and reports honestly', async ({

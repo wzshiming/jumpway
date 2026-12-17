@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { rulesFixture, statsOf, statusFixture } from '../../e2e/fixtures/api';
+import { rulesFixture, statsOf, statusFixture, summaryOf } from '../../e2e/fixtures/api';
 import { tick } from '../test/libHarness';
-import { disconnectConnection, resetStats, stats } from './stats.svelte';
+import { disconnectConnection, resetStats, stats, statsSummary } from './stats.svelte';
 import { cardState, countRuleStates, ruleState, runtimeState, status } from './status.svelte';
 import { trend } from './trend.svelte';
 import type { RuleStats, RuleStatus, Snapshot, Stats } from './types';
@@ -194,6 +194,91 @@ describe('status and stats stores', () => {
 			['GET', '/apis/stats']
 		]);
 		unsubscribe();
+	});
+
+	test('the summary polls /apis/stats/summary every second; reset and disconnect refresh it too', async () => {
+		const calls: [string, string | undefined][] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((url: string, init: RequestInit) => {
+				calls.push([init.method ?? 'GET', url]);
+				return Promise.resolve(
+					new Response(JSON.stringify({ since: 's', rules: null }), { status: 200 })
+				);
+			})
+		);
+		const unsubscribe = statsSummary.subscribe();
+		await tick();
+		expect(calls).toEqual([['GET', '/apis/stats/summary']]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(calls).toHaveLength(2);
+		calls.length = 0;
+		await resetStats();
+		expect(calls).toEqual([
+			['DELETE', '/apis/stats'],
+			['GET', '/apis/stats/summary']
+		]);
+		calls.length = 0;
+		await disconnectConnection(42);
+		expect(calls).toEqual([
+			['DELETE', '/apis/stats/connections/42'],
+			['GET', '/apis/stats/summary']
+		]);
+		unsubscribe();
+	});
+
+	test('summaries sample the trend unless snapshots are polled as well', async () => {
+		const snapshot: Snapshot = {
+			since: 'since-1',
+			rules: [
+				{
+					name: 'office',
+					stats: statsOf({ rate_up: 1 }),
+					listen: null,
+					forward: null,
+					targets: null,
+					connections: [
+						{
+							id: 7,
+							target: 'example.com:443',
+							via: 'direct',
+							path: null,
+							started: '2026-01-01T00:00:00Z',
+							stats: statsOf({ rate_up: 2 })
+						}
+					],
+					targets_evicted: 0
+				}
+			]
+		};
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((url: string) =>
+				Promise.resolve(
+					new Response(JSON.stringify(url === '/apis/stats' ? snapshot : summaryOf(snapshot)), {
+						status: 200
+					})
+				)
+			)
+		);
+		const unsubscribeSummary = statsSummary.subscribe();
+		await tick();
+		expect(trend.of('office')).toEqual([{ up: 1, down: 0 }]);
+		// A statistics page opens beside the rule details: its snapshots alone sample the trend.
+		await vi.advanceTimersByTimeAsync(600);
+		const unsubscribeStats = stats.subscribe();
+		await tick();
+		expect(trend.of('office')).toHaveLength(2);
+		expect(trend.ofConnection(7)).toEqual([{ up: 2, down: 0 }]);
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(trend.of('office')).toHaveLength(5);
+		expect(trend.ofConnection(7)).toHaveLength(4);
+		unsubscribeStats();
+		// The summary right after the last snapshot is no new sample; the one after it is.
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(trend.of('office')).toHaveLength(6);
+		expect(trend.ofConnection(7)).toEqual([]);
+		unsubscribeSummary();
 	});
 
 	test('every accepted stats snapshot adds one rate sample per rule and in total to the trend', async () => {

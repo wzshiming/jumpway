@@ -143,6 +143,41 @@ func TestStatsGet(t *testing.T) {
 	}
 }
 
+func TestStatsSummary(t *testing.T) {
+	handler, _, _, fake := setupConfigAPI(t)
+	fake.summary = metrics.Summary{
+		Since: "2026-09-15T12:00:00Z",
+		Rules: []metrics.RuleSummary{
+			{Name: "b", Stats: metrics.Stats{Up: 10, Down: 20, Active: 1, LastUp: "2026-09-15T12:00:02.123Z"}},
+			{Name: "a"},
+		},
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/stats/summary", "", http.StatusOK)
+	if mediaType := mediaTypeOf(t, response); mediaType != "application/json" {
+		t.Fatalf("media type = %q, want application/json", mediaType)
+	}
+	var summary metrics.Summary
+	if err := json.Unmarshal(response.Body.Bytes(), &summary); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(summary, fake.summary) {
+		t.Fatalf("summary = %+v, want %+v", summary, fake.summary)
+	}
+	var rules struct {
+		Rules []map[string]any `json:"rules"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &rules); err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range rules.Rules {
+		for key := range rule {
+			if key != "name" && key != "stats" {
+				t.Fatalf("summary rule has %q, want only its name and stats: %s", key, response.Body.Bytes())
+			}
+		}
+	}
+}
+
 func TestStatsReset(t *testing.T) {
 	handler, _, _, fake := setupConfigAPI(t)
 	for want := 1; want <= 2; want++ {

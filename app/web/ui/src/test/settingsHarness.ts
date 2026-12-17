@@ -11,6 +11,7 @@ import {
 	privilegedFixture,
 	rawFixture,
 	snapshotFixture,
+	summaryOf,
 	statusFixture,
 	tproxyFixture,
 	tunFixture,
@@ -111,6 +112,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 			});
 		case '/apis/stats':
 			return json(snapshotFixture);
+		case '/apis/stats/summary':
+			return json(summaryOf(snapshotFixture));
 		case '/apis/configs/rules':
 			return json([]);
 		case '/apis/configs/web-ui': {

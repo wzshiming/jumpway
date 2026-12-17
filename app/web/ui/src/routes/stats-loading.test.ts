@@ -21,7 +21,8 @@ beforeEach(() => {
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string) => {
-			if (url === '/apis/stats') throw new TypeError('Failed to fetch');
+			if (url === '/apis/stats' || url === '/apis/stats/summary')
+				throw new TypeError('Failed to fetch');
 			if (url === '/apis/configs/status') return json(statusFixture);
 			if (url === '/apis/configs/rules') return new Promise<Response>(() => {});
 			return new Response('not found', { status: 404 });

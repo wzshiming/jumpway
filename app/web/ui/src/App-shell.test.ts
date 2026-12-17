@@ -7,12 +7,13 @@ import {
 	rulesFixture,
 	snapshotFixture,
 	snapshotTotals,
-	statusFixture
+	statusFixture,
+	summaryOf
 } from '../e2e/fixtures/api';
 import App from './App.svelte';
 import { formatCount, formatShortTime } from './lib/format';
 import { sumStats } from './lib/hosts';
-import { stats } from './lib/stats.svelte';
+import { stats, statsSummary } from './lib/stats.svelte';
 import { status } from './lib/status.svelte';
 import { toasts } from './lib/toast.svelte';
 import { list } from './lib/types';
@@ -37,6 +38,8 @@ function stubApi(overrides: Record<string, () => Response | Promise<Response>> =
 					return Promise.resolve(json(rulesFixture));
 				case '/apis/stats':
 					return Promise.resolve(json(snapshotFixture));
+				case '/apis/stats/summary':
+					return Promise.resolve(json(summaryOf(snapshotFixture)));
 			}
 			return Promise.resolve(new Response('not found', { status: 404 }));
 		})
@@ -138,7 +141,9 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	render();
 	await settle();
 	expect(requests).toContain('/apis/configs/rules');
-	expect(requests).toContain('/apis/stats');
+	// The rules' totals are all the overview shows: it does not read their targets and connections.
+	expect(requests).toContain('/apis/stats/summary');
+	expect(requests).not.toContain('/apis/stats');
 	const kpi = (name: string) => target.querySelector(`[data-kpi="${name}"]`)?.textContent?.trim();
 	expect(kpi('rules')).toBe('2 Running');
 	expect(kpi('rule-states')?.replace(/\s+/g, ' ')).toBe('4 configured · 1 Retrying · 1 Disabled');
@@ -175,7 +180,7 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	expect(cards[2].textContent).toContain('Listens on edge.example');
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();
-	expect(stats.active).toBe(true);
+	expect(statsSummary.active).toBe(true);
 });
 
 test('runtime and rule errors show proxy URLs with their credentials masked, nowhere in the DOM', async () => {
@@ -244,7 +249,9 @@ test('settings does not poll stats; a retired address such as #/web-ui is an unk
 	);
 	expect(target.querySelectorAll('nav a[aria-current="page"]')).toHaveLength(1);
 	expect(requests).not.toContain('/apis/stats');
+	expect(requests).not.toContain('/apis/stats/summary');
 	expect(stats.active).toBe(false);
+	expect(statsSummary.active).toBe(false);
 	teardown();
 	history.replaceState(null, '', '/#/web-ui');
 	render();

@@ -124,7 +124,7 @@ func TestConnLastTransfer(t *testing.T) {
 				if active := current.lastActive.Load(); active > last || active < last-transferResolution {
 					t.Fatalf("activity = %d, want within %v before transfer time %d", active, time.Duration(transferResolution), last)
 				}
-				data, err := json.Marshal(current.snapshot().stats)
+				data, err := json.Marshal(current.stats())
 				if err != nil {
 					t.Fatal(err)
 				}

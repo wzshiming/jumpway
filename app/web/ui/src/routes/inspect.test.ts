@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App.svelte';
 import { geo } from '../lib/geo.svelte';
+import { statsSummary } from '../lib/stats.svelte';
 import type { GeoLocation } from '../lib/types';
 import {
 	NOW,
@@ -141,9 +142,14 @@ test('addresses, rule links and processes open one detail card: what a domain re
 	expect(
 		Array.from(card()!.querySelectorAll('nav a')).map((link) => link.getAttribute('href'))
 	).toEqual(['#/rules/office', '#/stats?rule=office', '#/connections?rule=office']);
+	// Its traffic is the rule's totals, polled while the card is open: not the snapshot of the page.
+	expect(statsSummary.active).toBe(true);
+	await settle();
+	expect(compact(card()!.querySelector('[data-inspect-traffic]'))).toMatch(/^↑ .+ · ↓ .+$/);
 	rule.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 	await vi.advanceTimersByTimeAsync(500);
 	expect(card()).toBeNull();
+	expect(statsSummary.active).toBe(false);
 
 	// A process: its executable and how its sockets are routed, polled only while the card is open.
 	const pid = curl.querySelector<HTMLElement>('[data-process-link] [data-process-pid]')!;

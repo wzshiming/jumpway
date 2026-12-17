@@ -1,6 +1,12 @@
 import { flushSync, mount } from 'svelte';
 import { vi } from 'vitest';
-import { rulesFixture, snapshotFixture, statusFixture, webUIFixture } from '../../e2e/fixtures/api';
+import {
+	rulesFixture,
+	snapshotFixture,
+	statusFixture,
+	summaryOf,
+	webUIFixture
+} from '../../e2e/fixtures/api';
 import App from '../App.svelte';
 import { SAVED_PREFIX } from '../lib/api';
 import { toasts } from '../lib/toast.svelte';
@@ -73,6 +79,7 @@ export function stubFetch(state: () => ApiState) {
 			if (url === '/apis/configs/status') return json(statusFixture);
 			if (url === '/apis/configs/web-ui') return json(webUI);
 			if (url === '/apis/stats') return json(snapshotFixture);
+			if (url === '/apis/stats/summary') return json(summaryOf(snapshotFixture));
 			const rule = body as Rule;
 			if (url === '/apis/configs/rules') {
 				if (method === 'GET') return json(rules);
