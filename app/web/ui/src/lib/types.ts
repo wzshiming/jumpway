@@ -319,9 +319,13 @@ export interface Connection {
 	stats: Stats;
 }
 
-export interface RuleStats {
+// A rule's own totals: all that /apis/stats/summary answers of it.
+export interface RuleSummary {
 	name: string;
 	stats: Stats;
+}
+
+export interface RuleStats extends RuleSummary {
 	listen: Nullable<Hop[]>;
 	forward: Nullable<Hop[]>;
 	targets: Nullable<Target[]>;
@@ -332,6 +336,12 @@ export interface RuleStats {
 export interface Snapshot {
 	since: string;
 	rules: Nullable<RuleStats[]>;
+}
+
+// The rules' totals of a Snapshot, without their hops, targets and connections.
+export interface Summary {
+	since: string;
+	rules: Nullable<RuleSummary[]>;
 }
 
 // Re-exported for the modules that still import it from here. The .js extension lets the e2e

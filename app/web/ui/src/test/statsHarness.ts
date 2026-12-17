@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte';
 import { expect, vi } from 'vitest';
-import { rulesFixture, snapshotFixture, statusFixture } from '../../e2e/fixtures/api';
+import { rulesFixture, snapshotFixture, statusFixture, summaryOf } from '../../e2e/fixtures/api';
 import { toasts } from '../lib/toast.svelte';
 import { DIRECTIONS, TRAFFIC_METRICS } from '../lib/traffic';
 import { trend } from '../lib/trend.svelte';
@@ -68,6 +68,7 @@ export function stubApi(): ApiState {
 				if (method === 'GET') return json(state.snapshot);
 				return json(null);
 			}
+			if (url === '/apis/stats/summary') return json(summaryOf(state.snapshot));
 			const match = /^\/apis\/stats\/connections\/(\d+)$/.exec(url);
 			if (match && method === 'DELETE') {
 				const id = Number(match[1]);

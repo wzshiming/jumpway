@@ -8,6 +8,19 @@ type Snapshot struct {
 	Rules []RuleStats `json:"rules"`
 }
 
+// Summary is the totals of every enabled rule, in configuration order: a Snapshot without the hops, targets and live
+// connections of the rules.
+type Summary struct {
+	Since string        `json:"since"`
+	Rules []RuleSummary `json:"rules"`
+}
+
+// RuleSummary is a rule's own statistics.
+type RuleSummary struct {
+	Name  string `json:"name"`
+	Stats Stats  `json:"stats"`
+}
+
 // Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.
 type Stats struct {
 	Up           int64   `json:"up"`

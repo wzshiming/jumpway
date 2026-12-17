@@ -1,5 +1,12 @@
-import { EMPTY_TREND, TREND_TOTAL, recordTrend, type RateSample, type TrendState } from './trend';
-import type { Snapshot } from './types';
+import {
+	EMPTY_TREND,
+	TREND_TOTAL,
+	recordSummaryTrend,
+	recordTrend,
+	type RateSample,
+	type TrendState
+} from './trend';
+import type { Snapshot, Summary } from './types';
 
 const EMPTY_SAMPLES: readonly RateSample[] = Object.freeze([]);
 
@@ -8,6 +15,9 @@ let state = $state.raw<TrendState>(EMPTY_TREND);
 export const trend = {
 	record(snapshot: Snapshot, now = Date.now()) {
 		state = recordTrend(state, snapshot, now);
+	},
+	recordSummary(summary: Summary, now = Date.now()) {
+		state = recordSummaryTrend(state, summary, now);
 	},
 	of(name: string): readonly RateSample[] {
 		return state.series.get(name) ?? EMPTY_SAMPLES;

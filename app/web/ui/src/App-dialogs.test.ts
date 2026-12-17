@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { rulesFixture, snapshotFixture, statusFixture } from '../e2e/fixtures/api';
+import { rulesFixture, snapshotFixture, statusFixture, summaryOf } from '../e2e/fixtures/api';
 import App from './App.svelte';
 import { confirm } from './lib/confirm';
 import { toasts } from './lib/toast.svelte';
@@ -25,6 +25,8 @@ function stubApi(overrides: Record<string, () => Response | Promise<Response>> =
 					return Promise.resolve(json(rulesFixture));
 				case '/apis/stats':
 					return Promise.resolve(json(snapshotFixture));
+				case '/apis/stats/summary':
+					return Promise.resolve(json(summaryOf(snapshotFixture)));
 			}
 			return Promise.resolve(new Response('not found', { status: 404 }));
 		})

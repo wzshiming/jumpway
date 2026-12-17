@@ -7,7 +7,7 @@
 	import { DASH, formatBytes, formatCount, formatRate } from '../../lib/format';
 	import { sumStats } from '../../lib/hosts';
 	import { around, t, type MessageKey } from '../../lib/i18n.svelte';
-	import { stats } from '../../lib/stats.svelte';
+	import { statsSummary } from '../../lib/stats.svelte';
 	import { countRuleStates, status, type RuleCardState } from '../../lib/status.svelte';
 	import { DIRECTIONS, type Direction } from '../../lib/traffic';
 	import { trend } from '../../lib/trend.svelte';
@@ -36,7 +36,7 @@
 		}))
 	);
 	const totals = $derived(
-		stats.data ? sumStats(list(stats.data.rules).map((rule) => rule.stats)) : null
+		statsSummary.data ? sumStats(list(statsSummary.data.rules).map((rule) => rule.stats)) : null
 	);
 	// The time sits mid-sentence: the words around it are rendered apart so only it carries the tooltip.
 	const sinceWords = $derived(around('sinceTime', 'time'));
@@ -112,7 +112,7 @@
 			<p class="mt-1.5 text-xs text-fg-muted" data-kpi="connections-total">
 				{#if totals}
 					{t('connectionsTotal', { total: formatCount(totals.total) })}&nbsp;&middot;
-					{sinceWords[0]}<Time value={stats.data?.since} mode="short" />{sinceWords[1]}
+					{sinceWords[0]}<Time value={statsSummary.data?.since} mode="short" />{sinceWords[1]}
 				{:else}
 					{DASH}
 				{/if}

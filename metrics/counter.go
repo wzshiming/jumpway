@@ -36,6 +36,8 @@ type counter struct {
 	prevUp       int64
 	prevDown     int64
 	prevAt       time.Time
+
+	formatted timestamps
 }
 
 func newCounter(now time.Time) *counter {

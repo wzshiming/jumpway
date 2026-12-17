@@ -12,7 +12,13 @@ async function leaveDuringPoll(
 ) {
 	await page.goto('/' + from);
 	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('');
-	const path = from === '#/processes' ? '/apis/processes' : '/apis/stats';
+	// The overview polls the rules' totals; the statistics pages, the whole snapshot.
+	const path =
+		from === '#/processes'
+			? '/apis/processes'
+			: from === '#/'
+				? '/apis/stats/summary'
+				: '/apis/stats';
 	let release!: () => void;
 	api.delay.set('GET ' + path, new Promise<void>((resolve) => (release = resolve)));
 	await page.waitForRequest('**' + path);

@@ -35,19 +35,19 @@ func TestTick(t *testing.T) {
 			test.count.up.Add(test.up)
 			test.count.down.Add(test.down)
 			registry.tick(start.Add(time.Second))
-			stats := test.count.snapshot().stats
+			stats := test.count.stats()
 			if stats.RateUp != test.up || stats.RateDown != test.down {
 				t.Fatalf("1s rates = (%d, %d), want (%d, %d)", stats.RateUp, stats.RateDown, test.up, test.down)
 			}
 			test.count.up.Add(test.up)
 			test.count.down.Add(test.down)
 			registry.tick(start.Add(3 * time.Second))
-			stats = test.count.snapshot().stats
+			stats = test.count.stats()
 			if stats.RateUp != test.up/2 || stats.RateDown != test.down/2 {
 				t.Fatalf("2s rates = (%d, %d), want (%d, %d)", stats.RateUp, stats.RateDown, test.up/2, test.down/2)
 			}
 			registry.tick(start.Add(4 * time.Second))
-			stats = test.count.snapshot().stats
+			stats = test.count.stats()
 			if stats.RateUp != 0 || stats.RateDown != 0 {
 				t.Fatalf("idle rates = (%d, %d)", stats.RateUp, stats.RateDown)
 			}
@@ -189,7 +189,7 @@ func TestCounterLatestEvent(t *testing.T) {
 	newer := older.Add(time.Second)
 	count.dial(2*time.Millisecond, newer, nil)
 	count.dial(8*time.Millisecond, older, nil)
-	stats := count.snapshot().stats
+	stats := count.stats()
 	if stats.LatencyMs != 2 || stats.AvgLatencyMs != 5 {
 		t.Fatalf("out-of-order dial latency = %+v", stats)
 	}

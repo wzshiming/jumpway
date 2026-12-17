@@ -1,8 +1,14 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { SECRET, rulesFixture, snapshotFixture, statusFixture } from '../e2e/fixtures/api';
+import {
+	SECRET,
+	rulesFixture,
+	snapshotFixture,
+	statusFixture,
+	summaryOf
+} from '../e2e/fixtures/api';
 import App from './App.svelte';
-import { stats } from './lib/stats.svelte';
+import { stats, statsSummary } from './lib/stats.svelte';
 import { status } from './lib/status.svelte';
 import { toasts } from './lib/toast.svelte';
 import { click, json, settle, stubMobile } from './test/libHarness';
@@ -26,6 +32,8 @@ function stubApi(overrides: Record<string, () => Response | Promise<Response>> =
 					return Promise.resolve(json(rulesFixture));
 				case '/apis/stats':
 					return Promise.resolve(json(snapshotFixture));
+				case '/apis/stats/summary':
+					return Promise.resolve(json(summaryOf(snapshotFixture)));
 			}
 			return Promise.resolve(new Response('not found', { status: 404 }));
 		})
@@ -101,19 +109,26 @@ test('the sidebar clamps a long runtime error to three lines until it is clicked
 	expect(error.classList.contains('line-clamp-3')).toBe(true);
 });
 
-test('sidebar links navigate in place and stats polling follows the overview', async () => {
+test('sidebar links navigate in place and stats polling follows the page', async () => {
 	render();
 	await settle();
-	expect(stats.active).toBe(true);
+	// The overview shows the rules' totals alone.
+	expect(statsSummary.active).toBe(true);
+	expect(stats.active).toBe(false);
 	click(target.querySelector('nav a[href="#/yaml"]')!);
 	await settle();
 	expect(location.hash).toBe('#/yaml');
 	expect(target.querySelector('h1')?.textContent).toBe('Config File');
-	expect(stats.active).toBe(false);
+	expect(statsSummary.active).toBe(false);
+	click(target.querySelector('nav a[href="#/connections"]')!);
+	await settle();
+	expect(stats.active).toBe(true);
+	expect(statsSummary.active).toBe(false);
 	click(target.querySelector('nav a[href="#/"]')!);
 	await settle();
 	expect(target.querySelector('h1')?.textContent).toBe('Rules');
-	expect(stats.active).toBe(true);
+	expect(statsSummary.active).toBe(true);
+	expect(stats.active).toBe(false);
 });
 
 const NAV_LABELS = [

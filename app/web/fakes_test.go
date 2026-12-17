@@ -59,6 +59,7 @@ func (fake *fakeRuntime) Defaults() api.Defaults {
 // fakeSource stands in for the metrics registry behind the stats and processes services.
 type fakeSource struct {
 	snapshot      metrics.Snapshot
+	summary       metrics.Summary
 	resets        int
 	disconnected  []uint64
 	disconnectErr error
@@ -66,6 +67,10 @@ type fakeSource struct {
 
 func (fake *fakeSource) Snapshot() metrics.Snapshot {
 	return fake.snapshot
+}
+
+func (fake *fakeSource) Summary() metrics.Summary {
+	return fake.summary
 }
 
 func (fake *fakeSource) LiveClients() []metrics.LiveClient {

@@ -1,6 +1,12 @@
-import type { Snapshot, Stats } from '../../src/lib/types.ts';
+import type { Snapshot, Stats, Summary } from '../../src/lib/types.ts';
 
 // What GET /apis/stats answers, and the totals the pages derive from it.
+
+// What GET /apis/stats/summary answers when GET /apis/stats answers snapshot.
+export const summaryOf = (snapshot: Snapshot): Summary => ({
+	since: snapshot.since,
+	rules: (snapshot.rules ?? []).map(({ name, stats }) => ({ name, stats }))
+});
 
 const zero: Stats = {
 	up: 0,

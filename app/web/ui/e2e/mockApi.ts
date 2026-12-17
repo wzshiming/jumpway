@@ -36,6 +36,7 @@ import {
 	snapshotFixture,
 	statsOf,
 	statusFixture,
+	summaryOf,
 	tproxyFixture,
 	tproxyExplanationFixture,
 	tunExplanationFixture,
@@ -317,6 +318,8 @@ export async function installMockApi(
 					return json(api.geoDatabase);
 				case '/apis/stats':
 					return json(api.snapshot);
+				case '/apis/stats/summary':
+					return json(summaryOf(api.snapshot));
 				case '/apis/processes':
 					return json(api.processes);
 				case '/apis/processes/targets':

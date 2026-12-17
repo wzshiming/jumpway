@@ -3,7 +3,7 @@
 	import { formatBytes, formatCount, redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { ruleRoute, statsRoute } from '../../routes';
-	import { stats } from '../../stats.svelte';
+	import { statsSummary } from '../../stats.svelte';
 	import { ruleChip, status } from '../../status.svelte';
 	import Address from './Address.svelte';
 	import StatusChip from '../ui/StatusChip.svelte';
@@ -16,10 +16,12 @@
 	let { name }: Props = $props();
 
 	// Fresh traffic while the card is open.
-	onMount(() => stats.subscribe());
+	onMount(() => statsSummary.subscribe());
 
 	const runtime = $derived(status.data?.rules?.find((rule) => rule.name === name) ?? null);
-	const traffic = $derived(stats.data?.rules?.find((rule) => rule.name === name)?.stats ?? null);
+	const traffic = $derived(
+		statsSummary.data?.rules?.find((rule) => rule.name === name)?.stats ?? null
+	);
 	// Only the runtime counts here: the configuration is not read.
 	const chip = $derived(ruleChip({}, runtime));
 </script>

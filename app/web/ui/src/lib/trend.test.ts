@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { statsOf } from '../../e2e/fixtures/api';
+import { statsOf, summaryOf } from '../../e2e/fixtures/api';
 import { displayURL } from './format';
 import { aggregateHosts, sumStats } from './hosts';
 import {
@@ -8,6 +8,7 @@ import {
 	TREND_MIN_STEP_MS,
 	TREND_SAMPLES,
 	TREND_TOTAL,
+	recordSummaryTrend,
 	recordTrend,
 	type RateSample,
 	type TrendState
@@ -377,6 +378,53 @@ describe('recordTrend', () => {
 			[3, 0],
 			[4, 0]
 		]);
+	});
+
+	test('a summary samples the rules alone; the host, target and connection series end', () => {
+		const rules = [
+			rule(
+				'office',
+				{ rate_up: 1 },
+				{
+					forward: [hop({ [SOCKS_URL]: { rate_up: 1 } })],
+					targets: [
+						{ network: 'tcp', address: '192.0.2.1:443', via: '', stats: statsOf({ rate_up: 3 }) }
+					],
+					connections: [connection(101, { rate_up: 2 })]
+				}
+			)
+		];
+		let state = recordTrend(EMPTY_TREND, snapshot(rules), 1000);
+		expect(hostRates(state, 'hop-a.example')).toEqual([[1, 0]]);
+		expect(state.targets.size).toBe(1);
+		expect(connectionRates(state, 101)).toEqual([[2, 0]]);
+		state = recordSummaryTrend(state, summaryOf(snapshot(rules)), 2000);
+		expect(state.lastAt).toBe(2000);
+		expect(rates(state, 'office')).toEqual([
+			[1, 0],
+			[1, 0]
+		]);
+		expect(rates(state, TREND_TOTAL)).toEqual([
+			[1, 0],
+			[1, 0]
+		]);
+		expect(state.hosts.size).toBe(0);
+		expect(state.targets.size).toBe(0);
+		expect(state.connections.size).toBe(0);
+		// Snapshots again: the rules' series go on, the others start anew.
+		state = recordTrend(state, snapshot(rules), 3000);
+		expect(rates(state, 'office')).toHaveLength(3);
+		expect(hostRates(state, 'hop-a.example')).toEqual([[1, 0]]);
+		expect(connectionRates(state, 101)).toEqual([[2, 0]]);
+		// A summary too is dropped right after a sample, and restarts the series after a reset.
+		expect(recordSummaryTrend(state, summaryOf(snapshot(rules)), 3100)).toBe(state);
+		state = recordSummaryTrend(
+			state,
+			{ since: 'since-2', rules: [{ name: 'office', stats: statsOf({ rate_up: 9 }) }] },
+			3200
+		);
+		expect(rates(state, 'office')).toEqual([[9, 0]]);
+		expect(state.since).toBe('since-2');
 	});
 
 	test('a changed since or a long gap restarts the host and connection series too', () => {

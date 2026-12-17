@@ -4,7 +4,8 @@ import {
 	processesFixture,
 	rulesFixture,
 	snapshotFixture,
-	statusFixture
+	statusFixture,
+	summaryOf
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
 import { PROCESSES_INTERVAL_MS } from '../lib/processes.svelte';
@@ -42,6 +43,7 @@ beforeEach(() => {
 			if (url === '/apis/configs/status') return json(statusFixture);
 			if (url === '/apis/configs/rules') return json(rulesFixture);
 			if (url === '/apis/stats') return json(snapshotFixture);
+			if (url === '/apis/stats/summary') return json(summaryOf(snapshotFixture));
 			return new Response('not found', { status: 404 });
 		})
 	);

@@ -12,7 +12,7 @@ export interface Failures {
 // A poller abandons its read in flight when the last page using it is left, and Chrome reports
 // that aborted fetch as a failed request. Polls run every second, so any navigation can land on
 // one: it is not a failure of the page under test. Other aborted requests are still reported.
-const POLLED = new Set(['/apis/stats', '/apis/processes']);
+const POLLED = new Set(['/apis/stats', '/apis/stats/summary', '/apis/processes']);
 
 function abandonedPoll(request: Request): boolean {
 	return (
