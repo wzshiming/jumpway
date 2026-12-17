@@ -259,6 +259,8 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 	const name = draft.name.trim();
 	if (!name) errors.name = 'ruleNameRequired';
 	else if (name.includes('/')) errors.name = 'ruleNameSlash';
+	// The rule is addressed as /rules/{name}, where a URL resolves these away.
+	else if (name === '.' || name === '..') errors.name = 'ruleNameDots';
 	else if (context?.others.some((rule) => rule.name === name && rule.name !== context.self))
 		errors.name = 'ruleNameTaken';
 	const listenVirtual = draft.listen.kind === 'virtual';

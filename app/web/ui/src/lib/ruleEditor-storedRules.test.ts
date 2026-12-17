@@ -31,11 +31,18 @@ describe('readRule with the stored rules', () => {
 		return draft;
 	};
 
-	test('names must not contain "/" or repeat another rule; the saved name itself is no clash', () => {
+	test('names must not contain "/", be "." or "..", or repeat another rule; the saved name itself is no clash', () => {
 		const draft = draftFrom(office);
 		draft.name = 'a/b';
 		expect(errorsOf(draft)).toEqual({ name: 'ruleNameSlash' });
 		expect(errorsOf(draft, context(rulesFixture, 'office'))).toEqual({ name: 'ruleNameSlash' });
+		// The API addresses a rule by its name in the URL, where these resolve away.
+		for (const name of ['.', ' .. ']) {
+			draft.name = name;
+			expect(errorsOf(draft)).toEqual({ name: 'ruleNameDots' });
+		}
+		draft.name = '...';
+		expect(errorsOf(draft)).toEqual({});
 		draft.name = ' mirror ';
 		expect(errorsOf(draft)).toEqual({});
 		expect(errorsOf(draft, context(rulesFixture, 'office'))).toEqual({ name: 'ruleNameTaken' });

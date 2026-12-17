@@ -29,6 +29,16 @@ func checkRuleNameFree(conf *config.Config, name string) error {
 	return nil
 }
 
+// checkRuleNameAddressable refuses "." and "..": a URL path resolves them away, so the rule could not be read,
+// changed or deleted at /rules/{name} afterwards. Only this API refuses them; a config file that has one still
+// loads.
+func checkRuleNameAddressable(name string) error {
+	if name == "." || name == ".." {
+		return fmt.Errorf("rule name %q cannot be used in a URL", name)
+	}
+	return nil
+}
+
 // ListRules lists the rules
 // #route:"GET /rules"#
 func (s *ConfigsService) ListRules() (rules []config.Rule, err error) {
@@ -47,6 +57,9 @@ func (s *ConfigsService) ListRules() (rules []config.Rule, err error) {
 func (s *ConfigsService) CreateRule(r *config.Rule) (err error) {
 	if r == nil || strings.TrimSpace(r.Name) == "" {
 		return errors.New("rule name is empty")
+	}
+	if err := checkRuleNameAddressable(r.Name); err != nil {
+		return err
 	}
 	return s.modify(func(conf *config.Config) error {
 		if err := checkRuleNameFree(conf, r.Name); err != nil {
@@ -87,6 +100,9 @@ func (s *ConfigsService) UpdateRule(name string /* #name:"name"# */, r *config.R
 			replacement.Name = name
 		}
 		if replacement.Name != name {
+			if err := checkRuleNameAddressable(replacement.Name); err != nil {
+				return err
+			}
 			if err := checkRuleNameFree(conf, replacement.Name); err != nil {
 				return err
 			}

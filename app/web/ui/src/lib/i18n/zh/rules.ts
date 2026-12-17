@@ -79,6 +79,7 @@ export const rules = {
 	listen: '监听',
 	forwardTarget: '转发目标',
 	ruleNameRequired: '规则名称为必填项。',
+	ruleNameDots: '名称不能是“.”或“..”。',
 	ruleNameSlash: '名称不能包含“/”。',
 	ruleNameTaken: '已有同名规则。',
 	listenAddressTaken: '已被规则“{name}”使用。',
