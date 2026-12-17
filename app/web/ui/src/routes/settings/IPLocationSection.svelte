@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { configsApi, geoApi } from '../../lib/api';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
@@ -43,10 +43,13 @@
 		saved: () => geo.reset()
 	});
 
-	// The databases download on the first lookup; their state is polled while the page is open.
+	// The databases download on the first lookup; their state is polled while this section is
+	// shown, not while another section of the page is, which keeps this one mounted.
 	const databasePoller = createPoller({ load: geoApi.status, intervalMs: DATABASE_POLL_MS });
 	const database = $derived(databasePoller.data);
-	onMount(() => databasePoller.subscribe());
+	$effect(() => {
+		if (shown) return untrack(() => databasePoller.subscribe());
+	});
 
 	// A saved interval outside the offered ones stays selectable.
 	const intervals = $derived(

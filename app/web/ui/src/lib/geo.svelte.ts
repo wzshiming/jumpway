@@ -19,6 +19,8 @@ const locations = new SvelteMap<string, GeoLocation>();
 const nextAsk = new Map<string, number>();
 const queued = new Set<string>();
 let scheduled = false;
+// Bumped by reset: an answer or retry of a lookup asked before it is dropped.
+let generation = 0;
 
 function enqueue(ip: string) {
 	queued.add(ip);
@@ -28,8 +30,12 @@ function enqueue(ip: string) {
 }
 
 function retry(ips: string[], delay: number) {
+	if (ips.length === 0) return;
+	const started = generation;
 	for (const ip of ips) nextAsk.set(ip, Date.now() + delay);
-	setTimeout(() => ips.forEach(enqueue), delay);
+	setTimeout(() => {
+		if (started === generation) ips.forEach(enqueue);
+	}, delay);
 }
 
 async function flush() {
@@ -41,13 +47,15 @@ async function flush() {
 		queueMicrotask(flush);
 	}
 	if (ips.length === 0) return;
+	const started = generation;
 	let answer: Record<string, GeoLocation>;
 	try {
 		answer = (await geoApi.lookup(ips)).locations ?? {};
 	} catch {
-		retry(ips, GEO_FAILED_RETRY_MS);
+		if (started === generation) retry(ips, GEO_FAILED_RETRY_MS);
 		return;
 	}
+	if (started !== generation) return;
 	const pending: string[] = [];
 	const failed: string[] = [];
 	for (const ip of ips) {
@@ -81,8 +89,9 @@ export const geo = {
 		}
 		return locations.get(ip);
 	},
-	// For tests.
+	// Forgets every answer, as the databases they came from changed; lookups still out are dropped.
 	reset() {
+		generation++;
 		locations.clear();
 		nextAsk.clear();
 		queued.clear();

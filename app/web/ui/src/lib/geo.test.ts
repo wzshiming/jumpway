@@ -223,6 +223,32 @@ describe('geo store', () => {
 		expect(geo.of('8.8.4.4')).toEqual({ status: 'found', country: 'US' });
 	});
 
+	test('drops the answers and retries of lookups asked before a reset', async () => {
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const respond = vi.mocked(fetch).getMockImplementation()!;
+		vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+			await held;
+			return respond(...args);
+		});
+		answer = () => ({ status: 'found', country: 'US' });
+		geo.of('8.8.8.8');
+		await settle();
+		geo.reset();
+		release();
+		await settle();
+		expect(geo.of('8.8.8.8')).toBeUndefined();
+		await settle();
+		expect(bodies).toHaveLength(2);
+
+		answer = () => ({ status: 'pending' });
+		geo.of('1.1.1.1');
+		await settle();
+		geo.reset();
+		await vi.advanceTimersByTimeAsync(GEO_PENDING_RETRY_MS);
+		expect(bodies.filter((body) => body.includes('1.1.1.1'))).toHaveLength(1);
+	});
+
 	test('does not ask again for addresses the server leaves out', async () => {
 		answer = () => undefined;
 		geo.of('203.0.113.1');
