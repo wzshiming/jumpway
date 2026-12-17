@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { formatBytes, formatCount, redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
-	import { RuleList } from '../../ruleList.svelte';
+	import { configuredRules } from '../../configuredRules.svelte';
 	import { ruleRoute, statsRoute } from '../../routes';
 	import { statsSummary } from '../../stats.svelte';
 	import { ruleChip, status } from '../../status.svelte';
@@ -16,20 +16,14 @@
 
 	let { name }: Props = $props();
 
-	// The configuration says whether the rule is disabled, which the runtime does not list.
-	const configured = new RuleList();
-
-	// Fresh traffic while the card is open.
+	// Fresh traffic while the card is open, and the configuration, which says whether the rule is
+	// disabled: the runtime does not list disabled rules.
 	onMount(() => {
-		configured.load();
-		const unsubscribe = statsSummary.subscribe();
-		return () => {
-			configured.abort();
-			unsubscribe();
-		};
+		configuredRules.refresh();
+		return statsSummary.subscribe();
 	});
 
-	const rule = $derived(configured.rules?.find((rule) => rule.name === name) ?? null);
+	const rule = $derived(configuredRules.rules?.find((rule) => rule.name === name) ?? null);
 	const runtime = $derived(status.data?.rules?.find((rule) => rule.name === name) ?? null);
 	const traffic = $derived(
 		statsSummary.data?.rules?.find((rule) => rule.name === name)?.stats ?? null

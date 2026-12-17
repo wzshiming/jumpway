@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import IconTriangleAlert from '~icons/lucide/triangle-alert';
 	import { t } from '../../i18n.svelte';
-	import { RuleList } from '../../ruleList.svelte';
+	import { configuredRules } from '../../configuredRules.svelte';
 	import type { Rule } from '../../types';
 	import CopyButton from './CopyButton.svelte';
 	import RuleRef from './RuleRef.svelte';
@@ -13,14 +13,9 @@
 	}
 
 	let { name }: Props = $props();
-	const configured = new RuleList();
+	onMount(() => configuredRules.refresh());
 
-	onMount(() => {
-		configured.load();
-		return () => configured.abort();
-	});
-
-	const rules = $derived(configured.rules ?? []);
+	const rules = $derived(configuredRules.rules ?? []);
 	const value = $derived('virtual://' + name);
 	// Entries forward into the channel; the exit listens on it.
 	const entries = $derived(rules.filter((rule) => rule.forward.virtual?.trim() === name));
@@ -53,10 +48,10 @@
 	</div>
 </header>
 
-{#if configured.error}
-	<p class="mt-2 text-fg-muted">{t('inspect.rulesFailed')}</p>
-{:else if !configured.rules}
-	<p class="mt-2 text-fg-muted">{t('inspect.pending')}</p>
+{#if !configuredRules.rules}
+	<p class="mt-2 text-fg-muted">
+		{configuredRules.error ? t('inspect.rulesFailed') : t('inspect.pending')}
+	</p>
 {:else}
 	<dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
 		<dt class="text-fg-subtle">{t('virtualIncoming')}</dt>

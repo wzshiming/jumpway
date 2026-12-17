@@ -1,6 +1,7 @@
 import { flushSync } from 'svelte';
 import { expect, vi } from 'vitest';
 import { rulesFixture, snapshotFixture, statusFixture, summaryOf } from '../../e2e/fixtures/api';
+import { configuredRules } from '../lib/configuredRules.svelte';
 import { toasts } from '../lib/toast.svelte';
 import { DIRECTIONS, TRAFFIC_METRICS } from '../lib/traffic';
 import { trend } from '../lib/trend.svelte';
@@ -93,6 +94,7 @@ export function stubApi(): ApiState {
 export function resetGlobals() {
 	toasts.clear();
 	trend.reset();
+	configuredRules.reset();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
