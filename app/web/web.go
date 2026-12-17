@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/pprof"
-	"os"
 	"strings"
 	"time"
 
@@ -52,8 +51,9 @@ func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, proce
 	route.RouteProcessesService(apis, processesSvc)
 	route.RouteGeoService(apis, geoSvc)
 	route.RoutePrivilegedService(apis, privilegedSvc)
-	apiHandler := handlers.CombinedLoggingHandler(os.Stdout, apis)
-	m.PathPrefix("/apis/").Handler(http.StripPrefix("/apis", handlers.CompressHandler(http.MaxBytesHandler(apiHandler, 1<<20))))
+	// logRequests sits inside CompressHandler, to keep the message of an error as it was written, and outside
+	// StripPrefix, to log the path as the client asked for it.
+	m.PathPrefix("/apis/").Handler(handlers.CompressHandler(logRequests(http.StripPrefix("/apis", http.MaxBytesHandler(apis, 1<<20)))))
 	m.PathPrefix("/").Handler(handlers.CompressHandler(cacheControl(http.FileServer(http.FS(staticsFS)))))
 	return handlers.RecoveryHandler()(guard(m, func() string {
 		address, err := svc.GetWebUI()
