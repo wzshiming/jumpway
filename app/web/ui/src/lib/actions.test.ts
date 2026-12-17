@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { closeInspector, inspect, inspector } from './actions/inspect.svelte';
 import { hashLinks } from './actions/links';
 import { shortcut } from './actions/shortcut';
 import { TOOLTIP_ID, hideTooltip, tooltip, tooltipState } from './actions/tooltip.svelte';
@@ -50,6 +51,18 @@ describe('tooltip action', () => {
 		fire(button, 'focusout');
 		await hidden();
 		expect(tooltipState.owner).toBeNull();
+	});
+
+	test('a tooltip repeating the aria-label shows without describing the host again', () => {
+		const { button, action } = mount('Close');
+		button.setAttribute('aria-label', 'Close');
+		fire(button, 'pointerenter', { bubbles: false });
+		expect(tooltipState).toMatchObject({ visible: true, text: 'Close', owner: button });
+		expect(button.hasAttribute('aria-describedby')).toBe(false);
+		action.update?.('Close the panel');
+		expect(button.getAttribute('aria-describedby')).toBe(TOOLTIP_ID);
+		action.update?.('Close');
+		expect(button.hasAttribute('aria-describedby')).toBe(false);
 	});
 
 	test('hides on Escape, scroll and resize', () => {
@@ -186,6 +199,48 @@ describe('tooltip action', () => {
 		await hidden();
 		expect(second.button.getAttribute('aria-describedby')).toBe('b');
 		expect(tooltipState.visible).toBe(false);
+	});
+});
+
+describe('inspect action', () => {
+	function mount(name: string) {
+		const button = document.body.appendChild(document.createElement('button'));
+		const action = inspect(button, { kind: 'rule', name })!;
+		mountedActions.push(action);
+		return { button, action };
+	}
+
+	afterEach(() => {
+		closeInspector();
+		vi.useRealTimers();
+	});
+
+	test('a hover opens its card after a delay, which removing another trigger does not cancel', () => {
+		vi.useFakeTimers();
+		const a = mount('a');
+		const b = mount('b');
+		fire(b.button, 'pointerenter', { bubbles: false });
+		// A poll drops another row while the pointer rests on b.
+		a.action.destroy?.();
+		a.button.remove();
+		fire(a.button, 'focusout');
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toEqual({ kind: 'rule', name: 'b' });
+		expect(inspector.anchor).toBe(b.button);
+		expect(b.button.getAttribute('aria-expanded')).toBe('true');
+	});
+
+	test('leaving or removing the hovered trigger cancels its card', () => {
+		vi.useFakeTimers();
+		const a = mount('a');
+		fire(a.button, 'pointerenter', { bubbles: false });
+		fire(a.button, 'pointerleave', { bubbles: false });
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toBeNull();
+		fire(a.button, 'pointerenter', { bubbles: false });
+		a.action.destroy?.();
+		vi.advanceTimersByTime(250);
+		expect(inspector.subject).toBeNull();
 	});
 });
 

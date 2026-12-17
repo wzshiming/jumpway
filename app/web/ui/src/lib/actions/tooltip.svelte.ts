@@ -21,7 +21,13 @@ export const tooltipState = {
 const tokensOf = (node: HTMLElement) =>
 	(node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
 
-function describe(node: HTMLElement) {
+// The tooltip describes its owner, unless it only repeats the name aria-label gives it: a screen
+// reader would then read that name twice.
+function describe(node: HTMLElement, value: string) {
+	if (node.getAttribute('aria-label') === value) {
+		undescribe(node);
+		return;
+	}
 	const tokens = tokensOf(node);
 	if (!tokens.includes(TOOLTIP_ID)) tokens.push(TOOLTIP_ID);
 	node.setAttribute('aria-describedby', tokens.join(' '));
@@ -48,7 +54,7 @@ function show(node: HTMLElement, value: string) {
 	if (owner && owner !== node) undescribe(owner);
 	owner = node;
 	text = value;
-	describe(node);
+	describe(node, value);
 }
 
 // An activation: a pending deferred hide from before it no longer applies.

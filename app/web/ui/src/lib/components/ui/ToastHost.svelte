@@ -16,8 +16,10 @@
 	};
 </script>
 
+<!-- A region, as aria-label names no plain div; each toast announces itself by its own role. -->
 <div
 	class="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4 sm:bottom-4"
+	role="region"
 	aria-label={t('notifications')}
 >
 	{#each toasts.list as toast (toast.id)}

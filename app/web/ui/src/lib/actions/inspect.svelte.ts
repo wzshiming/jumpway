@@ -22,6 +22,8 @@ let subject = $state.raw<Subject | null>(null);
 let anchor = $state.raw<HTMLElement | null>(null);
 let pinned = $state(false);
 let openTimer: ReturnType<typeof setTimeout> | undefined;
+// The trigger whose hover openTimer waits to open; only its own leave or removal cancels it.
+let opening: HTMLElement | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 // The single InspectHost renders the card of `subject` anchored to `anchor` under id INSPECT_ID.
@@ -49,8 +51,15 @@ function mark(node: HTMLElement | null, open: boolean) {
 	node?.setAttribute('aria-expanded', String(open));
 }
 
-export function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
+// Cancels the pending hover open: any trigger's, or only `of`'s when given.
+function cancelOpen(of?: HTMLElement) {
+	if (of && opening !== of) return;
 	clearTimeout(openTimer);
+	opening = null;
+}
+
+function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
+	cancelOpen();
 	clearTimeout(closeTimer);
 	if (anchor !== node) mark(anchor, false);
 	hideTooltip();
@@ -61,7 +70,7 @@ export function openInspector(node: HTMLElement, next: Subject, pin: boolean) {
 }
 
 export function closeInspector() {
-	clearTimeout(openTimer);
+	cancelOpen();
 	clearTimeout(closeTimer);
 	mark(anchor, false);
 	anchor = null;
@@ -88,17 +97,19 @@ export const inspect: Action<HTMLElement, Subject | null | undefined> = (node, v
 		clearTimeout(closeTimer);
 		if (anchor === node) return;
 		const target = current;
-		clearTimeout(openTimer);
+		cancelOpen();
 		if (event.type === 'focusin') {
 			openInspector(node, target, false);
 			return;
 		}
+		opening = node;
 		openTimer = setTimeout(() => {
+			opening = null;
 			if (node.isConnected) openInspector(node, target, false);
 		}, INSPECT_HOVER_DELAY_MS);
 	};
 	const leave = () => {
-		clearTimeout(openTimer);
+		cancelOpen(node);
 		if (anchor === node && !pinned) scheduleClose();
 	};
 	const click = (event: MouseEvent) => {
@@ -124,7 +135,7 @@ export const inspect: Action<HTMLElement, Subject | null | undefined> = (node, v
 			}
 		},
 		destroy() {
-			clearTimeout(openTimer);
+			cancelOpen(node);
 			if (anchor === node) closeInspector();
 			node.removeEventListener('pointerenter', enter);
 			node.removeEventListener('focusin', enter);
