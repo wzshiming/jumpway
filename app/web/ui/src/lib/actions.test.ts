@@ -65,6 +65,22 @@ describe('tooltip action', () => {
 		expect(button.hasAttribute('aria-describedby')).toBe(false);
 	});
 
+	test('a tooltip repeating the aria-label and the host’s own description does not describe it again', () => {
+		const details = document.body.appendChild(document.createElement('span'));
+		details.id = 'details';
+		details.textContent = '127.0.0.1:8080';
+		const { button, action } = mount('Runtime: Running\n127.0.0.1:8080');
+		button.setAttribute('aria-label', 'Runtime: Running');
+		button.setAttribute('aria-describedby', 'details');
+		fire(button, 'pointerenter', { bubbles: false });
+		expect(tooltipState).toMatchObject({ visible: true, owner: button });
+		expect(button.getAttribute('aria-describedby')).toBe('details');
+		// Saying more than that still describes it, beside its own description.
+		action.update?.('Runtime: Running\n127.0.0.1:8080\nlisten failed');
+		expect(button.getAttribute('aria-describedby')).toBe(`details ${TOOLTIP_ID}`);
+		details.remove();
+	});
+
 	test('hides on Escape, scroll and resize', () => {
 		const { button } = mount('tip');
 		for (const hide of [
