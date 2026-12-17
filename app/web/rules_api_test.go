@@ -314,6 +314,45 @@ func TestUpdateRule(t *testing.T) {
 	}
 }
 
+// TestRenameRuleCarriesItsReferences checks that a rename also renames the rule where the config names it: the capture's
+// rule, which would otherwise stop the TUN or TPROXY entry, the DNS rule and the IP location's download rule, which would
+// otherwise refuse the rename.
+func TestRenameRuleCarriesItsReferences(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf.Rules = append(conf.Rules, config.Rule{Name: "other", Listen: config.Listen{Port: 1089}})
+	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "a"}
+	conf.DNS.Rule = "a"
+	conf.IPLocation.DownloadRule = "a"
+	if err := store.Save(conf); err != nil {
+		t.Fatal(err)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/a", `{"name":"b","listen":{"port":1087},"forward":{"way":[{"lb":["socks5://127.0.0.1:1080"]}]}}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err = store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	}
+
+	// Renaming another rule leaves them alone.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/other", `{"name":"other2","listen":{"port":1089}}`, http.StatusOK)
+	conf, err = store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	}
+}
+
 func TestRenameRuleConflict(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	conf, err := store.Load()
