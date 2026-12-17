@@ -216,6 +216,12 @@ test('deleting from the editor asks once, marks the form clean and returns to th
 	await settle();
 	const question = confirmDialog()!;
 	expect(question.textContent).toContain('Delete rule "lab"?');
+	// Ctrl+S under the question does not save the form behind it.
+	document.dispatchEvent(
+		new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+	);
+	await settle();
+	expect(writes()).toEqual([]);
 	click(button('Delete', question));
 	await settle();
 	expect(writes()).toEqual([{ method: 'DELETE', url: '/apis/configs/rules/lab', body: undefined }]);

@@ -261,9 +261,20 @@ describe('shortcut action', () => {
 		expect(replacement).toHaveBeenCalledTimes(1);
 		expect(handler).toHaveBeenCalledTimes(2);
 
+		// A dialog over the page: the key does nothing, not even the browser's own save.
+		const dialog = document.body.appendChild(document.createElement('dialog'));
+		dialog.open = true;
+		expect(key({ key: 's', ctrlKey: true }).defaultPrevented).toBe(true);
+		expect(replacement).toHaveBeenCalledTimes(1);
+		// One the node is in does not count.
+		dialog.append(node);
+		key({ key: 's', ctrlKey: true });
+		expect(replacement).toHaveBeenCalledTimes(2);
+		dialog.remove();
+
 		action.destroy!();
 		expect(key({ key: 's', ctrlKey: true }).defaultPrevented).toBe(false);
-		expect(replacement).toHaveBeenCalledTimes(1);
+		expect(replacement).toHaveBeenCalledTimes(2);
 	});
 });
 
