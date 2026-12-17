@@ -17,7 +17,8 @@ const SUMMED = [
 	'peak_rate_down'
 ] as const;
 
-// avg latency is weighted by successful dials; last latency follows the newest last_active.
+// avg latency is weighted by successful dials. last latency is that of the newest part with a
+// successful dial: a failed dial makes a part active without measuring it.
 export function sumStats(entries: readonly Partial<Stats>[]): Stats {
 	const stats: Stats = {
 		up: 0,
@@ -34,7 +35,8 @@ export function sumStats(entries: readonly Partial<Stats>[]): Stats {
 		peak_rate_down: 0
 	};
 	let weightedLatency = 0;
-	let latest = -Infinity;
+	let latestActive = -Infinity;
+	let latestMeasured = -Infinity;
 	for (const entry of entries) {
 		for (const key of SUMMED) stats[key] += Number(entry[key]) || 0;
 		for (const key of ['last_up', 'last_down'] as const) {
@@ -50,9 +52,12 @@ export function sumStats(entries: readonly Partial<Stats>[]): Stats {
 		weightedLatency +=
 			Math.max(0, (entry.dials || 0) - (entry.dial_failures || 0)) * (entry.avg_latency_ms || 0);
 		const timestamp = Date.parse(text(entry.last_active));
-		if (timestamp > latest) {
-			latest = timestamp;
+		if (timestamp > latestActive) {
+			latestActive = timestamp;
 			stats.last_active = entry.last_active;
+		}
+		if ((entry.dials || 0) > (entry.dial_failures || 0) && timestamp > latestMeasured) {
+			latestMeasured = timestamp;
 			stats.latency_ms = entry.latency_ms || 0;
 		}
 	}
@@ -132,7 +137,12 @@ export function aggregateHosts(rules: Nullable<RuleStats[]>): HostAggregate[] {
 	for (const rule of list(rules)) {
 		for (const way of ['listen', 'forward'] as const) {
 			for (const hop of list(rule[way])) {
+				// The URLs of a hop that read the same once their passwords are hidden share one counter,
+				// which the server lists in each of their slots: it is counted once.
+				const counted = new Set<string>();
 				for (const entry of list(hop.urls)) {
+					if (counted.has(entry.url)) continue;
+					counted.add(entry.url);
 					let hostname = entry.url;
 					try {
 						hostname = new URL(entry.url).hostname || entry.url;
@@ -264,5 +274,13 @@ export function sortHosts<T extends Sortable>(
 		key === 'host'
 			? (left: T, right: T) => left.host.localeCompare(right.host, language, { numeric: true })
 			: (left: T, right: T) => hostValue(left, key) - hostValue(right, key);
-	return hosts.slice().sort((left, right) => compare(left, right) * direction);
+	// A host with no successful dial shows no latency, so it sorts last either way.
+	const unmeasured = (host: T) => host.stats.dials <= host.stats.dial_failures;
+	return hosts
+		.slice()
+		.sort((left, right) =>
+			key === 'latency' && unmeasured(left) !== unmeasured(right)
+				? Number(unmeasured(left)) - Number(unmeasured(right))
+				: compare(left, right) * direction
+		);
 }

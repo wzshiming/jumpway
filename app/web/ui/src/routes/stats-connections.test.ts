@@ -359,7 +359,7 @@ test('the sort select offers every identity and traffic key and the direction bu
 		'last_up'
 	]);
 	expect(Array.from(sortBy.options).map((option) => option.textContent)).toEqual([
-		'Duration',
+		'Started',
 		'Target',
 		'Client',
 		'Rule',

@@ -99,7 +99,7 @@ export const CONNECTION_SORT_KEYS: readonly ConnectionSortKey[] = [
 export function connectionSortLabel(key: ConnectionSortKey): string {
 	switch (key) {
 		case 'started':
-			return t('duration');
+			return t('started');
 		case 'target':
 			return t('target');
 		case 'client':
