@@ -1,18 +1,12 @@
 <script lang="ts">
-	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
 	import NetworkBadge from '../../lib/components/stats/NetworkBadge.svelte';
+	import RouteChip from '../../lib/components/stats/RouteChip.svelte';
 	import Address from '../../lib/components/inspect/Address.svelte';
 	import RuleRef from '../../lib/components/inspect/RuleRef.svelte';
-	import { DASH, formatCount } from '../../lib/format';
+	import { DASH } from '../../lib/format';
 	import { around, t } from '../../lib/i18n.svelte';
-	import {
-		ROUTE_CLASSES,
-		ROUTE_HELP,
-		ROUTE_LABELS,
-		binaryName,
-		processRoutes
-	} from '../../lib/processes';
+	import { binaryName, processRoutes } from '../../lib/processes';
 	import { list } from '../../lib/list';
 	import type { ProcessEntry } from '../../lib/types';
 
@@ -79,16 +73,7 @@
 		<ul class="flex flex-wrap items-center gap-1.5 text-xs" data-route-counts>
 			{#each routes as route (route)}
 				<li>
-					<span
-						class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium {ROUTE_CLASSES[
-							route
-						]}"
-						data-route-count={route}
-						use:tooltip={t(ROUTE_HELP[route])}
-					>
-						{t(ROUTE_LABELS[route])}
-						<span class="tabular-nums">{formatCount(process.counts[route])}</span>
-					</span>
+					<RouteChip {route} count={process.counts[route]} data-route-count={route} />
 				</li>
 			{:else}
 				<li class="text-fg-muted">{t('noSockets')}</li>
@@ -108,14 +93,7 @@
 				data-socket={socket.route}
 			>
 				<span>
-					<span
-						class="inline-block rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap {ROUTE_CLASSES[
-							socket.route
-						]}"
-						use:tooltip={t(ROUTE_HELP[socket.route])}
-					>
-						{t(ROUTE_LABELS[socket.route])}
-					</span>
+					<RouteChip route={socket.route} />
 				</span>
 				<span
 					class="flex flex-wrap items-center gap-1 text-xs text-fg-muted @max-2xl:col-start-2 @max-2xl:row-start-1"

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatCount } from '../../format';
 	import { t } from '../../i18n.svelte';
-	import { processRoutes, ROUTE_CLASSES, ROUTE_LABELS } from '../../processes';
+	import { processRoutes } from '../../processes';
 	import { processes } from '../../processes.svelte';
 	import { list } from '../../list';
+	import RouteChip from '../stats/RouteChip.svelte';
 
 	// A local process: its executable, user and how its sockets are routed.
 	interface Props {
@@ -43,10 +43,7 @@
 		<dt class="text-fg-subtle">{t('inspect.sockets')}</dt>
 		<dd class="flex min-w-0 flex-wrap gap-1" data-inspect-routes>
 			{#each routes as route (route)}
-				<span class="rounded-md px-1.5 py-0.5 text-xs font-medium {ROUTE_CLASSES[route]}">
-					{t(ROUTE_LABELS[route])}
-					<span class="tabular-nums">{formatCount(entry?.counts[route])}</span>
-				</span>
+				<RouteChip {route} count={entry?.counts[route]} explain={false} />
 			{/each}
 		</dd>
 	{/if}

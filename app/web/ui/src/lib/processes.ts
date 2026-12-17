@@ -22,25 +22,6 @@ export const ROUTE_LABELS: Record<SocketRoute, MessageKey> = {
 	self: 'socketRoute.self'
 };
 
-export const ROUTE_HELP: Record<SocketRoute, MessageKey> = {
-	proxied: 'help.socketRoute.proxied',
-	jumpway: 'help.socketRoute.jumpway',
-	direct: 'help.socketRoute.direct',
-	local: 'help.socketRoute.local',
-	listen: 'help.socketRoute.listen',
-	self: 'help.socketRoute.self'
-};
-
-// Text and background per route: going through JumpWay reads as healthy, bypassing it as a warning.
-export const ROUTE_CLASSES: Record<SocketRoute, string> = {
-	proxied: 'bg-running-soft text-running',
-	jumpway: 'bg-running-soft text-running',
-	direct: 'bg-warning-soft text-warning',
-	local: 'bg-surface-2 text-fg-muted',
-	listen: 'bg-surface-2 text-fg-muted',
-	self: 'bg-surface-2 text-fg-subtle'
-};
-
 // '' lists every process; a route lists those with at least one socket on it.
 export type ProcessFilter = '' | SocketRoute;
 
