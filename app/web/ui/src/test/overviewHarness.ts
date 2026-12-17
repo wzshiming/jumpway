@@ -109,8 +109,7 @@ export function overviewQueries(root: () => HTMLElement) {
 		if (!found) throw new Error('missing card ' + name);
 		return found;
 	};
-	const confirmDialog = () =>
-		root().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
+	const confirmDialog = () => root().querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 	return {
 		cards,
 		card,

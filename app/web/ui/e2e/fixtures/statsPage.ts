@@ -14,8 +14,7 @@ export const connectionOrder = (page: Page) =>
 	connectionRows(page).evaluateAll((rows) =>
 		rows.map((row) => (row as HTMLElement).dataset.connection)
 	);
-export const confirmDialog = (page: Page) =>
-	page.locator('dialog[open][data-confirm]');
+export const confirmDialog = (page: Page) => page.locator('dialog[open][data-confirm]');
 export const tooltip = (page: Page) => page.locator('#tooltip');
 // The values of one band in its reading order: column by column, upload above download
 // (pass the `[data-traffic]` element itself).

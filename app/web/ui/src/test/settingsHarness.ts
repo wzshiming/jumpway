@@ -346,9 +346,7 @@ export const alerts = () =>
 	);
 export const notice = () => settings.target.querySelector('main [role="alert"]');
 export const confirmDialog = () =>
-	settings.target.querySelector<HTMLDialogElement>(
-		'dialog[open][data-confirm]'
-	);
+	settings.target.querySelector<HTMLDialogElement>('dialog[open][data-confirm]');
 export const yamlForm = () => settings.target.querySelector('main form')!;
 
 export const MOVED = 'The web UI has moved to 127.0.0.1:1099';
