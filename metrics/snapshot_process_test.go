@@ -14,8 +14,8 @@ import (
 	"github.com/wzshiming/bridge"
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
+	"github.com/wzshiming/netflow"
 )
 
 func TestSnapshotResolvesProcess(t *testing.T) {
@@ -24,7 +24,7 @@ func TestSnapshotResolvesProcess(t *testing.T) {
 		closeOnCleanup(t, peer)
 		ctx := context.Background()
 		if client != nil {
-			ctx = proxy.WithClientAddr(ctx, client)
+			ctx = netflow.WithClientAddr(ctx, client)
 		}
 		connected, err := rule.WrapDialer(bridge.DialFunc(func(context.Context, string, string) (net.Conn, error) {
 			return inner, nil

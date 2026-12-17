@@ -8,11 +8,10 @@ import (
 
 	"github.com/wzshiming/netflow/rule"
 	"github.com/wzshiming/tun"
-	"github.com/wzshiming/tun/bypass"
 )
 
 // Serve opens the device and serves Handler on it until ctx ends or the device fails. The Rules decide the flows as
-// tun.Options.Rules says, but from the Capture handed to Started, whose Update changes them.
+// tun.Options.Rules says, through tun.Options.Matcher, so that Update of the Capture handed to Started changes them.
 func Serve(ctx context.Context, opts Options) error {
 	open := opts.Open
 	if open == nil {
@@ -27,19 +26,14 @@ func Serve(ctx context.Context, opts Options) error {
 		dev.Close()
 		return err
 	}
-	direct := opts.Direct
-	if direct == nil {
-		// As tun.Serve does for the *Device of Open: package bypass, following its routes.
-		direct = DirectHandler(bypass.NewDialer(dev.Routes), bypass.NewListenConfig(dev.Routes))
-	}
-	handler := &rule.Handler{Matcher: c.matcher.Load, Capture: Handler(opts), Pass: direct}
 	if opts.Started != nil {
 		opts.Started(c)
 	}
 	if opts.Up != nil {
 		opts.Up(dev)
 	}
-	return tun.Serve(ctx, dev, handler, tun.Options{MTU: opts.Config.MTU, Stack: opts.Stack})
+	// tun.Serve decides each flow by the rules of the matcher at the time, which Update changes.
+	return tun.Serve(ctx, dev, Handler(opts), tun.Options{MTU: opts.Config.MTU, Stack: opts.Stack, Matcher: c.matcher.Load, Direct: opts.Direct})
 }
 
 // Capture is the device Serve serves, whose routes and rules change while its flows go on, see Update.

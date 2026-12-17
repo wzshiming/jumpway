@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/proxy"
+	"github.com/wzshiming/netflow"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -30,7 +30,7 @@ func TestRegistryNamesTargetsByDNSReplies(t *testing.T) {
 	}
 	registry.RecordDNS(reply)
 	registry.RecordDNS([]byte("not dns"))
-	ctx := proxy.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("198.18.0.1:50000")))
+	ctx := netflow.WithClientAddr(context.Background(), net.UDPAddrFromAddrPort(netip.MustParseAddrPort("198.18.0.1:50000")))
 	for _, target := range []string{"192.0.2.80:443", "[2001:db8::80]:443", "192.0.2.81:443"} {
 		conn := registry.Rule("tun").WrapPacketConn(ctx, &ttPacketConn{reads: make(chan ttPacket)})
 		if _, err := conn.WriteTo([]byte("x"), net.UDPAddrFromAddrPort(netip.MustParseAddrPort(target))); err != nil {

@@ -96,7 +96,7 @@ func TestDNSDialSendsTheDirectServersThroughTheDirectDialer(test *testing.T) {
 			return nil, errors.ErrUnsupported
 		}),
 	}
-	got := dnsDial(Options{Dialer: netflow.DialFunc(dial), DNS: options})
+	got := newDNSDialer(Options{Dialer: netflow.DialFunc(dial), DNS: options}).DialContext
 	for _, address := range []string{"192.168.1.1:53", "8.8.8.8:53", "dns.example:53"} {
 		got(context.Background(), "tcp", address)
 	}
@@ -203,7 +203,7 @@ func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
 				return direct.DialContext(ctx, network, listener.Addr().String())
 			})
 			handler := Handler(Options{Dialer: dialer, DNS: DNS{
-				Servers: []DNSServer{{Address: "192.0.2.52:53"}, {Address: "192.0.2.53:853", Protocol: DNSOverTLS, ServerName: scenario.serverName}},
+				Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.52:53"}, {Network: "tcp", Address: "192.0.2.53:853", TLS: true, ServerName: scenario.serverName}},
 				TLS:     &tls.Config{RootCAs: roots},
 			}})
 			got := ttAsk(test, handler, "udp", ttClientAddr, query)
@@ -223,22 +223,5 @@ func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
 				test.Fatalf("the TLS server read %d queries, want them only over a verified connection", frames)
 			}
 		})
-	}
-}
-
-func TestDNSServerUpstreamNamesEachServerApart(test *testing.T) {
-	for _, scenario := range []struct {
-		server DNSServer
-		want   string
-	}{
-		{DNSServer{Address: "1.1.1.1:53"}, "1.1.1.1:53"},
-		{DNSServer{Address: "1.1.1.1:53", Protocol: DNSOverTCP}, "1.1.1.1:53"},
-		{DNSServer{Address: "1.1.1.1:53", Protocol: DNSOverUDP}, "udp://1.1.1.1:53"},
-		{DNSServer{Address: "1.1.1.1:853", Protocol: DNSOverTLS}, "tls://1.1.1.1:853"},
-		{DNSServer{Address: "1.1.1.1:853", Protocol: DNSOverTLS, ServerName: "one.one.one.one"}, "tls://1.1.1.1:853?sni=one.one.one.one"},
-	} {
-		if got := scenario.server.upstream(); got != scenario.want {
-			test.Errorf("%+v named %q, want %q", scenario.server, got, scenario.want)
-		}
 	}
 }

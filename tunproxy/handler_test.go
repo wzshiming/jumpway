@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 )
 
 func TestHandlerServesEachFlowItsWay(test *testing.T) {
@@ -25,7 +26,7 @@ func TestHandlerServesEachFlowItsWay(test *testing.T) {
 		{name: "dns over tcp", network: "udp", target: "192.0.2.1:53", want: ttDial{network: "tcp", address: "192.0.2.1:53"}},
 		{name: "udp per destination", network: "udp", target: "192.0.2.1:443", want: ttDial{network: "udp", address: "192.0.2.1:443"}},
 		{name: "udp full cone", network: "udp", target: "192.0.2.1:443", listen: true, want: ttDial{network: "udp4", address: ":0"}},
-		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Servers: []DNSServer{{Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
+		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
 		{name: "dns as udp per destination", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, want: ttDial{network: "udp", address: "192.0.2.1:53"}},
 		{name: "dns as udp full cone", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, listen: true, want: ttDial{network: "udp4", address: ":0"}},
 		{name: "udp idle", network: "udp", target: "192.0.2.1:443", opts: Options{UDPIdle: 10 * time.Millisecond}, want: ttDial{network: "udp", address: "192.0.2.1:443"}, idles: true},

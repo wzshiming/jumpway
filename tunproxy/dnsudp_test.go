@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/wzshiming/jumpway/internal/testutil"
 	"github.com/wzshiming/netflow"
+	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -72,7 +74,7 @@ func TestHandlerAsksUDPServersAndTruncatedRepliesAgainOverTCP(test *testing.T) {
 				var direct net.Dialer
 				return direct.DialContext(ctx, network, address)
 			})
-			options := DNS{Servers: []DNSServer{{Address: address, Protocol: DNSOverUDP}}, Dialer: dialer}
+			options := DNS{Servers: []dns.Upstream{{Network: "udp", Address: address}}, Dialer: dialer}
 			if scenario.listen {
 				options.ListenConfig = netflow.ListenPacketFunc(func(_ context.Context, network, address string) (net.PacketConn, error) {
 					return net.ListenPacket(network, address)
@@ -148,7 +150,7 @@ func TestHandlerSendsAQueryLostOverUDPAgain(test *testing.T) {
 		return socket, err
 	})
 	handler := Handler(Options{DNS: DNS{
-		Servers:      []DNSServer{{Address: packet.LocalAddr().String(), Protocol: DNSOverUDP}},
+		Servers:      []dns.Upstream{{Network: "udp", Address: packet.LocalAddr().String()}},
 		ListenConfig: listen,
 	}})
 	if got := ttAsk(test, handler, "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
@@ -156,5 +158,83 @@ func TestHandlerSendsAQueryLostOverUDPAgain(test *testing.T) {
 	}
 	if datagrams.Load() != 2 {
 		test.Fatalf("the server read %d datagrams, want the query lost and then sent again", datagrams.Load())
+	}
+}
+
+// A server asked over UDP takes its socket from the listener of its path: DNS.DirectListenConfig for a server of
+// DNS.Direct, the listener of the way for the rest; a path without a listener has the server dialled with network udp.
+func TestHandlerAsksEachUDPServerFromTheListenerOfItsPath(test *testing.T) {
+	query, reply := testutil.DNSMessages(0x2468, dnsmessage.TypeA)
+	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { packet.Close() })
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, from, err := packet.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			answer := bytes.Clone(reply)
+			copy(answer, buf[:min(n, 2)])
+			packet.WriteTo(answer, from)
+		}
+	}()
+	for _, scenario := range []struct {
+		name          string
+		direct        bool
+		way, directly bool // whether the way and the direct path have a listener
+		want          string
+	}{
+		{name: "direct server", direct: true, way: true, directly: true, want: "direct listen"},
+		{name: "server through the way", way: true, directly: true, want: "way listen"},
+		{name: "direct server without a direct listener", direct: true, way: true, want: "direct dial"},
+		{name: "server through a way without a listener", directly: true, want: "way dial"},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var mu sync.Mutex
+			var used []string
+			record := func(path string) {
+				mu.Lock()
+				used = append(used, path)
+				mu.Unlock()
+			}
+			listener := func(path string) netflow.PacketListener {
+				return netflow.ListenPacketFunc(func(ctx context.Context, network, address string) (net.PacketConn, error) {
+					record(path + " listen")
+					var config net.ListenConfig
+					return config.ListenPacket(ctx, network, address)
+				})
+			}
+			dialer := func(path string) netflow.Dialer {
+				return netflow.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+					record(path + " dial")
+					var direct net.Dialer
+					return direct.DialContext(ctx, network, address)
+				})
+			}
+			options := DNS{
+				Servers:      []dns.Upstream{{Network: "udp", Address: packet.LocalAddr().String()}},
+				Dialer:       dialer("way"),
+				Direct:       func(netip.AddrPort) bool { return scenario.direct },
+				DirectDialer: dialer("direct"),
+			}
+			if scenario.way {
+				options.ListenConfig = listener("way")
+			}
+			if scenario.directly {
+				options.DirectListenConfig = listener("direct")
+			}
+			if got := ttAsk(test, Handler(Options{DNS: options}), "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
+				test.Fatalf("reply %x, want %x", got, reply)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(used, []string{scenario.want}) {
+				test.Fatalf("the server was reached by %q, want %q", used, scenario.want)
+			}
+		})
 	}
 }

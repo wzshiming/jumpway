@@ -50,9 +50,10 @@ func Handler(opts Options) netflow.Handler {
 
 // newDNSHandler is the handler that relays the flows to port 53 as DNS over TCP, unless DNS.AsUDP.
 func newDNSHandler(opts Options) *dns.Handler {
-	handler := &dns.Handler{DialContext: dnsDial(opts), IdleTimeout: opts.DNS.Idle, TLSConfig: opts.DNS.TLS}
+	upstreams := newDNSDialer(opts)
+	handler := &dns.Handler{DialContext: upstreams.DialContext, ListenPacket: upstreams.ListenPacket, IdleTimeout: opts.DNS.Idle, TLSConfig: opts.DNS.TLS}
 	for _, server := range opts.DNS.Servers {
-		handler.Upstreams = append(handler.Upstreams, server.upstream())
+		handler.Upstreams = append(handler.Upstreams, server.String())
 	}
 	handler.Middleware = append(handler.Middleware, familyMiddleware(opts.NoIPv4, opts.NoIPv6)...)
 	if len(opts.DNS.Servers) != 0 && opts.DNS.Direct != nil {

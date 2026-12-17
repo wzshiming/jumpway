@@ -22,12 +22,14 @@ func Dispatch(args []string) (int, bool) {
 		return 0, false
 	}
 	switch args[0] {
-	case tunelevated.Command:
-		return tunelevated.Helper(args[1:]), true
-	case tproxyelevated.Command:
-		// The TPROXY capture; a signal stops it as its parent closing does, removing its rules.
+	case tunelevated.Command, tproxyelevated.Command:
+		// The helpers of the TUN and TPROXY entries; a signal stops each as its parent closing does, removing what it
+		// set up on the system.
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 		defer stop()
+		if args[0] == tunelevated.Command {
+			return tunelevated.Helper(ctx, args[1:]), true
+		}
 		return tproxyelevated.Helper(ctx, args[1:], tproxyelevated.RunRelay), true
 	case SessionCommand:
 		return RunSession(args[1:]), true

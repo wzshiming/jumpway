@@ -3,31 +3,15 @@ package tunproxy
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net"
 	"net/netip"
-	"net/url"
 	"slices"
 
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
-
-// upstream is how a dns.Handler names s among its Upstreams, and dnsDial finds it: its Address over TCP, as the
-// addressed servers are, and a URL otherwise.
-func (s DNSServer) upstream() string {
-	switch s.Protocol {
-	case DNSOverUDP:
-		return "udp://" + s.Address
-	case DNSOverTLS:
-		name := "tls://" + s.Address
-		if s.ServerName != "" {
-			name += "?sni=" + url.QueryEscape(s.ServerName)
-		}
-		return name
-	}
-	return s.Address
-}
 
 // directFallback asks the server a query was sent to, when direct names it, once the upstreams answered NXDOMAIN, gave
 // no reply or failed: a server of the LAN, a VPN or the machine itself knows names the global server does not, such as
@@ -63,14 +47,9 @@ func nxdomain(reply []byte) bool {
 	return err == nil && header.RCode == dnsmessage.RCodeNameError
 }
 
-// dnsDial dials the upstreams of the dns.Handler of opts, see dnsDialer.
-func dnsDial(opts Options) netflow.DialFunc {
-	return newDNSDialer(opts).DialContext
-}
-
-// dnsDialer dials the upstreams of a dns.Handler, which asks each over TCP, TLS or UDP as DNSServer.upstream names it:
-// over TCP through DNS.Dialer or else Dialer, and over UDP from a socket of DNS.ListenConfig or else ListenConfig; a
-// server DNS.Direct names goes through DNS.DirectDialer and DNS.DirectListenConfig.
+// dnsDialer dials the upstreams of a dns.Handler, which asks each over TCP, TLS or UDP as its dns.Upstream says: over
+// TCP through DNS.Dialer or else Dialer, and over UDP from a socket of DNS.ListenConfig or else ListenConfig; a server
+// DNS.Direct names goes through DNS.DirectDialer and DNS.DirectListenConfig.
 type dnsDialer struct {
 	options DNS
 	// through carries the queries over TCP and TLS; nil means a zero net.Dialer.
@@ -87,18 +66,32 @@ func newDNSDialer(opts Options) *dnsDialer {
 	}
 }
 
-// DialContext dials the server at address, a host:port, over network: tcp, or udp for a server asked over UDP.
+// DialContext dials the server at address, a host:port, over network, tcp, or udp for a server asked over UDP that
+// ListenPacket has no socket for: through DNS.DirectDialer for a server of Direct, through the way otherwise.
 func (d *dnsDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	if network == "udp" {
-		listen := d.listen
-		if d.direct(address) {
-			listen = d.options.DirectListenConfig
-		}
-		if listen != nil {
-			return listenPeer(ctx, listen, address)
-		}
+	switch {
+	case d.direct(address):
+		return d.options.DirectDialer.DialContext(ctx, network, address)
+	case d.through != nil:
+		return d.through.DialContext(ctx, network, address)
 	}
-	return d.dial(ctx, network, address)
+	var dialer net.Dialer
+	return dialer.DialContext(ctx, network, address)
+}
+
+// ListenPacket opens the socket a server asked over UDP is asked from, the server being the one dns.UpstreamOf ctx
+// tells: from DNS.DirectListenConfig for a server of Direct, from the listener of the way for the rest. It declines a
+// server whose path has no listener with errors.ErrUnsupported, for the dns.Handler to dial it with DialContext.
+func (d *dnsDialer) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {
+	up, _ := dns.UpstreamOf(ctx)
+	listen := d.listen
+	if d.direct(up.Address) {
+		listen = d.options.DirectListenConfig
+	}
+	if listen == nil {
+		return nil, errors.ErrUnsupported
+	}
+	return listen.ListenPacket(ctx, network, address)
 }
 
 // direct reports whether the server at address is to be asked through DNS.DirectDialer.
@@ -108,16 +101,4 @@ func (d *dnsDialer) direct(address string) bool {
 	}
 	server, err := netip.ParseAddrPort(address)
 	return err == nil && d.options.Direct(server)
-}
-
-// dial dials address through DNS.DirectDialer for a server of Direct, through the way otherwise.
-func (d *dnsDialer) dial(ctx context.Context, network, address string) (net.Conn, error) {
-	switch {
-	case d.direct(address):
-		return d.options.DirectDialer.DialContext(ctx, network, address)
-	case d.through != nil:
-		return d.through.DialContext(ctx, network, address)
-	}
-	var dialer net.Dialer
-	return dialer.DialContext(ctx, network, address)
 }

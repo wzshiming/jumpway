@@ -7,6 +7,11 @@ import (
 	"github.com/wzshiming/netflow/addrport"
 )
 
+// fromDNSPort reports whether addr, the source of a datagram to a client, is port 53.
+func fromDNSPort(addr netip.AddrPort) bool {
+	return addr.IsValid() && addr.Port() == 53
+}
+
 // The UDP session wrappers below take the address of a datagram as a netip.AddrPort as well, with the
 // ReadFromAddrPort and WriteToAddrPort netflow's relay looks for, see package addrport, so that the datagrams of a
 // session they wrap pass through without a *net.UDPAddr allocated and printed for each.

@@ -30,6 +30,7 @@ func TestEnvShuntDialsThroughBase(test *testing.T) {
 		direct                   bool
 	}{
 		{name: "no_proxy-hit", noProxy: "127.0.0.1", direct: true},
+		{name: "no_proxy-cidr-hit", noProxy: "127.0.0.0/8", direct: true},
 		{name: "no_proxy-miss", noProxy: envShuntElsewhere},
 		{name: "only_proxy-miss", onlyProxy: envShuntElsewhere, direct: true},
 		{name: "no_proxy-empty"},

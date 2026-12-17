@@ -1,12 +1,9 @@
 package engine
 
 import (
-	"net"
 	"net/netip"
 	"slices"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/wzshiming/netflow/rule"
 )
@@ -27,44 +24,10 @@ func dnsDirect(rules []rule.Rule, sets rule.Sets) func(netip.AddrPort) bool {
 	}
 }
 
-// localAddr reports whether addr is an address of this machine.
+// localAddr reports whether addr is an address of this machine: a loopback address, or one of its interfaces, which
+// rule.IsMachineAddr lists at most once a second however many DNS queries ask.
 func localAddr(addr netip.Addr) bool {
-	return addr.IsLoopback() || machineAddrs.has(addr)
-}
-
-// machineAddrs are the addresses of this machine's interfaces, which localAddr asks for each DNS query.
-var machineAddrs = &interfaceAddrs{read: net.InterfaceAddrs, now: time.Now, ttl: 5 * time.Second}
-
-// interfaceAddrs keeps the addresses read lists for ttl, so that the DNS queries do not each list every interface
-// address of the machine, while an address that DHCP or a VPN adds or removes is seen within ttl.
-type interfaceAddrs struct {
-	read func() ([]net.Addr, error)
-	now  func() time.Time
-	ttl  time.Duration
-
-	// mu guards addrs, the addresses read at readAt; a failed read leaves none until the next.
-	mu     sync.Mutex
-	addrs  map[netip.Addr]struct{}
-	readAt time.Time
-}
-
-// has reports whether addr is one of the addresses, reading them again once they are older than ttl.
-func (a *interfaceAddrs) has(addr netip.Addr) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if now := a.now(); a.addrs == nil || now.Sub(a.readAt) >= a.ttl {
-		a.addrs, a.readAt = make(map[netip.Addr]struct{}), now
-		listed, _ := a.read()
-		for _, l := range listed {
-			if prefix, ok := l.(*net.IPNet); ok {
-				if ip, ok := netip.AddrFromSlice(prefix.IP); ok {
-					a.addrs[ip.Unmap()] = struct{}{}
-				}
-			}
-		}
-	}
-	_, ok := a.addrs[addr.Unmap()]
-	return ok
+	return addr.IsLoopback() || rule.IsMachineAddr(addr)
 }
 
 // liveDNSDirect tells the DNS servers queried from this machine by the rules of a capture, see dnsDirect, following
