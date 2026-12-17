@@ -22,6 +22,7 @@ import {
 let target: HTMLElement;
 let privileged: PrivilegedStatus;
 let fail: Map<string, string>;
+let delay: Map<string, Promise<void>>;
 
 useSettingsHarness({
 	get target() {
@@ -41,6 +42,12 @@ useSettingsHarness({
 	},
 	set fail(value) {
 		fail = value;
+	},
+	get delay() {
+		return delay;
+	},
+	set delay(value) {
+		delay = value;
 	}
 });
 
@@ -96,6 +103,31 @@ test('Authorization: a setting saved whose service change failed is reported as 
 	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
 	expect(serviceState()).toBe('Installed and running');
 	expect(keepSwitch().checked).toBe(false);
+});
+
+test('Authorization: a status read that a later save overtakes does not replace its answer', async () => {
+	await render('#/settings/authorization');
+	fail.set('PUT /apis/privileged', SAVED_PREFIX + 'elevate: administrator privileges denied');
+	let answerRead!: () => void;
+	delay.set('GET /apis/privileged', new Promise<void>((resolve) => (answerRead = resolve)));
+	// The service stops meanwhile: the read after the warning says so, but its answer is slow.
+	privileged = { ...privileged, listening: false };
+	toggleKeep();
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	click(confirmDialog()!.querySelectorAll('button')[1]);
+	await settle();
+	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
+
+	// Saved on again before that answer: the service is reinstalled and runs.
+	fail.delete('PUT /apis/privileged');
+	toggleKeep();
+	click(button('Save & Apply', authorizationForm()));
+	await settle();
+	expect(serviceState()).toBe('Installed and running');
+	answerRead();
+	await settle();
+	expect(serviceState()).toBe('Installed and running');
 });
 
 test('Authorization: a system without the privileged service says so, with nothing to save', async () => {
