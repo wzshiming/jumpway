@@ -39,9 +39,11 @@ func TestGetConfig(t *testing.T) {
 	if !ok {
 		t.Fatalf("forward = %#v, want an object", rule["forward"])
 	}
+	// A hop is an object, as the API document says, even with one URL: a bare string would be read back split
+	// at "|".
 	way, ok := forward["way"].([]any)
-	if !ok || len(way) != 1 || way[0] != "socks5://127.0.0.1:1080" {
-		t.Fatalf("forward.way = %#v, want a single string node", forward["way"])
+	if !ok || len(way) != 1 || !reflect.DeepEqual(way[0], map[string]any{"lb": []any{"socks5://127.0.0.1:1080"}}) {
+		t.Fatalf("forward.way = %#v, want one hop of one URL", forward["way"])
 	}
 	if _, ok := rule["way"]; ok {
 		t.Fatalf("rule contains removed way key: %#v", rule)

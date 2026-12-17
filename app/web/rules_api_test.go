@@ -91,6 +91,25 @@ func TestCreateVirtualRule(t *testing.T) {
 	}
 }
 
+func TestRuleHopWithPipeRoundTrip(t *testing.T) {
+	handler, _, store, _ := setupConfigAPI(t)
+	const body = `{"name":"piped","listen":{"port":9001},"forward":{"way":[{"lb":["cmd:sh -c 'nc %h %p | tee log'"]}]}}`
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/rules", body, http.StatusOK)
+	// Read back and written again unchanged, as the overview's switch does: still one URL.
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/rules/piped", "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != `{"name":"piped","listen":{"host":"","port":9001},"forward":{"way":[{"lb":["cmd:sh -c 'nc %h %p | tee log'"]}]}}` {
+		t.Fatalf("rule = %s", got)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/piped", response.Body.String(), http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if way := conf.Rules[1].Forward.Way; len(way) != 1 || !slices.Equal(way[0].LB, []string{"cmd:sh -c 'nc %h %p | tee log'"}) {
+		t.Fatalf("saved way = %#v, want the one cmd URL", way)
+	}
+}
+
 func TestRuleProtocolsRoundTrip(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	const body = `{"name":"multi","listen":{"port":9000,"password":"shared","protocols":[{"type":"http","username":"alice"},{"type":"socks5","username":"bob","password":"bob-secret"},{"type":"ss","cipher":"aes-256-gcm"}]}}`
