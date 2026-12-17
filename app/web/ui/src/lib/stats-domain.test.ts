@@ -281,6 +281,12 @@ describe('host sort and filter', () => {
 		expect(names(filterHosts(hosts, 'zzz', 'en'))).toEqual([]);
 	});
 
+	test('filterHosts also matches the rules that use a host', () => {
+		const used = [{ ...hosts[2], rules: ['office-vpn'] }, hosts[3]];
+		expect(names(filterHosts(used, 'office', 'en'))).toEqual(['edge.example']);
+		expect(names(filterHosts(used, 'OFFVPN', 'en'))).toEqual(['edge.example']);
+	});
+
 	test('the default traffic sort keeps the aggregate order and reverses it ascending; ties keep that order', () => {
 		expect(names(sortHosts(hosts, DEFAULT_HOST_SORT, 'en'))).toEqual(names(hosts));
 		expect(sortHosts(hosts, DEFAULT_HOST_SORT, 'en')).not.toBe(hosts);

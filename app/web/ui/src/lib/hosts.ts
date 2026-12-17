@@ -181,13 +181,19 @@ export function hostSortLabel(key: HostSortKey): string {
 	}
 }
 
+// A host matches by its name, its endpoints or the rules that use it, which its row shows; as a
+// target host does.
 export function filterHosts(
 	hosts: readonly HostAggregate[],
 	query: string,
 	language: string
 ): HostAggregate[] {
 	return hosts.filter((host) =>
-		fuzzyMatch(query, [host.host, ...host.endpoints.map((endpoint) => endpoint.endpoint)], language)
+		fuzzyMatch(
+			query,
+			[host.host, ...host.endpoints.map((endpoint) => endpoint.endpoint), ...host.rules],
+			language
+		)
 	);
 }
 
