@@ -35,16 +35,21 @@
 
 	const enabled = $derived(!rule.disabled);
 	let input = $state<HTMLInputElement | null>(null);
-	// A disabled focused control loses focus to body on the next key press; the answer gives it back.
-	let refocus = false;
+	let deleteButton = $state<HTMLButtonElement | null>(null);
+	// The switch or Delete, disabled while focused, loses focus to body (Delete's question cannot
+	// give it back either); the answer gives it back.
+	let refocus: HTMLElement | null = null;
 	$effect.pre(() => {
-		if (pending) refocus = document.activeElement === input;
+		if (!pending) return;
+		const active = document.activeElement;
+		refocus = active === input || active === deleteButton ? (active as HTMLElement) : null;
 	});
 	$effect(() => {
 		if (pending || !refocus) return;
-		refocus = false;
-		if (input?.isConnected && document.activeElement === document.body)
-			input.focus({ preventScroll: true });
+		const control = refocus;
+		refocus = null;
+		if (control.isConnected && document.activeElement === document.body)
+			control.focus({ preventScroll: true });
 	});
 	const chip = $derived(ruleChip(rule, runtime));
 	const address = $derived(runtime?.address ?? listenAddress(rule));
@@ -158,7 +163,12 @@
 			>
 				<IconChartColumn class="size-4" aria-hidden="true" />
 			</a>
-			<IconButton label={t('deleteRule')} disabled={pending} onclick={onDelete}>
+			<IconButton
+				label={t('deleteRule')}
+				disabled={pending}
+				onclick={onDelete}
+				bind:element={deleteButton}
+			>
 				<IconTrash class="size-4" aria-hidden="true" />
 			</IconButton>
 		</span>

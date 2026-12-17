@@ -655,3 +655,21 @@ test('Back while a delete question is open leaves the overview and closes the qu
 	await expect(confirmDialog).toHaveCount(0);
 	expect(api.writes).toEqual([]);
 });
+
+test('a delete question cancelled from the keyboard gives focus back to Delete', async ({
+	page
+}) => {
+	await page.goto('/');
+	const cards = page.getByRole('article');
+	await expect(cards).toHaveCount(4);
+	const remove = cards.nth(0).getByRole('button', { name: 'Delete' });
+	await remove.focus();
+	await page.keyboard.press('Enter');
+	const question = page.getByRole('dialog', { name: 'Delete rule "office"?' });
+	await expect(question).toBeVisible();
+	await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(question).toBeHidden();
+	await expect(remove).toBeEnabled();
+	await expect(remove).toBeFocused();
+});

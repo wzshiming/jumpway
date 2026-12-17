@@ -78,6 +78,7 @@ afterEach(() => {
 test('Delete asks by name; Cancel sends nothing, confirming removes the card, re-reads the list and status, and counts it out of the KPI even while the status still lists it', async () => {
 	await render();
 	expect(kpi('rules')).toBe('2 Running');
+	deleteButton('office').focus();
 	click(deleteButton('office'));
 	await settle();
 	expect(confirmDialog()?.textContent).toContain('Delete rule "office"?');
@@ -87,6 +88,8 @@ test('Delete asks by name; Cancel sends nothing, confirming removes the card, re
 	expect(writes()).toEqual([]);
 	expect(names()).toEqual(['office', 'mirror', 'db-tunnel', 'lab']);
 	expect(deleteButton('office').disabled).toBe(false);
+	// Cancelled from the keyboard, focus is back on Delete, not on the page.
+	expect(document.activeElement).toBe(deleteButton('office'));
 
 	click(deleteButton('office'));
 	await settle();
