@@ -58,7 +58,8 @@ test('addresses, rule links and processes open one detail card: what a domain re
 						status: 'found',
 						scope: 'public',
 						ip: '93.184.215.14',
-						resolved: ['93.184.215.14', '10.9.8.7'],
+						// Listed twice, as an A and an IPv4-mapped AAAA record would be: shown once.
+						resolved: ['93.184.215.14', '10.9.8.7', '93.184.215.14'],
 						country: 'US'
 					},
 					'93.184.215.14': {

@@ -24,7 +24,8 @@
 	const port = $derived(portOf(value));
 	const kind = $derived(ip ? 'ip' : host ? 'domain' : 'other');
 	const location = $derived(geo.of(value));
-	const resolved = $derived(location?.resolved ?? []);
+	// An address listed twice, as A and as an IPv4-mapped AAAA record, is shown once.
+	const resolved = $derived([...new Set(location?.resolved ?? [])]);
 	const names = $derived(location?.names ?? []);
 
 	const scopeOf = (where: GeoLocation | undefined) =>

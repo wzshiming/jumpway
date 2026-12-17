@@ -31,7 +31,8 @@
 		<TrafficDetail stats={hop.stats} compact />
 	</div>
 	<ul class="mt-3 divide-y divide-line border-l-2 border-line pl-3">
-		{#each list(hop.urls) as url (url.url)}
+		<!-- One slot per configured URL: two may show the same URL once its password is hidden. -->
+		{#each list(hop.urls) as url, position (position)}
 			<li class="py-2.5 first:pt-0 last:pb-0" data-url>
 				<p class="mb-1.5 text-[13px] text-fg">
 					<ProxyRef url={url.url} data-endpoint />
