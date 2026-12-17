@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { shortcut } from '../lib/actions/shortcut';
-	import { configsApi, errorMessage } from '../lib/api';
+	import { configsApi } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
@@ -15,7 +15,7 @@
 	import { moved } from '../lib/moved.svelte';
 	import { toasts } from '../lib/toast.svelte';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
-	import { writeConfig, writeFailure, type WriteFailure } from '../lib/write';
+	import { readFailure, writeConfig, writeFailure, type WriteFailure } from '../lib/write';
 
 	// config.yaml as text: nothing is parsed here, so comments and spacing round-trip untouched.
 
@@ -67,7 +67,7 @@
 			const raw = await busy.run(() => configsApi.getRaw());
 			if (text === yaml) adopt(raw.yaml);
 		} catch (reason) {
-			failure = { title: t('requestFailed'), message: errorMessage(reason) };
+			failure = readFailure(reason);
 		}
 	}
 
@@ -87,7 +87,7 @@
 			adopt(raw.yaml);
 			toasts.success(t('reloaded'));
 		} catch (reason) {
-			failure = { title: t('requestFailed'), message: errorMessage(reason) };
+			failure = readFailure(reason);
 		}
 	}
 </script>

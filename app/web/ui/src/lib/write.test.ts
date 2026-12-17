@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { ApiError, SAVED_PREFIX } from './api';
 import { busy } from './busy.svelte';
+import { i18n } from './i18n.svelte';
+import { en } from './i18n/en';
+import { zh } from './i18n/zh';
 import { toasts } from './toast.svelte';
-import { runWrite, writeConfig, writeFailure } from './write';
+import { readFailure, runWrite, writeConfig, writeFailure, type WriteFailure } from './write';
 
 afterEach(() => toasts.clear());
 
@@ -51,8 +54,10 @@ describe('writeConfig', () => {
 });
 
 describe('writeFailure', () => {
+	const read = ({ title, message }: WriteFailure) => ({ title, message });
+
 	test('a refused write says why; one without an answer may still have been applied', () => {
-		expect(writeFailure(new ApiError('http', 'invalid rule', 400))).toEqual({
+		expect(read(writeFailure(new ApiError('http', 'invalid rule', 400)))).toEqual({
 			title: 'The request could not be completed.',
 			message: 'invalid rule'
 		});
@@ -61,5 +66,23 @@ describe('writeFailure', () => {
 				'The request did not complete. The change may or may not have been applied.'
 			);
 		}
+	});
+
+	test('a read without an answer is a plain failure: nothing was written', () => {
+		expect(read(readFailure(new ApiError('network', 'gone', null)))).toEqual({
+			title: 'The request could not be completed.',
+			message: en.unreachable
+		});
+	});
+
+	test('both are worded when read, in the language shown then', () => {
+		const failure = writeFailure(new ApiError('timeout', 'gone', null));
+		try {
+			i18n.setLanguage('zh');
+			expect(read(failure)).toEqual({ title: zh.saveUncertain, message: zh.recoveryHint });
+		} finally {
+			i18n.setLanguage('en');
+		}
+		expect(read(failure)).toEqual({ title: en.saveUncertain, message: en.recoveryHint });
 	});
 });

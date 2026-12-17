@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import { rawFixture } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
+import { i18n } from '../lib/i18n.svelte';
+import { en } from '../lib/i18n/en';
+import { zh } from '../lib/i18n/zh';
 import { toasts } from '../lib/toast.svelte';
 import type { RawConfig } from '../lib/types';
 import {
@@ -168,6 +171,23 @@ test('a YAML write without an answer stays dirty and is not reported as saved', 
 		'The request did not complete. The change may or may not have been applied.'
 	);
 	expect(field('yaml-source').value).toBe('rules: []\n');
+});
+
+test('a YAML save failure follows a change of language: the banner is worded when shown', async () => {
+	await render('#/yaml');
+	down.add('PUT /apis/configs/raw');
+	type('yaml-source', 'rules: []\n');
+	click(button('Save & Apply'));
+	await settle();
+	expect(alerts()[0]).toContain(en.saveUncertain);
+	try {
+		i18n.setLanguage('zh');
+		await settle();
+		expect(alerts()[0]).toContain(zh.saveUncertain);
+		expect(alerts()[0]).toContain(zh.recoveryHint);
+	} finally {
+		i18n.setLanguage('en');
+	}
 });
 
 test('a YAML save that moves web_ui links to the address the status reports and skips the re-read', async () => {
