@@ -1,13 +1,7 @@
 import { aggregateHosts } from './hosts';
 import { aggregateTargetHosts } from './targets';
-import {
-	list,
-	type RuleStats,
-	type RuleSummary,
-	type Snapshot,
-	type Stats,
-	type Summary
-} from './types';
+import { list } from './list';
+import type { RuleStats, RuleSummary, Snapshot, Stats, Summary } from './types';
 
 export interface RateSample {
 	up: number;

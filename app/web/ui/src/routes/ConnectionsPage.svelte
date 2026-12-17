@@ -2,13 +2,12 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { errorMessage } from '../lib/api';
+	import ListBody from '../lib/components/stats/ListBody.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
-	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import {
 		CONNECTION_PAGE_SIZE,
 		CONNECTION_SORT_KEYS,
@@ -158,34 +157,30 @@
 			{/if}
 		{/snippet}
 	</ListControls>
-	{#if !stats.data}
-		{#if !stats.error}
-			<SkeletonRows />
-		{/if}
-	{:else if shown.length === 0}
-		<EmptyState
-			message={t('noConnections')}
-			onclear={all.length && filtering
-				? () => {
-						query = '';
-						network = '';
-						if (rule) selectRule('');
-					}
-				: undefined}
-		/>
-	{:else}
-		<div class="space-y-3" bind:this={listElement}>
-			{#each shown as connection (connection.id)}
-				<ConnectionItem
-					{connection}
-					expanded={expanded.has(connection.id)}
-					pending={pending.has(connection.id)}
-					ontoggle={expanded.toggle}
-					ondisconnect={disconnect}
-				/>
-			{/each}
-		</div>
-	{/if}
+	<ListBody
+		items={stats.data ? shown : null}
+		failed={!!stats.error}
+		key={(connection) => connection.id}
+		empty={t('noConnections')}
+		onclear={all.length && filtering
+			? () => {
+					query = '';
+					network = '';
+					if (rule) selectRule('');
+				}
+			: undefined}
+		bind:element={listElement}
+	>
+		{#snippet children(connection)}
+			<ConnectionItem
+				{connection}
+				expanded={expanded.has(connection.id)}
+				pending={pending.has(connection.id)}
+				ontoggle={expanded.toggle}
+				ondisconnect={disconnect}
+			/>
+		{/snippet}
+	</ListBody>
 	{#if sorted.length > shown.length}
 		<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-connections-more>
 			<p class="text-sm text-fg-muted">

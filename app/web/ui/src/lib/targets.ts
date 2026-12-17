@@ -1,13 +1,7 @@
 import { sumStats } from './hosts';
 import { fuzzyMatch } from './search';
-import {
-	list,
-	type Network,
-	type Nullable,
-	type ObservedTarget,
-	type RuleStats,
-	type Stats
-} from './types';
+import { list } from './list';
+import type { Network, Nullable, ObservedTarget, RuleStats, Stats } from './types';
 
 // One rule and exit (proxy URL, or empty for direct) a target address was reached through.
 export interface TargetUse {

@@ -10,7 +10,7 @@
 	import { RuleList } from '../lib/ruleList.svelte';
 	import { statsSummary } from '../lib/stats.svelte';
 	import { status } from '../lib/status.svelte';
-	import { list } from '../lib/types';
+	import { list } from '../lib/list';
 	import KpiStrip from './overview/KpiStrip.svelte';
 	import RuleCard from './overview/RuleCard.svelte';
 	import RuleCardSkeleton from './overview/RuleCardSkeleton.svelte';

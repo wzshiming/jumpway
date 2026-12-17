@@ -1,7 +1,8 @@
 import { changedFields, type Changed } from './changedFields';
 import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n/en';
-import { list, type DNS } from './types';
+import { list } from './list';
+import type { DNS } from './types';
 
 // Where the DNS queries go, as the "Ask through" select gives it: the rule carrying the capture, this machine, or the
 // way of a proxy rule. The values of the select cannot collide with the name of a rule.

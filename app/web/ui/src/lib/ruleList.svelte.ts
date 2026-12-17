@@ -1,6 +1,7 @@
 import { configsApi } from './api';
 import { createLoader, type Loader } from './loader.svelte';
-import { list, type Rule } from './types';
+import { list } from './list';
+import type { Rule } from './types';
 
 type ListRules = (signal: AbortSignal) => Promise<Rule[] | null>;
 

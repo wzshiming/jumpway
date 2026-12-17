@@ -4,7 +4,9 @@ import { confirmService } from './confirm';
 import { i18n } from './i18n.svelte';
 import { HISTORY_INDEX_KEY, router } from './router.svelte';
 import {
+	duplicateRoute,
 	NEW_RULE_ROUTE,
+	pageKey,
 	routeFor,
 	ruleRoute,
 	settingsRoute,
@@ -77,6 +79,25 @@ describe('routeFor', () => {
 		expect(routeFor(statsRoute('connections', 'r 1')).rule).toBe('r 1');
 		expect(routeFor(NEW_RULE_ROUTE).kind).toBe('new');
 		expect(routeFor(settingsRoute('tproxy')).section).toBe('tproxy');
+	});
+});
+
+describe('pageKey', () => {
+	const keyOf = (hash: string) => pageKey(routeFor(hash));
+
+	test('another settings section or ?rule= of a statistics page is the same page', () => {
+		expect(keyOf(settingsRoute('udp'))).toBe(keyOf(settingsRoute('dns')));
+		expect(keyOf('#/settings')).toBe(keyOf(settingsRoute('tproxy')));
+		expect(keyOf(statsRoute('stats', 'a'))).toBe(keyOf(statsRoute('stats')));
+		expect(keyOf(statsRoute('connections', 'a'))).toBe(keyOf(statsRoute('connections', 'b')));
+	});
+
+	test('another rule, or another rule a new one starts from, is another page', () => {
+		expect(keyOf(ruleRoute('a'))).not.toBe(keyOf(ruleRoute('b')));
+		expect(keyOf(duplicateRoute('a'))).not.toBe(keyOf(NEW_RULE_ROUTE));
+		expect(keyOf(duplicateRoute('a'))).not.toBe(keyOf(duplicateRoute('b')));
+		expect(keyOf(ruleRoute('new'))).not.toBe(keyOf(NEW_RULE_ROUTE));
+		expect(keyOf('#/stats')).not.toBe(keyOf('#/connections'));
 	});
 });
 

@@ -3,17 +3,8 @@ import { t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
 import { ruleChip, type RuleCardState } from './status.svelte';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel, type TrafficKey } from './traffic';
-import {
-	list,
-	type Hop,
-	type Nullable,
-	type Rule,
-	type RuleStats,
-	type RuleStatus,
-	type Target,
-	type WayHop,
-	type WayNode
-} from './types';
+import { list } from './list';
+import type { Hop, Nullable, Rule, RuleStats, RuleStatus, Target, WayHop, WayNode } from './types';
 import { normalizeWay } from './way';
 
 export interface StatsRow {

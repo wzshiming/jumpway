@@ -13,7 +13,8 @@
 		readIPLocation,
 		type IPLocationDraft
 	} from '../../lib/settings';
-	import { list, type GeoSources, type IPLocation } from '../../lib/types';
+	import { list } from '../../lib/list';
+	import type { GeoSources, IPLocation } from '../../lib/types';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 

@@ -4,7 +4,7 @@
 	import { t } from '../../i18n.svelte';
 	import { processRoutes, ROUTE_CLASSES, ROUTE_LABELS } from '../../processes';
 	import { processes } from '../../processes.svelte';
-	import { list } from '../../types';
+	import { list } from '../../list';
 
 	// A local process: its executable, user and how its sockets are routed.
 	interface Props {

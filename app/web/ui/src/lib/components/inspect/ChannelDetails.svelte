@@ -3,7 +3,8 @@
 	import IconTriangleAlert from '~icons/lucide/triangle-alert';
 	import { configsApi } from '../../api';
 	import { t } from '../../i18n.svelte';
-	import { list, type Rule } from '../../types';
+	import { list } from '../../list';
+	import type { Rule } from '../../types';
 	import CopyButton from './CopyButton.svelte';
 	import RuleRef from './RuleRef.svelte';
 

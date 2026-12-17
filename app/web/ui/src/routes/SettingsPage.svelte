@@ -11,20 +11,20 @@
 	import { SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
 	import { isForward } from '../lib/rule';
 	import { cleanSections, SECTION_LABELS, settingsDirty } from '../lib/settingsSections.svelte';
-	import {
-		list,
-		type Address,
-		type Defaults,
-		type DNS,
-		type GeoSources,
-		type IP,
-		type IPLocation,
-		type NoProxy,
-		type CompatibilityOption,
-		type PrivilegedStatus,
-		type TPROXY,
-		type TUN,
-		type UDP
+	import { list } from '../lib/list';
+	import type {
+		Address,
+		Defaults,
+		DNS,
+		GeoSources,
+		IP,
+		IPLocation,
+		NoProxy,
+		CompatibilityOption,
+		PrivilegedStatus,
+		TPROXY,
+		TUN,
+		UDP
 	} from '../lib/types';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';

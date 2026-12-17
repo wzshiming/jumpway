@@ -1,6 +1,7 @@
 import { t, type MessageKey } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
-import { list, type ProcessEntry, type SocketRoute } from './types';
+import { list } from './list';
+import type { ProcessEntry, SocketRoute } from './types';
 
 // In the order a process's sockets are listed.
 const SOCKET_ROUTES: readonly SocketRoute[] = [

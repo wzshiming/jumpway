@@ -2,14 +2,8 @@ import { displayClient, text } from './format';
 import { i18n, t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort, type SortDirection } from './search';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel } from './traffic';
-import {
-	list,
-	type Connection,
-	type Network,
-	type Nullable,
-	type RuleStats,
-	type Stats
-} from './types';
+import { list } from './list';
+import type { Connection, Network, Nullable, RuleStats, Stats } from './types';
 
 export type RuleConnection = Connection & { rule: string };
 

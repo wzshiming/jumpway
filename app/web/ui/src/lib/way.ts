@@ -1,5 +1,6 @@
 import { text } from './format';
-import { list, type Nullable, type WayHop, type WayNode } from './types';
+import { list } from './list';
+import type { Nullable, WayHop, WayNode } from './types';
 
 // Fresh arrays: the editor mutates hops in place.
 export function normalizeWay(way: Nullable<WayNode[]>): WayHop[] {

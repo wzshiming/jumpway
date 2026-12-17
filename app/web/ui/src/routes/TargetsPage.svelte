@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { errorMessage } from '../lib/api';
+	import ListBody from '../lib/components/stats/ListBody.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
-	import EmptyState from '../lib/components/ui/EmptyState.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import SkeletonRows from '../lib/components/ui/SkeletonRows.svelte';
 	import { expandedRows } from '../lib/expanded.svelte';
 	import { retainFocus } from '../lib/focus.svelte';
 	import {
@@ -96,25 +95,20 @@
 			{/if}
 		{/snippet}
 	</ListControls>
-	{#if !stats.data}
-		{#if !stats.error}
-			<SkeletonRows />
-		{/if}
-	{:else if shown.length === 0}
-		<EmptyState
-			message={t('noTargetHosts')}
-			onclear={hosts.length
-				? () => {
-						query = '';
-						filter = '';
-					}
-				: undefined}
-		/>
-	{:else}
-		<div class="space-y-3">
-			{#each shown as host (host.host)}
-				<TargetHostItem {host} expanded={expanded.has(host.host)} ontoggle={expanded.toggle} />
-			{/each}
-		</div>
-	{/if}
+	<ListBody
+		items={stats.data ? shown : null}
+		failed={!!stats.error}
+		key={(host) => host.host}
+		empty={t('noTargetHosts')}
+		onclear={hosts.length
+			? () => {
+					query = '';
+					filter = '';
+				}
+			: undefined}
+	>
+		{#snippet children(host)}
+			<TargetHostItem {host} expanded={expanded.has(host.host)} ontoggle={expanded.toggle} />
+		{/snippet}
+	</ListBody>
 </section>

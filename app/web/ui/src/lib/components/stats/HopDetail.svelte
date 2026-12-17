@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from '../../i18n.svelte';
-	import { list, type Hop, type RuleStats } from '../../types';
+	import { list } from '../../list';
+	import type { Hop, RuleStats } from '../../types';
 	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import type { HopStage } from '../rules/ChainFlow.svelte';
 	import TrafficDetail from './TrafficDetail.svelte';

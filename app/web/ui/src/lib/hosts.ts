@@ -1,7 +1,8 @@
 import { displayURL, text } from './format';
 import { t } from './i18n.svelte';
 import { fuzzyMatch, type ListSort } from './search';
-import { list, type Nullable, type RuleStats, type Stats } from './types';
+import { list } from './list';
+import type { Nullable, RuleStats, Stats } from './types';
 
 const SUMMED = [
 	'up',

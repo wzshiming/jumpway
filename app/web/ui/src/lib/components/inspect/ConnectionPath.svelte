@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from '../../i18n.svelte';
-	import { list, type Nullable, type PathHop } from '../../types';
+	import { list } from '../../list';
+	import type { Nullable, PathHop } from '../../types';
 	import Address from './Address.svelte';
 	import ProxyRef from './ProxyRef.svelte';
 

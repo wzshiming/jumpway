@@ -1,15 +1,8 @@
 import { text } from './format';
 import type { MessageKey } from './i18n/en';
 import { isVirtualChannel, joinHostPort, virtualAddress } from './rule';
-import {
-	list,
-	type Address,
-	type Forward,
-	type Listen,
-	type Protocol,
-	type Rule,
-	type WayHop
-} from './types';
+import { list } from './list';
+import type { Address, Forward, Listen, Protocol, Rule, WayHop } from './types';
 import { fieldsOf, layoutFor } from './urlBuilder';
 import { normalizeWay, serializeWay } from './way';
 
