@@ -268,7 +268,8 @@ test.describe('mobile', () => {
 		const github = drawer.getByRole('link', { name: 'GitHub' });
 		await github.focus();
 		await expect(tip).toHaveText('GitHub');
-		await expect(github).toHaveAttribute('aria-describedby', 'tooltip');
+		// The tip repeats the link's name, so it does not describe the link as well.
+		await expect(github).not.toHaveAttribute('aria-describedby', /tooltip/);
 		// In the top layer after the modal drawer, so it is painted over it rather than behind it.
 		expect(await tip.evaluate((element) => element.matches(':popover-open'))).toBe(true);
 		const box = (await tip.boundingBox())!;

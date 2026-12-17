@@ -218,12 +218,11 @@ test('disconnect DELETEs that id only, the row leaves on the next poll and its t
 	expect(writes(api)).toEqual(['DELETE /apis/stats/connections/102']);
 	await expect(page.getByRole('status').filter({ hasText: 'Connection closed.' })).toBeVisible();
 	// The hovered row is gone; Chrome may re-hover whatever slid under the pointer, so the
-	// tooltip is either hidden or owned by a live element of another row.
+	// tooltip is either hidden or that of the live Disconnect button of another row under it.
 	await expect(page.locator('[data-connection="102"]')).toHaveCount(0);
-	const owners = page.locator('[aria-describedby~="tooltip"]');
-	expect(await owners.count()).toBeLessThanOrEqual(1);
-	if ((await owners.count()) === 1) {
-		await expect(owners).toBeVisible();
+	const hovered = connectionRows(page).locator('button[aria-label="Disconnect"]:hover');
+	if ((await hovered.count()) === 1) {
+		await expect(hovered).toBeVisible();
 		await expect(tooltip(page)).toHaveText('Disconnect');
 	} else {
 		await expect(tooltip(page)).toHaveCount(0);
