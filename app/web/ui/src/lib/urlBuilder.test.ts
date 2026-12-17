@@ -403,6 +403,18 @@ describe('protocol stacks', () => {
 		);
 	});
 
+	test('a switch option is on for every spelling permuteproxy reads as true, and off otherwise', () => {
+		const skip = (value: string) =>
+			parseURL(`socks5+tls://h:1080?tls_skip_verify=${value}`)?.values['opt.tls_skip_verify'];
+		for (const value of ['1', 't', 'T', 'TRUE', 'true', 'True']) expect(skip(value)).toBe('true');
+		for (const value of ['0', 'false', 'yes', '']) expect(skip(value)).toBe('');
+		// Opened to change the port, the hop keeps skipping verification.
+		const { layout: socks, values } = parseURL('socks5+tls://h:1080?tls_skip_verify=1')!;
+		expect(buildURL(socks, { ...values, port: '1081' }).url).toBe(
+			'socks5+tls://h:1081?tls_skip_verify=true'
+		);
+	});
+
 	test('a unix network takes a path in place of host and port', () => {
 		const ssh = layout('ssh');
 		expect(addressFieldsOf(ssh, { network: 'unix' }).map((field) => field.name)).toEqual([

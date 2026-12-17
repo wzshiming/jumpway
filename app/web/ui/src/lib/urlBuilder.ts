@@ -291,6 +291,10 @@ function parseScheme(scheme: string): { layout: ProxyLayout; values: BuilderValu
 	return { layout, values };
 }
 
+// What Go's strconv.ParseBool reads as true, as permuteproxy reads a switch option; any other
+// value leaves the switch off there.
+const TRUE_VALUES = new Set(['1', 't', 'T', 'TRUE', 'true', 'True']);
+
 // Reads the options of the stack's layers, keeping the others in extra as they were written.
 function parseQuery(layout: ProxyLayout, raw: string, values: BuilderValues) {
 	const known = new Map<string, LayerOption>();
@@ -302,7 +306,8 @@ function parseQuery(layout: ProxyLayout, raw: string, values: BuilderValues) {
 		const [key, value = ''] = pair.split(/=(.*)/s).map((part) => decode(part.replace(/\+/g, ' ')));
 		const option = known.get(key);
 		if (!option) extra.push(pair);
-		else if (option.kind === 'bool') values[optionField(key)] = value === 'true' ? 'true' : '';
+		else if (option.kind === 'bool')
+			values[optionField(key)] = TRUE_VALUES.has(value) ? 'true' : '';
 		else values[optionField(key)] = value;
 	}
 	values.extra = extra.join('&');
