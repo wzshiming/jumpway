@@ -4,7 +4,7 @@ import { rulesFixture, snapshotFixture, statusFixture, summaryOf } from '../../e
 import { toasts } from '../lib/toast.svelte';
 import { DIRECTIONS, TRAFFIC_METRICS } from '../lib/traffic';
 import { trend } from '../lib/trend.svelte';
-import type { Rule, Snapshot } from '../lib/types';
+import type { Rule, Snapshot, Status } from '../lib/types';
 
 // Shared helpers of the routes/stats-*.test.ts and routes/inspect.test.ts files: Statistics,
 // Hosts and Connections mounted in jsdom against an in-memory /apis stub whose snapshot the tests
@@ -20,6 +20,7 @@ export interface ApiState {
 	calls: Call[];
 	snapshot: Snapshot;
 	rules: Rule[];
+	status: Status;
 	// `${method} ${url}` → 400 text.
 	fail: Map<string, string>;
 	// `${method} ${url}` that fail at the network level.
@@ -43,6 +44,7 @@ export function stubApi(): ApiState {
 		calls: [],
 		snapshot: structuredClone(snapshotFixture),
 		rules: structuredClone(rulesFixture),
+		status: structuredClone(statusFixture),
 		fail: new Map(),
 		down: new Set(),
 		delay: new Map()
@@ -62,7 +64,7 @@ export function stubApi(): ApiState {
 			}
 			const injected = fail.get(entry);
 			if (injected !== undefined) return text(400, injected);
-			if (url === '/apis/configs/status') return json(statusFixture);
+			if (url === '/apis/configs/status') return json(state.status);
 			if (url === '/apis/configs/rules') return json(state.rules);
 			if (url === '/apis/stats') {
 				if (method === 'GET') return json(state.snapshot);

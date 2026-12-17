@@ -5,6 +5,7 @@ import { geo } from '../lib/geo.svelte';
 import { statsSummary } from '../lib/stats.svelte';
 import type { GeoLocation } from '../lib/types';
 import {
+	type ApiState,
 	NOW,
 	json,
 	settle,
@@ -19,6 +20,7 @@ import {
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
+let api: ApiState;
 
 const { button, rows } = pageQueries(() => target);
 
@@ -33,7 +35,7 @@ async function render(hash: string) {
 beforeEach(() => {
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
-	stubApi();
+	api = stubApi();
 });
 
 afterEach(() => {
@@ -163,4 +165,20 @@ test('addresses, rule links and processes open one detail card: what a domain re
 	click(curl.querySelector('[data-process-link] [data-process-pid]'));
 	expect(card()).toBeNull();
 	geo.reset();
+});
+
+test('a rule card reads the configuration: a disabled rule says so, not that it is unknown or missing', async () => {
+	api.rules.find((rule) => rule.name === 'office')!.disabled = true;
+	// The runtime lists only enabled rules.
+	api.status.rules = api.status.rules?.filter((rule) => rule.name !== 'office');
+	await render('#/connections');
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const rule = rows('main [data-connection]')[2].querySelector<HTMLElement>('[data-rule-link]')!;
+	rule.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	await settle();
+	expect(card()?.dataset.inspect).toBe('rule');
+	expect(card()!.querySelector('[data-state]')?.getAttribute('data-state')).toBe('disabled');
+	expect(compact(card()!.querySelector('[data-state]'))).toBe('Disabled');
+	expect(card()!.querySelector('[data-inspect-missing]')).toBeNull();
 });

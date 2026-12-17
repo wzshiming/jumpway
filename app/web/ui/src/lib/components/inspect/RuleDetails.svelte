@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { formatBytes, formatCount, redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
+	import { RuleList } from '../../ruleList.svelte';
 	import { ruleRoute, statsRoute } from '../../routes';
 	import { statsSummary } from '../../stats.svelte';
 	import { ruleChip, status } from '../../status.svelte';
@@ -15,15 +16,25 @@
 
 	let { name }: Props = $props();
 
-	// Fresh traffic while the card is open.
-	onMount(() => statsSummary.subscribe());
+	// The configuration says whether the rule is disabled, which the runtime does not list.
+	const configured = new RuleList();
 
+	// Fresh traffic while the card is open.
+	onMount(() => {
+		configured.load();
+		const unsubscribe = statsSummary.subscribe();
+		return () => {
+			configured.abort();
+			unsubscribe();
+		};
+	});
+
+	const rule = $derived(configured.rules?.find((rule) => rule.name === name) ?? null);
 	const runtime = $derived(status.data?.rules?.find((rule) => rule.name === name) ?? null);
 	const traffic = $derived(
 		statsSummary.data?.rules?.find((rule) => rule.name === name)?.stats ?? null
 	);
-	// Only the runtime counts here: the configuration is not read.
-	const chip = $derived(ruleChip({}, runtime));
+	const chip = $derived(ruleChip(rule ?? {}, runtime));
 </script>
 
 <header class="pr-7">
@@ -61,8 +72,8 @@
 		</dd>
 	{/if}
 </dl>
-{#if status.data && !runtime}
-	<p class="mt-2 text-fg-muted">{t('inspect.ruleMissing')}</p>
+{#if status.data && !runtime && !rule?.disabled}
+	<p class="mt-2 text-fg-muted" data-inspect-missing>{t('inspect.ruleMissing')}</p>
 {/if}
 
 <nav class="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-2 text-xs">

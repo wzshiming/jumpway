@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import IconTriangleAlert from '~icons/lucide/triangle-alert';
-	import { configsApi } from '../../api';
 	import { t } from '../../i18n.svelte';
-	import { list } from '../../list';
+	import { RuleList } from '../../ruleList.svelte';
 	import type { Rule } from '../../types';
 	import CopyButton from './CopyButton.svelte';
 	import RuleRef from './RuleRef.svelte';
@@ -14,24 +13,18 @@
 	}
 
 	let { name }: Props = $props();
-	let rules = $state.raw<Rule[] | null>(null);
-	let failed = $state(false);
+	const configured = new RuleList();
 
 	onMount(() => {
-		const controller = new AbortController();
-		configsApi.listRules(controller.signal).then(
-			(answer) => (rules = list(answer)),
-			() => {
-				if (!controller.signal.aborted) failed = true;
-			}
-		);
-		return () => controller.abort();
+		configured.load();
+		return () => configured.abort();
 	});
 
+	const rules = $derived(configured.rules ?? []);
 	const value = $derived('virtual://' + name);
 	// Entries forward into the channel; the exit listens on it.
-	const entries = $derived((rules ?? []).filter((rule) => rule.forward.virtual?.trim() === name));
-	const exits = $derived((rules ?? []).filter((rule) => rule.listen.virtual?.trim() === name));
+	const entries = $derived(rules.filter((rule) => rule.forward.virtual?.trim() === name));
+	const exits = $derived(rules.filter((rule) => rule.listen.virtual?.trim() === name));
 	const enabledExit = $derived(exits.some((rule) => !rule.disabled));
 </script>
 
@@ -60,9 +53,9 @@
 	</div>
 </header>
 
-{#if failed}
+{#if configured.error}
 	<p class="mt-2 text-fg-muted">{t('inspect.rulesFailed')}</p>
-{:else if !rules}
+{:else if !configured.rules}
 	<p class="mt-2 text-fg-muted">{t('inspect.pending')}</p>
 {:else}
 	<dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
