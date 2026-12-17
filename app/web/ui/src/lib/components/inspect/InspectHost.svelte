@@ -1,7 +1,13 @@
 <script lang="ts">
 	import IconX from '~icons/lucide/x';
-	import { closeInspector, INSPECT_ID, inspector } from '../../actions/inspect.svelte';
-	import { placeBelow, showInTopLayer, type Placement } from '../../dom';
+	import {
+		closeInspector,
+		dismissInspector,
+		INSPECT_ID,
+		inspector
+	} from '../../actions/inspect.svelte';
+	import { hashLinks } from '../../actions/links';
+	import { placeBelow, showInTopLayer, tabStops, type Placement } from '../../dom';
 	import { t } from '../../i18n.svelte';
 	import AddressDetails from './AddressDetails.svelte';
 	import ChannelDetails from './ChannelDetails.svelte';
@@ -76,11 +82,7 @@
 	$effect(() => {
 		if (!subject) return;
 		const keydown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			const anchor = inspector.anchor;
-			const inside = element?.contains(document.activeElement);
-			closeInspector();
-			if (inside) anchor?.focus();
+			if (event.key === 'Escape') dismissInspector(element);
 		};
 		const pointerdown = (event: PointerEvent) => {
 			const target = event.target as Node;
@@ -109,6 +111,32 @@
 		};
 	});
 
+	// A pinned card takes focus, so the keyboard reaches its links; it is placed after the whole
+	// page, so Tab would not get there from its trigger.
+	$effect(() => {
+		if (inspector.pinned && inspector.anchor && element) element.focus({ preventScroll: true });
+	});
+
+	// Tab out of either end of the card goes back to the trigger, so the keyboard carries on from
+	// there: Shift+Tab stops on it, Tab moves on past it.
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Tab' || !element) return;
+		const stops = tabStops(element);
+		const at = document.activeElement;
+		const edge = event.shiftKey ? at === element || at === stops[0] : at === stops.at(-1);
+		if (!edge && stops.length > 0) return;
+		if (event.shiftKey) event.preventDefault();
+		dismissInspector(element);
+	}
+
+	// Focus moving on to the page closes the card, as a click there does.
+	function onfocusout(event: FocusEvent) {
+		const next = event.relatedTarget;
+		if (!(next instanceof Node) || element?.contains(next)) return;
+		if (inspector.anchor?.contains(next)) return;
+		closeInspector();
+	}
+
 	// A closing card leaves the top layer before it is removed.
 	$effect(() => {
 		if (!subject) shown = null;
@@ -127,15 +155,18 @@
 		style:left="{at.left}px"
 		style:top="{at.top}px"
 		data-inspect={subject.kind}
+		use:hashLinks
 		onpointerenter={inspector.hold}
 		onpointerleave={inspector.release}
+		{onkeydown}
+		{onfocusout}
 	>
 		{#if inspector.pinned}
 			<button
 				type="button"
 				class="icon-btn absolute top-2 right-2 size-6"
 				aria-label={t('inspect.close')}
-				onclick={closeInspector}
+				onclick={() => dismissInspector(element)}
 			>
 				<IconX class="size-3.5" aria-hidden="true" />
 			</button>

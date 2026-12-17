@@ -58,3 +58,12 @@ export function showInTopLayer(popover: HTMLElement): boolean {
 		throw error;
 	}
 }
+
+const TAB_STOP =
+	'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+
+// The elements inside `root` that Tab stops at, in document order.
+export const tabStops = (root: HTMLElement): HTMLElement[] =>
+	Array.from(root.querySelectorAll<HTMLElement>(TAB_STOP)).filter(
+		(element) => element.tabIndex >= 0 && !element.closest('[hidden], [inert]')
+	);

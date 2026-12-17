@@ -25,6 +25,8 @@ let openTimer: ReturnType<typeof setTimeout> | undefined;
 // The trigger whose hover openTimer waits to open; only its own leave or removal cancels it.
 let opening: HTMLElement | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
+// The trigger focus is being given back to: its focusin must not open the card again.
+let returning: HTMLElement | null = null;
 
 // The single InspectHost renders the card of `subject` anchored to `anchor` under id INSPECT_ID.
 export const inspector = {
@@ -78,6 +80,20 @@ export function closeInspector() {
 	pinned = false;
 }
 
+// Closes the card. When focus was inside it, focus goes back to the trigger, which does not open
+// the card again.
+export function dismissInspector(card: HTMLElement | null) {
+	const back = card?.contains(document.activeElement) ? anchor : null;
+	closeInspector();
+	if (!back) return;
+	returning = back;
+	try {
+		back.focus();
+	} finally {
+		returning = null;
+	}
+}
+
 function scheduleClose() {
 	clearTimeout(closeTimer);
 	closeTimer = setTimeout(closeInspector, INSPECT_LEAVE_DELAY_MS);
@@ -85,15 +101,15 @@ function scheduleClose() {
 
 const sameSubject = (a: Subject, b: Subject) => JSON.stringify(a) === JSON.stringify(b);
 
-// Hover or focus shows the card of `value`; a click pins it until Escape, a click elsewhere or
-// another click on the trigger.
+// Hover or focus shows the card of `value`; a click pins it, and gives it focus, until Escape, a
+// click elsewhere, another click on the trigger or focus leaving it.
 export const inspect: Action<HTMLElement, Subject | null | undefined> = (node, value) => {
 	let current = value ?? null;
 	node.setAttribute('aria-haspopup', 'dialog');
 	node.setAttribute('aria-controls', INSPECT_ID);
 	mark(node, false);
 	const enter = (event: Event) => {
-		if (!current || (anchor === node && pinned)) return;
+		if (!current || returning === node || (anchor === node && pinned)) return;
 		clearTimeout(closeTimer);
 		if (anchor === node) return;
 		const target = current;

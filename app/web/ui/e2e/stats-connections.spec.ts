@@ -351,3 +351,49 @@ test('250 connections render as 200 rows with a note and a Show more button; the
 		await expectNoDocumentOverflow(page, `connections-251-${width}`);
 	}
 });
+
+test('a pinned card is reached from the keyboard: Enter moves focus into it, Tab walks its links and leaves it where the trigger is', async ({
+	page
+}) => {
+	await page.goto('/#/connections');
+	await expect(connectionRows(page)).toHaveCount(4);
+	const pid = connectionRows(page).nth(2).locator('[data-process-link] [data-process-pid]');
+	const card = page.locator('#inspect[data-inspect="process"]');
+	const focusMark = () =>
+		page.evaluate(() => {
+			const active = document.activeElement as HTMLElement | null;
+			if (!active) return '';
+			return active.closest('#inspect')
+				? 'card:' + (active.getAttribute('href') ?? active.getAttribute('aria-label') ?? active.id)
+				: active.outerHTML;
+		});
+
+	// Where Tab goes from the trigger when no card holds focus.
+	await pid.focus();
+	await page.keyboard.press('Tab');
+	const after = await focusMark();
+	expect(after.startsWith('card:')).toBe(false);
+
+	await pid.focus();
+	await page.keyboard.press('Enter');
+	await expect(card).toBeVisible();
+	await expect(card).toBeFocused();
+	const visited: string[] = [];
+	for (let step = 0; step < 10 && (await card.count()) > 0; step++) {
+		await page.keyboard.press('Tab');
+		visited.push(await focusMark());
+	}
+	expect(visited).toContain('card:#/processes');
+	expect(visited.at(-1)).toBe(after);
+	await expect(card).toHaveCount(0);
+
+	// Shift+Tab from the card's first stop goes back to the trigger.
+	await pid.focus();
+	await page.keyboard.press('Enter');
+	await expect(card).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(card.getByRole('button', { name: 'Close details' })).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(pid).toBeFocused();
+	await expect(card).toHaveCount(0);
+});

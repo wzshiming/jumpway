@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../App.svelte';
 import { geo } from '../lib/geo.svelte';
+import { router } from '../lib/router.svelte';
 import { statsSummary } from '../lib/stats.svelte';
 import type { GeoLocation } from '../lib/types';
 import {
@@ -22,7 +23,7 @@ let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 let api: ApiState;
 
-const { button, rows } = pageQueries(() => target);
+const { button, confirmDialog, rows } = pageQueries(() => target);
 
 async function render(hash: string) {
 	history.replaceState(null, '', '/' + hash);
@@ -182,4 +183,82 @@ test('a rule card reads the configuration: a disabled rule says so, not that it 
 	expect(card()!.querySelector('[data-state]')?.getAttribute('data-state')).toBe('disabled');
 	expect(compact(card()!.querySelector('[data-state]'))).toBe('Disabled');
 	expect(card()!.querySelector('[data-inspect-missing]')).toBeNull();
+});
+
+test('a pinned card takes focus: Escape, its close button and Tab out of either end give focus back to the trigger, which does not open it again', async () => {
+	await render('#/connections');
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const trigger = rows('main [data-connection]')[2].querySelector<HTMLElement>(
+		'[data-process-link] [data-process-pid]'
+	)!;
+	const pin = async () => {
+		trigger.focus();
+		click(trigger);
+		await settle();
+		expect(card()?.dataset.inspect).toBe('process');
+		expect(document.activeElement).toBe(card());
+	};
+	const key = (on: Element, init: KeyboardEventInit) => {
+		const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+		on.dispatchEvent(event);
+		flushSync();
+		return event;
+	};
+	const closedOnTrigger = () => {
+		expect(card()).toBeNull();
+		expect(document.activeElement).toBe(trigger);
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+	};
+
+	await pin();
+	key(card()!, { key: 'Escape' });
+	closedOnTrigger();
+
+	await pin();
+	const close = button('Close details', card()!)!;
+	close.focus();
+	click(close);
+	closedOnTrigger();
+
+	// Shift+Tab from the start stops on the trigger; Tab from the end goes on past it.
+	await pin();
+	expect(key(card()!, { key: 'Tab', shiftKey: true }).defaultPrevented).toBe(true);
+	closedOnTrigger();
+	await pin();
+	const link = card()!.querySelector<HTMLElement>('a[href="#/processes"]')!;
+	link.focus();
+	expect(key(link, { key: 'Tab' }).defaultPrevented).toBe(false);
+	closedOnTrigger();
+
+	// Inside the card Tab moves as usual; focus moving on to the page closes it.
+	await pin();
+	expect(key(card()!, { key: 'Tab' }).defaultPrevented).toBe(false);
+	expect(card()).not.toBeNull();
+	const elsewhere = target.querySelector<HTMLElement>('main button')!;
+	elsewhere.focus();
+	flushSync();
+	expect(card()).toBeNull();
+});
+
+test('a link in a detail card goes through the router: leaving unsaved changes asks in the app, not with a browser prompt', async () => {
+	await render('#/connections');
+	const card = () => target.querySelector<HTMLElement>('#inspect');
+	const prompt = vi.spyOn(window, 'confirm').mockReturnValue(true);
+	const unguard = router.registerLeaveGuard(() => true);
+	const rule = rows('main [data-connection]')[2].querySelector<HTMLElement>('[data-rule-link]')!;
+	rule.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+	flushSync();
+	const edit = card()!.querySelector<HTMLAnchorElement>('a[href="#/rules/office"]')!;
+	const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+	edit.dispatchEvent(event);
+	flushSync();
+	expect(event.defaultPrevented).toBe(true);
+	await settle();
+	expect(confirmDialog()?.textContent).toContain('Discard unsaved changes?');
+	click(confirmDialog()!.querySelectorAll('button')[1]);
+	await settle();
+	expect(location.hash).toBe('#/rules/office');
+	expect(prompt).not.toHaveBeenCalled();
+	unguard();
+	prompt.mockRestore();
 });
