@@ -201,7 +201,7 @@ func (e *Engine) stop() {
 	}
 	e.stopRetries()
 	e.mu.Lock()
-	cancel, server := e.cancel, e.webServer
+	cancel, server, fallback := e.cancel, e.webServer, e.webFallbackServer
 	metricsCancel := e.metricsCancel
 	systemProxyAddress := e.systemProxyAddress
 	e.systemProxyRule, e.systemProxyAddress = "", ""
@@ -220,8 +220,10 @@ func (e *Engine) stop() {
 	if e.geoDownload != nil {
 		e.geoDownload.close()
 	}
-	if server != nil {
-		server.Close()
+	for _, server := range []*http.Server{server, fallback} {
+		if server != nil {
+			server.Close()
+		}
 	}
 }
 
