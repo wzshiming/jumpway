@@ -12,7 +12,8 @@ import (
 	"github.com/wzshiming/jumpway/privileged"
 )
 
-// changeTimeout bounds installing or removing the service, the administrator prompt it may wait for included.
+// changeTimeout bounds installing or removing the service, the administrator prompt it may wait for included; the web
+// UI waits a little longer (api.ts, PRIVILEGED_TIMEOUT_MS), for this answer.
 const changeTimeout = 5 * time.Minute
 
 // Manager is the privileged service of this machine; System is the real one.
