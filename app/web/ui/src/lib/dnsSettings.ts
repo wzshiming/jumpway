@@ -1,6 +1,6 @@
 import { changedFields, type Changed } from './changedFields';
 import { idleText, isHostPort, parseIdle, readLines } from './fields';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
 import type { DNS } from './types';
 

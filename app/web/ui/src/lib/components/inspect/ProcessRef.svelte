@@ -21,7 +21,7 @@
 	<span class={nameClass}>{name}</span>
 	<button
 		type="button"
-		class="relative z-10 -my-0.5 ml-0.5 inline-flex cursor-help items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 align-middle font-sans text-xs leading-4 font-medium whitespace-nowrap text-fg-muted tabular-nums hover:bg-line"
+		class="tag relative z-10 -my-0.5 ml-0.5 inline-flex cursor-help items-center gap-1 align-middle whitespace-nowrap text-fg-muted tabular-nums hover:bg-line"
 		aria-label={t('inspect.label', { value: `${name} (${pid})` })}
 		data-process-pid={pid}
 		use:inspect={{ kind: 'process', pid, name }}

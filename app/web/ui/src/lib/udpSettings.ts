@@ -1,6 +1,6 @@
 import { changedFields, type Changed } from './changedFields';
 import { idleText, parseIdle } from './fields';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import type { UDP } from './types';
 
 // The global UDP settings as the Settings page edits them, unset fields filled with their defaults;

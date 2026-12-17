@@ -1,5 +1,5 @@
 import { text } from './format';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import { isVirtualChannel, joinHostPort, virtualAddress } from './rule';
 import { list } from './list';
 import type { Address, Forward, Listen, Protocol, Rule, WayHop } from './types';

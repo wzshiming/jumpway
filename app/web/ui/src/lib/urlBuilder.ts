@@ -1,4 +1,4 @@
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import {
 	adapterOf,
 	catalog,

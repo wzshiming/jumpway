@@ -1,7 +1,7 @@
 import { changedFields, type Changed } from './changedFields';
 import { readLines } from './fields';
 import { text } from './format';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
 import type { Nullable, TPROXY, TUN } from './types';
 

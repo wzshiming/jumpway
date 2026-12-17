@@ -60,7 +60,7 @@
 	const known = $derived(!!description && !!(label || resolvedIP || name || failed));
 	const classes = $derived(
 		// The negative margin keeps the tag inside the line of its text, so lines do not grow.
-		'-my-0.5 inline-flex max-w-full min-w-0 shrink flex-wrap items-center gap-x-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-left align-middle font-sans text-xs font-medium leading-4 ' +
+		'tag -my-0.5 inline-flex max-w-full min-w-0 shrink flex-wrap items-center gap-x-1 text-left align-middle ' +
 			(scope || !known ? 'text-fg-subtle' : 'text-fg-muted')
 	);
 </script>

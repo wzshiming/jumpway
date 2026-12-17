@@ -1,6 +1,6 @@
 import rawLayers from './data/proxy_layers.json';
 import rawLayouts from './data/proxy_layouts.json';
-import type { MessageKey } from './i18n/en';
+import type { MessageKey } from './i18n.svelte';
 
 // What the URL builder knows of each proxy: the layout of its fields and the planes of the layers it may be carried
 // over. urlBuilder.ts reads and writes URLs with it.
