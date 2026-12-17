@@ -200,6 +200,11 @@ test('fields with a default offer a reset: the listen address, the shared and pe
 	type('target-host', '10.0.0.5');
 	click(form()!.querySelector('#target-host')!.closest('.min-w-0')!.querySelector('[data-reset]'));
 	expect(field('target-host').value).toBe('');
+	// The target port has no default to go back to: a forward rule has to name one.
+	type('target-port', '8080');
+	expect(
+		form()!.querySelector('#target-port')!.closest('.min-w-0')!.querySelector('[data-reset]')
+	).toBeNull();
 });
 
 test('the route preview tags the addresses being typed, and looks one up only once typing stops', async () => {
