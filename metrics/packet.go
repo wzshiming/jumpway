@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wzshiming/netflow/addrport"
@@ -22,16 +23,23 @@ type packetConn struct {
 	client  string
 	network string
 
-	mu         sync.Mutex
-	closed     bool
+	// counts is set once, by the first packet written, so that each packet after reads it without taking mu.
+	counts atomic.Pointer[packetCounts]
+	// mu orders the first packet written with Close, so that a session closed before it starts never does.
+	mu     sync.Mutex
+	closed bool
+
+	once sync.Once
+	err  error
+}
+
+// packetCounts are the entries a UDP session counts in once started.
+type packetCounts struct {
 	count      *counter
 	generation uint64
 	// id is the session's live connection and liveCount its counter, both absent when the rule was replaced.
 	id        uint64
 	liveCount *counter
-
-	once sync.Once
-	err  error
 }
 
 func (c *packetConn) WriteTo(p []byte, addr net.Addr) (int, error) {
@@ -69,9 +77,12 @@ func (c *packetConn) ReadFromAddrPort(p []byte) (int, netip.AddrPort, error) {
 
 // open starts the session's entries with the address target returns as target, unless started or closed.
 func (c *packetConn) open(target func() string) {
+	if c.counts.Load() != nil {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.count != nil || c.closed {
+	if c.counts.Load() != nil || c.closed {
 		return
 	}
 	address := target()
@@ -83,8 +94,8 @@ func (c *packetConn) open(target func() string) {
 	if len(path) != 0 {
 		via = endpoint(path[0].URL)
 	}
-	c.count = c.rule.target(targetKey{network: "udp", address: address, via: via})
-	c.generation = c.count.open()
+	counts := &packetCounts{count: c.rule.target(targetKey{network: "udp", address: address, via: via})}
+	counts.generation = counts.count.open()
 	entry := &liveConn{
 		rule:          c.rule,
 		network:       "udp",
@@ -96,10 +107,10 @@ func (c *packetConn) open(target func() string) {
 		started:       time.Now(),
 		conn:          c,
 	}
-	if !registry.addLive(entry) {
-		return
+	if registry.addLive(entry) {
+		counts.id, counts.liveCount = entry.id, entry.count
 	}
-	c.id, c.liveCount = entry.id, entry.count
+	c.counts.Store(counts)
 }
 
 // record counts size bytes read from or written to the socket; what it writes goes up, to the target.
@@ -107,17 +118,15 @@ func (c *packetConn) record(size int, read bool) {
 	if size <= 0 {
 		return
 	}
-	up := !read
-	c.mu.Lock()
-	count, liveCount := c.count, c.liveCount
-	c.mu.Unlock()
-	if count == nil {
+	counts := c.counts.Load()
+	if counts == nil {
 		return
 	}
+	up := !read
 	now := transferNow()
-	count.addBytes(up, int64(size), now)
-	if liveCount != nil {
-		liveCount.addBytes(up, int64(size), now)
+	counts.count.addBytes(up, int64(size), now)
+	if counts.liveCount != nil {
+		counts.liveCount.addBytes(up, int64(size), now)
 	}
 }
 
@@ -127,15 +136,16 @@ func (c *packetConn) Close() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.closed = true
-		if c.count == nil {
+		counts := c.counts.Load()
+		if counts == nil {
 			return
 		}
 		registry := c.rule.registry
 		registry.mu.Lock()
 		defer registry.mu.Unlock()
-		c.count.close(c.generation)
-		if c.liveCount != nil {
-			delete(registry.live, c.id)
+		counts.count.close(counts.generation)
+		if counts.liveCount != nil {
+			delete(registry.live, counts.id)
 		}
 	})
 	return c.err
