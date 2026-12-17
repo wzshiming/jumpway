@@ -38,16 +38,20 @@ useSettingsHarness({
 });
 
 test('unset fields show the defaults GET /defaults reports; a changed field offers a reset that brings the default back and leaves the form clean', async () => {
-	await render('#/settings');
+	// The TUN section is shown, the one typed into; the others are read while hidden.
+	await render('#/settings/tun');
 	expect(field('tun-name').value).toBe('jumpway');
 	expect(field('tun-addresses').value).toBe('198.18.0.1/30\nfd00:6a77:7761::1/64');
 	expect(field('tun-mtu').value).toBe('1500');
 	expect(field('udp-idle').value).toBe('60');
 	expect(field('dns-idle').value).toBe('10');
 	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
+	const sections = ['udp', 'dns', 'tun', 'tproxy'];
+	for (const section of sections)
+		expect(target.querySelector(`[data-settings-panel="${section}"]`)).not.toBeNull();
 	expect(
 		target.querySelectorAll(
-			'[data-settings-panel="traffic"] [data-reset], [data-settings-panel="capture"] [data-reset]'
+			sections.map((section) => `[data-settings-panel="${section}"] [data-reset]`).join(', ')
 		)
 	).toHaveLength(0);
 
