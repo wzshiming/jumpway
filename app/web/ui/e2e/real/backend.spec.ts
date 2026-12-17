@@ -29,8 +29,36 @@ interface Failures {
 	entries: string[];
 }
 
+// What a test changed on the backend, undone when it ends however it ends.
+interface Cleanup {
+	// Rules it may have created.
+	rules: string[];
+	// The YAML to put back, while the file holds the test's edit.
+	yaml?: string;
+}
+
 // Every test also fails on console errors, page errors, failed requests and 4xx/5xx answers.
-const test = base.extend<{ failures: Failures }>({
+const test = base.extend<{ failures: Failures; cleanup: Cleanup }>({
+	// A timed-out test's own request context is closed before its finally blocks run, so the undo
+	// is a fixture's teardown, with a context of its own.
+	cleanup: async ({ playwright }, use) => {
+		const cleanup: Cleanup = { rules: [] };
+		await use(cleanup);
+		if (!cleanup.rules.length && cleanup.yaml === undefined) return;
+		const request = await playwright.request.newContext({ baseURL: backend });
+		try {
+			const problems: string[] = [];
+			if (cleanup.yaml !== undefined) {
+				const restored = await request.put('/apis/configs/raw', { data: { yaml: cleanup.yaml } });
+				if (!restored.ok())
+					problems.push(`PUT /apis/configs/raw → ${restored.status()} ${await restored.text()}`);
+			}
+			problems.push(...(await removeRules(request, cleanup.rules)));
+			expect(problems, 'cleanup').toEqual([]);
+		} finally {
+			await request.dispose();
+		}
+	},
 	failures: [
 		async ({ page }, use) => {
 			const failures: Failures = { entries: [] };
@@ -71,18 +99,19 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const kpi = (page: Page, name: string) => page.locator(`[data-kpi="${name}"]`);
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
 const unsaved = (page: Page) => page.getByRole('main').getByText('Unsaved changes');
-const tooltip = (page: Page) => page.locator('#tooltip');
 const cardOf = (page: Page, name: string) =>
 	page.getByRole('article').filter({ has: page.getByRole('link', { name, exact: true }) });
 const statsRowOf = (page: Page, name: string) =>
 	page.locator('article[data-rule]').filter({ has: page.getByRole('link', { name, exact: true }) });
 
-// Tooltips hide on scroll; scrolling the target into view first keeps the hover's tooltip.
+// Hover cards hide on scroll; scrolling the target into view first keeps the hover's card.
 async function hover(page: Page, locator: Locator) {
 	await locator.scrollIntoViewIfNeeded();
 	await page.waitForTimeout(100);
 	await locator.hover();
 }
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function ok(response: APIResponse): Promise<APIResponse> {
 	const detail = `${response.url()} → ${response.status()} ${await response.text()}`;
@@ -124,8 +153,7 @@ const notFound = (status: number, answer: string, name: string) =>
 	status === 404 || (status === 400 && answer.trim() === `rule ${JSON.stringify(name)} not found`);
 
 // Deletes the test's own rules. Every name is attempted, and a rule only counts as gone when a GET
-// afterwards says so; problems are returned, not thrown, so they can be reported next to the
-// failure that interrupted the test.
+// afterwards says so; problems are returned, not thrown, so one failure does not stop the rest.
 async function removeRules(request: APIRequestContext, names: string[]): Promise<string[]> {
 	const problems: string[] = [];
 	for (const name of names) {
@@ -271,101 +299,109 @@ test('overview, sidebar status and resource links reflect the live backend', asy
 	expect(exposition).toMatch(/^# TYPE jumpway_\w+ /m);
 });
 
+// A proxy rule saved from #/new lists the protocols it serves: to the backend an empty list
+// means the legacy set, so the editor writes that set out.
+const NEW_LISTEN = {
+	host: '127.0.0.1',
+	port: 0,
+	protocols: [{ type: 'http' }, { type: 'socks5' }, { type: 'socks4' }, { type: 'ssh' }]
+};
+
 test('#/new creates a rule the runtime binds; renaming follows the encoded route; overview and statistics list it', async ({
 	page,
-	request
+	request,
+	cleanup
 }) => {
 	test.skip(!writable, WRITE_HINT);
 	const name = unique('rule');
 	const renamed = name + ' renamed';
-	try {
-		await page.goto('/#/new');
-		await expect(heading(page)).toHaveText('New rule');
-		await expect(page.getByLabel('Host', { exact: true })).toHaveValue('127.0.0.1');
-		await expect(page.getByLabel('Port', { exact: true })).toHaveValue('0');
-		await page.getByLabel('Rule name').fill(name);
-		await page.getByRole('button', { name: 'Save & Apply' }).click();
-		await expect(page).toHaveURL(new RegExp('#/rules/' + encodeURIComponent(name) + '$'));
-		await expect(toast(page, 'Saved and applied.')).toBeVisible();
-		await expect(unsaved(page)).toHaveCount(0);
-		expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
-			name,
-			listen: { host: '127.0.0.1', port: 0 },
-			forward: {}
-		});
-		await boundAddress(request, name);
+	cleanup.rules.push(name, renamed);
+	await page.goto('/#/new');
+	await expect(heading(page)).toHaveText('New rule');
+	await expect(page.getByLabel('Host', { exact: true })).toHaveValue('127.0.0.1');
+	await expect(page.getByLabel('Port', { exact: true })).toHaveValue('0');
+	await page.getByLabel('Rule name').fill(name);
+	await page.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(page).toHaveURL(new RegExp('#/rules/' + encodeURIComponent(name) + '$'));
+	await expect(toast(page, 'Saved and applied.')).toBeVisible();
+	await expect(unsaved(page)).toHaveCount(0);
+	expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
+		name,
+		listen: NEW_LISTEN,
+		forward: {}
+	});
+	await boundAddress(request, name);
 
-		// The overview switch stops the rule: only `disabled` is added, and the runtime leaves the
-		// status entirely; switching back drops it again and binds a fresh ephemeral port.
-		await page.goto('/');
-		const created = cardOf(page, name);
-		const toggle = created.getByRole('switch', { name: 'Enabled' });
-		await expect(toggle).toBeChecked();
-		await expect(created.locator('[data-state]')).toHaveText('Running');
-		await toggle.click();
-		await expect(toggle).not.toBeChecked();
-		await expect(toggle).toBeEnabled();
-		await expect(created.locator('[data-state]')).toHaveText('Disabled');
-		await expect(toast(page, 'Saved and applied.').last()).toBeVisible();
-		expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
-			name,
-			disabled: true,
-			listen: { host: '127.0.0.1', port: 0 },
-			forward: {}
-		});
-		expect((await statusOf(request)).rules?.find((rule) => rule.name === name)).toBeUndefined();
-		await toggle.click();
-		await expect(toggle).toBeChecked();
-		await expect(toggle).toBeEnabled();
-		expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
-			name,
-			listen: { host: '127.0.0.1', port: 0 },
-			forward: {}
-		});
-		const rebound = await boundAddress(request, name);
-		await expect(created.locator('[data-state]')).toHaveText('Running');
-		await expect(created).toContainText(rebound);
+	// The overview switch stops the rule: only `disabled` is added, and the runtime leaves the
+	// status entirely; switching back drops it again and binds a fresh ephemeral port.
+	await page.goto('/');
+	const created = cardOf(page, name);
+	const toggle = created.getByRole('switch', { name: 'Enabled' });
+	await expect(toggle).toBeChecked();
+	await expect(created.locator('[data-state]')).toHaveText('Running');
+	await toggle.click();
+	await expect(toggle).not.toBeChecked();
+	await expect(toggle).toBeEnabled();
+	await expect(created.locator('[data-state]')).toHaveText('Disabled');
+	await expect(toast(page, 'Saved and applied.').last()).toBeVisible();
+	expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
+		name,
+		disabled: true,
+		listen: NEW_LISTEN,
+		forward: {}
+	});
+	expect((await statusOf(request)).rules?.find((rule) => rule.name === name)).toBeUndefined();
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	await expect(toggle).toBeEnabled();
+	expect(await body<Rule>(await request.get(rulePath(name)))).toEqual({
+		name,
+		listen: NEW_LISTEN,
+		forward: {}
+	});
+	const rebound = await boundAddress(request, name);
+	await expect(created.locator('[data-state]')).toHaveText('Running');
+	await expect(created).toContainText(rebound);
 
-		await page.goto('/#/rules/' + encodeURIComponent(name));
-		await expect(heading(page)).toHaveText(name);
-		await page.getByLabel('Rule name').fill(renamed);
-		await page.keyboard.press('ControlOrMeta+s');
-		await expect(page).toHaveURL(new RegExp('#/rules/' + encodeURIComponent(renamed) + '$'));
-		await expect(heading(page)).toHaveText(renamed);
-		// The create toast may still be on screen.
-		await expect(toast(page, 'Saved and applied.').last()).toBeVisible();
-		expect((await request.get(rulePath(name))).status()).toBe(400);
-		expect((await body<Rule>(await request.get(rulePath(renamed)))).name).toBe(renamed);
-		// The renamed rule is a new runtime, so it may sit on another ephemeral port.
-		const address = await boundAddress(request, renamed);
+	await page.goto('/#/rules/' + encodeURIComponent(name));
+	await expect(heading(page)).toHaveText(name);
+	await page.getByLabel('Rule name').fill(renamed);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(page).toHaveURL(new RegExp('#/rules/' + encodeURIComponent(renamed) + '$'));
+	await expect(heading(page)).toHaveText(renamed);
+	// The create toast may still be on screen.
+	await expect(toast(page, 'Saved and applied.').last()).toBeVisible();
+	expect((await request.get(rulePath(name))).status()).toBe(400);
+	expect((await body<Rule>(await request.get(rulePath(renamed)))).name).toBe(renamed);
+	// The renamed rule is a new runtime, so it may sit on another ephemeral port.
+	const address = await boundAddress(request, renamed);
 
-		await page.goto('/');
-		const card = cardOf(page, renamed);
-		await expect(card.locator('[data-state]')).toHaveText('Running');
-		await expect(card).toContainText(address);
-		await expect(card).toContainText('Proxy');
+	await page.goto('/');
+	const card = cardOf(page, renamed);
+	await expect(card.locator('[data-state]')).toHaveText('Running');
+	await expect(card).toContainText(address);
+	await expect(card).toContainText('Proxy');
 
-		await page.goto('/#/stats');
-		const row = statsRowOf(page, renamed);
-		await expect(row.locator('[data-state]')).toHaveText('Running');
-		await expect(row.locator('[data-address]')).toHaveText(address);
-		// The collapsed item carries the counters; the expansion holds the chain.
-		await expect(row.locator('[data-connections] dd')).toHaveText('0 / 0');
-		await expect(row.locator('[data-metric="down"]')).toHaveText('0 B');
-		await row.locator('[data-header-toggle]').click();
-		await expect(
-			page
-				.locator('#' + (await row.locator('[data-header-toggle]').getAttribute('aria-controls')))
-				.getByRole('list', { name: 'Chain' })
-		).toBeVisible();
-	} finally {
-		expect.soft(await removeRules(request, [name, renamed]), 'cleanup').toEqual([]);
-	}
+	await page.goto('/#/stats');
+	const row = statsRowOf(page, renamed);
+	await expect(row.locator('[data-state]')).toHaveText('Running');
+	// The address, then its tag.
+	await expect(row.locator('[data-address]')).toHaveText(address + ' Loopback');
+	// The collapsed item carries the counters; the expansion holds the chain.
+	await expect(row.locator('[data-connections] dd')).toHaveText('0 / 0');
+	await expect(row.locator('[data-metric="down"]')).toHaveText('0 B');
+	await row.locator('[data-header-toggle]').click();
+	await expect(
+		page
+			.locator('#' + (await row.locator('[data-header-toggle]').getAttribute('aria-controls')))
+			.getByRole('list', { name: 'Chain' })
+	).toBeVisible();
 });
 
 test('the YAML page writes the file, re-reads it from disk, and the original is restored', async ({
 	page,
-	request
+	request,
+	cleanup
 }) => {
 	test.skip(!writable || !isolated, 'the YAML round-trip needs JUMPWAY_E2E_ISOLATED=1 as well');
 	const original = await rawOf(request);
@@ -373,28 +409,29 @@ test('the YAML page writes the file, re-reads it from disk, and the original is 
 	const edited = original + marker;
 	const yamlForm = page.getByRole('form', { name: 'Advanced YAML' });
 	const source = page.getByLabel('Configuration YAML', { exact: true });
-	try {
-		await page.goto('/#/yaml');
-		await expect(source).toHaveValue(original);
-		await source.fill(edited);
-		await expect(unsaved(page)).toBeVisible();
-		await yamlForm.getByRole('button', { name: 'Save & Apply' }).click();
-		await expect(toast(page, 'Saved and applied.')).toBeVisible();
-		await expect(unsaved(page)).toHaveCount(0);
-		expect(await rawOf(request)).toBe(edited);
+	cleanup.yaml = original;
+	await page.goto('/#/yaml');
+	await expect(source).toHaveValue(original);
+	await source.fill(edited);
+	await expect(unsaved(page)).toBeVisible();
+	await yamlForm.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(toast(page, 'Saved and applied.')).toBeVisible();
+	await expect(unsaved(page)).toHaveCount(0);
+	expect(await rawOf(request)).toBe(edited);
 
-		await yamlForm.getByRole('button', { name: 'Reload from disk' }).click();
-		await expect(toast(page, 'Reloaded from disk.')).toBeVisible();
-		await expect(source).toHaveValue(edited);
-	} finally {
-		await ok(await request.put('/apis/configs/raw', { data: { yaml: original } }));
-	}
+	await yamlForm.getByRole('button', { name: 'Reload from disk' }).click();
+	await expect(toast(page, 'Reloaded from disk.')).toBeVisible();
+	await expect(source).toHaveValue(edited);
+
+	await ok(await request.put('/apis/configs/raw', { data: { yaml: original } }));
+	cleanup.yaml = undefined;
 	expect(await rawOf(request)).toBe(original);
 });
 
 test('live traffic through a proxy rule reaches the API and the connections page; Disconnect closes the socket', async ({
 	page,
-	request
+	request,
+	cleanup
 }) => {
 	test.skip(!writable, WRITE_HINT);
 	test.skip(!target, 'JUMPWAY_TARGET_URL is not set');
@@ -402,6 +439,7 @@ test('live traffic through a proxy rule reaches the API and the connections page
 	const name = unique('traffic');
 	const targetAddress = new URL(target).host;
 	let tunnel: Tunnel | undefined;
+	cleanup.rules.push(name);
 	try {
 		await ok(
 			await request.post('/apis/configs/rules', {
@@ -468,8 +506,15 @@ test('live traffic through a proxy rule reaches the API and the connections page
 		await expect(rows.locator('[data-target]')).toHaveText(targetAddress);
 		await expect(rows.locator('[data-metric="down"]')).not.toHaveText(/^(0 B|—)$/);
 		await shoot(page, 'real-connections-mobile');
+		// The path opens as a card: no proxy between this machine and the target.
 		await hover(page, rows.getByRole('button', { name: 'Path' }));
-		await expect(tooltip(page)).toHaveText('direct');
+		await expect(page.locator('#inspect[data-inspect="path"] [data-inspect-path]')).toHaveText(
+			// A pattern is matched against the raw text, whose spacing follows the markup.
+			new RegExp('^this machine\\s+→\\s+direct\\s+→\\s+' + escapeRegExp(targetAddress) + '\\b')
+		);
+		// The card stays while the pointer is over it, and here it covers the row's buttons.
+		await page.mouse.move(0, 0);
+		await expect(page.locator('#inspect')).toBeHidden();
 
 		await rows.getByRole('button', { name: 'Disconnect' }).click();
 		await expect(toast(page, 'Connection closed.')).toBeVisible();
@@ -480,6 +525,5 @@ test('live traffic through a proxy rule reaches the API and the connections page
 			.toBe(0);
 	} finally {
 		tunnel?.socket.destroy();
-		expect.soft(await removeRules(request, [name]), 'cleanup').toEqual([]);
 	}
 });

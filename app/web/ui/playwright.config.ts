@@ -26,6 +26,8 @@ export default defineConfig({
 		{
 			name: 'real',
 			testMatch: 'real/**/*.spec.ts',
+			// These share one backend: the YAML test rewrites the file the others add rules to.
+			fullyParallel: false,
 			use: { browserName: 'chromium', baseURL: realURL }
 		}
 	]
