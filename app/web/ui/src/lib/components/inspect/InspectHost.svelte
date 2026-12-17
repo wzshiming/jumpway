@@ -1,6 +1,7 @@
 <script lang="ts">
 	import IconX from '~icons/lucide/x';
 	import { closeInspector, INSPECT_ID, inspector } from '../../actions/inspect.svelte';
+	import { placeBelow, showInTopLayer, type Placement } from '../../dom';
 	import { t } from '../../i18n.svelte';
 	import AddressDetails from './AddressDetails.svelte';
 	import ChannelDetails from './ChannelDetails.svelte';
@@ -10,12 +11,8 @@
 	import RuleDetails from './RuleDetails.svelte';
 
 	// The one detail card: what an address, rule or process is, anchored below its trigger.
-	const MARGIN = 8;
-	const GAP = 6;
-
 	let element = $state<HTMLElement | null>(null);
-	let left = $state(MARGIN);
-	let top = $state(MARGIN);
+	let at = $state<Placement>({ left: 0, top: 0 });
 	let shown: HTMLElement | null = null;
 
 	const subject = $derived(inspector.subject);
@@ -42,11 +39,8 @@
 		const card = element;
 		if (!anchor || !card || !subject) return;
 		if (shown !== card) {
-			try {
-				card.showPopover?.();
-			} catch {
-				// Already showing, or the top layer is busy; it still renders in place.
-			}
+			// When the top layer is busy it still renders in place.
+			showInTopLayer(card);
 			shown = card;
 		}
 		position(anchor, card);
@@ -61,10 +55,10 @@
 		let last = '';
 		const follow = () => {
 			const { top, left, bottom } = anchor.getBoundingClientRect();
-			const at = `${top},${left},${bottom}`;
-			if (at !== last) {
+			const where = `${top},${left},${bottom}`;
+			if (where !== last) {
 				if (last) position(anchor, card);
-				last = at;
+				last = where;
 			}
 			frame = requestAnimationFrame(follow);
 		};
@@ -76,19 +70,7 @@
 	});
 
 	function position(anchor: HTMLElement, card: HTMLElement) {
-		const rect = anchor.getBoundingClientRect();
-		const width = card.offsetWidth;
-		const height = card.offsetHeight;
-		const viewportWidth = document.documentElement.clientWidth;
-		const viewportHeight = document.documentElement.clientHeight;
-		left = Math.max(MARGIN, Math.min(rect.left, viewportWidth - width - MARGIN));
-		const below = rect.bottom + GAP;
-		top = Math.max(
-			MARGIN,
-			below + height > viewportHeight - MARGIN && rect.top - GAP - height >= MARGIN
-				? rect.top - GAP - height
-				: below
-		);
+		at = placeBelow(anchor, card, 'start');
 	}
 
 	$effect(() => {
@@ -142,8 +124,8 @@
 		aria-label={label}
 		popover="manual"
 		class="fixed inset-auto z-50 m-0 w-[min(340px,calc(100vw-16px))] overflow-visible rounded-lg border border-line bg-surface p-3 text-left text-[13px] text-fg shadow-lg"
-		style:left="{left}px"
-		style:top="{top}px"
+		style:left="{at.left}px"
+		style:top="{at.top}px"
 		data-inspect={subject.kind}
 		onpointerenter={inspector.hold}
 		onpointerleave={inspector.release}

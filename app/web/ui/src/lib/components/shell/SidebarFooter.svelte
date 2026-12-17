@@ -10,6 +10,7 @@
 	import IconSun from '~icons/lucide/sun';
 	import IconGithub from '~icons/simple-icons/github';
 	import { tooltip } from '../../actions/tooltip.svelte';
+	import { placeBeside, type Placement } from '../../dom';
 	import { i18n, LANGUAGES, t, type Language } from '../../i18n.svelte';
 	import { SIDEBAR_ID } from '../../sidebar.svelte';
 	import { theme, type Theme } from '../../theme.svelte';
@@ -43,28 +44,14 @@
 	] as const;
 
 	const MENU_ID = 'preferences-menu';
-	const MARGIN = 8;
 
 	let menuButton = $state<HTMLButtonElement | null>(null);
 	let menu = $state<HTMLElement | null>(null);
 	let menuOpen = $state(false);
-	let menuLeft = $state(MARGIN);
-	let menuTop = $state(MARGIN);
+	let menuAt = $state<Placement>({ left: 0, top: 0 });
 
 	function positionMenu() {
-		if (!menuButton || !menu) return;
-		const rect = menuButton.getBoundingClientRect();
-		menuLeft = Math.max(
-			MARGIN,
-			Math.min(
-				rect.right + MARGIN,
-				document.documentElement.clientWidth - menu.offsetWidth - MARGIN
-			)
-		);
-		menuTop = Math.max(
-			MARGIN,
-			Math.min(rect.top, document.documentElement.clientHeight - menu.offsetHeight - MARGIN)
-		);
+		if (menuButton && menu) menuAt = placeBeside(menuButton, menu);
 	}
 
 	function onMenuToggle(event: ToggleEvent) {
@@ -179,8 +166,8 @@
 			id={MENU_ID}
 			popover="auto"
 			class="fixed inset-auto m-0 hidden flex-col items-start gap-3 rounded-md border border-line bg-surface p-3 text-fg shadow-lg [&:popover-open]:flex"
-			style:left="{menuLeft}px"
-			style:top="{menuTop}px"
+			style:left="{menuAt.left}px"
+			style:top="{menuAt.top}px"
 			ontoggle={onMenuToggle}
 			onfocusout={onMenuFocusOut}
 		>
