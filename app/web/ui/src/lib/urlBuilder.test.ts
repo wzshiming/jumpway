@@ -5,7 +5,6 @@ import {
 	addressFieldsOf,
 	buildURL,
 	catalog,
-	changeStack,
 	checkStack,
 	defaultPort,
 	fieldsOf,
