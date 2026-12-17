@@ -93,8 +93,8 @@ github.com/tklauser/numcpus v0.12.0 h1:NR85qdvHA9pFse3x3weVZ0r0ST8R6l5RHbZrlRaqo
 github.com/tklauser/numcpus v0.12.0/go.mod h1:ABHeXzJnr/qqwguhClkZKT1/8VABcYrsyUiUGobwWJg=
 github.com/wzshiming/anyproxy v0.10.0 h1:XXw5xz1sviFfS1srxRNfjKIYb+6d8g/PO7GcWniUaJE=
 github.com/wzshiming/anyproxy v0.10.0/go.mod h1:ipQBT4xZ48I/AHeNrLa2Vnv5+kYulQJB3kguZLMlN0s=
-github.com/wzshiming/bridge v0.15.1-0.20261216133732-c3acca3c7a1b h1:W0PL2bGAp7O+JWFokKjrcDXk70E+u8pSMSZJZ8Ol1Go=
-github.com/wzshiming/bridge v0.15.1-0.20261216133732-c3acca3c7a1b/go.mod h1:v8EdRNTi6g2FZcNE1S95pypLy+YC+eaxsJhhXSFoKSQ=
+github.com/wzshiming/bridge v0.15.0 h1:2mLgrMDlA982mLtFNxzVsScCu5R44Z585Q+rCd2m/mE=
+github.com/wzshiming/bridge v0.15.0/go.mod h1:v8EdRNTi6g2FZcNE1S95pypLy+YC+eaxsJhhXSFoKSQ=
 github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 h1:ZhwlrX3hTA1GSXWkTLLbqXlBXIv96sWCDg3KeuBDsrg=
 github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34/go.mod h1:IuWwrXpdEynfSvLp2xlO21WAHj6br/6viw/Ldj4+MZ4=
 github.com/wzshiming/cmux v0.6.0 h1:i34f+hji3t4EMCzlrh5EWABAgqGiLR4KUDeBJMYZQJg=
