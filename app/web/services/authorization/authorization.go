@@ -88,6 +88,9 @@ func (s *PrivilegedService) Get() (status *Status, err error) {
 	return s.status()
 }
 
+// errUnchanged has Update leave config.yaml as it is when it already says the setting.
+var errUnchanged = errors.New("unchanged")
+
 // Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which
 // may put up the administrator prompt
 // #route:"PUT /"#
@@ -100,11 +103,10 @@ func (s *PrivilegedService) Update(setting *Setting) (status *Status, err error)
 	if !s.manager.Status().Supported {
 		return nil, errors.New("this system has no privileged service")
 	}
-	conf, err := s.store.Load()
-	if err != nil {
-		return nil, err
-	}
-	if conf.KeepPrivilegedService() != setting.Keep {
+	saveErr := s.store.Update(func(conf *config.Config) error {
+		if conf.KeepPrivilegedService() == setting.Keep {
+			return errUnchanged
+		}
 		keep := setting.Keep
 		// Absent is the default, keeping it.
 		if keep {
@@ -112,9 +114,10 @@ func (s *PrivilegedService) Update(setting *Setting) (status *Status, err error)
 		} else {
 			conf.PrivilegedService = &keep
 		}
-		if err := s.store.Save(conf); err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if saveErr != nil && !errors.Is(saveErr, errUnchanged) {
+		return nil, saveErr
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()

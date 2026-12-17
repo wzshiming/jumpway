@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/pkg/browser"
 	"gopkg.in/yaml.v3"
@@ -12,9 +13,12 @@ import (
 //go:embed config.yaml
 var defaultConfig string
 
-// Store reads and writes config.yaml in its directory, which also holds what JumpWay caches and logs.
+// Store reads and writes config.yaml in its directory, which also holds what JumpWay caches and logs. Its writes take
+// turns, so that a change made from a loaded config, see Update and SaveCapture, does not undo another made meanwhile
+// by the web UI, the tray or the privileged service setting.
 type Store struct {
 	dir, path string
+	mu        sync.Mutex
 }
 
 // DefaultDir is the directory of the config, ~/.jumpway.
@@ -69,13 +73,34 @@ func (s *Store) Load() (*Config, error) {
 	return &conf, nil
 }
 
-// Save writes conf as config.yaml, see SaveRaw.
+// Save writes conf as config.yaml, see SaveRaw. To change the config as it is, use Update.
 func (s *Store) Save(conf *Config) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.save(conf)
+}
+
+func (s *Store) save(conf *Config) error {
 	out, err := yaml.Marshal(conf)
 	if err != nil {
 		return err
 	}
-	return s.SaveRaw(out)
+	return s.saveRaw(out)
+}
+
+// Update loads the config, has change change it and, unless change fails, saves it, while no other write of the store
+// runs: what another writes is never lost between the load and the save.
+func (s *Store) Update(change func(conf *Config) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	conf, err := s.Load()
+	if err != nil {
+		return err
+	}
+	if err := change(conf); err != nil {
+		return err
+	}
+	return s.save(conf)
 }
 
 // LoadRaw reads config.yaml as it is.
@@ -85,6 +110,12 @@ func (s *Store) LoadRaw() ([]byte, error) {
 
 // SaveRaw replaces config.yaml with data at once, through a temporary file of its directory.
 func (s *Store) SaveRaw(data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveRaw(data)
+}
+
+func (s *Store) saveRaw(data []byte) error {
 	if err := os.MkdirAll(s.dir, 0755); err != nil {
 		return err
 	}
@@ -119,6 +150,8 @@ func (s *Store) Edit() error {
 // SaveCapture writes capture as the config's capture selection, removing it when empty, and keeps the rest of the
 // file, comments included, as it is. The config must still load and validate.
 func (s *Store) SaveCapture(capture Capture) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	data, err := s.LoadRaw()
 	if err != nil {
 		return err
@@ -136,7 +169,7 @@ func (s *Store) SaveCapture(capture Capture) error {
 		if err := Validate(conf); err != nil {
 			return err
 		}
-		return s.Save(conf)
+		return s.save(conf)
 	}
 	var value *yaml.Node
 	if capture != (Capture{}) {
@@ -157,7 +190,7 @@ func (s *Store) SaveCapture(capture Capture) error {
 	if err := Validate(&conf); err != nil {
 		return err
 	}
-	return s.SaveRaw(out)
+	return s.saveRaw(out)
 }
 
 // setMappingKey sets key to value in the mapping node root, keeping the comments of the value it replaces, or removes
