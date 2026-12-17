@@ -156,6 +156,11 @@ describe('buildURL validation', () => {
 			valid: true
 		});
 		expect(buildURL(socks5, { host: 'h', port: 'abc' }).hint).toBe('builderHint');
+		// The server would refuse it at save.
+		expect(buildURL(socks5, { host: 'my host', port: '1080' })).toMatchObject({
+			valid: false,
+			hint: 'builderHostHint'
+		});
 	});
 
 	test('shadowsocks also needs a cipher and a password', () => {

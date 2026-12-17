@@ -6,6 +6,7 @@ export const urlBuilder = {
 	useURL: '使用此 URL',
 	preview: '预览',
 	builderHint: '主机和数字端口为必填项。',
+	builderHostHint: '主机不能包含空格。',
 	builderShadowsocksHint: '主机、数字端口、加密方式和密码为必填项。',
 	builderPathHint: '请填写绝对路径的套接字。',
 	builderCommandHint: '命令为必填项。',

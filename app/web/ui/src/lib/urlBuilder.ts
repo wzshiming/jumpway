@@ -163,6 +163,7 @@ interface BuiltURL {
 	hint: Extract<
 		MessageKey,
 		| 'builderHint'
+		| 'builderHostHint'
 		| 'builderShadowsocksHint'
 		| 'builderCommandHint'
 		| 'builderPathHint'
@@ -258,11 +259,13 @@ export function buildURL(layout: ProxyLayout, values: BuilderValues): BuiltURL {
 	const port = values.port || defaultPort(layout, values);
 	const url = scheme + userinfo + host + ':' + port + search;
 	const validPort = /^\d+$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
-	const addressOK = Boolean(host) && validPort && credentialsOK;
+	// The server's URL parser refuses a host with a space; say so here rather than at save.
+	const spaced = /\s/.test(host);
+	const addressOK = Boolean(host) && !spaced && validPort && credentialsOK;
 	return {
 		url,
 		valid: addressOK && !stack,
-		hint: addressOK ? null : (credentialsHint ?? 'builderHint'),
+		hint: addressOK ? null : spaced ? 'builderHostHint' : (credentialsHint ?? 'builderHint'),
 		stack
 	};
 }
