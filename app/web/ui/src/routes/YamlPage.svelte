@@ -28,9 +28,12 @@
 
 	const dirty = $derived(ready && text !== baseline);
 
+	// A textarea gives its text back with "\n" line breaks, so the file is held that way too: a file
+	// written with "\r\n" is not unsaved after an edit is undone.
 	function adopt(yaml: string) {
-		text = yaml;
-		baseline = yaml;
+		const normal = yaml.replace(/\r\n?/g, '\n');
+		text = normal;
+		baseline = normal;
 		ready = true;
 	}
 

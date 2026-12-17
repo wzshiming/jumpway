@@ -98,6 +98,18 @@ test('#/yaml shows the file verbatim; Ctrl+S PUTs the text, adopts the re-read a
 	expect(alerts()).toEqual([]);
 });
 
+test('a file written with CRLF line breaks is not unsaved once an edit is undone', async () => {
+	raw = { yaml: 'web_ui:\r\n  port: 18097\r\nrules: []\r\n' };
+	await render('#/yaml');
+	const source = field('yaml-source') as HTMLTextAreaElement;
+	expect(source.value).toBe('web_ui:\n  port: 18097\nrules: []\n');
+	type('yaml-source', source.value + '#');
+	expect(badge(yamlForm())).toBe('Unsaved changes');
+	type('yaml-source', source.value.slice(0, -1));
+	expect(badge(yamlForm())).toBeNull();
+	expect(unloadArmed()).toBe(false);
+});
+
 test('YAML reload asks only when dirty; cancel keeps the draft without a request; confirm restores the file', async () => {
 	await render('#/yaml');
 	click(button('Reload from disk'));
