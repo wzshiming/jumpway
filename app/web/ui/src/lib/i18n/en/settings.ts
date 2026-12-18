@@ -22,7 +22,7 @@ export const settings = {
 	ipFamilyFollows: 'Only {family} is used here, following the {link}.',
 	ipFamilyFollowsLink: 'IP settings',
 	captureIntro:
-		'Turn on TUN or TPROXY from the tray menu to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.',
+		"Turn on TUN or TPROXY from the tray menu, or on a rule's card under Rules, to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.",
 	webUIHint: 'Address of this page and the REST API. Only local addresses make sense here.',
 	noProxy: 'No proxy',
 	hostsCIDRs: 'Hosts / CIDRs',

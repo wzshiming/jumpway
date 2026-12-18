@@ -11,8 +11,8 @@
 	import { statsSummary } from '../lib/stats.svelte';
 	import { status } from '../lib/status.svelte';
 	import { list } from '../lib/list';
+	import { offeredModes } from '../lib/modes.svelte';
 	import KpiStrip from './overview/KpiStrip.svelte';
-	import ModesPanel from './overview/ModesPanel.svelte';
 	import RuleCard from './overview/RuleCard.svelte';
 	import RuleCardSkeleton from './overview/RuleCardSkeleton.svelte';
 
@@ -54,6 +54,7 @@
 
 	const rules = $derived(ruleList.rules);
 	const runtimeRules = $derived(list(status.data?.rules));
+	const modes = $derived(offeredModes(status.data));
 	const runtimeOf = (name: string) => runtimeRules.find((rule) => rule.name === name) ?? null;
 	const statsOf = (name: string) =>
 		list(statsSummary.data?.rules).find((rule) => rule.name === name)?.stats ?? null;
@@ -62,8 +63,6 @@
 <PageHeader title={t('page.overview')} description={t('desc.page.overview')} />
 
 <KpiStrip {rules} />
-
-<ModesPanel />
 
 <!-- @container: the grid fills 18rem columns into the width beside the sidebar, not the viewport. -->
 <section class="@container pt-5" aria-label={t('rules')} aria-busy={ruleList.loading}>
@@ -81,6 +80,8 @@
 						{rule}
 						{rules}
 						runtime={runtimeOf(rule.name)}
+						{modes}
+						statuses={runtimeRules}
 						stats={statsOf(rule.name)}
 						pending={pending.has(rule.name)}
 						onToggle={(enabled) => void setEnabled(rule.name, enabled)}

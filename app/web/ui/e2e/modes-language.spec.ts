@@ -4,29 +4,58 @@ import { heading } from './helpers/shell.ts';
 
 // What the tray and the web UI share: the proxy modes, and the language JumpWay keeps in its config.
 
-test('the overview switches the proxy modes as the tray does, and the sidebar lists them', async ({
+test('the rule cards switch the proxy modes as the tray does, and the sidebar lists them', async ({
 	page,
 	api
 }) => {
 	api.status.modes = structuredClone(modesFixture);
 	await page.goto('/');
-	const panel = page.getByRole('region', { name: 'Proxy modes' });
-	await expect(panel.getByLabel('Rule of System proxy')).toHaveValue('office');
-	await expect(panel.getByLabel('Rule of TUN')).toHaveValue('');
-	await expect(panel.getByLabel('Rule of TPROXY')).toHaveValue('lab');
+	const modesOf = (name: string) =>
+		page.getByRole('article', { name, exact: true }).getByRole('group', { name: 'Proxy modes' });
+	const office = modesOf('office');
+	const mirror = modesOf('mirror');
+	await expect(office.getByRole('button', { name: 'System proxy' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(office.getByRole('button', { name: 'TUN' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
+	await expect(mirror.getByRole('button', { name: 'TPROXY' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(modesOf('db-tunnel')).toHaveCount(0);
+	await expect(modesOf('lab')).toHaveCount(0);
 	const sidebar = page.locator('aside [data-runtime-modes]');
-	await expect(sidebar).toHaveText(/System proxy\s*office\s*TUN\s*Off\s*TPROXY\s*lab/);
+	await expect(sidebar).toHaveText(/System proxy\s*office\s*TUN\s*Off\s*TPROXY\s*mirror/);
 
-	await panel.getByLabel('Rule of TUN').selectOption('office');
-	await expect(panel.getByLabel('Rule of TPROXY')).toHaveValue('');
+	await office.getByRole('button', { name: 'TUN' }).click();
+	await expect(mirror.getByRole('button', { name: 'TPROXY' })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
 	expect(api.writes).toEqual([
 		{ method: 'PUT', path: '/apis/configs/modes/tun', body: { rule: 'office' } }
 	]);
-	// Once up, the TUN names its interface, here as in the tray.
+	// Once up, the TUN names its interface on its toggle, as in the tray.
 	api.status.rules![0] = { ...api.status.rules![0], tun: 'utun5' };
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	await expect(panel.locator('[data-mode="tun"] [data-mode-state]')).toHaveText(/On\s*utun5/);
+	await expect(office.getByRole('button', { name: /^TUN/ })).toHaveText(/TUN\s*utun5/);
 	await expect(sidebar).toHaveText(/TUN\s*office \(utun5\)\s*TPROXY\s*Off/);
+
+	// The toggles stay inside their card, on one row at the narrowest column.
+	await page.setViewportSize({ width: 768, height: 900 });
+	const row = await office.evaluate((group) => {
+		const box = group.getBoundingClientRect();
+		const card = group.closest('article')!.getBoundingClientRect();
+		const tops = [...group.querySelectorAll('button[data-mode]')].map((b) =>
+			Math.round(b.getBoundingClientRect().top)
+		);
+		return { inside: box.left >= card.left && box.right <= card.right, rows: new Set(tops).size };
+	});
+	expect(row).toEqual({ inside: true, rows: 1 });
 });
 
 test('the page follows the language the tray chooses, and the Language settings change the tray’s', async ({

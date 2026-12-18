@@ -4,6 +4,7 @@ import {
 	rulesFixture,
 	snapshotFixture,
 	statusFixture,
+	modesFixture,
 	tproxyStatusFixture,
 	tunStatusFixture,
 	virtualRulesFixture
@@ -20,9 +21,7 @@ import {
 	loadingAnnounced,
 	overviewQueries,
 	settle,
-	stubOverviewApi,
-	TPROXY_HELP,
-	TUN_HELP
+	stubOverviewApi
 } from '../test/overviewHarness';
 
 // The overview's rule cards: their switches and actions, the grid, the drawn route and the runtime rows.
@@ -48,18 +47,9 @@ function stubApi() {
 	stubOverviewApi(() => ({ rules, runtime, snapshot, calls, fail, delay, lost }));
 }
 
-const {
-	breadcrumb,
-	captureRows,
-	card,
-	cards,
-	grid,
-	names,
-	pageHeader,
-	peersOf,
-	toggle,
-	tooltipText
-} = overviewQueries(() => target);
+const { breadcrumb, card, cards, grid, names, pageHeader, peersOf, toggle } = overviewQueries(
+	() => target
+);
 
 async function render(path = '/') {
 	history.replaceState(null, '', path);
@@ -338,39 +328,40 @@ test('virtual cards label channels as virtual:// and link peers by channel; a da
 	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 });
 
-// Only the runtime says whether a rule carries the TUN or TPROXY entry: it names the interface or backend, shown under the route.
+// Only the runtime says what a running capture runs on: the TUN's interface or the TPROXY's
+// backend, shown on the card's toggle of the mode, as the tray's entry shows it.
 for (const scenario of [
-	{ entry: 'TUN', fixture: tunStatusFixture, value: 'utun5', field: 'tun', help: TUN_HELP },
-	{
-		entry: 'TPROXY',
-		fixture: tproxyStatusFixture,
-		value: 'iptables',
-		field: 'tproxy',
-		help: TPROXY_HELP
-	}
+	{ entry: 'TUN', mode: 'tun', fixture: tunStatusFixture, value: 'utun5' },
+	{ entry: 'TPROXY', mode: 'tproxy', fixture: tproxyStatusFixture, value: 'iptables' }
 ] as const) {
-	test(`a card whose status names a ${scenario.entry} ${scenario.field === 'tun' ? 'interface' : 'backend'} shows it under the route with its help; other cards have none, and the row goes when the status drops it`, async () => {
+	test(`a card whose status names a ${scenario.entry} ${scenario.mode === 'tun' ? 'interface' : 'backend'} shows it on its ${scenario.entry} toggle; other cards have none, and it goes when the status drops it`, async () => {
 		const index = runtime.rules!.findIndex((entry) => entry.name === scenario.fixture.name);
 		runtime.rules![index] = structuredClone(scenario.fixture);
+		runtime.modes = structuredClone(modesFixture);
+		runtime.modes.tun.rule = undefined;
+		runtime.modes.tproxy.rule = undefined;
+		runtime.modes[scenario.mode].rule = 'office';
 		await render();
-		expect(captureRows('office')).toEqual([[scenario.entry, scenario.value]]);
-		expect(card('office').querySelector('[data-capture] dd')!.classList.contains('font-mono')).toBe(
+		const toggle = () =>
+			card('office').querySelector<HTMLElement>(
+				`[data-rule-modes] [data-mode="${scenario.mode}"]`
+			)!;
+		expect(toggle().getAttribute('aria-pressed')).toBe('true');
+		expect(toggle().dataset.state).toBe('on');
+		expect(compact(toggle())).toBe(`${scenario.entry} ${scenario.value}`);
+		expect(toggle().querySelector('[data-mode-detail]')!.classList.contains('font-mono')).toBe(
 			true
 		);
 		expect(compact(card('office').querySelector('header p'))).toBe('Proxy');
 		for (const name of ['mirror', 'db-tunnel', 'lab']) {
-			expect(card(name).querySelector('[data-capture]'), name).toBeNull();
+			expect(card(name).querySelector('[data-mode-detail]'), name).toBeNull();
 		}
-		const help = card('office').querySelector('[data-capture] dt [data-help]');
-		if (!help) throw new Error(`missing ${scenario.entry} help`);
-		help.dispatchEvent(new Event('pointerenter'));
-		flushSync();
-		expect(tooltipText()).toBe(scenario.help);
 
-		// The next status poll no longer names it: the row is gone.
-		delete runtime.rules![index][scenario.field];
+		// The next status poll no longer names it: the capture is starting again.
+		delete runtime.rules![index][scenario.mode];
 		await vi.advanceTimersByTimeAsync(STATUS_INTERVAL_MS);
 		await settle();
-		expect(card('office').querySelector('[data-capture]')).toBeNull();
+		expect(toggle().dataset.state).toBe('starting');
+		expect(toggle().querySelector('[data-mode-detail]')).toBeNull();
 	});
 }

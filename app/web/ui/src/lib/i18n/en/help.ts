@@ -60,7 +60,7 @@ export const help = {
 	'help.systemProxy':
 		"System proxy: points this machine's HTTP and HTTPS proxy settings at a local HTTP proxy rule, for the programs that follow them. It is not saved: JumpWay turns it off when it quits.",
 	'help.modes':
-		"Proxy modes: how this machine's own traffic reaches a rule, as the tray offers them. Only one of TUN and TPROXY runs at a time: turning one on turns the other off. A change here shows in the tray, and the other way round.",
+		"Proxy modes: send this machine's own traffic through this rule, as the tray's menu does. A pressed mode runs through this rule: press it on another rule to move it there, or press it again to turn it off. Only one of TUN and TPROXY runs at a time. A change here shows in the tray, and the other way round.",
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':

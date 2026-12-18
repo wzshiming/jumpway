@@ -27,6 +27,8 @@ export const overview = {
 	modeOn: 'On',
 	modeStarting: 'Starting',
 	modeFailed: 'Not running',
-	modeRuleFor: 'Rule of {mode}',
+	modeTurnOn: 'Turn on {mode} through this rule',
+	modeTurnOnInstead: 'Turn on {mode} through this rule, turning {other} off',
+	modeTurnOff: '{mode}: {state}. Click to turn it off.',
 	modeSwitchFailed: 'Could not switch {mode}: {error}'
 };

@@ -155,12 +155,7 @@ export function overviewQueries(root: () => HTMLElement) {
 			Array.from(root().querySelectorAll<HTMLElement>('[data-kpi="connections-total"] time')),
 		tooltipText: () => root().querySelector('#tooltip')?.textContent ?? null,
 		// The rate line beside the KPI: a sibling of the `<dl>` inside the same tile.
-		kpiTrend: () => root().querySelector<SVGSVGElement>('[data-kpi="rate"] ~ svg[data-sparkline]'),
-		captureRows: (name: string) =>
-			Array.from(card(name).querySelectorAll('[data-capture] dt')).map((term) => [
-				compact(term),
-				compact(term.nextElementSibling)
-			])
+		kpiTrend: () => root().querySelector<SVGSVGElement>('[data-kpi="rate"] ~ svg[data-sparkline]')
 	};
 }
 
@@ -179,8 +174,3 @@ export const polylines = (svg: Element | null | undefined) =>
 			.split(' ')
 			.map((point) => point.split(',').map(Number) as [number, number])
 	);
-
-export const TUN_HELP =
-	"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.";
-export const TPROXY_HELP =
-	"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.";

@@ -17,13 +17,18 @@
 	import { ruleChip } from '../../lib/status.svelte';
 	import { DIRECTIONS } from '../../lib/traffic';
 	import { trend } from '../../lib/trend.svelte';
+	import type { ModeEntry } from '../../lib/modes.svelte';
 	import type { Rule, RuleStatus, Stats } from '../../lib/types';
+	import RuleModes from './RuleModes.svelte';
 
 	interface Props {
 		rule: Rule;
 		// Every configured rule, for virtual peer links; null while unknown.
 		rules: readonly Rule[] | null;
 		runtime: RuleStatus | null;
+		// The proxy modes JumpWay offers, and the runtime entries of every rule they may run from.
+		modes: readonly ModeEntry[];
+		statuses: readonly RuleStatus[];
 		stats: Stats | null;
 		// A write or a delete question for this rule is in flight; its switch and Delete wait.
 		pending: boolean;
@@ -31,7 +36,8 @@
 		onDelete: () => void;
 	}
 
-	let { rule, rules, runtime, stats, pending, onToggle, onDelete }: Props = $props();
+	let { rule, rules, runtime, modes, statuses, stats, pending, onToggle, onDelete }: Props =
+		$props();
 
 	const enabled = $derived(!rule.disabled);
 	let input = $state<HTMLInputElement | null>(null);
@@ -100,77 +106,63 @@
 		</div>
 	</header>
 	<RoutePath {rule} {rules} {address} {target} />
-	{#if runtime?.tun || runtime?.tproxy}
-		<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm" data-capture>
-			{#if runtime?.tun}
-				<dt class="flex items-center gap-1 text-fg-muted">
-					{t('tun')}
-					<HelpTip concept={t('tun')} text={t('help.tun')} />
-				</dt>
-				<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tun}</dd>
-			{/if}
-			{#if runtime?.tproxy}
-				<dt class="flex items-center gap-1 text-fg-muted">
-					{t('tproxy')}
-					<HelpTip concept={t('tproxy')} text={t('help.tproxy')} />
-				</dt>
-				<dd class="font-mono text-[13px] [overflow-wrap:anywhere]">{runtime.tproxy}</dd>
-			{/if}
-		</dl>
-	{/if}
 	{#if runtime?.error}
 		<p class="line-clamp-2 text-xs break-words text-danger">{redactCredentials(runtime.error)}</p>
 	{/if}
-	<footer
-		class="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-sm"
-	>
-		<!-- Upload above download in slots as wide as the longest rate, the line beside them: nothing shifts as the numbers change. -->
-		<span class="flex items-center gap-2 font-mono text-[13px] text-fg-muted tabular-nums">
-			<span class="flex flex-col gap-y-0.5">
-				{#each DIRECTIONS as direction (direction.key)}
-					<span class="inline-flex items-center gap-1 whitespace-nowrap">
-						<DirectionArrow {direction} />
-						<span class="sr-only">{t(direction.label)}</span>
-						<span class="min-w-[11ch]">{stats ? formatRate(stats[direction.rate]) : DASH}</span>
-					</span>
-				{/each}
+	<!-- The modes and the footer sit on the card's foot, however tall its neighbours are. -->
+	<div class="mt-auto flex flex-col gap-3">
+		<RuleModes rule={rule.name} {modes} rules={statuses} />
+		<footer
+			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-sm"
+		>
+			<!-- Upload above download in slots as wide as the longest rate, the line beside them: nothing shifts as the numbers change. -->
+			<span class="flex items-center gap-2 font-mono text-[13px] text-fg-muted tabular-nums">
+				<span class="flex flex-col gap-y-0.5">
+					{#each DIRECTIONS as direction (direction.key)}
+						<span class="inline-flex items-center gap-1 whitespace-nowrap">
+							<DirectionArrow {direction} />
+							<span class="sr-only">{t(direction.label)}</span>
+							<span class="min-w-[11ch]">{stats ? formatRate(stats[direction.rate]) : DASH}</span>
+						</span>
+					{/each}
+				</span>
+				<Sparkline series={trend.of(rule.name)} class="h-9 w-16 shrink-0" />
 			</span>
-			<Sparkline series={trend.of(rule.name)} class="h-9 w-16 shrink-0" />
-		</span>
-		<!-- Icon actions one row tall, sitting on the card's own edge. -->
-		<span class="-my-1.5 ml-auto flex items-center gap-0.5">
-			<a
-				href={ruleRoute(rule.name)}
-				class="icon-btn"
-				aria-label={t('edit')}
-				use:tooltip={t('edit')}
-			>
-				<IconPencil class="size-4" aria-hidden="true" />
-			</a>
-			<a
-				href={duplicateRoute(rule.name)}
-				class="icon-btn"
-				aria-label={t('duplicateRule')}
-				use:tooltip={t('duplicateRule')}
-			>
-				<IconCopy class="size-4" aria-hidden="true" />
-			</a>
-			<a
-				href={statsRoute('stats', rule.name)}
-				class="icon-btn"
-				aria-label={t('page.stats')}
-				use:tooltip={t('page.stats')}
-			>
-				<IconChartColumn class="size-4" aria-hidden="true" />
-			</a>
-			<IconButton
-				label={t('deleteRule')}
-				disabled={pending}
-				onclick={onDelete}
-				bind:element={deleteButton}
-			>
-				<IconTrash class="size-4" aria-hidden="true" />
-			</IconButton>
-		</span>
-	</footer>
+			<!-- Icon actions one row tall, sitting on the card's own edge. -->
+			<span class="-my-1.5 ml-auto flex items-center gap-0.5">
+				<a
+					href={ruleRoute(rule.name)}
+					class="icon-btn"
+					aria-label={t('edit')}
+					use:tooltip={t('edit')}
+				>
+					<IconPencil class="size-4" aria-hidden="true" />
+				</a>
+				<a
+					href={duplicateRoute(rule.name)}
+					class="icon-btn"
+					aria-label={t('duplicateRule')}
+					use:tooltip={t('duplicateRule')}
+				>
+					<IconCopy class="size-4" aria-hidden="true" />
+				</a>
+				<a
+					href={statsRoute('stats', rule.name)}
+					class="icon-btn"
+					aria-label={t('page.stats')}
+					use:tooltip={t('page.stats')}
+				>
+					<IconChartColumn class="size-4" aria-hidden="true" />
+				</a>
+				<IconButton
+					label={t('deleteRule')}
+					disabled={pending}
+					onclick={onDelete}
+					bind:element={deleteButton}
+				>
+					<IconTrash class="size-4" aria-hidden="true" />
+				</IconButton>
+			</span>
+		</footer>
+	</div>
 </article>

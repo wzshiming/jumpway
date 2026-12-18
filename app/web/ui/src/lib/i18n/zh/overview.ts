@@ -28,6 +28,8 @@ export const overview = {
 	modeOn: '已开启',
 	modeStarting: '启动中',
 	modeFailed: '未运行',
-	modeRuleFor: '{mode} 使用的规则',
+	modeTurnOn: '通过此规则开启 {mode}',
+	modeTurnOnInstead: '通过此规则开启 {mode}，同时关闭 {other}',
+	modeTurnOff: '{mode}：{state}。点击关闭。',
 	modeSwitchFailed: '无法切换 {mode}：{error}'
 } satisfies Record<keyof typeof en, string>;
