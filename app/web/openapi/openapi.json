@@ -755,6 +755,38 @@
     }
    }
   },
+  "/configs/system-hosts": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not",
+    "description": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not\n\n\n#route:\"GET /system-hosts\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemHosts"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/tproxy": {
    "get": {
     "tags": [
@@ -1987,6 +2019,25 @@
      "type": "string"
     },
     "description": "HostAddresses are the addresses a domain of DNS.Hosts maps to, each an IPv4 or IPv6 address: a list of them, or one\nwritten alone, as example.com: 192.0.2.1.\n"
+   },
+   "HostsEntry": {
+    "required": [
+     "domain",
+     "addresses"
+    ],
+    "type": "object",
+    "properties": {
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "domain": {
+      "type": "string"
+     }
+    },
+    "description": "HostsEntry is a domain of a hosts file and its addresses.\n"
    },
    "IP": {
     "type": "object",
@@ -3251,6 +3302,37 @@
     },
     "description": "Summary is the totals of every enabled rule, in configuration order: a Snapshot without the hops, targets and live\nconnections of the rules.\n"
    },
+   "SystemHosts": {
+    "required": [
+     "path",
+     "entries",
+     "total"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HostsEntry"
+      },
+      "description": "Entries are its domains with their addresses, in the order of the file, the first MaxSystemHostsEntries of them.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the file cannot be read, which then maps no domain.\n"
+     },
+     "path": {
+      "type": "string",
+      "description": "Path is the path of the file.\n"
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total is the number of its domains, of which Entries may hold fewer.\n",
+      "format": "int64"
+     }
+    },
+    "description": "SystemHosts is the hosts file of the system, by which dns.system_hosts has the TUN and TPROXY entries answer the\nDNS queries they capture, as JumpWay reads it.\n"
+   },
    "TPROXY": {
     "type": "object",
     "properties": {
@@ -4034,6 +4116,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Summary"
+      }
+     }
+    }
+   },
+   "systemHosts_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/SystemHosts"
       }
      }
     }

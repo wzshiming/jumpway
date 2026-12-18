@@ -51,6 +51,11 @@ export const capture = {
 	'dnsSystemHosts.on': '开启',
 	dnsSystemHostsHelp:
 		'在上方 Hosts 之后，也按本机的 hosts 文件应答查询：/etc/hosts，Windows 上为 C:\\Windows\\System32\\drivers\\etc\\hosts。文件修改后数秒内生效。',
+	dnsSystemHostsFile: '{path}：{count} 个域名',
+	dnsSystemHostsFileUnread: '本机的 hosts 文件',
+	dnsSystemHostsReread: '重新读取',
+	dnsSystemHostsUnreadable: '无法读取该文件，因此不会用它应答：{error}',
+	dnsSystemHostsFirst: '仅显示前 {count} 个。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',

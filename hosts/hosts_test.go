@@ -414,3 +414,52 @@ func TestMiddlewareFollowsItsSource(t *testing.T) {
 		t.Errorf("A nas.lan = %+v, want 10.0.0.1 of the hosts set since", got)
 	}
 }
+
+func TestTableEntries(t *testing.T) {
+	table := New([]Entry{
+		{Domain: "b.example", Addresses: addrs("192.0.2.2")},
+		{Domain: "*.a.example", Addresses: addrs("192.0.2.3")},
+		{Domain: "A.example.", Addresses: addrs("192.0.2.1")},
+		{Domain: "b.example", Addresses: addrs("2001:db8::2")},
+		{Domain: "none.example"},
+	})
+	want := []Entry{
+		{Domain: "b.example", Addresses: addrs("192.0.2.2", "2001:db8::2")},
+		{Domain: "*.a.example", Addresses: addrs("192.0.2.3")},
+		{Domain: "a.example", Addresses: addrs("192.0.2.1")},
+	}
+	got := table.Entries()
+	if !slices.EqualFunc(got, want, func(a, b Entry) bool { return a.Domain == b.Domain && slices.Equal(a.Addresses, b.Addresses) }) {
+		t.Errorf("Entries = %v, want %v", got, want)
+	}
+	// The entries are copies: changing them leaves the table as it is.
+	got[0].Addresses[0] = netip.MustParseAddr("203.0.113.1")
+	if addrs, _ := table.Lookup("b.example"); addrs[0] != netip.MustParseAddr("192.0.2.2") {
+		t.Errorf("Lookup(b.example) = %v after its entry was changed", addrs)
+	}
+	var none *Table
+	if entries := none.Entries(); entries != nil {
+		t.Errorf("Entries of a nil table = %v", entries)
+	}
+}
+
+func TestReadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(path, []byte("10.0.0.2 nas.lan nas\n10.0.0.1 router.lan\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	table, err := ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var domains []string
+	for _, entry := range table.Entries() {
+		domains = append(domains, entry.Domain)
+	}
+	if !slices.Equal(domains, []string{"nas.lan", "nas", "router.lan"}) {
+		t.Errorf("the domains of the file = %v, want them in the order of the file", domains)
+	}
+	if _, err := ReadFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("ReadFile of a missing file = %v, want os.ErrNotExist", err)
+	}
+}

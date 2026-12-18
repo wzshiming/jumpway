@@ -11,6 +11,7 @@ import (
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/hosts"
 )
 
 func TestWebUI(t *testing.T) {
@@ -368,4 +369,22 @@ func TestCompatibility(t *testing.T) {
 		t.Fatalf("saved compatibility = %v, want none named", conf.Compatibility)
 	}
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `null`, http.StatusBadRequest)
+}
+
+// The hosts file of the system is read whether dns.system_hosts is on or not; one that cannot be read is told of in
+// the answer, which succeeds.
+func TestSystemHostsAPI(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/system-hosts", "", http.StatusOK)
+	var systemHosts struct {
+		Path    string            `json:"path"`
+		Entries []json.RawMessage `json:"entries"`
+		Total   *int              `json:"total"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &systemHosts); err != nil {
+		t.Fatal(err)
+	}
+	if systemHosts.Path != hosts.SystemPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
+		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), hosts.SystemPath())
+	}
 }

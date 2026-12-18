@@ -2,7 +2,7 @@ import { changedFields, type Changed } from './changedFields';
 import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import type { DNS, FakeIP } from './types';
+import type { DNS, FakeIP, HostsEntry, Nullable } from './types';
 
 // Where the DNS queries go, as the "Ask through" select gives it: the rule carrying the capture, this machine, or the
 // way of a proxy rule. The values of the select cannot collide with the name of a rule.
@@ -67,6 +67,12 @@ const hostsText = (hosts: DNS['hosts']): string =>
 	Object.keys(hosts ?? {})
 		.sort()
 		.map((domain) => [domain, ...list(hosts?.[domain])].join(' '))
+		.join('\n');
+
+// The entries of a hosts file as the hosts of the draft show them: a line per domain, in the order of the file.
+export const hostsEntriesText = (entries: Nullable<HostsEntry[]>): string =>
+	list(entries)
+		.map((entry) => [entry.domain, ...list(entry.addresses)].join(' '))
 		.join('\n');
 
 // isHostAddress tells an address of dns.hosts as far as its form goes: an IPv4 address, or an IPv6 one without a zone.

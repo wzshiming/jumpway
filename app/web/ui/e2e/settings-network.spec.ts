@@ -306,6 +306,12 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await expect(form.getByRole('button', { name: 'About Hosts' })).toBeVisible();
 	await form.locator('#dns-hosts').fill('192.168.1.2 nas.lan\nnas.lan fd00::2');
 	await form.locator('#dns-system-hosts').selectOption({ label: 'On' });
+	// What the system hosts file holds shows as it turns on.
+	const systemHosts = form.getByRole('region', { name: '/etc/hosts: 3 domains' });
+	await expect(systemHosts.locator('[data-system-hosts-entries]')).toHaveText(
+		'localhost 127.0.0.1 ::1\nip6-localhost ::1\nnas.lan 192.168.1.2'
+	);
+	await expect(systemHosts.getByRole('button', { name: 'Read again' })).toBeEnabled();
 	await idle.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);

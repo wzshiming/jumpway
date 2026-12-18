@@ -51,6 +51,11 @@ export const capture = {
 	'dnsSystemHosts.on': 'On',
 	dnsSystemHostsHelp:
 		"Also answers the queries by this machine's hosts file, after the hosts above: /etc/hosts, or C:\\Windows\\System32\\drivers\\etc\\hosts on Windows. Edits to the file apply within seconds.",
+	dnsSystemHostsFile: '{path}: {count} domains',
+	dnsSystemHostsFileUnread: 'The hosts file of this machine',
+	dnsSystemHostsReread: 'Read again',
+	dnsSystemHostsUnreadable: 'Cannot read the file, so it answers nothing: {error}',
+	dnsSystemHostsFirst: 'The first {count} shown.',
 	ipFamily: 'IP families',
 	'ipFamily.both': 'IPv4 and IPv6',
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',

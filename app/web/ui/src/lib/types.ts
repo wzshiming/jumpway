@@ -67,6 +67,22 @@ export interface DNS {
 	system_hosts?: boolean;
 }
 
+// The hosts file of the system, as dns.system_hosts answers by it: its domains with their addresses, in the
+// order of the file, the first of them when there are many.
+export interface SystemHosts {
+	path: string;
+	entries: Nullable<HostsEntry[]>;
+	// How many domains the file maps, of which entries may hold fewer.
+	total: number;
+	// Why the file cannot be read; it then maps no domain.
+	error?: string;
+}
+
+export interface HostsEntry {
+	domain: string;
+	addresses: Nullable<string[]>;
+}
+
 // The fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with, one per domain,
 // whose connections go through the way to the domain itself.
 export interface FakeIP {

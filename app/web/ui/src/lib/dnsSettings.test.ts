@@ -3,6 +3,7 @@ import {
 	dnsChanged,
 	dnsDraftFrom,
 	dnsSnapshot,
+	hostsEntriesText,
 	isDNSServer,
 	isFakeFilterDomain,
 	isFakeRange,
@@ -327,6 +328,18 @@ describe('hosts', () => {
 		]) {
 			expect(readHosts(line), line).toBeNull();
 		}
+	});
+
+	test('the entries of the system hosts file show a line per domain in the order of the file', () => {
+		expect(
+			hostsEntriesText([
+				{ domain: 'nas.lan', addresses: ['192.168.1.2', 'fd00::2'] },
+				{ domain: 'a.lan', addresses: ['10.0.0.1'] },
+				{ domain: 'none.lan', addresses: null }
+			])
+		).toBe('nas.lan 192.168.1.2 fd00::2\na.lan 10.0.0.1\nnone.lan');
+		expect(hostsEntriesText(null)).toBe('');
+		expect(hostsEntriesText([])).toBe('');
 	});
 
 	test('an address is IPv4 or IPv6 without a zone', () => {

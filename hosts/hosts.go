@@ -57,6 +57,8 @@ type Table struct {
 	exact map[string][]netip.Addr
 	wild  []wildEntry
 	names map[netip.Addr]string
+	// order are the domains and the patterns in the order they first came in, for Entries.
+	order []string
 }
 
 // wildEntry is a pattern of a Table and its addresses.
@@ -81,6 +83,11 @@ func New(entries []Entry) *Table {
 		domain := Normalize(entry.Domain)
 		if domain == "" || len(entry.Addresses) == 0 {
 			continue
+		}
+		if _, ok := t.exact[domain]; !ok {
+			if _, ok := wild[domain]; !ok {
+				t.order = append(t.order, domain)
+			}
 		}
 		if strings.Contains(domain, "*") {
 			index, ok := wild[domain]
@@ -142,6 +149,27 @@ func (t *Table) Name(addr netip.Addr) (string, bool) {
 	}
 	name, ok := t.names[addr.Unmap()]
 	return name, ok
+}
+
+// Entries are the domains and the patterns of t with their addresses, in the order they first came in.
+func (t *Table) Entries() []Entry {
+	if t == nil {
+		return nil
+	}
+	entries := make([]Entry, 0, len(t.order))
+	for _, domain := range t.order {
+		addrs, ok := t.exact[domain]
+		if !ok {
+			for _, w := range t.wild {
+				if w.pattern == domain {
+					addrs = w.addrs
+					break
+				}
+			}
+		}
+		entries = append(entries, Entry{Domain: domain, Addresses: slices.Clone(addrs)})
+	}
+	return entries
 }
 
 // Len is the number of the domains and the patterns of t.

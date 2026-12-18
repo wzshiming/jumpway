@@ -135,7 +135,7 @@ func (f *File) refresh(now time.Time) (changed bool, err error) {
 	}
 	var table *Table
 	if err == nil {
-		table, err = readTable(f.path)
+		table, err = ReadFile(f.path)
 	}
 	if err != nil {
 		f.table, f.read = nil, false
@@ -148,8 +148,8 @@ func (f *File) refresh(now time.Time) (changed bool, err error) {
 	return false, nil
 }
 
-// readTable reads the hosts file at path.
-func readTable(path string) (*Table, error) {
+// ReadFile reads the hosts file at path, see Parse.
+func ReadFile(path string) (*Table, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
