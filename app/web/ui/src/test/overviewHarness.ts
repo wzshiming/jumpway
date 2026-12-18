@@ -59,20 +59,10 @@ export function stubOverviewApi(state: () => ApiState) {
 				if (url === '/apis/stats') return json(snapshot);
 				if (url === '/apis/stats/summary') return json(summaryOf(snapshot));
 				if (url === '/apis/configs/rules') return json(rules);
-				// The modes and the language change as JumpWay changes them, for the next status.
+				// The modes change as JumpWay changes them, for the next status.
 				const mode = /^\/apis\/configs\/modes\/([^/]+)$/.exec(url);
 				if (mode && method === 'PUT') {
 					selectMode(runtime, mode[1] as ModeName, (body as { rule: string }).rule);
-					return answer();
-				}
-				if (url === '/apis/configs/language' && method === 'PUT') {
-					const setting = (body as { language: string }).language;
-					if (runtime.language)
-						runtime.language = {
-							...runtime.language,
-							setting: setting || undefined,
-							current: setting || runtime.language.system
-						};
 					return answer();
 				}
 				const match = /^\/apis\/configs\/rules\/([^/]+)$/.exec(url);

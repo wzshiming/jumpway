@@ -9,6 +9,7 @@ import IconServer from '~icons/lucide/server';
 import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
+import IconLanguages from '~icons/lucide/languages';
 import IconMapPin from '~icons/lucide/map-pin';
 import IconNetwork from '~icons/lucide/network';
 import IconPuzzle from '~icons/lucide/puzzle';
@@ -44,6 +45,7 @@ export type NavGroup = null | 'observe' | 'configure';
 
 const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	'web-ui': IconAppWindow,
+	language: IconLanguages,
 	ip: IconNetwork,
 	'no-proxy': IconRouteOff,
 	udp: IconRadio,

@@ -17,6 +17,7 @@
 		settingsDirty
 	} from '../lib/settingsSections.svelte';
 	import { list } from '../lib/list';
+	import { status } from '../lib/status.svelte';
 	import type {
 		Address,
 		Defaults,
@@ -37,6 +38,7 @@
 	import DNSSection from './settings/DNSSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
+	import LanguageSection from './settings/LanguageSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
 	import { shownSection, showSection } from './settings/save';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
@@ -44,10 +46,11 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Ten resources, ten sections, each a form of its own with an address of its own: saving
-	// one never touches another's draft or dirty state. Every section stays mounted while the page
-	// is open, so moving between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms
-	// show the defaults in unset fields and save only what differs.
+	// Eleven sections, each a form of its own with an address of its own: saving one never touches
+	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
+	// between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms show the defaults in
+	// unset fields and save only what differs. The language is the status's, as the tray changes
+	// it too: a change of it, from here or from the tray, starts its form again.
 
 	interface Stored {
 		web: Address;
@@ -126,6 +129,7 @@
 	const stored = $derived(loader.value);
 
 	const section = $derived(shownSection());
+	const sharedLanguage = $derived(status.data?.language ?? null);
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
 	const help = $derived(sectionHelp(section, stored?.sources.cache_dir));
@@ -169,6 +173,13 @@
 		<ErrorBanner error={loader.error} onretry={loader.load} />
 	{:else if stored}
 		<WebUISection stored={stored.web} shown={section === 'web-ui'} bind:dirty={dirtyBy['web-ui']} />
+		{#key [sharedLanguage?.setting, sharedLanguage?.system].join()}
+			<LanguageSection
+				stored={sharedLanguage}
+				shown={section === 'language'}
+				bind:dirty={dirtyBy.language}
+			/>
+		{/key}
 		<IPSection
 			stored={stored.ip}
 			defaults={stored.defaults.ip}

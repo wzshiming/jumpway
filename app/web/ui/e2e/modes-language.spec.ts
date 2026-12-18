@@ -29,57 +29,32 @@ test('the overview switches the proxy modes as the tray does, and the sidebar li
 	await expect(sidebar).toHaveText(/TUN\s*office \(utun5\)\s*TPROXY\s*Off/);
 });
 
-test('the page follows the language of the tray, and its switch changes the tray’s', async ({
+test('the page follows the language the tray chooses, and the Language settings change the tray’s', async ({
 	page,
 	api
 }) => {
 	api.status.language = { current: 'zh', setting: 'zh', system: 'en' };
-	await page.goto('/');
-	await expect(heading(page)).toHaveText('规则');
-	await expect(page.getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true');
+	await page.goto('/#/settings/language');
+	await expect(heading(page)).toHaveText('语言');
+	const choices = page.getByRole('radiogroup', { name: '语言' });
+	await expect(choices.getByRole('radio', { name: '中文' })).toBeChecked();
+	await expect(page.locator('[data-language-option="system"]')).toContainText('系统语言为 English');
 
-	await page.getByRole('button', { name: '跟随系统（English）' }).click();
-	await expect(heading(page)).toHaveText('Rules');
+	await choices.getByRole('radio', { name: '跟随系统' }).check();
+	await page.getByRole('button', { name: '保存并应用' }).click();
+	await expect(heading(page)).toHaveText('Language');
 	expect(api.writes).toEqual([
 		{ method: 'PUT', path: '/apis/configs/language', body: { language: '' } }
 	]);
-	await expect(page.getByRole('button', { name: 'Follow system (English)' })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	await expect(
+		page.getByRole('radiogroup', { name: 'Language' }).getByRole('radio', { name: 'Follow system' })
+	).toBeChecked();
 
-	// The tray chooses Chinese: the page follows once it looks again.
+	// The tray chooses Chinese: the page, and the form, follow once the page looks again.
 	api.status.language = { current: 'zh', setting: 'zh', system: 'en' };
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	await expect(heading(page)).toHaveText('规则');
+	await expect(heading(page)).toHaveText('语言');
+	await expect(choices.getByRole('radio', { name: '中文' })).toBeChecked();
 	await page.reload();
-	await expect(heading(page)).toHaveText('规则');
-});
-
-test('the language switch, with its system choice, fits beside the theme switch in the sidebar', async ({
-	page,
-	api
-}) => {
-	for (const current of ['en', 'zh'] as const) {
-		api.status.language = { current, setting: current, system: 'zh' };
-		await page.goto('/');
-		const groups = page.locator('aside [role="group"]');
-		await expect(groups.first().getByRole('button')).toHaveCount(3);
-		const boxes = await groups.evaluateAll((elements) =>
-			elements.map((group) => {
-				const box = group.getBoundingClientRect();
-				const column = group.closest('aside')!.getBoundingClientRect();
-				const buttons = [...group.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
-				return {
-					top: Math.round(box.top),
-					inside: box.left >= column.left && box.right <= column.right,
-					oneLine: buttons.every((b) => b.height <= 32)
-				};
-			})
-		);
-		expect(boxes).toEqual([
-			{ top: boxes[0].top, inside: true, oneLine: true },
-			{ top: expect.closeTo(boxes[0].top, -1), inside: true, oneLine: true }
-		]);
-	}
+	await expect(heading(page)).toHaveText('语言');
 });

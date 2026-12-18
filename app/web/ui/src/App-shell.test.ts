@@ -90,6 +90,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/targets',
 		'#/processes',
 		'#/settings/web-ui',
+		'#/settings/language',
 		'#/settings/ip',
 		'#/settings/no-proxy',
 		'#/settings/udp',
@@ -110,6 +111,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'Destinations',
 		'Processes',
 		'Web UI',
+		'Language',
 		'IP',
 		'No proxy',
 		'UDP',
@@ -123,7 +125,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(10);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(11);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -260,7 +262,7 @@ test('settings does not poll stats; a retired address such as #/web-ui is an unk
 	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 });
 
-test('?lang=zh renders Chinese and the language switch persists the choice', async () => {
+test('?lang=zh renders Chinese; the language is chosen under Settings, not in the sidebar', async () => {
 	history.replaceState(null, '', '/?lang=zh#/');
 	render();
 	expect(document.documentElement.lang).toBe('zh-CN');
@@ -273,6 +275,7 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'\u8bbf\u95ee\u76ee\u6807',
 		'\u672c\u673a\u8fdb\u7a0b',
 		'Web UI',
+		'\u8bed\u8a00',
 		'IP',
 		'\u4e0d\u8d70\u4ee3\u7406',
 		'UDP',
@@ -284,14 +287,13 @@ test('?lang=zh renders Chinese and the language switch persists the choice', asy
 		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);
-	const english = target.querySelector<HTMLButtonElement>('[aria-label="English"]')!;
-	expect(english.getAttribute('aria-pressed')).toBe('false');
-	click(english);
-	flushSync();
-	expect(english.getAttribute('aria-pressed')).toBe('true');
-	expect(target.querySelector('h1')?.textContent).toBe('Rules');
-	expect(localStorage.getItem('jumpway.lang')).toBe('en');
-	expect(location.search).toBe('?lang=en');
+	expect(target.querySelector('aside [aria-label="English"]')).toBeNull();
+	expect(target.querySelector('aside [aria-label="\u4e2d\u6587"]')).toBeNull();
+	expect(
+		Array.from(target.querySelectorAll('aside [role="group"]')).map((group) =>
+			group.getAttribute('aria-label')
+		)
+	).toEqual(['\u4e3b\u9898']);
 });
 
 test('the theme switch stamps data-theme and persists', () => {

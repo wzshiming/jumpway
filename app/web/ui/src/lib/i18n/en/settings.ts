@@ -2,6 +2,7 @@
 export const settings = {
 	webUI: 'Web UI address',
 	'settingsSection.webUI': 'Web UI',
+	'settingsSection.language': 'Language',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': 'No proxy',
 	'settingsSection.udp': 'UDP',
@@ -10,6 +11,10 @@ export const settings = {
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP location',
 	'settingsSection.authorization': 'Authorization',
+	languageIntro:
+		'The language of the tray menu and of this web UI, kept in the config file. Following the system uses the language of the system JumpWay runs on.',
+	languageFollowSystem: 'Follow system',
+	languageSystemIs: 'The system uses {language}',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

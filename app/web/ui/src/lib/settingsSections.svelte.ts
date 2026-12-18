@@ -4,6 +4,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from './routes';
 // The names of the settings sections in the sidebar and the page title.
 export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	'web-ui': 'settingsSection.webUI',
+	language: 'settingsSection.language',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
 	udp: 'settingsSection.udp',
@@ -21,6 +22,8 @@ export function sectionHelp(section: SettingsSection, cacheDir = ''): string | n
 	switch (section) {
 		case 'web-ui':
 			return null;
+		case 'language':
+			return t('languageIntro');
 		case 'ip':
 			return t('ipIntro');
 		case 'no-proxy':

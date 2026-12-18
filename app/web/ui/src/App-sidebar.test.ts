@@ -8,6 +8,7 @@ import {
 	summaryOf
 } from '../e2e/fixtures/api';
 import App from './App.svelte';
+import { i18n } from './lib/i18n.svelte';
 import { stats, statsSummary } from './lib/stats.svelte';
 import { status } from './lib/status.svelte';
 import { toasts } from './lib/toast.svelte';
@@ -139,6 +140,7 @@ const NAV_LABELS = [
 	'Destinations',
 	'Processes',
 	'Web UI',
+	'Language',
 	'IP',
 	'No proxy',
 	'UDP',
@@ -190,7 +192,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	expect(details.textContent).toContain('127.0.0.1:1088');
 	expect(details.textContent).toContain('invalid proxy URL "socks5://xxxxx@host:bad"');
 	expect(target.innerHTML).not.toContain(SECRET);
-	// Language and theme live behind one Preferences button; the resources stay icon links.
+	// The theme lives behind a Preferences button; the resources stay icon links.
 	const preferences = target.querySelector<HTMLButtonElement>(
 		'aside button[aria-label="Preferences"]'
 	)!;
@@ -199,8 +201,10 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	expect(preferences.getAttribute('aria-controls')).toBe(menu.id);
 	expect(preferences.getAttribute('aria-expanded')).toBe('false');
 	expect(
-		menu.querySelector('[role="group"][aria-label="Language"] [aria-label="中文"]')
-	).not.toBeNull();
+		Array.from(menu.querySelectorAll('[role="group"]')).map((group) =>
+			group.getAttribute('aria-label')
+		)
+	).toEqual(['Theme']);
 	expect(
 		menu.querySelector('[role="group"][aria-label="Theme"] [aria-label="Dark"]')
 	).not.toBeNull();
@@ -212,7 +216,8 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	click(menu.querySelector('[aria-label="Dark"]')!);
 	flushSync();
 	expect(document.documentElement.dataset.theme).toBe('dark');
-	click(menu.querySelector('[aria-label="中文"]')!);
+	// In another language the rail names its entries in it.
+	i18n.setLanguage('zh');
 	flushSync();
 	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual([
 		'\u89c4\u5219',
@@ -222,6 +227,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'\u8bbf\u95ee\u76ee\u6807',
 		'\u672c\u673a\u8fdb\u7a0b',
 		'Web UI',
+		'\u8bed\u8a00',
 		'IP',
 		'\u4e0d\u8d70\u4ee3\u7406',
 		'UDP',
@@ -235,7 +241,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	]);
 	expect(toggle.getAttribute('aria-label')).toBe('\u5c55\u5f00\u4fa7\u8fb9\u680f');
 	expect(runtime.getAttribute('aria-label')).toBe('\u8fd0\u884c\u72b6\u6001: \u8fd0\u884c\u4e2d');
-	click(menu.querySelector('[aria-label="English"]')!);
+	i18n.setLanguage('en');
 	flushSync();
 	expect(toggle.getAttribute('aria-label')).toBe('Expand sidebar');
 
@@ -305,7 +311,7 @@ test('a denied storage neither blocks collapsing nor breaks the start-up read; t
 	expect(Array.from(drawer.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual(
 		NAV_LABELS
 	);
-	expect(drawer.querySelector('[aria-label="English"]')).not.toBeNull();
+	expect(drawer.querySelector('[aria-label="English"]')).toBeNull();
 	expect(drawer.querySelector('[aria-label="Dark"]')).not.toBeNull();
 	expect(drawer.querySelector('[aria-label="Preferences"]')).toBeNull();
 	expect(drawer.querySelector('[aria-controls="sidebar"]')).toBeNull();

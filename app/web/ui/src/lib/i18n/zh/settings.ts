@@ -3,6 +3,7 @@ import type { settings as en } from '../en/settings';
 export const settings = {
 	webUI: '网页界面地址',
 	'settingsSection.webUI': 'Web UI',
+	'settingsSection.language': '语言',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': '不走代理',
 	'settingsSection.udp': 'UDP',
@@ -11,6 +12,9 @@ export const settings = {
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
 	'settingsSection.authorization': '管理员授权',
+	languageIntro: '托盘菜单和本 Web UI 使用的语言，保存在配置文件中。跟随系统时使用 JumpWay 所在系统的语言。',
+	languageFollowSystem: '跟随系统',
+	languageSystemIs: '系统语言为 {language}',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',

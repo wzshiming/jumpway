@@ -45,7 +45,8 @@ test('sidebar links use current routes and unknown addresses return home', async
 });
 
 test('desktop sidebar becomes a persistent icon rail with working preferences', async ({
-	page
+	page,
+	api
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/');
@@ -60,7 +61,7 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
 	expect((await main.boundingBox())!.width).toBe(initialMainWidth + 160);
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.sidebarCollapsed'))).toBe('true');
-	await expect(nav(page).getByRole('link')).toHaveCount(17);
+	await expect(nav(page).getByRole('link')).toHaveCount(18);
 	const connections = nav(page).getByRole('link', { name: 'Connections', exact: true });
 	await connections.focus();
 	await expect(page.locator('#tooltip')).toHaveText('Connections');
@@ -92,7 +93,9 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await popup.getByRole('button', { name: 'Dark', exact: true }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-	await popup.getByRole('button', { name: '中文', exact: true }).click();
+	// The language is JumpWay's: chosen in the tray, it reaches the page with the next status.
+	api.status.language = { current: 'zh', setting: 'zh', system: 'en' };
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	await expect(heading(page)).toHaveText('活动连接');
 	await page.keyboard.press('Escape');
 	await expect(popup).not.toBeVisible();
@@ -266,6 +269,16 @@ test.describe('mobile', () => {
 		expect(await drawer.evaluate((element) => element.matches(':modal'))).toBe(true);
 
 		const github = drawer.getByRole('link', { name: 'GitHub' });
+		// The drawer scrolls on this phone, and a scroll closes a tip: bring its foot into view, and
+		// the scroll event past, before the focus.
+		await drawer.locator('> div').evaluate(
+			(panel) =>
+				new Promise<void>((resolve) => {
+					if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight) return resolve();
+					panel.addEventListener('scroll', () => resolve(), { once: true });
+					panel.scrollTop = panel.scrollHeight;
+				})
+		);
 		await github.focus();
 		await expect(tip).toHaveText('GitHub');
 		// The tip repeats the link's name, so it does not describe the link as well.

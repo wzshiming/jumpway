@@ -32,6 +32,7 @@ import type {
 	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
+	StatusLanguage,
 	TPROXY,
 	TUN,
 	UDP
@@ -64,6 +65,8 @@ export interface SettingsState {
 	raw: RawConfig;
 	statusAddress: string;
 	statusRunning: boolean;
+	// The language the status tells, which PUT /language changes; undefined as from an older JumpWay.
+	language: StatusLanguage | undefined;
 	// What GET /raw answers after a PUT; null echoes the written text.
 	rawAfterSave: string | null;
 	// `${method} ${url}` → 400 text. A "saved, but " text still applies the write first.
@@ -108,8 +111,20 @@ export function respond(method: string, url: string, body: unknown): Response {
 			return json({
 				...statusFixture,
 				address: settings.statusAddress,
-				running: settings.statusRunning
+				running: settings.statusRunning,
+				language: settings.language
 			});
+		case '/apis/configs/language': {
+			if (injected !== undefined) return text(400, injected);
+			const setting = (body as { language: string }).language;
+			if (settings.language)
+				settings.language = {
+					...settings.language,
+					setting: setting || undefined,
+					current: setting || settings.language.system
+				};
+			return json(null);
+		}
 		case '/apis/stats':
 			return json(snapshotFixture);
 		case '/apis/stats/summary':
@@ -271,6 +286,7 @@ export function stubApi() {
 	settings.raw = structuredClone(rawFixture);
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
+	settings.language = undefined;
 	settings.rawAfterSave = null;
 	settings.fail = new Map();
 	settings.down = new Set();
@@ -336,6 +352,7 @@ export const dnsForm = () => form('dns');
 export const tunForm = () => form('tun');
 export const tproxyForm = () => form('tproxy');
 export const compatibilityForm = () => form('compatibility');
+export const languageForm = () => form('language');
 export const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 export const badge = (root: ParentNode) =>
