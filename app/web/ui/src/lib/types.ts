@@ -59,6 +59,17 @@ export interface DNS {
 	idle?: number;
 	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
 	server?: string;
+	fake_ip?: FakeIP;
+}
+
+// The fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with, one per domain,
+// whose connections go through the way to the domain itself.
+export interface FakeIP {
+	enabled?: boolean;
+	// The networks of the fake addresses, at most one per family; absent means the defaults.
+	ranges?: Nullable<string[]>;
+	// The domains answered by the servers, as the domains of the rules write them; absent means the defaults.
+	filter?: Nullable<string[]>;
 }
 
 // The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are

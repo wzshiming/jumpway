@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/rule"
@@ -62,6 +63,28 @@ type Options struct {
 	WrapConn func(net.Conn) net.Conn
 	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53.
 	DNSReply func(reply []byte)
+	// FakeIP, with a Pool, answers the DNS queries with fake addresses and serves the flows to them, see FakeIP.
+	FakeIP FakeIP
+}
+
+// FakeIP configures the fake addresses of the DNS replies, see package fakeip. The dns.Handler answers the A and AAAA
+// queries with addresses of Pool, see fakeip.Pool.Middleware, after the filters of NoIPv4 and NoIPv6. The flows to
+// them, which the capture is to hand to Handler whatever its rules, are decided by Rules by their domain: those of a
+// capture rule go through Dialer and ListenConfig to the domain, see fakeip.DomainDialer and fakeip.PacketListener,
+// those the rules let through out of the capture through Direct and DirectListenConfig to a real address of the
+// domain, see fakeip.RealDialer, and those of a reject rule, or to an address no domain holds, are refused. A datagram of any UDP session to a fake address goes to a real address of its domain.
+type FakeIP struct {
+	Pool *fakeip.Pool
+	// Rules returns the rules the flows to fake addresses are decided by, see fakeip.Rules; nil, or a nil
+	// *rule.Matcher, captures them all.
+	Rules func() *rule.Matcher
+	// Direct and DirectListenConfig relay the flows the Rules let through out of the capture; without both those
+	// flows are refused.
+	Direct             netflow.Dialer
+	DirectListenConfig netflow.PacketListener
+	// SniffTimeout is how long a flow waits for its client to tell its protocol, when a rule matches by one; 0 means
+	// 300ms.
+	SniffTimeout time.Duration
 }
 
 // DNS configures the flows to port 53, over UDP and TCP, whose queries are answered; the zero value asks the server

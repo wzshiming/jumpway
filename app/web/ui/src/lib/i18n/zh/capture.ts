@@ -31,6 +31,17 @@ export const capture = {
 	dnsViaDirect: '直连（由本机发出）',
 	dnsIdle: 'DNS 超时（秒）',
 	dnsIdleHelp: '查询等待应答、DNS 会话等待查询的秒数，超时即结束。',
+	dnsFakeIP: 'Fake IP',
+	'dnsFakeIP.off': '关闭（真实地址）',
+	'dnsFakeIP.on': '开启',
+	dnsFakeIPHelp:
+		'对 TUN 或 TPROXY 捕获的 A 和 AAAA 查询，立即以假地址段中的地址应答（每个域名一个），而不询问服务器。连接该地址时，经由链路直接连到域名本身，由远端解析；规则按该域名判定，只写 IP 或 CIDR 的规则不会匹配这些连接。规则放行的连接由本机直连 DNS 服务器给出的地址。下方列表中的域名、单标签名称、no_proxy 中的域名和代理主机得到真实地址。只有被捕获的查询才得到假地址：TUN 只捕获发往其路由的服务器（如公共 DNS）的查询，不捕获发往规则放行的局域网服务器的查询。',
+	dnsFakeRanges: '假地址段',
+	dnsFakeRangesHelp:
+		'假地址取自的网段，每行一个，每个 IP 协议族最多一个：IPv4 须为 /30 或更大，IPv6 须为 /126 或更大，且不能与 TUN 地址的子网重叠。地址用完后，最久未用的地址会分配给下一个域名。默认：198.19.0.0/16 和 fd00:6a77:7761:1::/64。',
+	dnsFakeFilter: '使用真实地址的域名',
+	dnsFakeFilterHelp:
+		'以真实地址应答的域名，每行一个，写法同规则：example.com 仅匹配该域名，*.example.com 匹配其下的域名。默认：*.lan、*.local、*.home.arpa 等局域网后缀，联网检测、NTP 和 *.ts.net。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',

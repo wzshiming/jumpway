@@ -97,6 +97,10 @@ export const rules = {
 	dnsServersInvalid:
 		'Enter each server on its own line as IP[:port], udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',
 	dnsServersRepeated: 'List each server once.',
+	dnsFakeRangesInvalid:
+		'Enter each range on its own line as an IP and its prefix length, such as 198.19.0.0/16.',
+	dnsFakeRangesFamily: 'Enter at most one range per IP family.',
+	dnsFakeFilterInvalid: 'Enter each domain on its own line, such as example.com or *.example.com.',
 	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
 	tproxySetsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',
 	ruleNotFound: 'Rule "{name}" was not found.',

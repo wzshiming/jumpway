@@ -162,14 +162,22 @@ type captureHooks struct {
 
 // serveCapture serves the capture entry of kind for run with serve, which runs it on the flow options until ctx ends,
 // calling hooks as it comes up. The DNS servers the rules of the plan let through are queried from this machine with
-// directDialer. The error explains an earlier stop, see captureError.
+// directDialer, which also relays the flows to fake addresses the rules let through. The error explains an earlier
+// stop, see captureError.
 func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run captureRun, directDialer netflow.Dialer, serve func(tunproxy.Options, captureHooks) error) error {
 	up := false
 	direct := newLiveDNSDirect(kind.rules(run.policy.plan))
+	rules, sets := kind.rules(run.policy.plan)
+	fake, err := e.openFakeIP(run.policy, rules, sets)
+	if err != nil {
+		return captureError(kind, false, err)
+	}
+	defer e.closeFakeIP(fake)
 	opts, err := e.flowOptions(ctx, run.rule, run.dialer, run.listen, run.policy, direct.match, directDialer)
 	if err != nil {
 		return captureError(kind, false, err)
 	}
+	opts.FakeIP = fake.options(directDialer, run.policy.directUDP())
 	err = serve(opts, captureHooks{
 		started: func(update func(context.Context, capturePlan) error) {
 			run.live.up(func(ctx context.Context, plan capturePlan) error {
@@ -177,6 +185,7 @@ func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 					return err
 				}
 				direct.set(kind.rules(plan))
+				fake.set(kind.rules(plan))
 				log.Info(kind.name+" updated", "rule", run.rule.Name)
 				return nil
 			})

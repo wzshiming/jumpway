@@ -13,25 +13,26 @@ import (
 	"github.com/wzshiming/tun"
 )
 
-// ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list and the plugins of the last
-// reload, as tun.Explain does.
+// ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list, the plugins and the fake
+// addresses of the last reload, as tun.Explain does.
 func (e *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
-	noProxy, plugins := e.lastCapture()
-	return explainTUN(noProxy, settings.WithPlugins(plugins))
+	noProxy, plugins, fakeRanges := e.lastCapture()
+	return explainTUN(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
 }
 
-// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list and the plugins
-// of the last reload, as tproxy.Explain does.
+// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list, the plugins
+// and the fake addresses of the last reload, as tproxy.Explain does.
 func (e *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
-	noProxy, plugins := e.lastCapture()
-	return explainTPROXY(noProxy, settings.WithPlugins(plugins))
+	noProxy, plugins, fakeRanges := e.lastCapture()
+	return explainTPROXY(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
 }
 
-// lastCapture is the no_proxy list and the plugins the last reload applied; a list of files or URLs is read again only on reload.
-func (e *Engine) lastCapture() ([]string, []plugin.Plugin) {
+// lastCapture is the no_proxy list, the plugins and the ranges of the fake addresses the last reload applied; a list
+// of files or URLs is read again only on reload.
+func (e *Engine) lastCapture() ([]string, []plugin.Plugin, []netip.Prefix) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.noProxy, e.plugins
+	return e.noProxy, e.plugins, e.fakeRanges
 }
 
 func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {

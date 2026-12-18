@@ -53,7 +53,7 @@
 	});
 
 	// Reset puts a field's default back and clears the errors of the form.
-	const reset = (key: 'servers' | 'via' | 'idle') =>
+	const reset = (key: 'servers' | 'via' | 'idle' | 'fakeIP' | 'fakeRanges' | 'fakeFilter') =>
 		form.reset(key, dnsDraftFrom(null, defaults)[key]);
 </script>
 
@@ -134,5 +134,71 @@
 				/>
 			{/snippet}
 		</Field>
+		<Field
+			id="dns-fake-ip"
+			changed={mods.fakeIP}
+			onreset={() => reset('fakeIP')}
+			label={t('dnsFakeIP')}
+			help={t('dnsFakeIPHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<select
+					id="dns-fake-ip"
+					class="input"
+					bind:value={form.draft.fakeIP}
+					aria-describedby={describedBy}
+				>
+					<option value="">{t('dnsFakeIP.off')}</option>
+					<option value="on">{t('dnsFakeIP.on')}</option>
+				</select>
+			{/snippet}
+		</Field>
 	</div>
+	<!-- The ranges and the filter are kept while fake IP is off, for it to be turned on again as it was. -->
+	{#if form.draft.fakeIP === 'on' || mods.fakeRanges || mods.fakeFilter}
+		<div class="mt-4 grid items-start gap-4 sm:grid-cols-2">
+			<Field
+				id="dns-fake-ranges"
+				changed={mods.fakeRanges}
+				onreset={() => reset('fakeRanges')}
+				label={t('dnsFakeRanges')}
+				help={t('dnsFakeRangesHelp')}
+				error={form.errors.dnsFakeRanges ? t(form.errors.dnsFakeRanges) : null}
+			>
+				{#snippet children({ describedBy, invalid })}
+					<textarea
+						id="dns-fake-ranges"
+						class="textarea font-mono text-[13px]"
+						rows="2"
+						bind:value={form.draft.fakeRanges}
+						oninput={() => (form.errors.dnsFakeRanges = undefined)}
+						aria-invalid={invalid || undefined}
+						aria-describedby={describedBy}
+						autocapitalize="off"
+						spellcheck="false"></textarea>
+				{/snippet}
+			</Field>
+			<Field
+				id="dns-fake-filter"
+				changed={mods.fakeFilter}
+				onreset={() => reset('fakeFilter')}
+				label={t('dnsFakeFilter')}
+				help={t('dnsFakeFilterHelp')}
+				error={form.errors.dnsFakeFilter ? t(form.errors.dnsFakeFilter) : null}
+			>
+				{#snippet children({ describedBy, invalid })}
+					<textarea
+						id="dns-fake-filter"
+						class="textarea font-mono text-[13px]"
+						rows="4"
+						bind:value={form.draft.fakeFilter}
+						oninput={() => (form.errors.dnsFakeFilter = undefined)}
+						aria-invalid={invalid || undefined}
+						aria-describedby={describedBy}
+						autocapitalize="off"
+						spellcheck="false"></textarea>
+				{/snippet}
+			</Field>
+		</div>
+	{/if}
 </SettingsForm>
