@@ -15,9 +15,9 @@ func (e *Engine) Status() api.Status {
 	e.mu.Unlock()
 	status := snapshot.status(listening)
 	status.Modes = snapshot.modes(!e.noSystemProxy)
-	status.KillSwitch = api.KillSwitch{Supported: tproxySupported, Enabled: snapshot.KillSwitch, Blocking: snapshot.KillSwitchBlocking}
-	if snapshot.KillSwitchErr != nil {
-		status.KillSwitch.Error = snapshot.KillSwitchErr.Error()
+	status.Fuse = api.Fuse{Supported: tproxySupported, Blocking: snapshot.FuseBlocking}
+	if snapshot.FuseErr != nil {
+		status.Fuse.Error = snapshot.FuseErr.Error()
 	}
 	return status
 }
@@ -34,11 +34,11 @@ func (e *Engine) snapshot() Snapshot {
 	snapshot := Snapshot{
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
-		Language: e.language, KillSwitch: e.killSwitchOn,
+		Language: e.language, TUNFuse: e.tunFuse, TPROXYFuse: e.tproxyFuse,
 		Rules: make([]Rule, 0, len(e.rules)),
 	}
-	kill := e.killSwitch().state()
-	snapshot.KillSwitchBlocking, snapshot.KillSwitchErr = kill.Blocking, kill.Err
+	fuse := e.fuse().state()
+	snapshot.FuseBlocking, snapshot.FuseErr = fuse.Blocking, fuse.Err
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)
 	}
@@ -81,8 +81,8 @@ func (s Snapshot) status(listening bool) api.Status {
 func (s Snapshot) modes(systemProxy bool) api.Modes {
 	modes := api.Modes{
 		SystemProxy: api.Mode{Supported: systemProxy, Rule: s.SystemProxyRule, Rules: []string{}},
-		TUN:         api.Mode{Supported: tunSupported, Rule: s.TUNRule, Rules: []string{}},
-		TPROXY:      api.Mode{Supported: tproxySupported, Rule: s.TPROXYRule, Rules: []string{}},
+		TUN:         api.Mode{Supported: tunSupported, Rule: s.TUNRule, Rules: []string{}, Fuse: s.TUNFuse},
+		TPROXY:      api.Mode{Supported: tproxySupported, Rule: s.TPROXYRule, Rules: []string{}, Fuse: s.TPROXYFuse},
 	}
 	for _, rule := range s.Rules {
 		if rule.LocalProxy() {

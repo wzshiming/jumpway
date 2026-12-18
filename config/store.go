@@ -159,12 +159,6 @@ func (s *Store) SaveLanguage(code string) error {
 	return s.saveKey("language", code, code == "", func(conf *Config) { conf.Language = code })
 }
 
-// SaveKillSwitch writes on as the config's kill switch, removing it when off, and keeps the rest of the file,
-// comments included, as it is. The config must still load and validate.
-func (s *Store) SaveKillSwitch(on bool) error {
-	return s.saveKey("kill_switch", on, !on, func(conf *Config) { conf.KillSwitch = on })
-}
-
 // saveKey writes value as the top-level key of the config, removing the key when empty is true, and keeps the rest of
 // the file, comments included, as it is; set sets the same on a Config, for a file that is not a mapping. The config
 // must still load and validate.

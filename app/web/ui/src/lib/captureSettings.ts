@@ -19,6 +19,8 @@ export interface TUNDraft {
 	strictRoutes: '' | 'on';
 	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
+	// 'on' blocks what the TUN would capture while it is on but not up.
+	fuse: '' | 'on';
 }
 
 export interface TPROXYDraft {
@@ -27,6 +29,8 @@ export interface TPROXYDraft {
 	rules: string;
 	// One set per line: its name, =, then its IPs and CIDRs separated by commas or spaces.
 	sets: string;
+	// 'on' blocks what TPROXY would capture while it is on but not up.
+	fuse: '' | 'on';
 }
 
 export interface TUNErrors {
@@ -61,7 +65,8 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
 	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
-	stack: tun?.stack ?? defaults.stack ?? 'gvisor'
+	stack: tun?.stack ?? defaults.stack ?? 'gvisor',
+	fuse: (tun?.fuse ?? defaults.fuse) ? 'on' : ''
 });
 
 export const tproxyDraftFrom = (
@@ -70,7 +75,8 @@ export const tproxyDraftFrom = (
 ): TPROXYDraft => ({
 	backend: tproxy?.backend ?? defaults.backend ?? '',
 	rules: lines(stored(tproxy?.rules, defaults.rules)),
-	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets)
+	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets),
+	fuse: (tproxy?.fuse ?? defaults.fuse) ? 'on' : ''
 });
 
 // '' is 0, the default; anything else must be a whole number from 1280 to 65535.
@@ -115,7 +121,8 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
 		strictRoutes: draft.strictRoutes === 'on',
-		stack: draft.stack
+		stack: draft.stack,
+		fuse: draft.fuse === 'on'
 	};
 };
 
@@ -124,7 +131,8 @@ const tproxyNormal = (draft: TPROXYDraft, defaults: TPROXY) => {
 	return {
 		backend: draft.backend || text(defaults.backend),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
-		sets: sets ? sortedSets(sets) : readLines(draft.sets)
+		sets: sets ? sortedSets(sets) : readLines(draft.sets),
+		fuse: draft.fuse === 'on'
 	};
 };
 
@@ -159,6 +167,7 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (Object.keys(sets).length) tun.sets = sets;
 	if (normal.strictRoutes) tun.strict_routes = true;
 	if (changed.stack) tun.stack = draft.stack;
+	if (normal.fuse) tun.fuse = true;
 	return { ok: true, tun };
 }
 
@@ -171,6 +180,7 @@ export function readTPROXY(draft: TPROXYDraft, defaults: TPROXY = {}): TPROXYRea
 	if (changed.backend && draft.backend) tproxy.backend = draft.backend;
 	if (changed.rules && normal.rules.length) tproxy.rules = normal.rules;
 	if (Object.keys(sets).length) tproxy.sets = sets;
+	if (normal.fuse) tproxy.fuse = true;
 	return { ok: true, tproxy };
 }
 

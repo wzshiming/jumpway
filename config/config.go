@@ -26,12 +26,6 @@ type Config struct {
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
 	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
 	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
-	// KillSwitch keeps the traffic of the TUN or TPROXY entry from leaving this machine directly while the entry is on but
-	// not up: before it first comes up, while a change of the config restarts it, and after it fails until it is back.
-	// The packet filter of the TPROXY entry then refuses what the rules of the entry would capture, lets through what
-	// they let through, and lets JumpWay's own connections out. The block goes once the entry is up, when the entry or
-	// its rule is turned off, and when JumpWay quits.
-	KillSwitch bool `yaml:"kill_switch,omitempty" json:"kill_switch,omitempty"`
 	// Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system
 	// JumpWay runs on. Either of them changes it, and the other follows.
 	Language string `yaml:"language,omitempty" json:"language,omitempty"`

@@ -117,6 +117,8 @@ export interface TUN {
 	// What terminates the captured flows: gvisor, a gVisor netstack for all of them, or mixed, the system's TCP
 	// with UDP and ICMP in gVisor; absent means gvisor.
 	stack?: 'gvisor' | 'mixed';
+	// While the TUN is on but not up, the packet filter of TPROXY blocks what it would capture.
+	fuse?: boolean;
 }
 
 // The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.
@@ -126,6 +128,8 @@ export interface TPROXY {
 	rules?: Nullable<string[]>;
 	// Named sets of IPs and CIDRs the rules match by name.
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
+	// While the entry is on but not up, the packet filter blocks what it would capture.
+	fuse?: boolean;
 }
 
 // How a TUN of some settings splits its traffic: the routes its rules generate, which take traffic into
@@ -293,6 +297,8 @@ export interface Mode {
 	rule?: string;
 	// The rules it can run from, in the order of the config.
 	rules: Nullable<string[]>;
+	// TUN and TPROXY: their settings turn the fuse on; Status.fuse tells what it does.
+	fuse?: boolean;
 }
 
 export interface Modes {
@@ -301,12 +307,12 @@ export interface Modes {
 	tproxy: Mode;
 }
 
-// The kill switch: while the TUN or TPROXY entry is on but not up, the packet filter blocks what
-// the entry would capture instead of letting it out directly.
-export interface KillSwitch {
+// What the fuse of the TUN or TPROXY entry that is on does: while the entry is on but not up,
+// the packet filter blocks what the entry would capture instead of letting it out directly. Each
+// entry's settings turn it on, see Mode.fuse.
+export interface Fuse {
 	// It blocks with the packet filter of the TPROXY entry, which not every platform has.
 	supported: boolean;
-	enabled: boolean;
 	// It blocks now: the entry is on but not up.
 	blocking?: boolean;
 	// Why it does not block while it would.
@@ -320,7 +326,7 @@ export interface Status {
 	// Absent from a backend that does not share them with the tray.
 	language?: StatusLanguage;
 	modes?: Modes;
-	kill_switch?: KillSwitch;
+	fuse?: Fuse;
 	rules: Nullable<RuleStatus[]>;
 }
 

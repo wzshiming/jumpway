@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/netip"
 	"time"
 
@@ -20,10 +19,9 @@ type fakeRuntime struct {
 	status  api.Status
 	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
 	explained []any
-	// selected are the selections SelectMode, SelectLanguage and SetKillSwitch were asked for, as "mode=rule",
-	// "language=code" and "kill_switch=on".
+	// selected are the selections SelectMode and SelectLanguage were asked for, as "mode=rule" and "language=code".
 	selected []string
-	// selectErr is what SelectMode, SelectLanguage and SetKillSwitch return.
+	// selectErr is what SelectMode and SelectLanguage return.
 	selectErr error
 }
 
@@ -34,11 +32,6 @@ func (fake *fakeRuntime) SelectMode(mode, name string) error {
 
 func (fake *fakeRuntime) SelectLanguage(code string) error {
 	fake.selected = append(fake.selected, "language="+code)
-	return fake.selectErr
-}
-
-func (fake *fakeRuntime) SetKillSwitch(on bool) error {
-	fake.selected = append(fake.selected, fmt.Sprintf("kill_switch=%t", on))
 	return fake.selectErr
 }
 

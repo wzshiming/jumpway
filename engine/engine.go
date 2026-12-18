@@ -62,13 +62,13 @@ type Engine struct {
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
 	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
 	reconfigureTUN func(context.Context, *tun.Device, tun.Config) ([]string, error)
-	// tproxyEscape opens JumpWay's own sockets out of the TPROXY capture, or out of the block of the kill switch, while
+	// tproxyEscape opens JumpWay's own sockets out of the TPROXY capture, or out of the block of the fuse, while
 	// it runs.
 	tproxyEscape tproxyelevated.Escape
-	// kill holds the block of the kill switch, and the helper of the TPROXY entry with it, see killswitch.go; read it
-	// with killSwitch.
-	kill     *killSwitch
-	killOnce sync.Once
+	// fuseBox holds the block of the fuse, and the helper of the TPROXY entry with it, see fuse.go; read it
+	// with fuse.
+	fuseBox  *fuse
+	fuseOnce sync.Once
 	// tunRoutes are the destinations the TUN captures, which every rule's bypass keeps out of it.
 	tunRoutes liveRoutes
 	// fakeIP is the pool of the fake addresses of the running capture, whose addresses the dials of every rule
@@ -117,8 +117,9 @@ type Engine struct {
 	tproxyRule string
 	// language is the language the config sets, which the last reload applied with i18n.SetLanguage.
 	language string
-	// killSwitchOn is the kill switch the config sets, which the last reload applied.
-	killSwitchOn bool
+	// tunFuse and tproxyFuse are the fuses of the TUN and the TPROXY entries the config sets, which
+	// the last reload applied.
+	tunFuse, tproxyFuse bool
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
@@ -157,10 +158,10 @@ func New(store *config.Store, options Options) *Engine {
 	}
 }
 
-// killSwitch is the kill switch of the engine, made on first use.
-func (e *Engine) killSwitch() *killSwitch {
-	e.killOnce.Do(func() { e.kill = newKillSwitch(&e.tproxyEscape, e.updateStatus) })
-	return e.kill
+// fuse is the fuse of the engine, made on first use.
+func (e *Engine) fuse() *fuse {
+	e.fuseOnce.Do(func() { e.fuseBox = newFuse(&e.tproxyEscape, e.updateStatus) })
+	return e.fuseBox
 }
 
 // Metrics are the engine's traffic counters.
@@ -215,7 +216,7 @@ func (e *Engine) Stopped() bool {
 	return e.stopped
 }
 
-// Stop turns the system proxy off and stops the rules, the capture, the block of the kill switch, the metrics, the
+// Stop turns the system proxy off and stops the rules, the capture, the block of the fuse, the metrics, the
 // downloads and the web UI; nothing restarts them.
 func (e *Engine) Stop() { e.stop() }
 
@@ -227,8 +228,8 @@ func (e *Engine) stop() {
 		e.delayedStart.Stop()
 	}
 	e.stopRetries()
-	// The block of the kill switch goes, and the helper of the TPROXY entry once the entry gives it back.
-	e.killSwitch().stop()
+	// The block of the fuse goes, and the helper of the TPROXY entry once the entry gives it back.
+	e.fuse().stop()
 	e.mu.Lock()
 	cancel, server, fallback := e.cancel, e.webServer, e.webFallbackServer
 	metricsCancel := e.metricsCancel

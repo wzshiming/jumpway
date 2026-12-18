@@ -14,19 +14,18 @@ type Status struct {
 	Language Language `json:"language"`
 	// Modes are the proxy modes, as the tray offers them.
 	Modes Modes `json:"modes"`
-	// KillSwitch is the kill switch of the TUN and TPROXY entries.
-	KillSwitch KillSwitch   `json:"kill_switch"`
-	Rules      []RuleStatus `json:"rules"`
+	// Fuse is what the fuse of the TUN or TPROXY entry that is on does.
+	Fuse  Fuse         `json:"fuse"`
+	Rules []RuleStatus `json:"rules"`
 }
 
-// KillSwitch is the kill switch, which keeps the traffic of the TUN or TPROXY entry from leaving this machine directly
-// while the entry is on but not up, see config.Config.KillSwitch.
-type KillSwitch struct {
+// Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine
+// directly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse
+// tells whether the config turns it on for an entry.
+type Fuse struct {
 	// Supported tells that JumpWay offers it: it blocks with the packet filter of the TPROXY entry, which is not on
 	// every platform.
 	Supported bool `json:"supported"`
-	// Enabled tells that the config turns it on.
-	Enabled bool `json:"enabled"`
 	// Blocking tells that it blocks now: the TUN or TPROXY entry is on but not up, and the packet filter refuses what
 	// the entry would capture.
 	Blocking bool `json:"blocking,omitempty"`
@@ -70,6 +69,9 @@ type Mode struct {
 	// Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system
 	// proxy, the rules on this machine for the TUN and TPROXY entries.
 	Rules []string `json:"rules"`
+	// Fuse tells that the config turns on the fuse of the TUN or TPROXY entry, see
+	// config.TUN.Fuse; Fuse of Status tells what it does.
+	Fuse bool `json:"fuse,omitempty"`
 }
 
 // RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.
@@ -115,9 +117,6 @@ type Runtime interface {
 	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
 	// empty code, as the tray does, saving it in the config, and returns once it applied.
 	SelectLanguage(code string) error
-	// SetKillSwitch turns the kill switch on or off, as the tray does, saving it in the config, and returns once it
-	// applied.
-	SetKillSwitch(on bool) error
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,

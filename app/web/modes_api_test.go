@@ -81,34 +81,31 @@ func TestStatusModesAndLanguage(t *testing.T) {
 	}
 }
 
-func TestUpdateKillSwitch(t *testing.T) {
-	handler, fake, store, _ := setupConfigAPI(t)
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/kill-switch", `{"enabled":true}`, http.StatusOK)
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/kill-switch", `{"enabled":false}`, http.StatusOK)
-	if want := []string{"kill_switch=true", "kill_switch=false"}; !reflect.DeepEqual(fake.selected, want) {
-		t.Fatalf("selections = %q, want %q", fake.selected, want)
-	}
-	// The runtime saves it; the service writes nothing itself.
-	assertConfigYAML(t, store, testConfigYAML)
-	fake.selectErr = errors.New("the kill switch is not offered here")
-	response := requestAPI(t, handler, http.MethodPut, "/apis/configs/kill-switch", `{"enabled":true}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), "not offered here") {
-		t.Fatalf("refused kill switch = %q, want the runtime's error", response.Body.String())
-	}
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/kill-switch", "null", http.StatusBadRequest)
-}
-
-func TestStatusKillSwitch(t *testing.T) {
+func TestStatusFuse(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
-	fake.status = api.Status{KillSwitch: api.KillSwitch{Supported: true, Enabled: true, Blocking: true}, Rules: []api.RuleStatus{}}
+	fake.status = api.Status{
+		Modes: api.Modes{
+			TUN:    api.Mode{Supported: true, Rules: []string{"a"}},
+			TPROXY: api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}, Fuse: true},
+		},
+		Fuse:  api.Fuse{Supported: true, Blocking: true},
+		Rules: []api.RuleStatus{},
+	}
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/status", "", http.StatusOK)
 	var status struct {
-		KillSwitch map[string]any `json:"kill_switch"`
+		Modes map[string]map[string]any `json:"modes"`
+		Fuse  map[string]any            `json:"fuse"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]any{"supported": true, "enabled": true, "blocking": true}; !reflect.DeepEqual(status.KillSwitch, want) {
-		t.Fatalf("kill switch = %#v, want %#v", status.KillSwitch, want)
+	if want := map[string]any{"supported": true, "blocking": true}; !reflect.DeepEqual(status.Fuse, want) {
+		t.Fatalf("fuse = %#v, want %#v", status.Fuse, want)
 	}
+	// Each entry's own, as its settings set it.
+	if tun, tproxy := status.Modes["tun"]["fuse"], status.Modes["tproxy"]["fuse"]; tun != nil || tproxy != true {
+		t.Fatalf("fuses of the modes = %v, %v, want none for TUN and on for TPROXY", tun, tproxy)
+	}
+	// The fuse is set with the rest of the TUN and TPROXY settings, and no other way.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/fuse", `{"enabled":true}`, http.StatusNotFound)
 }

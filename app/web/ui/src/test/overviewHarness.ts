@@ -59,15 +59,10 @@ export function stubOverviewApi(state: () => ApiState) {
 				if (url === '/apis/stats') return json(snapshot);
 				if (url === '/apis/stats/summary') return json(summaryOf(snapshot));
 				if (url === '/apis/configs/rules') return json(rules);
-				// The modes and the kill switch change as JumpWay changes them, for the next status.
+				// The modes change as JumpWay changes them, for the next status.
 				const mode = /^\/apis\/configs\/modes\/([^/]+)$/.exec(url);
 				if (mode && method === 'PUT') {
 					selectMode(runtime, mode[1] as ModeName, (body as { rule: string }).rule);
-					return answer();
-				}
-				if (url === '/apis/configs/kill-switch' && method === 'PUT') {
-					if (runtime.kill_switch)
-						runtime.kill_switch.enabled = (body as { enabled: boolean }).enabled;
 					return answer();
 				}
 				const match = /^\/apis\/configs\/rules\/([^/]+)$/.exec(url);

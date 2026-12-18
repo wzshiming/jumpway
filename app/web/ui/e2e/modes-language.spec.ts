@@ -73,42 +73,6 @@ test('a proxy rule’s card switches the proxy modes from its footer as the tray
 	}
 });
 
-test('the sidebar switches the kill switch beside the modes, as the tray does', async ({
-	page,
-	api
-}) => {
-	api.status.modes = structuredClone(modesFixture);
-	api.status.kill_switch = { supported: true, enabled: false };
-	await page.goto('/');
-	const sidebar = page.locator('aside');
-	const kill = sidebar.getByRole('switch', { name: 'Kill switch' });
-	await expect(kill).not.toBeChecked();
-	await expect(sidebar.locator('[data-kill-switch] [data-state]')).toHaveText('Off');
-	await kill.click();
-	await expect(kill).toBeChecked();
-	expect(api.writes).toEqual([
-		{ method: 'PUT', path: '/apis/configs/kill-switch', body: { enabled: true } }
-	]);
-	// While TPROXY is not up, it blocks what TPROXY would capture.
-	api.status.kill_switch = { ...api.status.kill_switch, blocking: true };
-	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	await expect(sidebar.locator('[data-kill-switch] [data-state]')).toHaveText('Blocking');
-	// It fits the sidebar's row.
-	const row = await sidebar.locator('[data-kill-switch]').evaluate((element) => {
-		const box = element.getBoundingClientRect();
-		const panel = element.closest('aside')!.getBoundingClientRect();
-		const tops = [...element.children].map((child) => {
-			const rect = child.getBoundingClientRect();
-			return Math.round(rect.top + rect.height / 2);
-		});
-		return {
-			inside: box.left >= panel.left && box.right <= panel.right,
-			centers: Math.max(...tops) - Math.min(...tops) <= 2
-		};
-	});
-	expect(row).toEqual({ inside: true, centers: true });
-});
-
 test('the page follows the language the tray chooses, and the Language settings change the tray’s', async ({
 	page,
 	api

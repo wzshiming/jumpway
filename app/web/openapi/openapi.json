@@ -410,31 +410,6 @@
     }
    }
   },
-  "/configs/kill-switch": {
-   "put": {
-    "tags": [
-     "ConfigsService"
-    ],
-    "summary": "UpdateKillSwitch turns the kill switch on or off, as the tray does, saving it in the config; the status tells whether it blocks",
-    "description": "UpdateKillSwitch turns the kill switch on or off, as the tray does, saving it in the config; the status tells whether it blocks\n\n\n#route:\"PUT /kill-switch\"#",
-    "requestBody": {
-     "$ref": "#/components/requestBodies/killSwitch_body"
-    },
-    "responses": {
-     "400": {
-      "description": "Response code is 400",
-      "content": {
-       "text/plain": {
-        "schema": {
-         "type": "string",
-         "format": "error"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/configs/language": {
    "put": {
     "tags": [
@@ -1605,10 +1580,6 @@
       ],
       "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
      },
-     "kill_switch": {
-      "type": "boolean",
-      "description": "KillSwitch keeps the traffic of the TUN or TPROXY entry from leaving this machine directly while the entry is on but\nnot up: before it first comes up, while a change of the config restarts it, and after it fails until it is back.\nThe packet filter of the TPROXY entry then refuses what the rules of the entry would capture, lets through what\nthey let through, and lets JumpWay's own connections out. The block goes once the entry is up, when the entry or\nits rule is turned off, and when JumpWay quits.\n"
-     },
      "language": {
       "type": "string",
       "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
@@ -2008,6 +1979,27 @@
     },
     "description": "Forward is the exit: connections are dialed through Way (empty = from this machine) to Host:Port, to the in-process channel Virtual, or to the proxy client's own target when both are empty.\n"
    },
+   "Fuse": {
+    "required": [
+     "supported"
+    ],
+    "type": "object",
+    "properties": {
+     "blocking": {
+      "type": "boolean",
+      "description": "Blocking tells that it blocks now: the TUN or TPROXY entry is on but not up, and the packet filter refuses what\nthe entry would capture.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why it does not block while it would.\n"
+     },
+     "supported": {
+      "type": "boolean",
+      "description": "Supported tells that JumpWay offers it: it blocks with the packet filter of the TPROXY entry, which is not on\nevery platform.\n"
+     }
+    },
+    "description": "Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine\ndirectly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse\ntells whether the config turns it on for an entry.\n"
+   },
    "Hop": {
     "required": [
      "index",
@@ -2183,45 +2175,6 @@
     },
     "description": "Info is what is known of a public address.\n"
    },
-   "KillSwitch": {
-    "required": [
-     "supported",
-     "enabled"
-    ],
-    "type": "object",
-    "properties": {
-     "blocking": {
-      "type": "boolean",
-      "description": "Blocking tells that it blocks now: the TUN or TPROXY entry is on but not up, and the packet filter refuses what\nthe entry would capture.\n"
-     },
-     "enabled": {
-      "type": "boolean",
-      "description": "Enabled tells that the config turns it on.\n"
-     },
-     "error": {
-      "type": "string",
-      "description": "Error is why it does not block while it would.\n"
-     },
-     "supported": {
-      "type": "boolean",
-      "description": "Supported tells that JumpWay offers it: it blocks with the packet filter of the TPROXY entry, which is not on\nevery platform.\n"
-     }
-    },
-    "description": "KillSwitch is the kill switch, which keeps the traffic of the TUN or TPROXY entry from leaving this machine directly\nwhile the entry is on but not up, see config.Config.KillSwitch.\n"
-   },
-   "KillSwitchSelection": {
-    "required": [
-     "enabled"
-    ],
-    "type": "object",
-    "properties": {
-     "enabled": {
-      "type": "boolean",
-      "description": "Enabled turns the kill switch on: the traffic of the TUN or TPROXY entry is blocked while the entry is on but not up.\n"
-     }
-    },
-    "description": "KillSwitchSelection turns the kill switch on or off.\n"
-   },
    "Language": {
     "required": [
      "current",
@@ -2366,6 +2319,10 @@
     ],
     "type": "object",
     "properties": {
+     "fuse": {
+      "type": "boolean",
+      "description": "Fuse tells that the config turns on the fuse of the TUN or TPROXY entry, see\nconfig.TUN.Fuse; Fuse of Status tells what it does.\n"
+     },
      "rule": {
       "type": "string",
       "description": "Rule names the rule the mode runs from; empty while it is off.\n"
@@ -3302,7 +3259,7 @@
      "running",
      "language",
      "modes",
-     "kill_switch",
+     "fuse",
      "rules"
     ],
     "type": "object",
@@ -3313,13 +3270,13 @@
      "error": {
       "type": "string"
      },
-     "kill_switch": {
+     "fuse": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/KillSwitch"
+        "$ref": "#/components/schemas/Fuse"
        }
       ],
-      "description": "KillSwitch is the kill switch, which keeps the traffic of the TUN or TPROXY entry from leaving this machine directly\nwhile the entry is on but not up, see config.Config.KillSwitch.\nKillSwitch is the kill switch of the TUN and TPROXY entries.\n"
+      "description": "Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine\ndirectly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse\ntells whether the config turns it on for an entry.\nFuse is what the fuse of the TUN or TPROXY entry that is on does.\n"
      },
      "language": {
       "allOf": [
@@ -3417,6 +3374,10 @@
       "type": "string",
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
      },
+     "fuse": {
+      "type": "boolean",
+      "description": "Fuse keeps the traffic the TPROXY entry would capture from leaving this machine directly while the entry is\non but not up: before it first comes up, while a change of the config restarts it, and after it fails until it is\nback. The packet filter then refuses what the Rules would capture, lets through what they let through, and lets\nJumpWay's own connections out. The block goes once the entry is up, when it or its rule is turned off, and when\nJumpWay quits.\n"
+     },
      "rules": {
       "type": "array",
       "items": {
@@ -3443,6 +3404,10 @@
      "backend": {
       "type": "string",
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "fuse": {
+      "type": "boolean",
+      "description": "Fuse keeps the traffic the TPROXY entry would capture from leaving this machine directly while the entry is\non but not up: before it first comes up, while a change of the config restarts it, and after it fails until it is\nback. The packet filter then refuses what the Rules would capture, lets through what they let through, and lets\nJumpWay's own connections out. The block goes once the entry is up, when it or its rule is turned off, and when\nJumpWay quits.\n"
      },
      "rules": {
       "type": "array",
@@ -3702,6 +3667,10 @@
       },
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
      },
+     "fuse": {
+      "type": "boolean",
+      "description": "Fuse keeps the traffic the TUN would capture from leaving this machine directly while the TUN is on but not\nup: before it first comes up, while a change of the config restarts it, and after it fails until it is back. The\npacket filter of the TPROXY entry then refuses what the Rules would capture, lets through what they let through,\nand lets JumpWay's own connections out. The block goes once the TUN is up, when it or its rule is turned off, and\nwhen JumpWay quits. It needs the packet filter of the TPROXY entry, and does nothing where there is none.\n"
+     },
      "mtu": {
       "type": "integer",
       "description": "MTU is the device's MTU, 1280 to 65535; 0 means 1500.\n",
@@ -3748,6 +3717,10 @@
        "type": "string"
       },
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
+     },
+     "fuse": {
+      "type": "boolean",
+      "description": "Fuse keeps the traffic the TUN would capture from leaving this machine directly while the TUN is on but not\nup: before it first comes up, while a change of the config restarts it, and after it fails until it is back. The\npacket filter of the TPROXY entry then refuses what the Rules would capture, lets through what they let through,\nand lets JumpWay's own connections out. The block goes once the TUN is up, when it or its rule is turned off, and\nwhen JumpWay quits. It needs the packet filter of the TPROXY entry, and does nothing where there is none.\n"
      },
      "mtu": {
       "type": "integer",
@@ -4321,15 +4294,6 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/IP"
-      }
-     }
-    }
-   },
-   "killSwitch_body": {
-    "content": {
-     "application/json": {
-      "schema": {
-       "$ref": "#/components/schemas/KillSwitchSelection"
       }
      }
     }

@@ -227,28 +227,20 @@ func TestMenuViewCaptureUp(test *testing.T) {
 	}
 }
 
-func TestMenuViewKillSwitch(test *testing.T) {
+func TestMenuViewFuse(test *testing.T) {
 	ttForceCaptureSupported(test)
-	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
+	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", TUNFuse: true, Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
 	app := ttMenuApp(state)
-	if view := app.view(); view.killSwitch || view.killSwitchLabel != i18n.KillSwitch() || strings.Contains(view.tooltip, i18n.KillSwitch()) {
-		test.Fatalf("kill switch off = %v %q, tooltip %q", view.killSwitch, view.killSwitchLabel, view.tooltip)
+	// The tray has no switch of it: the TUN and TPROXY settings of the web UI and the config set it.
+	if view := app.view(); strings.Contains(view.tooltip, i18n.Fuse()) {
+		test.Fatalf("tooltip of a fuse that does not block = %q", view.tooltip)
 	}
-	state.set(func(s *engine.Snapshot) { s.KillSwitch = true })
-	if view := app.view(); !view.killSwitch || view.killSwitchLabel != i18n.KillSwitch() {
-		test.Fatalf("kill switch on, not blocking = %v %q", view.killSwitch, view.killSwitchLabel)
+	state.set(func(s *engine.Snapshot) { s.FuseBlocking = true })
+	if view, want := app.view(), i18n.Fuse()+" \u00b7 "+i18n.Blocking(); !strings.Contains(view.tooltip, want) {
+		test.Fatalf("tooltip of a fuse that blocks = %q, want %q in it", view.tooltip, want)
 	}
-	state.set(func(s *engine.Snapshot) { s.KillSwitchBlocking = true })
-	want := i18n.KillSwitch() + " \u00b7 " + i18n.Blocking()
-	if view := app.view(); view.killSwitchLabel != want || !strings.Contains(view.tooltip, want) {
-		test.Fatalf("kill switch blocking = %q, tooltip %q, want %q", view.killSwitchLabel, view.tooltip, want)
-	}
-	state.set(func(s *engine.Snapshot) { s.KillSwitchBlocking, s.KillSwitchErr = false, errors.New("tt denied") })
-	if view := app.view(); view.killSwitchLabel != i18n.KillSwitch()+" \u00b7 \u26a0 tt denied" {
-		test.Fatalf("kill switch that failed = %q", view.killSwitchLabel)
-	}
-	app.buildMenu()
-	if item := app.menuItems.killSwitch; item == nil || !item.IsChecked() {
-		test.Fatalf("kill switch item = %v, want it checked", item)
+	state.set(func(s *engine.Snapshot) { s.FuseBlocking, s.FuseErr = false, errors.New("tt denied") })
+	if view, want := app.view(), i18n.Fuse()+" \u00b7 \u26a0 tt denied"; !strings.Contains(view.tooltip, want) {
+		test.Fatalf("tooltip of a fuse that cannot block = %q, want %q in it", view.tooltip, want)
 	}
 }

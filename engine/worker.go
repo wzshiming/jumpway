@@ -118,20 +118,6 @@ func (e *Engine) SelectMode(mode, name string) error {
 	return e.doSync(apply)
 }
 
-// SetKillSwitchAsync is SetKillSwitch without waiting, for the tray: a failure is recorded as a reload's.
-func (e *Engine) SetKillSwitchAsync(on bool) {
-	e.do(func() { _ = e.setKillSwitch(on) })
-}
-
-// SetKillSwitch turns the kill switch on or off, saving it in the config and reloading it, on the actions worker, and
-// waits; see api.Runtime. It refuses to turn it on where the packet filter it blocks with is not.
-func (e *Engine) SetKillSwitch(on bool) error {
-	if on && !tproxySupported {
-		return fmt.Errorf("the kill switch is not offered here")
-	}
-	return e.doSync(func() error { return e.setKillSwitch(on) })
-}
-
 // SelectLanguage makes the tray and the web UI show the language of code, or that of the system for an empty code,
 // saving it in the config and reloading it, on the actions worker, and waits; see api.Runtime.
 func (e *Engine) SelectLanguage(code string) error {

@@ -1,3 +1,4 @@
+import { modesFixture } from './fixtures/api.ts';
 import { expect, test } from './fixtures/test.ts';
 import { showSection, tproxyForm, tunForm, unsaved, writes } from './helpers/settings.ts';
 
@@ -255,4 +256,34 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	await expect(tun.getByRole('alert')).toHaveText(
 		'tun.rules: no rule captures or rejects any traffic'
 	);
+});
+
+test('TUN and TPROXY: each turns its own fuse on in its settings; the sidebar tells what that of the entry that is on does', async ({
+	page,
+	api
+}) => {
+	// TPROXY runs from office and is not up yet.
+	api.status.modes = structuredClone(modesFixture);
+	api.status.fuse = { supported: true, blocking: true };
+	await page.goto('/#/settings');
+	await showSection(page, 'tproxy');
+	const form = tproxyForm(page);
+	const fuse = form.getByLabel('Fuse', { exact: true });
+	await expect(fuse).toHaveValue('');
+	await expect(page.locator('aside [data-fuse]')).toHaveCount(0);
+	await fuse.selectOption('on');
+	await expect(unsaved(form)).toHaveCount(1);
+	await form.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(writes(api)).toEqual(['PUT /apis/configs/tproxy']);
+	expect(api.tproxy).toEqual({ fuse: true });
+
+	// The status of the reload tells it on for TPROXY, which blocks while it is not up.
+	api.status.modes!.tproxy.fuse = true;
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(page.locator('aside [data-fuse] [data-state]')).toHaveText('Blocking');
+
+	// The TUN has its own, off.
+	await showSection(page, 'tun');
+	await expect(tunForm(page).getByLabel('Fuse', { exact: true })).toHaveValue('');
 });

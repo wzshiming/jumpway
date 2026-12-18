@@ -182,14 +182,14 @@
             "translation": "TPROXY failed; retrying"
         },
         {
-            "id": "Kill Switch",
-            "message": "Kill Switch",
-            "translation": "Kill Switch"
+            "id": "Fuse",
+            "message": "Fuse",
+            "translation": "Fuse"
         },
         {
-            "id": "Kill switch cannot block the traffic",
-            "message": "Kill switch cannot block the traffic",
-            "translation": "Kill switch cannot block the traffic"
+            "id": "Fuse cannot block the traffic",
+            "message": "Fuse cannot block the traffic",
+            "translation": "Fuse cannot block the traffic"
         },
         {
             "id": "Blocking",

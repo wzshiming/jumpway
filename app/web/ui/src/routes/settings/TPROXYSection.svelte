@@ -11,9 +11,11 @@
 	} from '../../lib/captureSettings';
 	import Explain from '../../lib/components/ui/Explain.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
+	import { fuseOffered } from '../../lib/fuse';
 	import TPROXYExplanation from '../../lib/components/ui/TPROXYExplanation.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
+	import { status } from '../../lib/status.svelte';
 	import type { TPROXY } from '../../lib/types';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
@@ -85,6 +87,27 @@
 				</select>
 			{/snippet}
 		</Field>
+		{#if fuseOffered(status.data)}
+			<Field
+				id="tproxy-fuse"
+				changed={mods.fuse}
+				onreset={() => reset('fuse')}
+				label={t('fuse')}
+				help={t('tproxyFuseHelp')}
+			>
+				{#snippet children({ describedBy })}
+					<select
+						id="tproxy-fuse"
+						class="input"
+						bind:value={form.draft.fuse}
+						aria-describedby={describedBy}
+					>
+						<option value="">{t('fuse.off')}</option>
+						<option value="on">{t('fuse.on')}</option>
+					</select>
+				{/snippet}
+			</Field>
+		{/if}
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
 		<Field

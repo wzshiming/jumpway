@@ -52,12 +52,13 @@ type Snapshot struct {
 	TUNRule, TPROXYRule string
 	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
 	Language string
-	// KillSwitch tells that the config turns the kill switch on, KillSwitchBlocking that it blocks now, and
-	// KillSwitchErr why it does not while it would.
-	KillSwitch         bool
-	KillSwitchBlocking bool
-	KillSwitchErr      error
-	Rules              []Rule
+	// TUNFuse and TPROXYFuse tell that the config turns on the fuse of the TUN and of the TPROXY
+	// entry; FuseBlocking that the fuse of the entry that is on blocks now, and FuseErr why it does
+	// not while it would.
+	TUNFuse, TPROXYFuse bool
+	FuseBlocking        bool
+	FuseErr             error
+	Rules               []Rule
 }
 
 // Rule is the rule called name, false when no enabled rule is.

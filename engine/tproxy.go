@@ -40,10 +40,10 @@ func (e *Engine) selectTPROXY(name string) error { return e.selectCapture(tproxy
 func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []string, io.Writer, tproxyelevated.RunFunc) error, rule config.Rule, state *Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, live *liveCapture) error {
 	capture := captureRun{rule: rule, state: state, dialer: dialer, listen: listen, policy: policy, live: live}
 	return e.serveCapture(ctx, tproxyKind, capture, &e.tproxyEscape, func(flows tunproxy.Options, hooks captureHooks) error {
-		// The capture is that of the block of the kill switch, its rules changed in place, or one of its own; it
-		// becomes the block again once the entry stops, while the kill switch is on.
-		kill := e.killSwitch()
-		h, err := kill.lend(ctx, policy.plan.tproxy, run, &lessee{
+		// The capture is that of the block of the fuse, its rules changed in place, or one of its own; it
+		// becomes the block again once the entry stops, while the fuse is on.
+		breaker := e.fuse()
+		h, err := breaker.lend(ctx, policy.plan.tproxy, run, &lessee{
 			flows:   flows,
 			handler: tunproxy.Handler(flows),
 			log:     func(line string) { log.Info(i18n.TPROXY(), "rule", rule.Name, "log", line) },
@@ -51,7 +51,7 @@ func (e *Engine) serveTPROXY(ctx context.Context, run func(context.Context, []st
 		if err != nil {
 			return err
 		}
-		defer kill.giveBack(h)
+		defer breaker.giveBack(h)
 		hooks.up(h.capture.Backend)
 		// The helper keeps the rules of before when an update fails.
 		hooks.started(func(ctx context.Context, plan capturePlan) error { return h.capture.Update(ctx, plan.tproxy) })

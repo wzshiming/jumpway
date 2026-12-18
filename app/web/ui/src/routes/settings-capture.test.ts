@@ -11,6 +11,7 @@ import {
 	render,
 	requested,
 	resetButtons,
+	settings,
 	settle,
 	shortcut,
 	tproxyForm,
@@ -175,6 +176,56 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);
 	expect(tproxy).toEqual(saved);
 	expect(badge(tproxyForm())).toBeNull();
+});
+
+test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offers it', async () => {
+	tproxy = { fuse: true };
+	await render('#/settings');
+	const fuse = (id: string) => target.querySelector<HTMLSelectElement>('#' + id);
+	const choose = (id: string, value: string) => {
+		fuse(id)!.value = value;
+		fuse(id)!.dispatchEvent(new Event('change', { bubbles: true }));
+		flushSync();
+	};
+	expect(fuse('tun-fuse')!.value).toBe('');
+	expect(fuse('tproxy-fuse')!.value).toBe('on');
+	expect(Array.from(fuse('tun-fuse')!.options).map((option) => option.textContent?.trim())).toEqual(
+		['Off', 'Block while not up']
+	);
+	expect(
+		target.querySelector('label[for="tun-fuse"]')?.textContent?.trim().startsWith('Fuse')
+	).toBe(true);
+	// Off is the default: TPROXY's can be reset to it.
+	expect(resetButtons(tproxyForm())).toEqual(['Reset Fuse to its default']);
+	expect(resetButtons(tunForm())).toEqual([]);
+
+	choose('tun-fuse', 'on');
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	expect(badge(tproxyForm())).toBeNull();
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tun', body: { fuse: true } }]);
+	expect(tun).toEqual({ fuse: true });
+
+	choose('tproxy-fuse', '');
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/configs/tproxy', body: {} });
+	expect(tproxy).toEqual({});
+});
+
+test('TUN and TPROXY: no fuse where JumpWay does not offer it, and a stored one is kept', async () => {
+	settings.fuse = { supported: false };
+	tun = { fuse: true, mtu: 1400 };
+	await render('#/settings');
+	expect(target.querySelector('#tun-fuse')).toBeNull();
+	expect(target.querySelector('#tproxy-fuse')).toBeNull();
+	type('tun-mtu', '1420');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/tun', body: { mtu: 1420, fuse: true } }
+	]);
 });
 
 test('TUN and TPROXY: the generated routes and system rules of the draft are explained without saving it, and marked stale once it changes', async () => {

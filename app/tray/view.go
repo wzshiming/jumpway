@@ -27,9 +27,6 @@ type menuView struct {
 	tunOn, tproxyOn string
 	// language is the language the config sets, empty when the tray follows the system's.
 	language string
-	// killSwitch tells that the config turns the kill switch on, which killSwitchLabel labels with what it does.
-	killSwitch      bool
-	killSwitchLabel string
 	// captureRules are the rules the TUN and the TPROXY entries offer.
 	captureRules []string
 	items        *menuItems
@@ -120,7 +117,6 @@ func (a *App) view() menuView {
 	v.proxy = i18n.SystemProxy() + sep + orOff(v.selected)
 	v.tunLabel = i18n.TUN() + sep + captureLabel(v.tun, v.tunOn)
 	v.tproxyLabel = i18n.TPROXY() + sep + captureLabel(v.tproxy, v.tproxyOn)
-	v.killSwitch, v.killSwitchLabel = state.KillSwitch, killSwitchLabel(state)
 	v.tooltip = strings.Join(v.tooltipLines(summary, state), "\n")
 	return v
 }
@@ -177,23 +173,14 @@ func (v menuView) tooltipLines(summary string, state engine.Snapshot) []string {
 	if tproxySupported() {
 		lines = append(lines, i18n.TPROXY()+": "+captureLabel(v.tproxy, v.tproxyOn))
 	}
-	if v.killSwitch && (state.KillSwitchBlocking || state.KillSwitchErr != nil) {
-		lines = append(lines, v.killSwitchLabel)
+	// The fuse of the TUN or TPROXY entry, set in their settings, while it blocks or cannot.
+	switch {
+	case state.FuseBlocking:
+		lines = append(lines, i18n.Fuse()+sep+i18n.Blocking())
+	case state.FuseErr != nil:
+		lines = append(lines, i18n.Fuse()+sep+warning(state.FuseErr))
 	}
 	return lines
-}
-
-// killSwitchLabel labels the kill switch: with Blocking while it blocks, and with why it does not while it would.
-func killSwitchLabel(state engine.Snapshot) string {
-	switch {
-	case !state.KillSwitch:
-		return i18n.KillSwitch()
-	case state.KillSwitchBlocking:
-		return i18n.KillSwitch() + sep + i18n.Blocking()
-	case state.KillSwitchErr != nil:
-		return i18n.KillSwitch() + sep + warning(state.KillSwitchErr)
-	}
-	return i18n.KillSwitch()
 }
 
 // localProxies are the rules the system proxy and the export commands can use.

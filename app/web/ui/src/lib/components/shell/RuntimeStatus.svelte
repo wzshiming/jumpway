@@ -5,13 +5,7 @@
 	import { redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { sidebar } from '../../sidebar.svelte';
-	import {
-		killSwitch,
-		killSwitchError,
-		killSwitchLabel,
-		killSwitchState,
-		offeredKillSwitch
-	} from '../../killSwitch.svelte';
+	import { activeFuse, fuseError, fuseLabel, fuseState } from '../../fuse';
 	import { modeLabel, offeredModes, runtimeRules } from '../../modes.svelte';
 	import { runtimeState, status } from '../../status.svelte';
 
@@ -28,10 +22,8 @@
 	} as const;
 
 	const DETAILS_ID = 'runtime-details';
-	const KILL_SWITCH_ID = 'runtime-kill-switch';
 
-	const KILL_SWITCH_TEXT = {
-		off: 'text-fg-muted',
+	const FUSE_TEXT = {
 		on: 'text-fg-muted',
 		blocking: 'text-warning',
 		failed: 'text-danger'
@@ -50,18 +42,16 @@
 			value: modeLabel(entry.name, entry.mode, runtimeRules(status.data))
 		}))
 	);
-	// The kill switch beside them, as the tray shows it.
-	const kill = $derived(offeredKillSwitch(status.data));
-	const killState = $derived(kill ? killSwitchState(kill) : 'off');
-	const killLabel = $derived(kill ? killSwitchLabel(kill) : '');
-	const killError = $derived(kill ? killSwitchError(kill) : '');
-	const killDetail = $derived(
-		kill?.enabled
-			? `${t('killSwitch')}: ${killLabel}` + (killError ? ` \u00b7 ${killError}` : '')
-			: ''
+	// The fuse of the TUN or TPROXY entry that is on, while its settings turn it on.
+	const active = $derived(activeFuse(status.data));
+	const fuseNow = $derived(active ? fuseState(active) : 'on');
+	const fuseText = $derived(active ? fuseLabel(active) : '');
+	const fuseWhy = $derived(active ? fuseError(active) : '');
+	const fuseDetail = $derived(
+		active ? `${t('fuse')}: ${fuseText}` + (fuseWhy ? ` \u00b7 ${fuseWhy}` : '') : ''
 	);
 	const details = $derived(
-		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), killDetail, error]
+		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), fuseDetail, error]
 			.filter(Boolean)
 			.join('\n')
 	);
@@ -113,35 +103,21 @@
 				{/each}
 			</dl>
 		{/if}
-		{#if kill}
-			<div class="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs" data-kill-switch>
-				<label for={KILL_SWITCH_ID} class="shrink-0 text-fg-subtle">{t('killSwitch')}</label>
-				<HelpTip concept={t('killSwitch')} text={t('help.killSwitch')} />
-				<span class="min-w-0 flex-1 truncate {KILL_SWITCH_TEXT[killState]}" data-state={killState}>
-					{killLabel}
+		{#if active}
+			<div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs" data-fuse>
+				<span class="shrink-0 text-fg-subtle">{t('fuse')}</span>
+				<span class="min-w-0 truncate {FUSE_TEXT[fuseNow]}" data-state={fuseNow}>
+					{fuseText}
 				</span>
-				<!-- preventDefault keeps the switch on the stored setting until the write is answered. -->
-				<input
-					id={KILL_SWITCH_ID}
-					type="checkbox"
-					role="switch"
-					class="switch"
-					checked={kill.enabled}
-					disabled={killSwitch.pending !== undefined}
-					aria-busy={killSwitch.pending !== undefined || undefined}
-					onclick={(event) => {
-						event.preventDefault();
-						void killSwitch.set(!kill.enabled);
-					}}
-				/>
+				<HelpTip concept={t('fuse')} text={t('help.fuse')} />
 			</div>
-			{#if killError}
+			{#if fuseWhy}
 				<p
 					class="mt-0.5 line-clamp-2 text-xs break-words text-danger"
-					data-kill-switch-error
-					use:tooltip={killError}
+					data-fuse-error
+					use:tooltip={fuseWhy}
 				>
-					{killError}
+					{fuseWhy}
 				</p>
 			{/if}
 		{/if}
