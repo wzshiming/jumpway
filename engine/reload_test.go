@@ -457,7 +457,11 @@ func TestReloadReportsWebAndRuleErrors(test *testing.T) {
 		test.Fatal(err)
 	}
 	loadErr := app.Reload()
-	if loadErr == nil || app.Status().Error != loadErr.Error() || app.webErr == nil {
+	// The retry of the web listener may run on the worker meanwhile, so webErr is read under the lock.
+	app.mu.Lock()
+	webErr := app.webErr
+	app.mu.Unlock()
+	if loadErr == nil || app.Status().Error != loadErr.Error() || webErr == nil {
 		test.Fatal("load error did not take precedence over retained web listener error")
 	}
 	webPort.Close()
