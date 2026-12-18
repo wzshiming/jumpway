@@ -1,5 +1,7 @@
 package engine
 
+import "github.com/wzshiming/jumpway/engine/api"
+
 // Rule is what the engine knows of an enabled rule, running or not, and what a user interface shows of it. The
 // engine's own, which a rule's runtime updates, are guarded by Engine.mu; Snapshot hands out copies.
 type Rule struct {
@@ -52,7 +54,9 @@ type Snapshot struct {
 	TUNRule, TPROXYRule string
 	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
 	Language string
-	Rules    []Rule
+	// Startup tells whether JumpWay can launch at startup here, and whether it does, see Options.Startup.
+	Startup api.Startup
+	Rules   []Rule
 }
 
 // Rule is the rule called name, false when no enabled rule is.

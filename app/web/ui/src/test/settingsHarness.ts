@@ -34,6 +34,7 @@ import type {
 	PrivilegedStatus,
 	RawConfig,
 	StatusLanguage,
+	StatusStartup,
 	SystemHosts,
 	TPROXY,
 	TUN,
@@ -70,6 +71,9 @@ export interface SettingsState {
 	statusRunning: boolean;
 	// The language the status tells, which PUT /language changes; undefined as from an older JumpWay.
 	language: StatusLanguage | undefined;
+	// Whether the status tells JumpWay launches at startup, which PUT /startup changes; undefined
+	// as from an older JumpWay.
+	startup: StatusStartup | undefined;
 	// What GET /raw answers after a PUT; null echoes the written text.
 	rawAfterSave: string | null;
 	// `${method} ${url}` → 400 text. A "saved, but " text still applies the write first.
@@ -115,7 +119,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 				...statusFixture,
 				address: settings.statusAddress,
 				running: settings.statusRunning,
-				language: settings.language
+				language: settings.language,
+				startup: settings.startup
 			});
 		case '/apis/configs/language': {
 			if (injected !== undefined) return text(400, injected);
@@ -128,6 +133,14 @@ export function respond(method: string, url: string, body: unknown): Response {
 				};
 			return json(null);
 		}
+		case '/apis/configs/startup':
+			if (injected !== undefined) return text(400, injected);
+			if (settings.startup)
+				settings.startup = {
+					...settings.startup,
+					enabled: (body as { enabled: boolean }).enabled
+				};
+			return json(null);
 		case '/apis/stats':
 			return json(snapshotFixture);
 		case '/apis/stats/summary':
@@ -293,6 +306,7 @@ export function stubApi() {
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
 	settings.language = undefined;
+	settings.startup = undefined;
 	settings.rawAfterSave = null;
 	settings.fail = new Map();
 	settings.down = new Set();
@@ -359,6 +373,7 @@ export const tunForm = () => form('tun');
 export const tproxyForm = () => form('tproxy');
 export const compatibilityForm = () => form('compatibility');
 export const languageForm = () => form('language');
+export const startupForm = () => form('startup');
 export const resetButtons = (root: ParentNode) =>
 	Array.from(root.querySelectorAll('[data-reset]')).map((node) => node.getAttribute('aria-label'));
 export const badge = (root: ParentNode) =>

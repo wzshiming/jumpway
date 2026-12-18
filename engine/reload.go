@@ -59,6 +59,8 @@ type rulePolicy struct {
 // worker calls it, so e.runtimes needs no lock.
 func (e *Engine) reload() error {
 	log.Info(i18n.ReloadConfig())
+	// A service installed or removed since, as by `jumpway install`, shows from here on.
+	e.readStartup()
 	conf, err := e.loadValidConfig()
 	if err != nil {
 		return e.failReload(err)

@@ -43,15 +43,15 @@ func IsInstalled() bool {
 func Exec(command string) {
 	switch command {
 	case "start":
-		Install()
+		_ = Install()
 		startService()
 	case "stop":
 		stopService()
 	case "install":
-		Install()
+		_ = Install()
 	case "remove":
 		stopService()
-		Remove()
+		_ = Remove()
 	case "status":
 		logStatus()
 	default:
@@ -60,17 +60,24 @@ func Exec(command string) {
 	}
 }
 
-// Install installs the OS service, unless it is installed, and keeps its restart behaviour current.
-func Install() {
+// Supported tells whether this system has a service manager to install the OS service with.
+func Supported() bool {
+	_, err := globalDaemon()
+	return err == nil
+}
+
+// Install installs the OS service, unless it is installed, and keeps its restart behaviour current. It logs the error
+// it returns.
+func Install() error {
 	svc, err := globalDaemon()
 	if err != nil {
 		log.Error(err, "daemon install")
-		return
+		return err
 	}
 	if _, err := svc.Status(); err == nil {
 		log.Info("daemon install", "status", "already installed")
 		refresh()
-		return
+		return nil
 	}
 	if dir := logDirectory(); dir != "" {
 		err = os.MkdirAll(dir, 0755)
@@ -80,10 +87,11 @@ func Install() {
 	}
 	if err != nil {
 		log.Error(err, "daemon install")
-		return
+		return err
 	}
 	log.Info("daemon install", "status", "installed")
 	refresh()
+	return nil
 }
 
 // Refresh brings the restart behaviour of the OS service, when it is installed, up to date with this JumpWay, as
@@ -150,21 +158,26 @@ func stopService() {
 	log.Info("daemon stop", "status", "stopped")
 }
 
-// Remove uninstalls the OS service.
-func Remove() {
+// Remove uninstalls the OS service, unless it is not installed. It logs the error it returns.
+func Remove() error {
 	svc, _, err := lookup()
 	if err != nil {
 		log.Info("daemon remove", "status", "not installed", "err", err)
-		return
+		if svc == nil || errors.Is(err, service.ErrNotInstalled) {
+			// No service manager, or no service: there is nothing to remove.
+			return nil
+		}
+		return err
 	}
 	if err := removeKeepAlive(jumpway.AppName); err != nil {
 		log.Warn("daemon remove", "keepalive", err)
 	}
 	if err := svc.Uninstall(); err != nil {
 		log.Error(err, "daemon remove")
-		return
+		return err
 	}
 	log.Info("daemon remove", "status", "removed")
+	return nil
 }
 
 // logStatus logs whether the OS service is installed and whether it runs.
@@ -175,3 +188,12 @@ func logStatus() {
 	}
 	log.Info("daemon status", "installed", err == nil, "running", status == service.StatusRunning)
 }
+
+// Startup launches JumpWay at startup through the OS service, a login item on macOS and a system service elsewhere,
+// as engine.Options.Startup takes it.
+type Startup struct{}
+
+func (Startup) Supported() bool { return Supported() }
+func (Startup) Installed() bool { return IsInstalled() }
+func (Startup) Install() error  { return Install() }
+func (Startup) Remove() error   { return Remove() }

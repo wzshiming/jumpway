@@ -46,12 +46,33 @@ func TestUpdateLanguage(t *testing.T) {
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/language", "null", http.StatusBadRequest)
 }
 
+func TestUpdateStartup(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/startup", `{"enabled":true}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/startup", `{"enabled":false}`, http.StatusOK)
+	if want := []string{"startup=true", "startup=false"}; !reflect.DeepEqual(fake.selected, want) {
+		t.Fatalf("selections = %q, want %q", fake.selected, want)
+	}
+	// The OS service is no setting of the config: the service writes nothing, nor reloads.
+	assertConfigYAML(t, store, testConfigYAML)
+	if fake.reloads != 0 {
+		t.Fatalf("reloads = %d, want 0", fake.reloads)
+	}
+	fake.selectErr = errors.New("permission denied")
+	response := requestAPI(t, handler, http.MethodPut, "/apis/configs/startup", `{"enabled":true}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), "permission denied") {
+		t.Fatalf("refused startup = %q, want the runtime's error", response.Body.String())
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/startup", "null", http.StatusBadRequest)
+}
+
 func TestStatusModesAndLanguage(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	fake.status = api.Status{
 		Address:  "127.0.0.1:1088",
 		Running:  true,
 		Language: api.Language{Current: "zh", System: "zh"},
+		Startup:  api.Startup{Supported: true, Enabled: true},
 		Modes: api.Modes{
 			SystemProxy: api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}},
 			TUN:         api.Mode{Supported: true, Rules: []string{"a"}},
@@ -62,6 +83,7 @@ func TestStatusModesAndLanguage(t *testing.T) {
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/status", "", http.StatusOK)
 	var status struct {
 		Language map[string]any `json:"language"`
+		Startup  map[string]any `json:"startup"`
 		Modes    map[string]any `json:"modes"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil {
@@ -70,6 +92,9 @@ func TestStatusModesAndLanguage(t *testing.T) {
 	// A language that follows the system has no setting.
 	if want := map[string]any{"current": "zh", "system": "zh"}; !reflect.DeepEqual(status.Language, want) {
 		t.Fatalf("language = %#v, want %#v", status.Language, want)
+	}
+	if want := map[string]any{"supported": true, "enabled": true}; !reflect.DeepEqual(status.Startup, want) {
+		t.Fatalf("startup = %#v, want %#v", status.Startup, want)
 	}
 	want := map[string]any{
 		"system_proxy": map[string]any{"supported": true, "rule": "a", "rules": []any{"a"}},

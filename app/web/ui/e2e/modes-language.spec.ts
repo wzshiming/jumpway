@@ -4,7 +4,8 @@ import { hover } from './fixtures/rulesPage.ts';
 import { expect, test } from './fixtures/test.ts';
 import { heading } from './helpers/shell.ts';
 
-// What the tray and the web UI share: the proxy modes, and the language JumpWay keeps in its config.
+// What the tray and the web UI share: the proxy modes, the language JumpWay keeps in its config, and
+// whether it launches at startup.
 
 test('a proxy rule’s card switches the proxy modes from its footer as the tray does, and the sidebar lists them', async ({
 	page,
@@ -101,4 +102,29 @@ test('the page follows the language the tray chooses, and the Language settings 
 	await expect(choices.getByRole('radio', { name: '中文' })).toBeChecked();
 	await page.reload();
 	await expect(heading(page)).toHaveText('语言');
+});
+
+test('the Launch at startup settings install and remove the service the tray’s item does', async ({
+	page,
+	api
+}) => {
+	api.status.startup = { supported: true, enabled: false };
+	await page.goto('/#/settings/startup');
+	await expect(heading(page)).toHaveText('Launch at startup');
+	const toggle = page.getByRole('switch', { name: 'Launch JumpWay at startup' });
+	await expect(toggle).not.toBeChecked();
+
+	await toggle.check();
+	await page.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(page.getByText('Unsaved changes')).toHaveCount(0);
+	expect(api.writes).toEqual([
+		{ method: 'PUT', path: '/apis/configs/startup', body: { enabled: true } }
+	]);
+	expect(api.status.startup).toEqual({ supported: true, enabled: true });
+	await expect(toggle).toBeChecked();
+
+	// The tray removes it: the form follows once the page looks again.
+	api.status.startup = { supported: true, enabled: false };
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(toggle).not.toBeChecked();
 });

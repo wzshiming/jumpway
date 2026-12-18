@@ -11,6 +11,7 @@ import (
 
 	"github.com/wzshiming/jumpway/app/boot"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/daemon"
 	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/log"
 )
@@ -33,7 +34,7 @@ type Server struct {
 // New returns the server of the config in store, which logs under its directory and starts the TUN and TPROXY helpers
 // with launcher, see engine.Options.
 func New(store *config.Store, launcher elevate.Launcher) *Server {
-	e := engine.New(store, engine.Options{NoSystemProxy: true, Launcher: launcher})
+	e := engine.New(store, engine.Options{NoSystemProxy: true, Launcher: launcher, Startup: daemon.Startup{}})
 	return &Server{
 		store:     store,
 		engine:    e,

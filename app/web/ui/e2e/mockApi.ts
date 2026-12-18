@@ -263,6 +263,14 @@ export async function installMockApi(
 		return null;
 	}
 
+	// Installs or removes the service that launches JumpWay at startup, where there is one.
+	function setStartup(enabled: boolean): string | null {
+		const shared = api.status.startup;
+		if (!shared?.supported) return 'launching at startup is not offered here';
+		api.status.startup = { ...shared, enabled };
+		return null;
+	}
+
 	function disconnect(id: number): string | null {
 		for (const rule of api.snapshot.rules ?? []) {
 			const index = (rule.connections ?? []).findIndex((connection) => connection.id === id);
@@ -413,6 +421,8 @@ export async function installMockApi(
 			error = selectMode(MODE_PATH.exec(path)![1] as ModeName, (body as { rule: string }).rule);
 		else if (method === 'PUT' && path === '/apis/configs/language')
 			error = selectLanguage((body as { language: string }).language);
+		else if (method === 'PUT' && path === '/apis/configs/startup')
+			error = setStartup((body as { enabled: boolean }).enabled);
 		else if (method === 'DELETE' && path === '/apis/stats') {
 			resetSnapshot(api.snapshot, new Date().toISOString());
 			error = null;

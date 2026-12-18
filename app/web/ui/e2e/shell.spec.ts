@@ -99,7 +99,11 @@ test.describe('application shell', () => {
 		expect(state.pageScrollY).toBe(0);
 		expect(state.aside).toMatchObject({ top: 0, bottom: 800 });
 		await expect(nav(page).getByRole('link', { name: 'Rules' })).toBeInViewport();
-		await expect(page.locator('aside').getByRole('link', { name: 'GitHub' })).toBeInViewport();
+		// The sidebar is taller than the viewport, and scrolls on its own to its last link.
+		const resources = page.locator('aside').getByRole('link', { name: 'GitHub' });
+		await resources.scrollIntoViewIfNeeded();
+		await expect(resources).toBeInViewport();
+		expect((await shell(page)).main.scrollTop).toBeGreaterThan(0);
 		await expect(save).toBeInViewport();
 
 		// A short viewport: the sidebar shrinks with it and scrolls internally instead of clipping.
@@ -166,7 +170,10 @@ test.describe('application shell', () => {
 			const panel = (await drawer.locator('> div').boundingBox())!;
 			expect(panel.y).toBe(0);
 			expect(panel.height).toBeLessThanOrEqual(viewport.height);
-			await expect(drawer.getByRole('link', { name: 'GitHub' })).toBeInViewport();
+			// Its links scroll within it, to the last.
+			const resources = drawer.getByRole('link', { name: 'GitHub' });
+			await resources.scrollIntoViewIfNeeded();
+			await expect(resources).toBeInViewport();
 		});
 	}
 });

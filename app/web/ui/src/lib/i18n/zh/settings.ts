@@ -4,6 +4,7 @@ export const settings = {
 	webUI: '网页界面地址',
 	'settingsSection.webUI': 'Web UI',
 	'settingsSection.language': '语言',
+	'settingsSection.startup': '开机启动',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': '不走代理',
 	'settingsSection.udp': 'UDP',
@@ -16,6 +17,11 @@ export const settings = {
 		'托盘菜单和本 Web UI 使用的语言，保存在配置文件中。跟随系统时使用 JumpWay 所在系统的语言。',
 	languageFollowSystem: '跟随系统',
 	languageSystemIs: '系统语言为 {language}',
+	startupIntro:
+		'JumpWay 是否自行启动：在 macOS 上作为登录项，于登录时启动；在 Linux 和 Windows 上作为系统服务，于开机时启动，安装或移除需要管理员权限。托盘菜单的“开机启动”切换的是同一项。',
+	startupEnabled: '开机启动 JumpWay',
+	startupEnabledHint: '打开时安装启动 JumpWay 的服务，关闭时移除它。保存后立即生效。',
+	startupUnsupported: '此系统没有可用来开机启动 JumpWay 的服务管理器。',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',

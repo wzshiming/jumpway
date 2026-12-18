@@ -42,6 +42,8 @@ type Options struct {
 	// Launcher starts the TUN and TPROXY helpers with administrator privileges when JumpWay has none, as
 	// privileged.Launcher does; nil puts up the administrator prompt each time.
 	Launcher elevate.Launcher
+	// Startup launches JumpWay at startup, as daemon.Startup does; nil offers no launch at startup.
+	Startup Startup
 }
 
 // Engine is the runtime: it owns the rules, the system proxy, the capture, the web UI listener and the counters.
@@ -76,6 +78,8 @@ type Engine struct {
 	observer Observer
 	// noSystemProxy leaves the system proxy alone.
 	noSystemProxy bool
+	// startup, unless nil, launches JumpWay at startup.
+	startup Startup
 
 	root          context.Context
 	cancel        context.CancelFunc
@@ -112,6 +116,8 @@ type Engine struct {
 	tproxyRule string
 	// language is the language the config sets, which the last reload applied with i18n.SetLanguage.
 	language string
+	// startupState is whether JumpWay can launch at startup here and whether it does, as readStartup last found.
+	startupState api.Startup
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
@@ -147,6 +153,7 @@ func New(store *config.Store, options Options) *Engine {
 			return tproxyelevated.Run(ctx, options.Launcher, args, out, run)
 		},
 		noSystemProxy: options.NoSystemProxy,
+		startup:       options.Startup,
 	}
 }
 
@@ -159,7 +166,8 @@ func (e *Engine) Geo() *geoip.Resolver { return e.geo }
 // SetObserver makes o told of every reload and status change; call it before Init.
 func (e *Engine) SetObserver(o Observer) { e.observer = o }
 
-// Init creates the config unless it exists and starts the metrics and the actions worker.
+// Init creates the config unless it exists, finds whether JumpWay launches at startup, and starts the metrics and
+// the actions worker.
 func (e *Engine) Init() error {
 	if err := e.store.Init(); err != nil {
 		return err
@@ -169,6 +177,8 @@ func (e *Engine) Init() error {
 	e.metricsCancel = cancel
 	e.mu.Unlock()
 	go e.metrics.Run(ctx)
+	// Before a tray builds its menu, which shows it.
+	e.readStartup()
 	e.startWorker()
 	return nil
 }

@@ -1,8 +1,9 @@
-// Settings: sections, Web UI, No proxy, config file and authorization.
+// Settings: sections, Web UI, language, launch at startup, No proxy, config file and authorization.
 export const settings = {
 	webUI: 'Web UI address',
 	'settingsSection.webUI': 'Web UI',
 	'settingsSection.language': 'Language',
+	'settingsSection.startup': 'Launch at startup',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': 'No proxy',
 	'settingsSection.udp': 'UDP',
@@ -15,6 +16,12 @@ export const settings = {
 		'The language of the tray menu and of this web UI, kept in the config file. Following the system uses the language of the system JumpWay runs on.',
 	languageFollowSystem: 'Follow system',
 	languageSystemIs: 'The system uses {language}',
+	startupIntro:
+		"Whether JumpWay starts by itself: on macOS as a login item, when you log in; on Linux and Windows as a system service, when the machine starts, which takes administrator privileges to install or remove. The tray's Launch at Startup switches the same.",
+	startupEnabled: 'Launch JumpWay at startup',
+	startupEnabledHint:
+		'On installs the service that launches JumpWay; off removes it. Saving applies it at once.',
+	startupUnsupported: 'This system has no service manager to launch JumpWay at startup with.',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

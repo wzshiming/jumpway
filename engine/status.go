@@ -7,8 +7,8 @@ import (
 	"github.com/wzshiming/jumpway/i18n"
 )
 
-// Status is what the user interfaces show of the runtime: the web UI listener, the language, the proxy modes and
-// every enabled rule.
+// Status is what the user interfaces show of the runtime: the web UI listener, the language, the launch at startup,
+// the proxy modes and every enabled rule.
 func (e *Engine) Status() api.Status {
 	e.mu.Lock()
 	snapshot, listening := e.snapshot(), e.webListener != nil
@@ -30,8 +30,8 @@ func (e *Engine) snapshot() Snapshot {
 	snapshot := Snapshot{
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
-		Language: e.language,
-		Rules:    make([]Rule, 0, len(e.rules)),
+		Language: e.language, Startup: e.startupState,
+		Rules: make([]Rule, 0, len(e.rules)),
 	}
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)
@@ -45,6 +45,7 @@ func (s Snapshot) status(listening bool) api.Status {
 		Address:  s.WebAddress,
 		Running:  listening && s.WebErr == nil,
 		Language: api.Language{Current: i18n.CurrentLanguage(), Setting: s.Language, System: i18n.SystemLanguage()},
+		Startup:  s.Startup,
 		Rules:    make([]api.RuleStatus, 0, len(s.Rules)),
 	}
 	if s.LastErr != nil {
