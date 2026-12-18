@@ -3,6 +3,7 @@ import type { settings as en } from '../en/settings';
 export const settings = {
 	webUI: '网页界面地址',
 	'settingsSection.webUI': 'Web UI',
+	'settingsSection.language': '语言',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': '不走代理',
 	'settingsSection.udp': 'UDP',
@@ -11,13 +12,17 @@ export const settings = {
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
 	'settingsSection.authorization': '管理员授权',
+	languageIntro:
+		'托盘菜单和本 Web UI 使用的语言，保存在配置文件中。跟随系统时使用 JumpWay 所在系统的语言。',
+	languageFollowSystem: '跟随系统',
+	languageSystemIs: '系统语言为 {language}',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',
 	ipFamilyFollows: '按{link}，这里只使用 {family}。',
 	ipFamilyFollowsLink: 'IP 设置',
 	captureIntro:
-		'在托盘菜单中开启 TUN 或 TPROXY 后，本机所有应用的流量都会经由选定的规则发出，应用无需设置代理。TUN 使用虚拟网卡，TPROXY 使用系统防火墙。这里的选项用于调整它们捕获哪些流量。',
+		'在托盘菜单或“规则”页的规则卡片上开启 TUN 或 TPROXY 后，本机所有应用的流量都会经由选定的规则发出，应用无需设置代理。TUN 使用虚拟网卡，TPROXY 使用系统防火墙。这里的选项用于调整它们捕获哪些流量。',
 	webUIHint: '本页面和 REST API 的地址。此处应使用本机地址。',
 	noProxy: '不走代理',
 	hostsCIDRs: '主机 / CIDR',

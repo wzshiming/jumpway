@@ -53,10 +53,6 @@ export const help = {
 		'Target: where connections end, reached from the last hop of the exit chain. A port-forward rule pipes every connection to one host:port; a proxy rule takes the host:port each client asks for; a virtual channel hands connections to the rule listening on it.',
 	'help.route.exitChain':
 		'Exit chain: the proxies connections leave through, in the order they pass through them. The first is dialed from this machine; the last is the exit node that reaches the target. Direct means no proxy.',
-	'help.tun':
-		"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.",
-	'help.tproxy':
-		"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.",
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':

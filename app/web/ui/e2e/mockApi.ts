@@ -7,6 +7,7 @@ import type {
 	GeoLocation,
 	IP,
 	IPLocation,
+	ModeName,
 	NoProxy,
 	ObservedReport,
 	CompatibilityOption,
@@ -98,6 +99,7 @@ export interface MockApi {
 const SAVED_PREFIX = 'saved, but ';
 const RULE_PATH = /^\/apis\/configs\/rules\/([^/]+)$/;
 const CONNECTION_PATH = /^\/apis\/stats\/connections\/(\d+)$/;
+const MODE_PATH = /^\/apis\/configs\/modes\/([^/]+)$/;
 
 const text = (status: number, body: string) => ({ status, contentType: 'text/plain', body });
 
@@ -226,6 +228,33 @@ export async function installMockApi(
 	function updateRaw(raw: RawConfig): string | null {
 		if (!raw.yaml.trim()) return 'config is empty';
 		api.raw = { yaml: raw.yaml };
+		return null;
+	}
+
+	// Runs a mode from a rule as JumpWay does: one it cannot run from is refused, and TUN and TPROXY
+	// turn each other off.
+	function selectMode(mode: ModeName, rule: string): string | null {
+		const modes = api.status.modes;
+		const key = mode === 'system-proxy' ? 'system_proxy' : mode;
+		if (!modes?.[key]?.supported) return `mode ${JSON.stringify(mode)} is not offered here`;
+		if (rule && !(modes[key].rules ?? []).includes(rule))
+			return `mode ${JSON.stringify(mode)} cannot run from rule ${JSON.stringify(rule)}`;
+		modes[key] = { ...modes[key], rule: rule || undefined };
+		const other = mode === 'tun' ? 'tproxy' : mode === 'tproxy' ? 'tun' : null;
+		if (other && rule) modes[other] = { ...modes[other], rule: undefined };
+		return null;
+	}
+
+	function selectLanguage(language: string): string | null {
+		const shared = api.status.language;
+		if (!shared) return 'mock API: no language';
+		if (language && language !== 'en' && language !== 'zh')
+			return `language ${JSON.stringify(language)} is unknown`;
+		api.status.language = {
+			...shared,
+			setting: language || undefined,
+			current: language || shared.system
+		};
 		return null;
 	}
 
@@ -373,6 +402,10 @@ export async function installMockApi(
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/raw')
 			error = updateRaw(body as RawConfig);
+		else if (method === 'PUT' && MODE_PATH.test(path))
+			error = selectMode(MODE_PATH.exec(path)![1] as ModeName, (body as { rule: string }).rule);
+		else if (method === 'PUT' && path === '/apis/configs/language')
+			error = selectLanguage((body as { language: string }).language);
 		else if (method === 'DELETE' && path === '/apis/stats') {
 			resetSnapshot(api.snapshot, new Date().toISOString());
 			error = null;

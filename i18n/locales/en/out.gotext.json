@@ -124,6 +124,20 @@
             "fuzzy": true
         },
         {
+            "id": "Language",
+            "message": "Language",
+            "translation": "Language",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
+        },
+        {
+            "id": "Follow System",
+            "message": "Follow System",
+            "translation": "Follow System",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
+        },
+        {
             "id": "Open Config Folder",
             "message": "Open Config Folder",
             "translation": "Open Config Folder",

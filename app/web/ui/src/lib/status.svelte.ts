@@ -3,13 +3,15 @@ import { t } from './i18n.svelte';
 import { createPoller } from './polling.svelte';
 import type { Rule, RuleStatus, Status } from './types';
 
-export const STATUS_INTERVAL_MS = 10_000;
+// Often enough for what the tray changes, the modes and the language, to show here soon.
+export const STATUS_INTERVAL_MS = 5_000;
 const STATUS_MAX_INTERVAL_MS = 60_000;
 
 export const status = createPoller<Status>({
 	load: (signal) => configsApi.status(signal),
 	intervalMs: STATUS_INTERVAL_MS,
-	maxIntervalMs: STATUS_MAX_INTERVAL_MS
+	maxIntervalMs: STATUS_MAX_INTERVAL_MS,
+	refreshOnFocus: true
 });
 
 type RuntimeState = 'running' | 'stopped' | 'unknown';

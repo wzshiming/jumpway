@@ -45,7 +45,7 @@ func bypassBase(routes func() netset.Prefixes) permuteproxy.Network {
 }
 
 // selectTUN serves the TUN from the named rule, or from none when name is empty, turning the TPROXY entry off, and restarts the rules it moves between.
-func (e *Engine) selectTUN(name string) { e.selectCapture(tunKind, name) }
+func (e *Engine) selectTUN(name string) error { return e.selectCapture(tunKind, name) }
 
 // serveTUN opens a TUN for the rule with open and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the routes and rules of a reload in place.

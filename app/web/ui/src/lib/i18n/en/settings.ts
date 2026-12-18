@@ -2,6 +2,7 @@
 export const settings = {
 	webUI: 'Web UI address',
 	'settingsSection.webUI': 'Web UI',
+	'settingsSection.language': 'Language',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': 'No proxy',
 	'settingsSection.udp': 'UDP',
@@ -10,6 +11,10 @@ export const settings = {
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP location',
 	'settingsSection.authorization': 'Authorization',
+	languageIntro:
+		'The language of the tray menu and of this web UI, kept in the config file. Following the system uses the language of the system JumpWay runs on.',
+	languageFollowSystem: 'Follow system',
+	languageSystemIs: 'The system uses {language}',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:
@@ -17,7 +22,7 @@ export const settings = {
 	ipFamilyFollows: 'Only {family} is used here, following the {link}.',
 	ipFamilyFollowsLink: 'IP settings',
 	captureIntro:
-		'Turn on TUN or TPROXY from the tray menu to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.',
+		"Turn on TUN or TPROXY from the tray menu, or on a rule's card under Rules, to send the traffic of every application on this machine through a rule, with no proxy setting in the applications. TUN uses a virtual network interface; TPROXY uses the system firewall. These options tune what they capture.",
 	webUIHint: 'Address of this page and the REST API. Only local addresses make sense here.',
 	noProxy: 'No proxy',
 	hostsCIDRs: 'Hosts / CIDRs',

@@ -10,7 +10,8 @@ const LANGUAGE_STORAGE_KEY = 'jumpway.lang';
 
 const messages: Record<Language, Record<MessageKey, string>> = { en, zh };
 
-const isLanguage = (value: unknown): value is Language => LANGUAGES.includes(value as Language);
+export const isLanguage = (value: unknown): value is Language =>
+	LANGUAGES.includes(value as Language);
 
 export function resolveLanguage(input: {
 	query: string;
@@ -84,6 +85,23 @@ export const i18n = {
 			history.replaceState(history.state, '', location.pathname + '?' + params + location.hash);
 			explicit = true;
 		}
+	},
+	// Shows next, the language JumpWay shows in the tray, unless ?lang= pins this page's; it is kept
+	// for the next load to start in.
+	adopt(next: Language) {
+		if (explicit) return;
+		if (next !== language) apply(next);
+		if (readStorage(LANGUAGE_STORAGE_KEY) !== next) writeStorage(LANGUAGE_STORAGE_KEY, next);
+	},
+	// Lets JumpWay's language apply again: ?lang= no longer pins this page's.
+	release() {
+		const params = new URLSearchParams(location.search);
+		if (params.has('lang')) {
+			params.delete('lang');
+			const query = params.size ? '?' + params : '';
+			history.replaceState(history.state, '', location.pathname + query + location.hash);
+		}
+		explicit = false;
 	},
 	dispose() {
 		if (listening) {

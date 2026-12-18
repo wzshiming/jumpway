@@ -15,17 +15,19 @@ import (
 //	Open Web UI · 127.0.0.1:1098     also what a left click on the icon does
 //	─────
 //	System Proxy · alpha          ▸  Off, then each local HTTP proxy
-//	TUN · Off                     ▸  Off, then each rule on this machine
-//	TPROXY · Off                  ▸  as TUN
+//	TUN · alpha (utun4)           ▸  Off, then each rule on this machine; the interface once it is up
+//	TPROXY · Off                  ▸  as TUN, with the packet filter backend once it is up
 //	─────
 //	Rules                         ▸  a line per rule; clicking one copies its address
 //	Copy Proxy Command            ▸  the export commands of the local HTTP proxies
 //	─────
-//	Settings                      ▸  config, logs, launch at startup and keep the administrator authorization
+//	Settings                      ▸  config, logs, launch at startup and the language
 //	About
 //	Quit
 //
-// Rebuild builds it again after a reload; Update only relabels and rechecks it.
+// The web UI shows and changes the same: the modes, saved but for the system proxy, and the language, saved in the
+// config, whose reload rebuilds the menu in it. Rebuild builds it again after a reload; Update only relabels and
+// rechecks it.
 type menuItems struct {
 	header      *systray.MenuItem
 	web         *systray.MenuItem
@@ -41,16 +43,19 @@ type menuItems struct {
 	tproxy      map[string]*systray.MenuItem
 	exports     map[string]*systray.MenuItem
 	noLocalRule *systray.MenuItem
+	// languages are the choices of the Language submenu by code, "" for the system's.
+	languages map[string]*systray.MenuItem
 }
 
 // newMenuItems returns the items of a menu yet to be built.
 func newMenuItems() *menuItems {
 	return &menuItems{
-		rules:   make(map[string]*systray.MenuItem),
-		proxies: make(map[string]*systray.MenuItem),
-		tun:     make(map[string]*systray.MenuItem),
-		tproxy:  make(map[string]*systray.MenuItem),
-		exports: make(map[string]*systray.MenuItem),
+		rules:     make(map[string]*systray.MenuItem),
+		proxies:   make(map[string]*systray.MenuItem),
+		tun:       make(map[string]*systray.MenuItem),
+		tproxy:    make(map[string]*systray.MenuItem),
+		exports:   make(map[string]*systray.MenuItem),
+		languages: make(map[string]*systray.MenuItem),
 	}
 }
 
@@ -69,7 +74,7 @@ func (a *App) buildMenu() *systray.Menu {
 	a.addRulesMenu(menu, items, v)
 	a.addExportMenu(menu, items, locals)
 	menu.AddSeparator()
-	a.addSettingsMenu(menu)
+	a.addSettingsMenu(menu, items, v)
 	a.itemAbout(menu)
 	a.itemQuit(menu)
 
@@ -145,8 +150,8 @@ func (a *App) addExportMenu(menu *systray.Menu, items *menuItems, locals []ruleE
 	menu.AddSubmenu(i18n.CopyProxyCommand(), exports)
 }
 
-// addSettingsMenu adds the Settings submenu: the config, the log and launching at startup.
-func (a *App) addSettingsMenu(menu *systray.Menu) {
+// addSettingsMenu adds the Settings submenu: the config, the log, launching at startup and the language.
+func (a *App) addSettingsMenu(menu *systray.Menu, items *menuItems, v menuView) {
 	settings := systray.NewMenu()
 	a.itemEditConfig(settings)
 	a.itemReloadConfig(settings)
@@ -155,7 +160,23 @@ func (a *App) addSettingsMenu(menu *systray.Menu) {
 	a.itemLog(settings)
 	settings.AddSeparator()
 	a.itemDaemon(settings)
+	a.addLanguageMenu(settings, items, v)
 	menu.AddSubmenu(i18n.Settings(), settings)
+}
+
+// addLanguageMenu adds the Language submenu: the system's, named with the language it is, then each language in its
+// own name; the one the config sets is checked. Choosing one saves it in the config, as the web UI does.
+func (a *App) addLanguageMenu(menu *systray.Menu, items *menuItems, v menuView) {
+	languages := systray.NewMenu()
+	system := i18n.FollowSystem() + " (" + i18n.LanguageName(i18n.SystemLanguage()) + ")"
+	items.languages[""] = languages.AddCheckbox(system, v.language == "", func() { a.engine.SelectLanguageAsync("") })
+	languages.AddSeparator()
+	for _, code := range i18n.Languages {
+		items.languages[code] = languages.AddCheckbox(i18n.LanguageName(code), v.language == code, func() {
+			a.engine.SelectLanguageAsync(code)
+		})
+	}
+	menu.AddSubmenu(i18n.Language(), languages)
 }
 
 // rebuildMenu installs a menu built anew. When the tray refuses it, the installed menu and its items stay.

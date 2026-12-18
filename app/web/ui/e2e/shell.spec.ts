@@ -185,7 +185,7 @@ test.describe('screenshots', { tag: '@screenshots' }, () => {
 		await expect(page.getByRole('article')).toHaveCount(4);
 		await shoot(page, 'desktop-en-light');
 		await page.getByRole('button', { name: 'Dark' }).click();
-		await page.getByRole('button', { name: '中文' }).click();
+		await page.goto('/?lang=zh#/');
 		await expect(heading(page)).toHaveText('规则');
 		await shoot(page, 'desktop-zh-dark');
 	});

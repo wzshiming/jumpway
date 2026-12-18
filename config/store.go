@@ -150,6 +150,19 @@ func (s *Store) Edit() error {
 // SaveCapture writes capture as the config's capture selection, removing it when empty, and keeps the rest of the
 // file, comments included, as it is. The config must still load and validate.
 func (s *Store) SaveCapture(capture Capture) error {
+	return s.saveKey("capture", capture, capture == Capture{}, func(conf *Config) { conf.Capture = capture })
+}
+
+// SaveLanguage writes code as the config's language, removing it when empty, and keeps the rest of the file,
+// comments included, as it is. The config must still load and validate.
+func (s *Store) SaveLanguage(code string) error {
+	return s.saveKey("language", code, code == "", func(conf *Config) { conf.Language = code })
+}
+
+// saveKey writes value as the top-level key of the config, removing the key when empty is true, and keeps the rest of
+// the file, comments included, as it is; set sets the same on a Config, for a file that is not a mapping. The config
+// must still load and validate.
+func (s *Store) saveKey(key string, value any, empty bool, set func(conf *Config)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	data, err := s.LoadRaw()
@@ -165,20 +178,20 @@ func (s *Store) SaveCapture(capture Capture) error {
 		if err != nil {
 			return err
 		}
-		conf.Capture = capture
+		set(conf)
 		if err := Validate(conf); err != nil {
 			return err
 		}
 		return s.save(conf)
 	}
-	var value *yaml.Node
-	if capture != (Capture{}) {
-		value = &yaml.Node{}
-		if err := value.Encode(capture); err != nil {
+	var node *yaml.Node
+	if !empty {
+		node = &yaml.Node{}
+		if err := node.Encode(value); err != nil {
 			return err
 		}
 	}
-	setMappingKey(document.Content[0], "capture", value)
+	setMappingKey(document.Content[0], key, node)
 	out, err := yaml.Marshal(&document)
 	if err != nil {
 		return err

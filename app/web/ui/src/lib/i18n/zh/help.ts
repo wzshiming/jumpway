@@ -50,9 +50,6 @@ export const help = {
 		'目标：连接的终点，从出口链路的最后一个节点连接。端口转发规则把每条连接都转发到同一个 host:port；代理规则连接客户端请求的 host:port；虚拟通道则把连接交给监听该通道的规则。',
 	'help.route.exitChain':
 		'出口链路：连接离开时经过的代理，按经过顺序排列。第一个由本机直接连接，最后一个是连接目标的出口节点。直连表示不经过代理。',
-	'help.tun': 'TUN：虚拟网卡，把本机 TCP 和 UDP 流量经由规则的出口链路发出。',
-	'help.tproxy':
-		'TPROXY：由系统包过滤（pf、iptables 或 WinDivert，此处显示所用的一种）把本机 TCP、UDP 和 DNS 流量经由规则的出口链路发出。',
 	'help.endpoints': '端点：这台主机上不同的代理 URL（scheme://host:port），涵盖所有规则和节点。',
 	'help.path':
 		'路径：此连接实际经过的路线，从本机依次经过各代理 URL 到达目标；“复用连接”表示该节点通过已有的传输通道到达。'

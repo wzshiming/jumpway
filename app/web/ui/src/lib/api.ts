@@ -9,6 +9,7 @@ import type {
 	GeoSources,
 	IP,
 	IPLocation,
+	ModeName,
 	NoProxy,
 	ObservedReport,
 	CompatibilityOption,
@@ -200,6 +201,12 @@ export const configsApi = {
 	getRaw: sections.raw.get,
 	updateRaw: sections.raw.update,
 	status: (signal?: AbortSignal) => request<Status>(CONFIGS + '/status', { signal }),
+	// Runs the proxy mode from the rule, or turns it off for '', as the tray does.
+	selectMode: (mode: ModeName, rule: string, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/modes/' + mode, { method: 'PUT', body: { rule }, signal }),
+	// The language of the tray and the web UI; '' follows the system.
+	selectLanguage: (language: string, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/language', { method: 'PUT', body: { language }, signal }),
 	listRules: (signal?: AbortSignal) => request<Rule[] | null>(CONFIGS + '/rules', { signal }),
 	createRule: (rule: Rule, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/rules', { method: 'POST', body: rule, signal }),

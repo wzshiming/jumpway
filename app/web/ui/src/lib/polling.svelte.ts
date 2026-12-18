@@ -9,6 +9,9 @@ export interface PollerOptions<T> {
 	maxIntervalMs?: number;
 	// Called for every load whose answer is accepted, never for stale, aborted or failed loads.
 	onData?: (value: T) => void;
+	// Loads at once when the window gets the focus back, as when the user comes back from the
+	// tray: what changed there shows without waiting for the next tick.
+	refreshOnFocus?: boolean;
 }
 
 export interface Poller<T> {
@@ -32,7 +35,8 @@ export function createPoller<T>({
 	load,
 	intervalMs,
 	maxIntervalMs = intervalMs,
-	onData
+	onData,
+	refreshOnFocus = false
 }: PollerOptions<T>): Poller<T> {
 	let data = $state.raw<T | null>(null);
 	let error = $state.raw<unknown>(null);
@@ -124,6 +128,11 @@ export function createPoller<T>({
 		}
 	}
 
+	function onFocus() {
+		failures = 0;
+		if (!inFlight) tick();
+	}
+
 	return {
 		get data() {
 			return data;
@@ -150,6 +159,7 @@ export function createPoller<T>({
 			if (++subscribers === 1) {
 				failures = 0;
 				document.addEventListener('visibilitychange', onVisibility);
+				if (refreshOnFocus) window.addEventListener('focus', onFocus);
 				tick();
 			}
 			let released = false;
@@ -158,6 +168,7 @@ export function createPoller<T>({
 				released = true;
 				if (--subscribers === 0) {
 					document.removeEventListener('visibilitychange', onVisibility);
+					window.removeEventListener('focus', onFocus);
 					clearTimer();
 					invalidate();
 				}

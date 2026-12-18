@@ -12,12 +12,13 @@
 	import IconGithub from '~icons/simple-icons/github';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { placeBeside, type Placement } from '../../dom';
-	import { i18n, LANGUAGES, t, type Language } from '../../i18n.svelte';
+	import { t } from '../../i18n.svelte';
 	import { SIDEBAR_ID } from '../../sidebar.svelte';
 	import { theme, type Theme } from '../../theme.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 
-	// collapsed: the icon rail; language and theme move into one popover, the links stack.
+	// collapsed: the icon rail; the theme moves into a popover, the links stack. The language is a
+	// setting of JumpWay's, under Settings.
 	// ontoggle: the sidebar's collapse control ends the resources row; the drawer passes none.
 	interface Props {
 		collapsed?: boolean;
@@ -25,11 +26,6 @@
 	}
 
 	let { collapsed = false, ontoggle }: Props = $props();
-
-	const LANGUAGE_LABELS: Record<Language, { short: string; full: 'english' | 'chinese' }> = {
-		en: { short: 'EN', full: 'english' },
-		zh: { short: '\u4e2d\u6587', full: 'chinese' }
-	};
 
 	const THEME_OPTIONS: { value: Theme; label: 'themeSystem' | 'themeLight' | 'themeDark' }[] = [
 		{ value: 'system', label: 'themeSystem' },
@@ -89,24 +85,6 @@
 </script>
 
 {#snippet preferences()}
-	<div
-		role="group"
-		aria-label={t('language')}
-		class="inline-flex rounded-md border border-line p-0.5 text-xs font-medium"
-	>
-		{#each LANGUAGES as language (language)}
-			<button
-				type="button"
-				class="rounded px-2 py-1 text-fg-muted transition-colors hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-pressed={i18n.language === language}
-				aria-label={t(LANGUAGE_LABELS[language].full)}
-				lang={language === 'zh' ? 'zh-CN' : 'en'}
-				onclick={() => i18n.setLanguage(language)}
-			>
-				{LANGUAGE_LABELS[language].short}
-			</button>
-		{/each}
-	</div>
 	<div role="group" aria-label={t('theme')} class="inline-flex gap-0.5">
 		{#each THEME_OPTIONS as option (option.value)}
 			<IconButton

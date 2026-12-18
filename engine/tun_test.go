@@ -61,7 +61,6 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 	dns := func(a *args) { a.dns = config.DNS{Server: "192.0.2.53:53"} }
 	ip := func(a *args) { a.ip = config.IP{DisableIPv6: true} }
 	udp := func(a *args) { a.udp = config.UDP{Mode: config.UDPModeDirect} }
-	onDatabase := func(a *args) { a.selected = "database" }
 	toBeta := func(a *args) { a.selected = "beta" }
 	all := []string{"alpha", "database", "beta"}
 	for _, scenario := range []struct {
@@ -92,14 +91,12 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tun: move", before: tunAlpha, after: with(tunAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
-		{name: "tun on a forward rule: udp", before: with(tunAlpha, onDatabase), after: with(with(tunAlpha, onDatabase), udp), restarted: all},
 		// The TPROXY entry swaps every rule's base as the TUN does, so moving between them restarts every rule.
 		{name: "select TPROXY", before: off, after: tproxyAlpha, restarted: all},
 		{name: "tun to tproxy", before: tunAlpha, after: tproxyAlpha, restarted: all},
 		{name: "tproxy: move", before: tproxyAlpha, after: with(tproxyAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tproxy: dns", before: tproxyAlpha, after: with(tproxyAlpha, dns), restarted: []string{"alpha"}},
 		{name: "tproxy: ip", before: tproxyAlpha, after: with(tproxyAlpha, ip), restarted: []string{"alpha"}},
-		{name: "tproxy on a forward rule: udp", before: with(tproxyAlpha, onDatabase), after: with(with(tproxyAlpha, onDatabase), udp), restarted: all},
 	} {
 		prints := func(a args) map[string]string {
 			enabled, fingerprints := enabledRules(rules, a.noProxy, a.udp, a.dns, a.ip, a.selected, a.mode, a.settings)

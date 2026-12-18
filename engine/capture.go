@@ -76,21 +76,16 @@ func captureKindOf(mode string) (_ captureKind, ok bool) {
 }
 
 // selectCapture makes name the rule of the capture entry of kind, turning the other entry off, saves the selection in
-// the config, and reloads; a selection the config refuses is not saved.
-func (e *Engine) selectCapture(kind captureKind, name string) {
-	e.proxyMu.Lock()
-	if e.stopped {
-		e.proxyMu.Unlock()
-		return
+// the config, and reloads; a selection the config refuses is not saved. The error is the reload's, recorded as such.
+func (e *Engine) selectCapture(kind captureKind, name string) error {
+	if e.Stopped() {
+		return nil
 	}
-	// reload tells the observer, which may take proxyMu again.
-	e.proxyMu.Unlock()
 	log.Info(kind.label(), "rule", name)
 	conf, err := e.loadValidConfig()
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
-		_ = e.failReload(err)
-		return
+		return e.failReload(err)
 	}
 	capture := conf.Capture
 	switch {
@@ -101,15 +96,14 @@ func (e *Engine) selectCapture(kind captureKind, name string) {
 	}
 	if capture != conf.Capture {
 		if err := e.store.SaveCapture(capture); err != nil {
-			_ = e.failReload(err)
-			return
+			return e.failReload(err)
 		}
 	}
 	// A selection made again is applied again, even one its rule once could not carry.
 	e.mu.Lock()
 	e.dropped = config.Capture{}
 	e.mu.Unlock()
-	_ = e.reload()
+	return e.reload()
 }
 
 // syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, and returns them. A

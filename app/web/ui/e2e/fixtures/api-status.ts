@@ -50,3 +50,12 @@ export const tproxyStatusFixture: RuleStatus = {
 	running: true,
 	tproxy: 'iptables'
 };
+
+// The proxy modes as JumpWay offers them on a desktop, over the enabled proxy rules that run on
+// this machine: office alone (lab is disabled, mirror and db-tunnel are port forwards). The system
+// proxy runs from it, and the TPROXY entry, still starting.
+export const modesFixture: NonNullable<Status['modes']> = {
+	system_proxy: { supported: true, rule: 'office', rules: ['office'] },
+	tun: { supported: true, rules: ['office'] },
+	tproxy: { supported: true, rule: 'office', rules: ['office'] }
+};

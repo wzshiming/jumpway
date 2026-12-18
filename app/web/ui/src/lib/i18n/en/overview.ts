@@ -20,5 +20,15 @@ export const overview = {
 	routeTargetProxy: 'Target chosen by each client',
 	routeTargetVirtual: 'Into a virtual channel',
 	routeAnyTarget: 'any host:port',
-	disabled: 'Disabled'
+	disabled: 'Disabled',
+	modes: 'Proxy modes',
+	systemProxy: 'System proxy',
+	modeOff: 'Off',
+	modeOn: 'On',
+	modeStarting: 'Starting',
+	modeFailed: 'Not running',
+	modeTurnOn: 'Turn on {mode} through this rule',
+	modeTurnOnInstead: 'Turn on {mode} through this rule, turning {other} off',
+	modeTurnOff: '{mode}: {state}. Click to turn it off.',
+	modeSwitchFailed: 'Could not switch {mode}: {error}'
 };

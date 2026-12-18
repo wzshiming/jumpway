@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/plugin"
 )
 
@@ -15,6 +16,9 @@ func Validate(conf *Config) error {
 		return errors.New("config is nil")
 	}
 	if err := checkPortRange("web_ui.port", conf.WebUI.Port); err != nil {
+		return err
+	}
+	if err := checkEnum("language", conf.Language, append([]string{""}, i18n.Languages...)...); err != nil {
 		return err
 	}
 	if _, err := conf.IPLocation.Settings(""); err != nil {

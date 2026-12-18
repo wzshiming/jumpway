@@ -21,5 +21,15 @@ export const overview = {
 	routeTargetProxy: '目标由客户端指定',
 	routeTargetVirtual: '转入虚拟通道',
 	routeAnyTarget: '任意 host:port',
-	disabled: '已禁用'
+	disabled: '已禁用',
+	modes: '代理模式',
+	systemProxy: '系统代理',
+	modeOff: '关闭',
+	modeOn: '已开启',
+	modeStarting: '启动中',
+	modeFailed: '未运行',
+	modeTurnOn: '通过此规则开启 {mode}',
+	modeTurnOnInstead: '通过此规则开启 {mode}，同时关闭 {other}',
+	modeTurnOff: '{mode}：{state}。点击关闭。',
+	modeSwitchFailed: '无法切换 {mode}：{error}'
 } satisfies Record<keyof typeof en, string>;

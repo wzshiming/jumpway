@@ -242,10 +242,42 @@ export interface PrivilegedStatus {
 	listening: boolean;
 }
 
+// The language the tray and the web UI show: the config's setting, or the system's when it sets none.
+export interface StatusLanguage {
+	// The language shown, en or zh.
+	current: string;
+	// What the config sets; absent follows the system.
+	setting?: string;
+	// The language of the system JumpWay runs on.
+	system: string;
+}
+
+// The proxy modes the tray offers, as PUT /apis/configs/modes/{mode} names them.
+export type ModeName = 'system-proxy' | 'tun' | 'tproxy';
+
+export interface Mode {
+	// JumpWay offers it here: the headless service leaves the system proxy alone, and TUN and
+	// TPROXY are not on every platform.
+	supported: boolean;
+	// The rule it runs from; absent while off.
+	rule?: string;
+	// The rules it can run from, in the order of the config.
+	rules: Nullable<string[]>;
+}
+
+export interface Modes {
+	system_proxy: Mode;
+	tun: Mode;
+	tproxy: Mode;
+}
+
 export interface Status {
 	address: string;
 	running: boolean;
 	error?: string;
+	// Absent from a backend that does not share them with the tray.
+	language?: StatusLanguage;
+	modes?: Modes;
 	rules: Nullable<RuleStatus[]>;
 }
 

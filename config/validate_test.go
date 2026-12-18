@@ -44,6 +44,15 @@ func TestValidate(t *testing.T) {
 			conf:      &Config{WebUI: Address{Port: 65536}},
 			wantError: "web_ui.port 65536 is out of range (0-65535)",
 		},
+		{
+			name: "languages",
+			conf: &Config{Language: "zh"},
+		},
+		{
+			name:      "unknown_language",
+			conf:      &Config{Language: "zh-CN"},
+			wantError: `language "zh-CN" is unknown`,
+		},
 	})
 }
 

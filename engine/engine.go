@@ -101,6 +101,8 @@ type Engine struct {
 	// tunRule and tproxyRule are the rules the TUN and the TPROXY entries run from, as the config's capture selects them.
 	tunRule    string
 	tproxyRule string
+	// language is the language the config sets, which the last reload applied with i18n.SetLanguage.
+	language string
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture

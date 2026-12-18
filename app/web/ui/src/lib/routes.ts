@@ -23,6 +23,7 @@ export interface Route {
 // comes early: UDP, DNS, TUN and TPROXY follow the IP families it keeps.
 export const SETTINGS_SECTIONS = [
 	'web-ui',
+	'language',
 	'ip',
 	'no-proxy',
 	'udp',

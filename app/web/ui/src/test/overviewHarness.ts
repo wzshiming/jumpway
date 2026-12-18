@@ -6,7 +6,7 @@ import { snapshotFixture, summaryOf } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
 import { sumStats } from '../lib/hosts';
 import { list } from '../lib/list';
-import type { Rule, Snapshot, Status } from '../lib/types';
+import type { ModeName, Rule, Snapshot, Status } from '../lib/types';
 
 export interface Call {
 	method: string;
@@ -59,6 +59,12 @@ export function stubOverviewApi(state: () => ApiState) {
 				if (url === '/apis/stats') return json(snapshot);
 				if (url === '/apis/stats/summary') return json(summaryOf(snapshot));
 				if (url === '/apis/configs/rules') return json(rules);
+				// The modes change as JumpWay changes them, for the next status.
+				const mode = /^\/apis\/configs\/modes\/([^/]+)$/.exec(url);
+				if (mode && method === 'PUT') {
+					selectMode(runtime, mode[1] as ModeName, (body as { rule: string }).rule);
+					return answer();
+				}
 				const match = /^\/apis\/configs\/rules\/([^/]+)$/.exec(url);
 				if (!match) return text(404, 'not found');
 				const name = decodeURIComponent(match[1]);
@@ -76,6 +82,16 @@ export function stubOverviewApi(state: () => ApiState) {
 			return response;
 		})
 	);
+}
+
+// Runs mode from rule in runtime, as JumpWay does: TUN and TPROXY turn each other off.
+export function selectMode(runtime: Status, mode: ModeName, rule: string) {
+	const modes = runtime.modes;
+	if (!modes) return;
+	const key = mode === 'system-proxy' ? 'system_proxy' : mode;
+	modes[key] = { ...modes[key], rule: rule || undefined };
+	const other = mode === 'tun' ? 'tproxy' : mode === 'tproxy' ? 'tun' : null;
+	if (other && rule) modes[other] = { ...modes[other], rule: undefined };
 }
 
 export const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -139,12 +155,7 @@ export function overviewQueries(root: () => HTMLElement) {
 			Array.from(root().querySelectorAll<HTMLElement>('[data-kpi="connections-total"] time')),
 		tooltipText: () => root().querySelector('#tooltip')?.textContent ?? null,
 		// The rate line beside the KPI: a sibling of the `<dl>` inside the same tile.
-		kpiTrend: () => root().querySelector<SVGSVGElement>('[data-kpi="rate"] ~ svg[data-sparkline]'),
-		captureRows: (name: string) =>
-			Array.from(card(name).querySelectorAll('[data-capture] dt')).map((term) => [
-				compact(term),
-				compact(term.nextElementSibling)
-			])
+		kpiTrend: () => root().querySelector<SVGSVGElement>('[data-kpi="rate"] ~ svg[data-sparkline]')
 	};
 }
 
@@ -163,8 +174,3 @@ export const polylines = (svg: Element | null | undefined) =>
 			.split(' ')
 			.map((point) => point.split(',').map(Number) as [number, number])
 	);
-
-export const TUN_HELP =
-	"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.";
-export const TPROXY_HELP =
-	"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.";

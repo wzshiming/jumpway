@@ -2,6 +2,7 @@ import { flushSync } from 'svelte';
 import { expect, vi } from 'vitest';
 import { rulesFixture, snapshotFixture, statusFixture, summaryOf } from '../../e2e/fixtures/api';
 import { configuredRules } from '../lib/configuredRules.svelte';
+import { i18n } from '../lib/i18n.svelte';
 import { toasts } from '../lib/toast.svelte';
 import { DIRECTIONS, TRAFFIC_METRICS } from '../lib/traffic';
 import { trend } from '../lib/trend.svelte';
@@ -236,8 +237,9 @@ export function pageQueries(mounted: () => HTMLElement) {
 		flushSync();
 		return tooltipText()!;
 	};
-	const switchLanguage = (label: string) => {
-		click(mounted().querySelector(`[aria-label="${label}"]`)!);
+	// The language is a setting of JumpWay's; the page shows another as the status brings it.
+	const switchLanguage = (label: 'English' | '中文') => {
+		i18n.setLanguage(label === '中文' ? 'zh' : 'en');
 		flushSync();
 	};
 	const pathCard = () => compact(mounted().querySelector('#inspect [data-inspect-path]'));

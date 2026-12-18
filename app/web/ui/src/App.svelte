@@ -16,6 +16,7 @@
 	import ToastHost from './lib/components/ui/ToastHost.svelte';
 	import TooltipHost from './lib/components/ui/TooltipHost.svelte';
 	import { i18n, t } from './lib/i18n.svelte';
+	import { language } from './lib/language.svelte';
 	import { DESKTOP_QUERY, mediaQuery } from './lib/media.svelte';
 	import { moved } from './lib/moved.svelte';
 	import { pageTitle } from './lib/nav';
@@ -80,6 +81,11 @@
 	$effect(() => {
 		const current = status.data;
 		if (current) untrack(() => moved.reconcile(current, status.answered));
+	});
+	// The page shows the language of the tray, which either of them changes.
+	$effect(() => {
+		const current = status.data;
+		if (current) untrack(() => language.adopt(current, status.answered));
 	});
 	// #main is the scroller, not the document: a new page starts at its top.
 	$effect(() => {
