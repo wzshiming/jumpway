@@ -21,6 +21,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/stats"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/permuteproxy"
 	_ "github.com/wzshiming/permuteproxy/protocols/socks5"
@@ -77,7 +78,7 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 		test.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), metricsCancel: cancel}
+	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), lists: lists.New(nil, nil), metricsCancel: cancel}
 	go app.metrics.Run(ctx)
 	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(app.metrics))
 	// The worker ends with the test, but app.actions stays open, as the engine never closes it: a retry whose timer

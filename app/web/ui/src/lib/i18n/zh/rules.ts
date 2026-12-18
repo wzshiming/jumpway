@@ -48,7 +48,6 @@ export const rules = {
 	hopEntry: '入口节点',
 	hopBinds: '绑定端口',
 	hopDialed: '由本机连接',
-	hopsHint: '节点 1 是出口节点，最后一个节点由本机连接。留空时由本机直接连接目标。',
 	chainLocal: '本机',
 	chainTarget: '目标',
 	up: '上移',

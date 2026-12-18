@@ -54,6 +54,11 @@ type Options struct {
 	UDPIdle time.Duration
 	// DNS configures the flows to port 53, over UDP and TCP.
 	DNS DNS
+	// Sniff, unless nil, tells the TCP and UDP flows, but those to port 53, whose client is read before they are
+	// dialled, for what it sends first to tell its protocol and the domain it asks for, see sniff.Handler: the dials of
+	// such a flow have them in their ctx, as sniff.ProtocolOf and netflow.Domain read them. A flow to a fake address
+	// keeps the domain of that address.
+	Sniff func(ctx context.Context, f netflow.Flow) bool
 	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies come without IPv4 addresses,
 	// and the flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
 	NoIPv4 bool

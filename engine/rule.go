@@ -215,56 +215,23 @@ func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy rulePol
 	return builtRule{listen: listen, serve: serve, dialer: dialer}, nil
 }
 
-// buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
-// A nil rs, for a rule that is not running, leaves out the metrics. A group, unless nil, resolves the domains of the
-// targets dialled through the chain, those the shunts of the environment and no_proxy leave to it, see
-// dnsGroupResolver: the rule's own clients have it resolve theirs, while what borrows the way of the rule, as the rule
-// of a DNS does, dials its targets as they are.
+// buildDialer is the exit side of a rule: the forward way with retries and logging, which the routes of a proxy rule
+// fork, behind no-proxy shunting and metrics. A nil rs, for a rule that is not running, leaves out the metrics. A
+// group, unless nil, resolves the domains of the targets dialled through the way, see buildWay: the rule's own clients
+// have it resolve theirs, while what borrows the way of the rule, as the rule of a DNS does, dials its targets as they
+// are.
 func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy rulePolicy, group *dnsGroupWay) (bridge.Dialer, error) {
-	var hops proxy.HopWrapper
-	if rs != nil {
-		hops = rs.HopWrapper(metrics.Forward)
-	}
-	target := rule.Forward.Target()
-	dialer := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
-		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
+	direct := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
+		log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
 	})
-	if rule.Forward.Virtual != "" {
-		dialer = virtualDialer{network: &e.virtual, name: rule.Forward.Virtual}
-	}
-	dialer, err := proxy.NewChainDialer(ctx, dialer, rule.Forward.Way, hops)
+	dialer, err := e.buildWay(ctx, rule, rs, policy, direct, group)
 	if err != nil {
 		return nil, err
 	}
-	if group != nil {
-		groupResolver, err := e.dnsGroupResolver(ctx, rule, rs, policy, *group, dialer)
-		if err != nil {
-			return nil, err
-		}
-		dialer = resolver.Dialer(dialer, groupResolver)
-	}
-	if target == "" && len(rule.Forward.Way) > 0 {
-		// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.
-		if chain.OnlyProxy != nil {
-			dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
-		}
-		if chain.NoProxy != nil {
-			dialer = chain.NewShuntDialer(dialer, policy.base, chain.NoProxy)
-		}
-	}
-	dialer = proxy.NewRetryDialer(dialer, proxy.DefaultDialRetries, proxy.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
-		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name, "attempt", attempt, "err", err)
-	})
-	dialer = proxy.NewLogDialer(dialer, func(ctx context.Context, network, address string) {
-		log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name)
-	})
-
-	// Fixed targets must stay on their configured chain, including exit-node loopback addresses.
-	if target == "" && len(policy.noProxy) != 0 {
-		subDialer := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
-			log.Info(i18n.Connect(), "proxy", false, "address", address, "rule", rule.Name)
-		})
-		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)
+	// Fixed targets must stay on their configured chain, including exit-node loopback addresses. Before the routes:
+	// what no_proxy names leaves from this machine whatever they say.
+	if rule.Forward.Target() == "" && len(policy.noProxy) != 0 {
+		dialer = chain.NewShuntDialer(dialer, direct, policy.matcher)
 	}
 	// A client that resolved its target through the capture, as many a SOCKS5 client does, asks for a fake address,
 	// which only this machine can turn back into the domain.
@@ -273,6 +240,75 @@ func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 		return dialer, nil
 	}
 	return rs.WrapDialer(dialer), nil
+}
+
+// buildWay is the forward way of rule as a dialer: its chain, with retries and logging, the traffic of its hops
+// counted in rs unless nil. The routes of a proxy rule fork it: each connection then takes the path they give it
+// through the tree of the way and of the ways of the routes, whose hops share those before them, through direct, or
+// none. A group, unless nil, resolves the domains of the targets dialled through the hops of the tree, those the
+// shunts of the environment leave to them, after the routes chose their path: the routes match a connection by its
+// domain, and the hops it then leaves through are asked for the addresses in its place. What leaves through direct is
+// dialled as it is.
+func (e *Engine) buildWay(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy rulePolicy, direct bridge.Dialer, group *dnsGroupWay) (bridge.Dialer, error) {
+	base := proxy.NewLogDialer(policy.base, func(ctx context.Context, network, address string) {
+		log.Info(i18n.UseProxy(), "address", address, "rule", rule.Name)
+	})
+	if rule.Forward.Virtual != "" {
+		base = virtualDialer{network: &e.virtual, name: rule.Forward.Virtual}
+	}
+	builder := &wayBuilder{ctx: ctx, base: base, direct: direct}
+	if rs != nil {
+		builder.hops = rs.HopWrapper(metrics.Forward)
+	}
+	// The resolver of a group that does not ask through the way that leaves, which the ways of the tree share.
+	var shared *resolver.Resolver
+	builder.finish = func(dialer bridge.Dialer, exit int, hops bool) (bridge.Dialer, error) {
+		if group != nil {
+			groupResolver := shared
+			if groupResolver == nil {
+				var err error
+				// The queries that go through the way leave where its connections do.
+				if groupResolver, err = e.dnsGroupResolver(ctx, rule, rs, policy, *group, exitDialer{Dialer: dialer, exit: exit}); err != nil {
+					return nil, err
+				}
+				if !group.through(rule) {
+					shared = groupResolver
+				}
+			}
+			dialer = resolver.Dialer(dialer, groupResolver)
+		}
+		if rule.Forward.Target() == "" && hops {
+			// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.
+			if chain.OnlyProxy != nil {
+				dialer = chain.NewShuntDialer(policy.base, dialer, chain.OnlyProxy)
+			}
+			if chain.NoProxy != nil {
+				dialer = chain.NewShuntDialer(dialer, policy.base, chain.NoProxy)
+			}
+		}
+		dialer = proxy.NewRetryDialer(dialer, proxy.DefaultDialRetries, proxy.DefaultDialBackoff, func(ctx context.Context, network, address string, attempt int, err error) {
+			log.Info(i18n.Connect(), "proxy", true, "address", address, "attempt", attempt, "err", err, "rule", rule.Name)
+		})
+		return proxy.NewLogDialer(dialer, func(ctx context.Context, network, address string) {
+			log.Info(i18n.Connect(), "proxy", true, "address", address, "rule", rule.Name)
+		}), nil
+	}
+	trunk, own, exit, err := builder.way(base, -1, false, rule.Forward.Way)
+	if err != nil {
+		return nil, err
+	}
+	if rule.Forward.Target() != "" || len(rule.Forward.Routes) == 0 {
+		return own, nil
+	}
+	root, err := forkOf(rule.Forward.Routes)
+	if err != nil {
+		return nil, err
+	}
+	root.leave, root.exit = own, exit
+	if err := builder.fork(root, rule.Forward.Routes, trunk, exit, len(rule.Forward.Way) != 0); err != nil {
+		return nil, err
+	}
+	return &treeDialer{rule: rule.Name, env: e.routeEnv(), root: root}, nil
 }
 
 // ruleSchemes are the proxy protocols a rule listens with.

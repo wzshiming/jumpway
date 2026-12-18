@@ -10,6 +10,7 @@ import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
 import IconLanguages from '~icons/lucide/languages';
+import IconListFilter from '~icons/lucide/list-filter';
 import IconMapPin from '~icons/lucide/map-pin';
 import IconNetwork from '~icons/lucide/network';
 import IconPower from '~icons/lucide/power';
@@ -51,6 +52,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	startup: IconPower,
 	ip: IconNetwork,
 	'no-proxy': IconRouteOff,
+	lists: IconListFilter,
 	udp: IconRadio,
 	dns: IconSignpost,
 	'fake-ip': IconVenetianMask,

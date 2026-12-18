@@ -48,8 +48,6 @@ export const rules = {
 	hopEntry: 'entry node',
 	hopBinds: 'binds the port',
 	hopDialed: 'dialed from this machine',
-	hopsHint:
-		'Hop 1 is the exit node; the last hop is dialed from this machine. Leave empty to connect directly from this machine.',
 	chainLocal: 'this machine',
 	chainTarget: 'target',
 	up: 'Up',

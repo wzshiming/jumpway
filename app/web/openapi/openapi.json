@@ -490,6 +490,126 @@
     }
    }
   },
+  "/configs/lists": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListLists returns the lists the routes of the forward ways match by name, by name",
+    "description": "ListLists returns the lists the routes of the forward ways match by name, by name\n\n\n#route:\"GET /lists\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": {
+          "$ref": "#/components/schemas/List"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateLists replaces the lists, by name; a list a route still matches by cannot be left out",
+    "description": "UpdateLists replaces the lists, by name; a list a route still matches by cannot be left out\n\n\n#route:\"PUT /lists\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/all_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/lists/status": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListListStatus tells the state of each list as it runs, sorted by name: how many entries it holds, when its file or its URL was last read, why that failed, and whether its URL is being downloaded",
+    "description": "ListListStatus tells the state of each list as it runs, sorted by name: how many entries it holds, when its file or its URL was last read, why that failed, and whether its URL is being downloaded\n\n\n#route:\"GET /lists/status\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Status.2"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/lists/{name}/refresh": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "RefreshList reads the file of a list again, or has its URL downloaded again without waiting for it; the status tells when it is done",
+    "description": "RefreshList reads the file of a list again, or has its URL downloaded again without waiting for it; the status tells when it is done\n\n\n#route:\"POST /lists/{name}/refresh\"#",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/name_path"
+     }
+    ],
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/modes/{mode}": {
    "put": {
     "tags": [
@@ -616,6 +736,38 @@
      "$ref": "#/components/requestBodies/raw_body"
     },
     "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/routing": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetRouting tells what the routes of the rules and the lists can be made of: the kinds of condition, the actions and the formats of lists",
+    "description": "GetRouting tells what the routes of the rules and the lists can be made of: the kinds of condition, the actions and the formats of lists\n\n\n#route:\"GET /routing\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Routing"
+        }
+       }
+      }
+     },
      "400": {
       "description": "Response code is 400",
       "content": {
@@ -1672,6 +1824,13 @@
       "type": "string",
       "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
      },
+     "lists": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/List.1"
+      },
+      "description": "Lists are the lists of domains and networks the routes of the rules match by name, see List.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -2074,7 +2233,7 @@
     "properties": {
      "dns": {
       "type": "string",
-      "description": "DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through\nWay, or from this machine without one, to the addresses then dialled in its place, see DNSGroup; a target\nno_proxy lets through is dialled as it is. Empty leaves the domains to the way. It is not set with Virtual.\n"
+      "description": "DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through\nWay and the ways of its Routes, or from this machine without one, to the addresses then dialled in its place,\nsee DNSGroup: the routes match a connection by its domain first, and the hops they send it through are asked\nfor the addresses. A target no_proxy, or a route of action direct, lets through is dialled as it is. Empty\nleaves the domains to the way. It is not set with Virtual.\n"
      },
      "host": {
       "type": "string"
@@ -2082,6 +2241,13 @@
      "port": {
       "type": "integer",
       "format": "uint32"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route"
+      },
+      "description": "Routes, of a proxy rule, fork the way after its hops: the first that matches a connection decides how it goes\non from there, through more hops, which may fork again, from this machine or nowhere; a connection none\nmatches leaves after the hops of Way. See Route.\n"
      },
      "virtual": {
       "type": "string"
@@ -2110,6 +2276,7 @@
      },
      "parent_index": {
       "type": "integer",
+      "description": "ParentIndex is the index of the hop this one is dialed through, -1 for this machine.\n",
       "format": "int64"
      },
      "stats": {
@@ -2127,7 +2294,7 @@
       }
      }
     },
-    "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.\n"
+    "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs. The forward hops are\nthose of the way and, after them, those of the ways of its routes, as config.Forward.Tree lists them.\n"
    },
    "HostAddresses": {
     "type": "array",
@@ -2305,6 +2472,98 @@
     },
     "description": "LanguageSelection is the language the tray and the web UI show.\n"
    },
+   "List": {
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are entries given here, as those of a file of the format text: an address, a CIDR or a domain, which\nstands for itself and the domains under it; .example.com the domains under it alone, full:example.com the\ndomain alone, keyword:example the domains with that text in them and regexp:^ads[0-9]*\\. those the regular\nexpression matches.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is a file of the list; a leading tilde is the home directory and a leading dot the config directory, as\nfor no_proxy. It is read at every reload.\n"
+     },
+     "format": {
+      "type": "string",
+      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus and of the blockers that read them, as EasyList and the lists made for\n    DNS: a filter of a whole host, as ||example.com^, is that host and the domains under it, and the\n    exceptions, after @@, are not of the list; the filters of a path or of some requests of a host are left\n    out.\n  - autoproxy: the rules of AutoProxy, as gfwlist, in base64 or not: the filters of abp, of which one of a\n    path stands for its host.\n  - switchy: the conditions of SwitchyOmega, and the rule lists of Proxy Switchy before it; in a list with\n    results, the option result names the profiles whose conditions make the list, which are otherwise all\n    but direct and the profile of everything else.\n"
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Options are the options of Format, which each format defines for itself, as result of switchy; text, abp and\nautoproxy take none. An option with one value may give it without a list.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is an http or https URL of such a file. It is downloaded in the background, kept under the config directory,\nand downloaded again every UpdateInterval; until its first download the list holds its Entries alone. The lists\nof one URL share its download.\n"
+     }
+    },
+    "description": "List is a list the routes match by its name with the kind list: mostly the domains and the networks of a\ndestination. It holds Entries and what File or URL, at most one of them, lists in its Format.\n"
+   },
+   "List.1": {
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are entries given here, as those of a file of the format text: an address, a CIDR or a domain, which\nstands for itself and the domains under it; .example.com the domains under it alone, full:example.com the\ndomain alone, keyword:example the domains with that text in them and regexp:^ads[0-9]*\\. those the regular\nexpression matches.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is a file of the list; a leading tilde is the home directory and a leading dot the config directory, as\nfor no_proxy. It is read at every reload.\n"
+     },
+     "format": {
+      "type": "string",
+      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus and of the blockers that read them, as EasyList and the lists made for\n    DNS: a filter of a whole host, as ||example.com^, is that host and the domains under it, and the\n    exceptions, after @@, are not of the list; the filters of a path or of some requests of a host are left\n    out.\n  - autoproxy: the rules of AutoProxy, as gfwlist, in base64 or not: the filters of abp, of which one of a\n    path stands for its host.\n  - switchy: the conditions of SwitchyOmega, and the rule lists of Proxy Switchy before it; in a list with\n    results, the option result names the profiles whose conditions make the list, which are otherwise all\n    but direct and the profile of everything else.\n"
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Options are the options of Format, which each format defines for itself, as result of switchy; text, abp and\nautoproxy take none. An option with one value may give it without a list.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is an http or https URL of such a file. It is downloaded in the background, kept under the config directory,\nand downloaded again every UpdateInterval; until its first download the list holds its Entries alone. The lists\nof one URL share its download.\n"
+     }
+    },
+    "description": "List is a list the routes match by its name with the kind list: mostly the domains and the networks of a\ndestination. It holds Entries and what File or URL, at most one of them, lists in its Format.\n"
+   },
+   "ListFormat": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name is what a list names the format by.\n"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Options are the names of the options the format takes.\n"
+     }
+    },
+    "description": "ListFormat is a format of lists.\n"
+   },
    "Listen": {
     "required": [
      "host",
@@ -2399,7 +2658,7 @@
      "status": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Status.2"
+        "$ref": "#/components/schemas/Status.3"
        }
       ],
       "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
@@ -2647,7 +2906,7 @@
       "type": "string"
      }
     },
-    "description": "PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).\n"
+    "description": "PathHop is one hop of a connection's actual route, from the hop it leaves from back to the one this machine dials;\nDialed is false when a cached transport was reused and URL was inferred (or unknown).\n"
    },
    "Process": {
     "required": [
@@ -2900,6 +3159,37 @@
     "description": "Result maps each queried address, as given, to its location. Host names are left out\nwhile resolving them is turned off, as are addresses that are neither.\n"
    },
    "Route": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "description": "Action ends the path instead of Way and Routes: direct dials the connections from this machine, whatever hops\ncome before the fork, and reject refuses them.\n"
+     },
+     "match": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Match is the conditions of the route, the values of each kind it names: a connection matches when every kind has\na value that matches it; without any, every connection matches, as the last route may to catch the rest. A kind\nwith one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. The connections the TUN and TPROXY entries capture are sniffed for a route\nthat matches by protocol or by domain; those of a proxy listener are not: they have the domain their client\nnames, and no protocol.\n"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route"
+      },
+      "description": "Routes fork the way again after the hops of Way.\n"
+     },
+     "way": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "description": "Way are the hops the connections go on through after those before the fork, written as those of a forward way\nare: its first hop is the nearest to the destination, and its last is dialed through the hops before the fork.\nWithout hops the connections leave where the fork is, unless Routes send them on.\n"
+     }
+    },
+    "description": "Route is a branch of a fork of the forward way of a proxy rule. A way forks after its hops, where its routes are\ntried in their order for each connection that came that far, from the listener of the rule or from the TUN or\nTPROXY entry: the first that matches decides how the connection goes on, and a connection none matches leaves\nthere, through the hops before the fork, as without routes. The way of a route forks after its own hops by the\nroutes of the route, and so on: the forward way of a rule is a tree, of which each connection takes one path.\n\tforward:\n\t  way:\n\t  - lb: [socks5://gate.example:1080]        \n\t  routes:\n\t  - match: {geoip: [cn, private]}           \n\t  - match: {list: gfw}\n\t    way:\n\t    - lb: [socks5://jp.example:1080]        \n\t    routes:\n\t    - {match: {protocol: quic}, action: reject}\n\t  - way:\n\t    - lb: [socks5://us.example:1080]        \nno_proxy comes first: what it names leaves from this machine whatever the routes.\nThe UDP of a rule with routes is carried one destination at a time, as udp.nat symmetric does, for each to take its\npath; udp.mode direct and block keep deciding it all.\n"
+   },
+   "Route.1": {
     "enum": [
      "self",
      "proxied",
@@ -2910,6 +3200,81 @@
     ],
     "type": "string",
     "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+   },
+   "RouteKind": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name is the key of the kind in the match of a route.\n"
+     },
+     "sniffs": {
+      "type": "boolean",
+      "description": "Sniffs tells that the kind may need what the client sends first, which the TUN and TPROXY entries read for it.\n"
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Values are the values a kind is chosen from, as the protocols or the countries; a kind without them takes what\nis written, as the domains.\n"
+     }
+    },
+    "description": "RouteKind is a kind of condition of a route.\n"
+   },
+   "Routing": {
+    "required": [
+     "kinds",
+     "actions",
+     "formats",
+     "default_format",
+     "default_update_interval",
+     "min_update_interval"
+    ],
+    "type": "object",
+    "properties": {
+     "actions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Actions are the actions that end the path of a route instead of a way of its own.\n"
+     },
+     "cache_dir": {
+      "type": "string",
+      "description": "CacheDir is where the lists are downloaded.\n"
+     },
+     "default_format": {
+      "type": "string",
+      "description": "DefaultFormat is the format of a list that names none.\n"
+     },
+     "default_update_interval": {
+      "type": "string",
+      "description": "DefaultUpdateInterval is how often the URL of a list is downloaded again unless the list says, as a Go duration.\n"
+     },
+     "formats": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ListFormat"
+      },
+      "description": "Formats are the formats of the file or the URL of a list, sorted by name.\n"
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RouteKind"
+      },
+      "description": "Kinds are the kinds of condition a route matches by, sorted by name.\n"
+     },
+     "min_update_interval": {
+      "type": "string",
+      "description": "MinUpdateInterval is the shortest interval a list may say.\n"
+     }
+    },
+    "description": "Routing is what the routes of the rules and the lists of the config can be made of, for the interfaces to offer it:\nwhat package route and package lists have registered, so that one more kind or format shows without a change here.\n"
    },
    "Rule": {
     "required": [
@@ -3173,7 +3538,7 @@
      "route": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Route"
+        "$ref": "#/components/schemas/Route.1"
        }
       ],
       "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
@@ -3429,6 +3794,44 @@
     "description": "Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at\nstartup, the proxy modes and every enabled rule. The tray and the web UI show the same.\n"
    },
    "Status.2": {
+    "required": [
+     "name",
+     "entries",
+     "updated"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "integer",
+      "description": "Entries is the number of entries the list holds.\n",
+      "format": "int64"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the last read or download failed; the list holds what it held before.\n"
+     },
+     "loading": {
+      "type": "boolean",
+      "description": "Loading tells that its URL is being downloaded, or is about to be.\n"
+     },
+     "name": {
+      "type": "string"
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "Skipped is the number of entries of its file or URL that could not be read.\n",
+      "format": "int64"
+     },
+     "updated": {
+      "example": "2006-01-02T15:04:05+08:00",
+      "type": "string",
+      "description": "This is the time string in RFC3339 format\nUpdated is when its file was read or its URL downloaded; zero before the first time.\n",
+      "format": "data-time"
+     }
+    },
+    "description": "Status is the state of a list.\n"
+   },
+   "Status.3": {
     "enum": [
      "pending",
      "local",
@@ -3998,6 +4401,13 @@
      }
     },
     "description": "URLStats is the statistics of one redacted proxy URL of a hop.\n"
+   },
+   "Values": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Values are the values of one kind of condition of a route. YAML and JSON read a single value as a list of one, and\na number as its text.\n"
    }
   },
   "responses": {
@@ -4007,6 +4417,19 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Address"
+      }
+     }
+    }
+   },
+   "all_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "additionalProperties": {
+        "$ref": "#/components/schemas/List"
+       }
       }
      }
     }
@@ -4219,6 +4642,16 @@
      }
     }
    },
+   "routing_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Routing"
+      }
+     }
+    }
+   },
    "rule_body": {
     "description": "Response code is 200",
     "content": {
@@ -4288,6 +4721,19 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DatabaseStatus"
+      }
+     }
+    }
+   },
+   "statuses_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Status.2"
+       }
       }
      }
     }
@@ -4381,6 +4827,18 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Address"
+      }
+     }
+    }
+   },
+   "all_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "object",
+       "additionalProperties": {
+        "$ref": "#/components/schemas/List"
+       }
       }
      }
     }

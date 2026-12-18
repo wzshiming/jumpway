@@ -89,7 +89,8 @@ test('listen protocols: one checked scheme is a single-protocol port, several sh
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/#/rules/lab');
 	await expect(heading(page)).toHaveText('lab');
-	// General carries name, switch and what the rule does; the route follows, then the entry and the exit chain.
+	// General carries name, switch and what the rule does; the route follows, then the entry and
+	// the exit chain, whose way the routes of a proxy rule fork.
 	await expect(form(page).locator('.band > .band-title')).toHaveText([
 		'General',
 		'Route',

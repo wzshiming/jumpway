@@ -82,6 +82,8 @@ func (e *Engine) reload() error {
 	e.listenWebUI(conf.WebUI.String())
 	// Before the captures that start serve a query, and in place for those that keep running.
 	e.setHosts(conf.DNS)
+	// Before the rules that start route a connection, and in place for those that keep running.
+	e.configureLists(conf)
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
 	plugins := conf.EnabledPlugins()
 	fakeRanges := conf.FakeIP.FakeIPRanges()

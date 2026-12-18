@@ -2,13 +2,16 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/privileged"
 )
@@ -25,6 +28,19 @@ type fakeRuntime struct {
 	selected []string
 	// selectErr is what SelectMode, SelectLanguage and SetStartup return.
 	selectErr error
+	// lists is what Lists returns, and refreshed the lists RefreshList was asked for.
+	lists     []lists.Status
+	refreshed []string
+}
+
+func (fake *fakeRuntime) Lists() []lists.Status { return fake.lists }
+
+func (fake *fakeRuntime) RefreshList(name string) error {
+	if !slices.ContainsFunc(fake.lists, func(status lists.Status) bool { return status.Name == name }) {
+		return fmt.Errorf("list %q not found", name)
+	}
+	fake.refreshed = append(fake.refreshed, name)
+	return nil
 }
 
 func (fake *fakeRuntime) SelectMode(mode, name string) error {

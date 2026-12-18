@@ -53,6 +53,19 @@ type traceKey struct{}
 type pathTrace struct {
 	mu   sync.Mutex
 	urls map[int]string
+	// exit is the hop the connection leaves from, when told.
+	exit *int
+}
+
+// SetExit tells the dial in ctx, one a dialer of Rule.WrapDialer makes, where its connection leaves the forward way
+// of the rule: after the hop at index, by config.Forward.Tree, or from this machine with -1. A dial that is not told
+// leaves after the hops of the forward way itself, as that of a rule without routes does.
+func SetExit(ctx context.Context, index int) {
+	if trace, ok := ctx.Value(traceKey{}).(*pathTrace); ok {
+		trace.mu.Lock()
+		trace.exit = &index
+		trace.mu.Unlock()
+	}
 }
 
 type ruleDialer struct {
@@ -70,10 +83,14 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	// as a hop dialer still running after this dial returned may write to it.
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
-	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[0])}
 	registry := d.rule.registry
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
+	exit := d.rule.exit()
+	if trace.exit != nil {
+		exit = *trace.exit
+	}
+	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[exit])}
 	d.rule.count.dial(now.Sub(started), now, err)
 	count := d.rule.target(key)
 	count.dial(now.Sub(started), now, err)
@@ -89,7 +106,7 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		clientNetwork: transport(clientNetwork(ctx)),
 		target:        address,
 		via:           key.via,
-		path:          d.rule.path(trace.urls),
+		path:          d.rule.path(exit, trace.urls),
 		started:       now,
 		conn:          wrapped,
 	}

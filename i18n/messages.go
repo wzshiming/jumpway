@@ -272,6 +272,16 @@ func UseProxy() string {
 	return printer().Sprintf("Use Proxy")
 }
 
+// Route is the log context of a connection that a route of a rule sends another way than the rule's own.
+func Route() string {
+	return printer().Sprintf("Route")
+}
+
+// List is the log context of a list of the routes being read or downloaded.
+func List() string {
+	return printer().Sprintf("List")
+}
+
 // Listen is the log context of a rule or the Web UI listening on address.
 func Listen(address string) string {
 	return printer().Sprintf("Listen %s", address)

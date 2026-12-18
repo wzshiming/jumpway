@@ -41,6 +41,7 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 			Direct: direct, DirectDialer: directDialer, DirectListenConfig: policy.directUDP(),
 			Hosts: e.hostsFor(dns.Name),
 		},
+		Sniff:    e.sniffsFlow(rule),
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
 		WrapConn: e.metrics.Rule(rule.Name).WrapConn,

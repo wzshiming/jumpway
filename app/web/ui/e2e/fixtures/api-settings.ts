@@ -6,10 +6,13 @@ import type {
 	GeoSources,
 	IP,
 	IPLocation,
+	Lists,
+	ListStatus,
 	NoProxy,
 	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
+	Routing,
 	SystemHosts,
 	TPROXY,
 	TUN,
@@ -151,4 +154,67 @@ export const rawFixture: RawConfig = {
 		'  list: [localhost, 127.0.0.1]',
 		''
 	].join('\n')
+};
+
+// The lists the routing of the rules matches by: one downloaded in a format of its own with a
+// manual entry besides, and one of manual entries alone.
+export const listsFixture: Lists = {
+	gfw: {
+		url: 'https://lists.example/gfwlist.txt',
+		format: 'autoproxy',
+		entries: ['extra.example']
+	},
+	mine: { entries: ['example.com', 'keyword:ads', '10.0.0.0/8'] }
+};
+
+// How those lists run, as GET /lists/status tells it: sorted by name.
+export const listStatusFixture: ListStatus[] = [
+	{ name: 'gfw', entries: 4473, skipped: 1, updated: '2026-12-18T08:00:00Z' },
+	{ name: 'mine', entries: 3 }
+];
+
+// The country codes of ISO 3166-1 alpha-2, as the server offers them for the kind geoip.
+const COUNTRIES = (
+	'ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq ' +
+	'br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm ' +
+	'do dz ec ee eg eh er es et fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs ' +
+	'gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn ' +
+	'kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq ' +
+	'mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm ' +
+	'pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv ' +
+	'sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um us uy uz va vc ve vg vi ' +
+	'vn vu wf ws ye yt za zm zw '
+)
+	.trim()
+	.split(' ');
+
+// What GET /routing answers: the kinds of condition and the list formats the server has
+// registered, sorted by name as it sorts them.
+export const routingFixture: Routing = {
+	kinds: [
+		{ name: 'asn' },
+		{ name: 'domain', sniffs: true },
+		{ name: 'geoip', values: ['private', ...COUNTRIES] },
+		{ name: 'ip' },
+		{ name: 'list', sniffs: true },
+		{ name: 'network', values: ['tcp', 'udp'] },
+		{ name: 'port' },
+		{
+			name: 'protocol',
+			values: ['tls', 'http', 'http2', 'ssh', 'socks4', 'socks5', 'quic', 'unknown'],
+			sniffs: true
+		},
+		{ name: 'source' }
+	],
+	actions: ['direct', 'reject'],
+	formats: [
+		{ name: 'abp' },
+		{ name: 'autoproxy' },
+		{ name: 'switchy', options: ['result'] },
+		{ name: 'text' }
+	],
+	default_format: 'text',
+	default_update_interval: '24h0m0s',
+	min_update_interval: '1h0m0s',
+	cache_dir: '/home/demo/.jumpway/cache/lists'
 };

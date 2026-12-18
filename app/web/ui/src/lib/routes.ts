@@ -27,6 +27,7 @@ export const SETTINGS_SECTIONS = [
 	'startup',
 	'ip',
 	'no-proxy',
+	'lists',
 	'udp',
 	'dns',
 	'fake-ip',

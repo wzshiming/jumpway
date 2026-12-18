@@ -11,6 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import IconArrowRight from '~icons/lucide/arrow-right';
 	import IconGlobe from '~icons/lucide/globe';
+	import IconSplit from '~icons/lucide/split';
 	import IconLaptop from '~icons/lucide/laptop';
 	import IconMoveRight from '~icons/lucide/move-right';
 	import IconServer from '~icons/lucide/server';
@@ -19,9 +20,13 @@
 	import Address from '../inspect/Address.svelte';
 	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import { stageTitle } from '../../rule';
+	import type { RouteOutline } from '../../ruleRoutes';
 	import type { WayHop } from '../../types';
+	import ForkTree from './ForkTree.svelte';
 
 	// Read-only: clients → listen hops (configured order) → this machine → exit hops (dialed first) → target.
+	// Where routes fork the forward way the flow is no one line: after the exit hops it parts into a
+	// line a route, each to where it ends.
 	interface Props {
 		listenWay: readonly WayHop[];
 		forwardWay: readonly WayHop[];
@@ -32,6 +37,14 @@
 		layout?: 'flow' | 'timeline';
 		// Replaces the plain URL list of a hop stage, e.g. with live statistics.
 		hop?: Snippet<[HopStage]>;
+		// The routes that fork the forward way after its hops, for the `flow` layout to draw as the tree
+		// they are, in place of the one target.
+		fork?: readonly RouteOutline[];
+		// How many routes fork the forward way after its hops; with some the fork is a stage of its own
+		// in the `timeline` layout.
+		forks?: number;
+		// What the fork stage shows under its count, e.g. the hops of the routes.
+		forkDetail?: Snippet;
 		// Replaces the target address line.
 		targetDetail?: Snippet;
 		targetTitle?: string;
@@ -47,6 +60,9 @@
 		address,
 		layout = 'flow',
 		hop,
+		fork,
+		forks = 0,
+		forkDetail,
 		targetDetail,
 		targetTitle,
 		lookupDelay = 0
@@ -61,6 +77,9 @@
 		// The detail is a word standing in for a missing address, not one to look up.
 		placeholder?: boolean;
 	}
+
+	// Whether the flow parts into the lines of its routes.
+	const tree = $derived(layout === 'flow' && !!fork?.length);
 
 	const stages = $derived.by((): Stage[] => {
 		const remote = listenWay.length > 0;
@@ -90,17 +109,37 @@
 				urls: [],
 				hop: null
 			},
+			// A way with no hops that forks is not direct: its routes say where each connection goes.
 			...(exit.length
 				? exit
-				: [{ key: 'direct', title: t('directStage'), detail: null, urls: [], hop: null }]),
-			{
-				key: 'target',
-				title: targetTitle ?? t('target'),
-				detail: target || t('chainTarget'),
-				placeholder: !target,
-				urls: [],
-				hop: null
-			}
+				: tree
+					? []
+					: [{ key: 'direct', title: t('directStage'), detail: null, urls: [], hop: null }]),
+			...(forks && !tree
+				? [
+						{
+							key: 'fork',
+							title: t('routing.title'),
+							detail: forks === 1 ? t('routing.countOne') : t('routing.count', { count: forks }),
+							placeholder: true,
+							urls: [],
+							hop: null
+						}
+					]
+				: []),
+			// Each line of the tree ends where its connections do.
+			...(tree
+				? []
+				: [
+						{
+							key: 'target',
+							title: targetTitle ?? t('target'),
+							detail: target || t('chainTarget'),
+							placeholder: !target,
+							urls: [],
+							hop: null
+						}
+					])
 		];
 	});
 </script>
@@ -109,6 +148,11 @@
 	<p class="text-xs text-fg-muted">{stage.title}</p>
 	{#if stage.key === 'target' && targetDetail}
 		{@render targetDetail()}
+	{:else if stage.key === 'fork'}
+		<p class="text-[13px] text-fg">{stage.detail}</p>
+		{#if forkDetail}
+			{@render forkDetail()}
+		{/if}
 	{:else if stage.detail && stage.placeholder}
 		<p class="font-mono text-[13px] break-all text-fg">{stage.detail}</p>
 	{:else if stage.detail}
@@ -132,6 +176,8 @@
 		<IconLaptop class="size-3.5" aria-hidden="true" />
 	{:else if stage.key === 'direct'}
 		<IconMoveRight class="size-3.5" aria-hidden="true" />
+	{:else if stage.key === 'fork'}
+		<IconSplit class="size-3.5" aria-hidden="true" />
 	{:else if stage.key === 'target'}
 		<IconGlobe class="size-3.5" aria-hidden="true" />
 	{:else}
@@ -173,5 +219,20 @@
 				</div>
 			</li>
 		{/each}
+		{#if tree && fork}
+			<!-- Beside the stages while there is room, and under them when there is not: the lines part from the fork either way. -->
+			<li class="flex min-w-0 flex-[1_1_22rem] items-center" data-stage="fork">
+				<IconArrowRight class="mx-1.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+				<span
+					class="flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-fg-muted"
+					title={t('routing.title')}
+				>
+					<IconSplit class="size-3.5" aria-hidden="true" />
+					<span class="sr-only">{t('routing.title')}</span>
+				</span>
+				<span class="w-3 shrink-0 border-t border-line-strong" aria-hidden="true"></span>
+				<ForkTree routes={fork} preceded={forwardWay.length > 0} stem="side" />
+			</li>
+		{/if}
 	</ol>
 {/if}

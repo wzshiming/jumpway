@@ -33,6 +33,7 @@ const SECTION_HASHES = [
 	'#/settings/startup',
 	'#/settings/ip',
 	'#/settings/no-proxy',
+	'#/settings/lists',
 	'#/settings/udp',
 	'#/settings/dns',
 	'#/settings/fake-ip',
@@ -62,7 +63,7 @@ test('every route is current for exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(20);
+	expect(NAV_ITEMS).toHaveLength(21);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
@@ -83,6 +84,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 		'Launch at startup',
 		'IP',
 		'No proxy',
+		'Lists',
 		'UDP',
 		'DNS',
 		'Fake IP',

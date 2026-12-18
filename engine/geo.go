@@ -93,7 +93,7 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 }
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
-// its chain only when the rule's forward way or the no-proxy list changed.
+// its chain only when the rule's forward way, with its routes, or the no-proxy list changed.
 func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) error {
 	rule, ok := conf.DownloadRule()
 	rs := e.metrics.Rule(rule.Name)

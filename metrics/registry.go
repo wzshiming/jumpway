@@ -54,8 +54,9 @@ func (r *Registry) Sync(rules []config.Rule, tunRule string, tunAddresses []neti
 			entry = &Rule{registry: r, name: rule.Name, count: newCounter(r.lastTick), targets: make(map[targetKey]*counter)}
 		}
 		counters := make(map[hopKey]*counter)
-		entry.ways[Listen] = entry.syncWay(Listen, rule.Listen.Way, counters)
-		entry.ways[Forward] = entry.syncWay(Forward, rule.Forward.Way, counters)
+		entry.ways[Listen] = entry.syncWay(Listen, config.Forward{Way: rule.Listen.Way}.Tree(), counters)
+		entry.ways[Forward] = entry.syncWay(Forward, rule.Forward.Tree(), counters)
+		entry.forks = len(rule.Forward.Way) == 0 && len(rule.Forward.Routes) != 0
 		entry.counters = counters
 		entry.local = nil
 		if rule.Name == tunRule {

@@ -128,9 +128,9 @@ test('#/new POSTs a forward rule once valid and the page moves to the saved rout
 	enabled.checked = false;
 	enabled.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
-	expect(target.querySelector('main [data-chain-summary]')?.textContent?.trim()).toBe(
-		'this machine \u2192 10.0.0.9:5432'
-	);
+	expect(
+		target.querySelector('main [data-way-line]')?.textContent?.replace(/\s+/g, ' ').trim()
+	).toBe('This machine direct Target 10.0.0.9:5432');
 
 	click(button('Save & Apply'));
 	await settle();

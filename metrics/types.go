@@ -51,9 +51,11 @@ type RuleStats struct {
 	TargetsEvicted int64        `json:"targets_evicted"`
 }
 
-// Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.
+// Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs. The forward hops are
+// those of the way and, after them, those of the ways of its routes, as config.Forward.Tree lists them.
 type Hop struct {
-	Index       int        `json:"index"`
+	Index int `json:"index"`
+	// ParentIndex is the index of the hop this one is dialed through, -1 for this machine.
 	ParentIndex int        `json:"parent_index"`
 	Stats       Stats      `json:"stats"`
 	URLs        []URLStats `json:"urls"`
@@ -92,7 +94,8 @@ type Connection struct {
 	Stats   Stats     `json:"stats"`
 }
 
-// PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
+// PathHop is one hop of a connection's actual route, from the hop it leaves from back to the one this machine dials;
+// Dialed is false when a cached transport was reused and URL was inferred (or unknown).
 type PathHop struct {
 	Index  int    `json:"index"`
 	URL    string `json:"url"`

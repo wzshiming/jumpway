@@ -13,6 +13,8 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
+	// Lists are the lists of domains and networks the routes of the rules match by name, see List.
+	Lists map[string]List `yaml:"lists,omitempty" json:"lists,omitempty"`
 	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
 	// mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.
 	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`

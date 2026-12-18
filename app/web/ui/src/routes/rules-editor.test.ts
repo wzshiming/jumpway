@@ -81,9 +81,24 @@ test('the editor footer is the shared save area: an iconed Save & Apply submit, 
 	expect(target.querySelectorAll('main [role="status"]')).toHaveLength(1);
 });
 
-test('the editor follows a connection: General with the rule kind, the route, the entry, the forward target and the exit chain', async () => {
+test('the editor follows a connection: General with the rule kind, the route, the entry, the forward target and the exit chain, which a proxy rule forks', async () => {
 	await render('#/rules/office');
 	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Exit chain']);
+	// The exit chain is drawn as a map of its hops, each picked on it to be edited beside it. The way
+	// of a proxy rule can fork anywhere along it: a plus after each place of the chain, this machine
+	// and every hop, opens what can be added there, a hop or a fork. Until a route forks it there is
+	// no fork to show.
+	const pluses = () =>
+		Array.from(group('Exit chain')!.querySelectorAll('[data-way-map] [data-gap] > button')).map(
+			(plus) => [plus.getAttribute('aria-label'), plus.getAttribute('aria-expanded')]
+		);
+	expect(pluses()).toEqual([
+		['Add after this machine', 'false'],
+		['Add after hop 2', 'false'],
+		['Add after hop 1', 'false']
+	]);
+	expect(group('Exit chain')!.querySelector('[data-way-end="fork"]')).toBeNull();
+	expect(group('Exit chain')!.querySelector('[data-route]')).toBeNull();
 	const general = group('General')!;
 	expect(
 		Array.from(general.querySelectorAll('input')).map(
@@ -111,8 +126,14 @@ test('the editor follows a connection: General with the rule kind, the route, th
 	).toEqual(['Port on this machine', 'Virtual channel']);
 	expect(group('Exit chain')!.querySelector('input[type="radio"]')).toBeNull();
 	expect(group('Forward target')).toBeUndefined();
+	// A forward delivers to one address: its way does not fork, and a plus adds a hop.
 	choose(mode('forward'));
 	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Forward target', 'Exit chain']);
+	expect(pluses()).toEqual([
+		['Add after this machine', null],
+		['Add after hop 2', null],
+		['Add after hop 1', null]
+	]);
 	expect(group('Forward target')!.querySelectorAll('input[name="target-kind"]')).toHaveLength(2);
 	// A virtual target hands connections to another rule, so there is no exit chain to set.
 	choose(kind('target', 'virtual'));

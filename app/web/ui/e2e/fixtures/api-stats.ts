@@ -1,4 +1,4 @@
-import type { Snapshot, Stats, Summary } from '../../src/lib/types.ts';
+import type { RuleStats, Snapshot, Stats, Summary } from '../../src/lib/types.ts';
 
 // What GET /apis/stats answers, and the totals the pages derive from it.
 
@@ -386,6 +386,52 @@ export const snapshotFixture: Snapshot = {
 			targets_evicted: 0
 		}
 	]
+};
+
+// What the server counts for the rule home of routedRulesFixture, whose way forks: the hop of its
+// own way first, then those of the ways of its routes, each reached through the hop before it.
+export const routedStatsFixture: RuleStats = {
+	name: 'home',
+	stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 9, dials: 9 }),
+	listen: [],
+	forward: [
+		{
+			index: 0,
+			parent_index: -1,
+			stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 6, dials: 6 }),
+			urls: [
+				{
+					url: OFFICE_EXIT_URL,
+					stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 6, dials: 6 })
+				}
+			]
+		},
+		{
+			index: 1,
+			parent_index: 0,
+			stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 }),
+			urls: [
+				{
+					url: 'http://tokyo.example:8080',
+					stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 })
+				}
+			]
+		},
+		{
+			index: 2,
+			parent_index: 1,
+			stats: statsOf({ up: 1_024, down: 2_048, total: 1, dials: 1 }),
+			urls: [
+				{
+					url: 'ssh://ops@osaka.example:22',
+					stats: statsOf({ up: 1_024, down: 2_048, total: 1, dials: 1 })
+				}
+			]
+		}
+	],
+	targets: null,
+	connections: null,
+	targets_evicted: 0
 };
 
 // The hosts page aggregates the hop URLs above; spelled out so tests assert numbers.

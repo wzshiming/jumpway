@@ -2,7 +2,10 @@
 // so that the web UI services and the tray depend on it rather than on each other or on the runtime itself.
 package api
 
-import "github.com/wzshiming/jumpway/config"
+import (
+	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/lists"
+)
 
 // Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at
 // startup, the proxy modes and every enabled rule. The tray and the web UI show the same.
@@ -109,6 +112,11 @@ type Runtime interface {
 	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
 	// empty code, as the tray does, saving it in the config, and returns once it applied.
 	SelectLanguage(code string) error
+	// Lists tells the state of the lists of the config as they run, sorted by name: how many entries each holds, when
+	// its file or its URL was last read and why that failed.
+	Lists() []lists.Status
+	// RefreshList reads the file of the list name again, or has its URL downloaded again without waiting for it.
+	RefreshList(name string) error
 	// SetStartup installs the OS service that launches JumpWay at startup, or removes it, as the tray does, and
 	// returns once it applied, with the error of the service manager.
 	SetStartup(enabled bool) error

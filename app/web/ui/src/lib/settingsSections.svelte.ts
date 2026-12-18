@@ -8,6 +8,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	startup: 'settingsSection.startup',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
+	lists: 'settingsSection.lists',
 	udp: 'settingsSection.udp',
 	dns: 'settingsSection.dns',
 	'fake-ip': 'settingsSection.fakeIP',
@@ -19,7 +20,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 };
 
 // What a section is for: behind the page header's question mark, and its form's description. The
-// IP location one names where the databases are stored, once the page knows.
+// IP location and the lists ones name where their downloads are stored, once the page knows.
 export function sectionHelp(section: SettingsSection, cacheDir = ''): string | null {
 	switch (section) {
 		case 'web-ui':
@@ -32,6 +33,8 @@ export function sectionHelp(section: SettingsSection, cacheDir = ''): string | n
 			return t('ipIntro');
 		case 'no-proxy':
 			return t('noProxyIntro');
+		case 'lists':
+			return t('lists.intro') + (cacheDir ? ' ' + t('lists.cacheDir', { dir: cacheDir }) : '');
 		case 'udp':
 			return t('udpScope');
 		case 'dns':

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/config"
 )
 
@@ -350,6 +351,74 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	}
 	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" {
 		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule)
+	}
+}
+
+// The routes of the forward way of a rule are stored with it, with their ways and the routes after them.
+func TestRulesKeepTheirRoutes(t *testing.T) {
+	handler, _, store, _ := setupConfigAPI(t)
+	routes := `[{"match":{"domain":["ads.example","*.ads.example"],"port":443},"action":"reject"},{"match":{"geoip":"private"},"action":"direct"},` +
+		`{"match":{"list":"mine"},"way":["socks5://jp.example:1080"],"routes":[{"match":{"protocol":"quic"},"action":"reject"},{"way":[{"lb":["socks5://a.example:1080","socks5://b.example:1080"]}]}]},{}]`
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/lists", `{"mine": {"entries": ["example.com"]}}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/rules", `{"name":"auto","listen":{"port":1089},"forward":{"way":["socks5://gate.example:1080"],"routes":`+routes+`}}`, http.StatusOK)
+	hop := func(urls ...string) []bridgeconfig.Node { return []bridgeconfig.Node{{LB: urls}} }
+	want := []config.Route{
+		{Match: map[string]config.Values{"domain": {"ads.example", "*.ads.example"}, "port": {"443"}}, Action: config.RouteReject},
+		{Match: map[string]config.Values{"geoip": {"private"}}, Action: config.RouteDirect},
+		{Match: map[string]config.Values{"list": {"mine"}}, Way: hop("socks5://jp.example:1080"), Routes: []config.Route{
+			{Match: map[string]config.Values{"protocol": {"quic"}}, Action: config.RouteReject},
+			{Way: hop("socks5://a.example:1080", "socks5://b.example:1080")},
+		}},
+		{},
+	}
+	stored := func() []config.Route {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, rule := range conf.Rules {
+			if rule.Name == "auto" {
+				return rule.Forward.Routes
+			}
+		}
+		t.Fatal("no rule auto")
+		return nil
+	}
+	if got := stored(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("routes = %+v, want %+v", got, want)
+	}
+	// Every hop is read back as an object, those of the ways of the routes as those of the way before them.
+	body := requestAPI(t, handler, http.MethodGet, "/apis/configs/rules/auto", "", http.StatusOK).Body.String()
+	for _, part := range []string{`"way":[{"lb":["socks5://gate.example:1080"]}]`, `"way":[{"lb":["socks5://jp.example:1080"]}]`, `"way":[{"lb":["socks5://a.example:1080","socks5://b.example:1080"]}]`} {
+		if !strings.Contains(body, part) {
+			t.Fatalf("rule read = %s, want %s in it", body, part)
+		}
+	}
+	var read config.Rule
+	if err := json.Unmarshal([]byte(body), &read); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(read.Forward.Routes, want) {
+		t.Fatalf("routes read = %+v, want %+v", read.Forward.Routes, want)
+	}
+
+	// An action with a way of its own, a kind no one registered, a list the config lacks and a hop without a URL,
+	// at any depth, are refused.
+	for _, bad := range []string{
+		`[{"action":"direct","way":["socks5://jp.example:1080"]}]`,
+		`[{"action":"proxy"}]`,
+		`[{"match":{"weather":"rain"},"action":"direct"}]`,
+		`[{"match":{"list":"missing"},"action":"direct"}]`,
+		`[{"routes":[{"routes":[{"match":{"list":"missing"}}]}]}]`,
+		`[{"way":[{"lb":[]}]}]`,
+	} {
+		requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/auto", `{"name":"auto","listen":{"port":1089},"forward":{"routes":`+bad+`}}`, http.StatusBadRequest)
+	}
+	// A forward to a fixed target has one way.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/auto", `{"name":"auto","listen":{"port":1089},"forward":{"port":22,"routes":[{"action":"direct"}]}}`, http.StatusBadRequest)
+	if got := stored(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("routes after the refused writes = %+v, want %+v", got, want)
 	}
 }
 

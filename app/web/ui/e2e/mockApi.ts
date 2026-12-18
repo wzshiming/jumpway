@@ -8,12 +8,16 @@ import type {
 	GeoLocation,
 	IP,
 	IPLocation,
+	Lists,
+	ListStatus,
 	ModeName,
 	NoProxy,
 	ObservedReport,
 	CompatibilityOption,
 	ProcessReport,
 	RawConfig,
+	Route,
+	Routing,
 	Rule,
 	RuleStatus,
 	Snapshot,
@@ -32,10 +36,13 @@ import {
 	privilegedFixture,
 	ipFixture,
 	ipLocationFixture,
+	listsFixture,
+	listStatusFixture,
 	noProxyFixture,
 	compatibilityFixture,
 	processesFixture,
 	rawFixture,
+	routingFixture,
 	rulesFixture,
 	snapshotFixture,
 	statsOf,
@@ -82,6 +89,13 @@ export interface MockApi {
 	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	raw: RawConfig;
+	// The lists of the configuration, by name.
+	lists: Lists;
+	// GET /apis/configs/lists/status: how the lists run. A saved list that is new starts counting
+	// its manual entries, its URL being downloaded; a refresh ends the download.
+	listStatus: ListStatus[];
+	// GET /apis/configs/routing.
+	routing: Routing;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
 	stopOnMove: boolean;
 	// The new web UI listener fails to bind: like the tray, the status then names the configured
@@ -108,6 +122,7 @@ const SAVED_PREFIX = 'saved, but ';
 const RULE_PATH = /^\/apis\/configs\/rules\/([^/]+)$/;
 const CONNECTION_PATH = /^\/apis\/stats\/connections\/(\d+)$/;
 const MODE_PATH = /^\/apis\/configs\/modes\/([^/]+)$/;
+const LIST_REFRESH_PATH = /^\/apis\/configs\/lists\/([^/]+)\/refresh$/;
 
 const text = (status: number, body: string) => ({ status, contentType: 'text/plain', body });
 
@@ -176,6 +191,9 @@ export async function installMockApi(
 		compatibility: structuredClone(compatibilityFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
+		lists: structuredClone(listsFixture),
+		listStatus: structuredClone(listStatusFixture),
+		routing: structuredClone(routingFixture),
 		stopOnMove: false,
 		bindFails: false,
 		down: new Set(),
@@ -265,6 +283,50 @@ export async function installMockApi(
 			setting: language || undefined,
 			current: language || shared.system
 		};
+		return null;
+	}
+
+	// Like config.Validate: a list a route still matches by cannot be left out. The lists that stay
+	// keep how they run, and a new one starts from its manual entries.
+	function updateLists(lists: Lists): string | null {
+		// The routes of a way, then those after the way of each: the first list that is gone.
+		const missing = (routes: Route[] | null | undefined, field: string): string | null => {
+			for (const [position, route] of (routes ?? []).entries()) {
+				const named = route.match?.list;
+				for (const name of Array.isArray(named) ? named : named ? [named] : []) {
+					if (!(name in lists))
+						return `${field}[${position}].match.list ${JSON.stringify(name)} is not a list of lists`;
+				}
+				const after = missing(route.routes, `${field}[${position}].routes`);
+				if (after) return after;
+			}
+			return null;
+		};
+		for (const [index, rule] of api.rules.entries()) {
+			const error = missing(rule.forward.routes, `rules[${index}].forward.routes`);
+			if (error) return error;
+		}
+		api.lists = lists;
+		api.listStatus = Object.keys(lists)
+			.sort()
+			.map(
+				(name) =>
+					api.listStatus.find((status) => status.name === name) ?? {
+						name,
+						entries: (lists[name].entries ?? []).length,
+						loading: lists[name].url ? true : undefined
+					}
+			);
+		return null;
+	}
+
+	// Like lists.Manager.Refresh, the download over at once.
+	function refreshList(name: string): string | null {
+		const status = api.listStatus.find((entry) => entry.name === name);
+		if (!status) return `list ${JSON.stringify(name)} not found`;
+		status.loading = undefined;
+		status.error = undefined;
+		status.updated = new Date().toISOString();
 		return null;
 	}
 
@@ -361,6 +423,12 @@ export async function installMockApi(
 					return json(api.ipLocation);
 				case '/apis/configs/compatibility':
 					return json(api.compatibility);
+				case '/apis/configs/lists':
+					return json(api.lists);
+				case '/apis/configs/lists/status':
+					return json(api.listStatus);
+				case '/apis/configs/routing':
+					return json(api.routing);
 				case '/apis/geo/sources':
 					return json(geoSourcesFixture);
 				case '/apis/privileged':
@@ -427,8 +495,11 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;
 			error = null;
-		} else if (method === 'PUT' && path === '/apis/configs/raw')
-			error = updateRaw(body as RawConfig);
+		} else if (method === 'PUT' && path === '/apis/configs/lists')
+			error = updateLists(body as Lists);
+		else if (method === 'POST' && LIST_REFRESH_PATH.test(path))
+			error = refreshList(decodeURIComponent(LIST_REFRESH_PATH.exec(path)![1]));
+		else if (method === 'PUT' && path === '/apis/configs/raw') error = updateRaw(body as RawConfig);
 		else if (method === 'PUT' && MODE_PATH.test(path))
 			error = selectMode(MODE_PATH.exec(path)![1] as ModeName, (body as { rule: string }).rule);
 		else if (method === 'PUT' && path === '/apis/configs/language')

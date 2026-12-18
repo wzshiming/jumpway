@@ -14,7 +14,6 @@
 	import { t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
 	import { HOME_ROUTE } from '../lib/routes';
-	import { chainSummary } from '../lib/rule';
 	import { RuleEditorPage } from '../lib/ruleEditorPage.svelte';
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import Breadcrumb from './ruleEditor/Breadcrumb.svelte';
@@ -25,9 +24,10 @@
 	import TargetStep from './ruleEditor/TargetStep.svelte';
 
 	// The editor reads in the order a connection travels: what the rule is (General), a preview of
-	// its route, where connections come in (Entry), where a forward delivers (Forward target) and
-	// the proxies they pass on the way out (Exit chain). Each step is a component bound to its part
-	// of one draft; RuleEditorPage loads, checks and saves the draft as a whole.
+	// its route, where connections come in (Entry), where a forward delivers (Forward target), the
+	// proxies they pass on the way out (Exit chain), a tree where routes fork the way of a proxy
+	// rule, drawn as one and edited a part at a time. Each step is a component bound to its part of one draft; RuleEditorPage loads,
+	// checks and saves the draft as a whole.
 
 	// null edits a new rule at #/new.
 	interface Props {
@@ -116,6 +116,7 @@
 			<ChainFlow
 				listenWay={editor.listenWay}
 				forwardWay={editor.forwardWay}
+				fork={editor.forkOutline}
 				target={editor.targetLabel || (editor.forwarding ? '' : t('routeAnyTarget'))}
 				address={editor.listenLabel}
 				lookupDelay={GEO_TYPING_DELAY_MS}
@@ -145,10 +146,14 @@
 		{#if !editor.targetVirtual}
 			<ExitStep
 				bind:way={editor.draft.forward.way}
+				bind:routes={editor.draft.forward.routes}
 				bind:dns={editor.draft.forward.dns}
 				bind:errors={editor.errors}
 				dnsChoices={editor.dnsChoices}
-				summary={chainSummary(editor.forwardWay.length, editor.targetLabel)}
+				forks={!editor.forwarding}
+				target={editor.targetLabel}
+				routing={editor.routing}
+				lists={editor.lists ?? []}
 				build={openBuilder}
 			/>
 		{/if}

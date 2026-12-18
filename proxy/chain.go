@@ -18,12 +18,20 @@ type HopWrapper func(index int, url string, dialer bridge.Dialer) bridge.Dialer
 // before it: only the TCP control connection goes through them. The chain's own ListenPacket binds a datagram socket
 // at way[0], the node nearest the target, see balancer.ListenPacket.
 func NewChainDialer(ctx context.Context, base bridge.Dialer, way []config.Node, wrap HopWrapper) (bridge.Dialer, error) {
+	return ExtendChainDialer(ctx, base, base, way, wrap)
+}
+
+// ExtendChainDialer composes way after trunk, a chain NewChainDialer or ExtendChainDialer made on base, as if its hops
+// and those of trunk were one way: the last hop of way is dialed through trunk, and the SOCKS5 hops of way open
+// their UDP relay sockets with base's ListenPacket as those of trunk do. Several ways may extend one trunk, whose
+// hops they then share. Without hops in way it is trunk.
+func ExtendChainDialer(ctx context.Context, base, trunk bridge.Dialer, way []config.Node, wrap HopWrapper) (bridge.Dialer, error) {
 	if len(way) == 0 {
-		return base, nil
+		return trunk, nil
 	}
 	var plain chain.BridgeChain
 	listen, _ := base.(bridge.ListenPacketConfig)
-	dialer := base
+	dialer := trunk
 	for index := len(way) - 1; index >= 0; index-- {
 		dialer = newBalancer(dialer, way[index].LB, func(ctx context.Context, previous bridge.Dialer, address string) (bridge.Dialer, error) {
 			if listen != nil && isSOCKS5(address) {

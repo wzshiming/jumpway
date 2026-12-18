@@ -17,7 +17,8 @@ import {
 	type MountedApp
 } from '../test/rulesHarness';
 
-// The chain of hops and URLs, and the URL builder dialog that edits one hop.
+// The chain of hops and URLs, and the URL builder dialog that edits one hop. The exit chain is drawn
+// left to right as connections pass it: the hop this machine dials first, hop 1, the exit node, last.
 
 let target: HTMLElement;
 let app: MountedApp | null = null;
@@ -39,6 +40,26 @@ async function render(hash: string) {
 	({ target, app } = await mountApp(hash));
 }
 
+// The exit chain is a map of its hops, each picked on it to be edited beside it, one at a time.
+const exit = () => target.querySelector<HTMLElement>('fieldset[aria-labelledby="exit-heading"]')!;
+const map = () => exit().querySelector<HTMLElement>('[data-way-map]')!;
+const panel = () => exit().querySelector<HTMLElement>('#exit-panel')!;
+const read = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
+const hops = () => Array.from(map().querySelectorAll<HTMLElement>('[data-hop]'));
+const chips = () => hops().map(read);
+const line = () => read(map().querySelector('[data-way-line]')!);
+const title = () => read(panel().querySelector('h4')!);
+const picked = () => read(map().querySelector('[aria-current="true"]')!);
+async function pick(position: number) {
+	click(hops()[position]);
+	await settle();
+}
+// The URL of the exit node, hop 1: the last on the map.
+async function exitNodeRow() {
+	await pick(hops().length - 1);
+	return panel().querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+}
+
 beforeEach(() => {
 	vi.useFakeTimers();
 	stubApi();
@@ -51,40 +72,56 @@ afterEach(() => {
 	resetApp();
 });
 
-test('hops and URLs can be added, reordered and removed while the chain follows; keyed rows keep focus', async () => {
+test('hops and URLs can be added, reordered and removed while the map follows; keyed rows keep focus', async () => {
 	await render('#/rules/db-tunnel');
-	const exit = () => target.querySelector('#exit-hint')!.parentElement!;
-	expect(exit().querySelectorAll('li[id^="exit-hop-"]')).toHaveLength(0);
-	expect(target.querySelector('main [data-chain-summary]')?.textContent?.trim()).toBe(
-		'this machine \u2192 127.0.0.1:5432'
-	);
+	// Nothing on the way yet: the map is this machine and the target, and what is edited beside
+	// it is what the way can begin with.
+	expect(chips()).toEqual([]);
+	expect(line()).toBe('This machine direct Target 127.0.0.1:5432');
+	expect(panel().dataset.panel).toBe('none');
 
-	click(button('Add hop', exit()));
+	click(button('Add hop', panel()));
 	await settle();
-	let urlInputs = exit().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
+	let urlInputs = panel().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
 	expect(urlInputs).toHaveLength(1);
 	expect(document.activeElement).toBe(urlInputs[0]);
 	const first = urlInputs[0];
-	type(first.id, 'socks5://exit.example:1080');
+	type(first.id, 'ssh://ops@entry.example:22');
 	// Typing never remounts the row: same element, focus untouched.
 	expect(target.querySelector('#' + first.id)).toBe(first);
+	expect(chips()).toEqual([
+		'Hop 1 \u00b7 exit node \u00b7 dialed from this machine entry.example ssh'
+	]);
 
-	click(button('Add hop', exit()));
+	// A plus on the line adds there: after the hop there is, the new one is the exit node. A
+	// forward has one target, so its way is not offered to fork: the plus adds the hop itself.
+	expect(button('Add after hop 1', map())?.hasAttribute('aria-expanded')).toBe(false);
+	click(button('Add after hop 1', map()));
 	await settle();
-	urlInputs = exit().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
-	type(urlInputs[1].id, 'ssh://ops@entry.example:22');
-	click(button('Add URL', exit().querySelectorAll('li[id^="exit-hop-"]')[1]));
+	expect(map().querySelector('[data-gap-offers]')).toBeNull();
+	urlInputs = panel().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
+	expect(urlInputs).toHaveLength(1);
+	expect(document.activeElement).toBe(urlInputs[0]);
+	expect(title()).toBe('Hop 1 \u00b7 exit node');
+	type(urlInputs[0].id, 'socks5://exit.example:1080');
+	// One hop is edited at a time: the one picked on the map.
+	await pick(0);
+	expect(document.activeElement).toBe(panel());
+	expect(title()).toBe('Hop 2 \u00b7 dialed from this machine');
+	click(button('Add URL', panel()));
 	await settle();
-	urlInputs = exit().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
-	expect(urlInputs).toHaveLength(3);
-	expect(document.activeElement).toBe(urlInputs[2]);
-	type(urlInputs[2].id, 'ssh://ops@entry-2.example:22');
+	urlInputs = panel().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
+	expect(urlInputs).toHaveLength(2);
+	expect(document.activeElement).toBe(urlInputs[1]);
+	type(urlInputs[1].id, 'ssh://ops@entry-2.example:22');
 
-	const titles = () =>
-		Array.from(exit().querySelectorAll('li[id^="exit-hop-"] h4')).map((h) => h.textContent!.trim());
-	expect(titles()).toEqual(['Hop 1 \u00b7 exit node', 'Hop 2 \u00b7 dialed from this machine']);
-	expect(target.querySelector('main [data-chain-summary]')?.textContent?.trim()).toBe(
-		'this machine \u2192 Hop 2 \u2192 Hop 1 \u2192 127.0.0.1:5432'
+	expect(chips()).toEqual([
+		'Hop 2 \u00b7 dialed from this machine entry.example ssh +1',
+		'Hop 1 \u00b7 exit node exit.example socks5'
+	]);
+	expect(picked()).toBe('Hop 2 \u00b7 dialed from this machine entry.example ssh +1');
+	expect(line()).toBe(
+		'This machine Hop 2 \u00b7 dialed from this machine entry.example ssh +1 Hop 1 \u00b7 exit node exit.example socks5 Target 127.0.0.1:5432'
 	);
 	expect(chain().slice(1)).toEqual([
 		'Hop 1 \u00b7 binds the port \u00b7 dialed from this machine ssh://edge.example:22',
@@ -94,27 +131,31 @@ test('hops and URLs can be added, reordered and removed while the chain follows;
 		'Target 127.0.0.1:5432'
 	]);
 
-	const hops = exit().querySelectorAll('li[id^="exit-hop-"]');
-	click(button('Up', hops[1]));
+	// The exit node moves before the other: it is the one this machine dials then.
+	await pick(1);
+	expect(button('Move later', panel())?.disabled).toBe(true);
+	click(button('Move earlier', panel()));
 	await settle();
-	expect(
-		Array.from(exit().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]')).map(
-			(input) => input.value
-		)
-	).toEqual([
-		'ssh://ops@entry.example:22',
-		'ssh://ops@entry-2.example:22',
-		'socks5://exit.example:1080'
+	expect(chips()).toEqual([
+		'Hop 2 \u00b7 dialed from this machine exit.example socks5',
+		'Hop 1 \u00b7 exit node entry.example ssh +1'
 	]);
-	expect(document.activeElement?.getAttribute('aria-label')).toBe('Down');
+	expect(title()).toBe('Hop 2 \u00b7 dialed from this machine');
+	expect(document.activeElement?.getAttribute('aria-label')).toBe('Move later');
 
-	click(button('Remove', exit().querySelectorAll('li[id^="exit-hop-"]')[0]));
+	await pick(1);
+	click(button('Remove', panel()));
 	await settle();
-	expect(exit().querySelectorAll('input[id^="exit-url-"]')).toHaveLength(2);
-	click(button('Delete hop', exit().querySelectorAll('li[id^="exit-hop-"]')[1]));
+	expect(panel().querySelectorAll('input[id^="exit-url-"]')).toHaveLength(1);
+	// Without the hop that was edited, the one left is.
+	await pick(0);
+	click(button('Delete hop', panel()));
 	await settle();
-	expect(titles()).toEqual(['Hop 1 \u00b7 exit node \u00b7 dialed from this machine']);
-	expect(document.activeElement?.id).toBe('exit-add-hop');
+	expect(chips()).toEqual([
+		'Hop 1 \u00b7 exit node \u00b7 dialed from this machine entry-2.example ssh'
+	]);
+	expect(title()).toBe('Hop 1 \u00b7 exit node \u00b7 dialed from this machine');
+	expect(document.activeElement).toBe(panel());
 
 	await save();
 	expect((writes()[0].body as Rule).forward.way).toEqual([
@@ -124,7 +165,7 @@ test('hops and URLs can be added, reordered and removed while the chain follows;
 
 test('the URL builder prefills from the row, previews live, and Cancel or Escape change nothing', async () => {
 	await render('#/rules/office');
-	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	const row = await exitNodeRow();
 	expect(row.value).toBe('socks5://demo:placeholder@hop-a.example:1080');
 	const wand = button('Build\u2026', row.parentElement!)!;
 	wand.focus();
@@ -230,7 +271,7 @@ test('the URL builder keeps its extra parameters field, and focus in it, while i
 
 test('the URL builder stacks any layers under the protocol, over any network', async () => {
 	await render('#/rules/office');
-	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	const row = await exitNodeRow();
 	click(button('Build\u2026', row.parentElement!)!);
 	await settle();
 	const dialog = target.querySelector<HTMLDialogElement>(
@@ -343,7 +384,7 @@ test('the URL builder stacks any layers under the protocol, over any network', a
 
 test('the URL builder offers command and netcat hops with a single raw command field', async () => {
 	await render('#/rules/office');
-	const row = target.querySelector<HTMLInputElement>('input[id^="exit-url-"]')!;
+	const row = await exitNodeRow();
 	const wand = button('Build\u2026', row.parentElement!)!;
 	click(wand);
 	await settle();

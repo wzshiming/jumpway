@@ -153,34 +153,60 @@ test('the web UI clash reads the configured address, not the bound one; when it 
 	]);
 });
 
-test('a hop URL without a scheme or left blank is marked inline and focused; fixing it clears the mark', async () => {
+test('a hop URL without a scheme or left blank is marked on the map and in its field, the first to fix picked and focused; fixing it clears the mark', async () => {
 	await render('#/rules/office');
-	const urls = () =>
-		Array.from(target.querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]'));
-	type(urls()[0].id, '127.0.0.1:1080');
-	click(button('Add hop', target.querySelector('#exit-hint')!.parentElement!));
+	const exit = target.querySelector<HTMLElement>('fieldset[aria-labelledby="exit-heading"]')!;
+	const panel = exit.querySelector<HTMLElement>('#exit-panel')!;
+	const hops = () => Array.from(exit.querySelectorAll<HTMLElement>('[data-way-map] [data-hop]'));
+	const marked = () => hops().map((hop) => hop.hasAttribute('data-invalid'));
+	const urls = () => Array.from(panel.querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]'));
+	// The hop this machine dials is the one edited to begin with.
+	expect(hops()[0].getAttribute('aria-current')).toBe('true');
+	const [first] = urls();
+	type(first.id, '127.0.0.1:1080');
+	// A plus on the line offers what can be added there; a hop after the last is the exit node.
+	click(button('Add after hop 1', exit));
 	await settle();
-	expect(urls()).toHaveLength(4);
+	click(button('Add hop', exit.querySelector<HTMLElement>('[data-gap-offers]')!));
+	await settle();
+	expect(hops()).toHaveLength(3);
+	expect(hops()[2].getAttribute('aria-current')).toBe('true');
+	const added = urls()[0];
+	expect(document.activeElement).toBe(added);
+
+	// What does not read is marked on the map, and the first of it is the one edited: its field is
+	// there to go to.
 	await save();
 	expect(writes()).toEqual([]);
+	expect(marked()).toEqual([true, false, true]);
+	expect(hops()[0].getAttribute('aria-current')).toBe('true');
+	expect(urls()[0]).toBe(target.querySelector('#' + first.id));
 	expect(urls()[0].getAttribute('aria-invalid')).toBe('true');
-	expect(urls()[0].getAttribute('aria-describedby')).toBe(urls()[0].id + '-error');
-	expect(errorText(urls()[0].id)).toBe('Include the scheme (e.g. socks5://host:1080).');
+	expect(urls()[0].getAttribute('aria-describedby')).toBe(first.id + '-error');
+	expect(errorText(first.id)).toBe('Include the scheme (e.g. socks5://host:1080).');
 	expect(document.activeElement).toBe(urls()[0]);
 	expect(urls()[1].hasAttribute('aria-invalid')).toBe(false);
-	expect(urls()[3].getAttribute('aria-invalid')).toBe('true');
-	expect(errorText(urls()[3].id)).toBe('Enter a proxy URL.');
-	type(urls()[0].id, 'socks5://127.0.0.1:1080');
+	type(first.id, 'socks5://127.0.0.1:1080');
 	expect(urls()[0].hasAttribute('aria-invalid')).toBe(false);
-	expect(errorText(urls()[0].id)).toBeNull();
-	expect(errorText(urls()[3].id)).toBe('Enter a proxy URL.');
-	type(urls()[3].id, 'ssh://ops@entry.example:22');
-	expect(errorText(urls()[3].id)).toBeNull();
+	expect(errorText(first.id)).toBeNull();
+	expect(marked()).toEqual([false, false, true]);
+
+	// The next save goes to the one that is left.
 	await save();
+	expect(writes()).toEqual([]);
+	expect(hops()[2].getAttribute('aria-current')).toBe('true');
+	expect(document.activeElement?.id).toBe(added.id);
+	expect(errorText(added.id)).toBe('Enter a proxy URL.');
+	type(added.id, 'ssh://ops@exit.example:22');
+	expect(errorText(added.id)).toBeNull();
+	expect(marked()).toEqual([false, false, false]);
+	await save();
+	// The chain is drawn as connections pass it and written from its far end: the hop added last is
+	// the exit node, the first of the way.
 	expect((writes()[0].body as Rule).forward.way).toEqual([
-		{ lb: ['socks5://127.0.0.1:1080'] },
-		{ lb: ['ssh://ops@bastion.example:22', 'ssh://ops@bastion-2.example:22'] },
-		{ lb: ['ssh://ops@entry.example:22'] }
+		{ lb: ['ssh://ops@exit.example:22'] },
+		{ lb: ['socks5://demo:placeholder@hop-a.example:1080'] },
+		{ lb: ['socks5://127.0.0.1:1080', 'ssh://ops@bastion-2.example:22'] }
 	]);
 });
 

@@ -200,9 +200,71 @@ export interface Forward {
 	port?: number;
 	virtual?: string;
 	way?: Nullable<WayNode[]>;
+	// Of a proxy rule: the routes that fork the way after its hops.
+	routes?: Nullable<Route[]>;
 	// The DNS of DNS.groups that resolves the domains the rule dials to the addresses dialled in their place; absent
 	// dials them as they are, for the way to resolve. Never set with virtual.
 	dns?: string;
+}
+
+// A branch of a fork of the forward way: the connections that match, every kind of match by one of its
+// values, go on through way, the hops after those before the fork, and then by routes, which fork it
+// again; without either they leave where the fork is. action ends the path instead: from this machine
+// or with a refusal.
+export interface Route {
+	match?: Nullable<Record<string, string | string[]>>;
+	way?: Nullable<WayNode[]>;
+	routes?: Nullable<Route[]>;
+	// direct or reject; a string, as the server may offer more.
+	action?: string;
+}
+
+// A list the routes match by name: its manual entries and what its file or URL lists.
+export interface List {
+	entries?: Nullable<string[]>;
+	file?: string;
+	url?: string;
+	// Empty means the default format, plain text.
+	format?: string;
+	options?: Nullable<Record<string, string | string[]>>;
+	// A Go duration; empty means the default interval.
+	update_interval?: string;
+}
+
+export type Lists = Record<string, List>;
+
+// How a list runs: what it holds and how its last read went.
+export interface ListStatus {
+	name: string;
+	entries: number;
+	skipped?: number;
+	// Absent until its file was read or its URL downloaded.
+	updated?: string;
+	error?: string;
+	loading?: boolean;
+}
+
+export interface RouteKind {
+	name: string;
+	// The only values the kind takes; absent for a kind whose values are typed.
+	values?: Nullable<string[]>;
+	sniffs?: boolean;
+}
+
+export interface ListFormat {
+	name: string;
+	options?: Nullable<string[]>;
+}
+
+// What the routes and the lists can be made of, as the server has them registered.
+export interface Routing {
+	kinds: Nullable<RouteKind[]>;
+	actions: Nullable<string[]>;
+	formats: Nullable<ListFormat[]>;
+	default_format: string;
+	default_update_interval: string;
+	min_update_interval: string;
+	cache_dir?: string;
 }
 
 // A DNS of its own, by name: a group of DNS servers, with the hosts that answer before them.

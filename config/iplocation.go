@@ -70,12 +70,12 @@ func (c *Config) DownloadRule() (Rule, bool) {
 	return c.RuleNamed(c.IPLocation.DownloadRule)
 }
 
-// ProxyHosts lists the host names of the proxy servers in the rules' listen and forward ways,
-// in lower case, sorted and without duplicates. IP addresses and hops that are not URLs are left out.
+// ProxyHosts lists the host names of the proxy servers in the rules' listen and forward ways, those of the routes
+// of the forward ways among them, in lower case, sorted and without duplicates. IP addresses and hops that are not URLs are left out.
 func (c *Config) ProxyHosts() []string {
 	var hosts []string
 	for _, rule := range c.Rules {
-		for _, way := range [][]bridgeconfig.Node{rule.Listen.Way, rule.Forward.Way} {
+		for _, way := range append([][]bridgeconfig.Node{rule.Listen.Way}, rule.Forward.Ways()...) {
 			for _, node := range way {
 				for _, raw := range node.LB {
 					u, err := url.Parse(raw)

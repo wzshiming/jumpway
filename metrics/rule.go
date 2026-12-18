@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/wzshiming/bridge"
-	bridgeconfig "github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/proxy"
 	"github.com/wzshiming/jumpway/sockowner"
 )
@@ -38,10 +38,15 @@ const MaxTargets = 1000
 
 // Rule is the statistics of one configured rule, kept across reloads while its name stays.
 type Rule struct {
-	registry       *Registry
-	name           string
-	count          *counter
-	ways           [2][]hop
+	registry *Registry
+	name     string
+	count    *counter
+	// ways are the hops of the listen way, and those of the forward way with the ways of its routes after them, as
+	// config.Forward.Tree lists them: the index of a hop there is what names it.
+	ways [2][]hop
+	// forks tells that the forward way of the config has no hops of its own, only those of its routes: a connection
+	// that is not told where it leaves, see SetExit, then leaves from this machine.
+	forks          bool
 	counters       map[hopKey]*counter
 	targets        map[targetKey]*counter
 	targetsEvicted int64
@@ -58,6 +63,21 @@ type hopKey struct {
 type hop struct {
 	urls             []urlCounter
 	peakUp, peakDown int64
+	// parent is the index of the hop this one is dialed through, -1 for this machine, when parented: a hop that a
+	// dial added, rather than the config, is dialed through the next, as in a way without routes.
+	parent   int
+	parented bool
+}
+
+// parentOf is the index of the hop that the hop at index of way is dialed through, -1 for this machine.
+func parentOf(way []hop, index int) int {
+	switch {
+	case way[index].parented:
+		return way[index].parent
+	case index == len(way)-1:
+		return -1
+	}
+	return index + 1
 }
 
 // URLs that redact to the same string share one counter.
@@ -84,9 +104,10 @@ type targetKey struct {
 	via     string
 }
 
-func (r *Rule) syncWay(role Role, nodes []bridgeconfig.Node, counters map[hopKey]*counter) []hop {
+func (r *Rule) syncWay(role Role, nodes []config.TreeHop, counters map[hopKey]*counter) []hop {
 	way := make([]hop, len(nodes))
 	for index, node := range nodes {
+		way[index].parent, way[index].parented = node.Parent, true
 		if index < len(r.ways[role]) {
 			way[index].peakUp = r.ways[role][index].peakUp
 			way[index].peakDown = r.ways[role][index].peakDown
@@ -179,12 +200,23 @@ func (r *Rule) evictTarget() {
 	r.targetsEvicted++
 }
 
-// path is the forward route of a connection whose dialed hops are dialed, other hops inferred from the rule's URLs.
-func (r *Rule) path(dialed map[int]string) []PathHop {
-	path := make([]PathHop, len(r.ways[Forward]))
-	for index := range path {
+// exit is the hop a connection of the rule leaves from unless its dial tells, see SetExit: the first of the forward
+// way, or -1 when the way has none of its own.
+func (r *Rule) exit() int {
+	if r.forks {
+		return -1
+	}
+	return 0
+}
+
+// path is the forward route of a connection that leaves from the hop at exit, from that hop back to the one this
+// machine dials: its dialed hops are dialed, other hops inferred from the rule's URLs.
+func (r *Rule) path(exit int, dialed map[int]string) []PathHop {
+	way := r.ways[Forward]
+	path := []PathHop{}
+	for index := exit; index >= 0 && index < len(way) && len(path) < len(way); index = parentOf(way, index) {
 		url, ok := dialed[index]
-		if urls := r.ways[Forward][index].urls; !ok && len(urls) > 0 {
+		if urls := way[index].urls; !ok && len(urls) > 0 {
 			url = urls[0].url
 			for _, candidate := range urls[1:] {
 				if candidate.url != url {
@@ -193,7 +225,7 @@ func (r *Rule) path(dialed map[int]string) []PathHop {
 				}
 			}
 		}
-		path[index] = PathHop{Index: index, URL: url, Dialed: ok}
+		path = append(path, PathHop{Index: index, URL: url, Dialed: ok})
 	}
 	return path
 }

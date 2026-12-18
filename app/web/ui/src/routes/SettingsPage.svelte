@@ -17,6 +17,7 @@
 		settingsDirty
 	} from '../lib/settingsSections.svelte';
 	import { list } from '../lib/list';
+	import { listUsers } from '../lib/listsSettings';
 	import { status } from '../lib/status.svelte';
 	import type {
 		Address,
@@ -26,9 +27,11 @@
 		GeoSources,
 		IP,
 		IPLocation,
+		Lists,
 		NoProxy,
 		CompatibilityOption,
 		PrivilegedStatus,
+		Routing,
 		TPROXY,
 		TUN,
 		UDP
@@ -41,6 +44,7 @@
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
 	import LanguageSection from './settings/LanguageSection.svelte';
+	import ListsSection from './settings/ListsSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
 	import { shownSection, showSection } from './settings/save';
 	import StartupSection from './settings/StartupSection.svelte';
@@ -49,7 +53,7 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Thirteen sections, each a form of its own with an address of its own: saving one never touches
+	// Fourteen sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
 	// between them keeps their drafts. The IP, UDP, fake IP, TUN and TPROXY forms show the defaults in
 	// unset fields and save only what differs. The language and the launch at startup are the
@@ -71,6 +75,10 @@
 		sources: GeoSources;
 		privileged: PrivilegedStatus;
 		proxyRules: string[];
+		lists: Lists;
+		routing: Routing;
+		// The rules whose routing matches by each list, by list name.
+		listUsers: Record<string, string[]>;
 	}
 
 	// Which sections hold unsaved edits, as each section reports them.
@@ -101,7 +109,9 @@
 			ipLocation,
 			sources,
 			privileged,
-			rules
+			rules,
+			lists,
+			routing
 		] = await Promise.all([
 			configsApi.getWebUI(signal),
 			configsApi.getNoProxy(signal),
@@ -116,7 +126,9 @@
 			configsApi.getIPLocation(signal),
 			geoApi.sources(signal),
 			privilegedApi.get(signal),
-			configsApi.listRules(signal)
+			configsApi.listRules(signal),
+			configsApi.getLists(signal),
+			configsApi.getRouting(signal)
 		]);
 		return {
 			web,
@@ -134,7 +146,10 @@
 			privileged,
 			proxyRules: list(rules)
 				.filter((rule) => !isForward(rule))
-				.map((rule) => rule.name)
+				.map((rule) => rule.name),
+			lists: lists ?? {},
+			routing,
+			listUsers: listUsers(list(rules))
 		};
 	}
 
@@ -151,7 +166,12 @@
 	const sharedStartup = $derived(status.data?.startup ?? null);
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
-	const help = $derived(sectionHelp(section, stored?.sources.cache_dir));
+	const help = $derived(
+		sectionHelp(
+			section,
+			section === 'lists' ? stored?.routing.cache_dir : stored?.sources.cache_dir
+		)
+	);
 
 	onMount(() => {
 		loader.load();
@@ -217,6 +237,13 @@
 			stored={stored.noProxy}
 			shown={section === 'no-proxy'}
 			bind:dirty={dirtyBy['no-proxy']}
+		/>
+		<ListsSection
+			stored={stored.lists}
+			routing={stored.routing}
+			users={stored.listUsers}
+			shown={section === 'lists'}
+			bind:dirty={dirtyBy.lists}
 		/>
 		<UDPSection
 			stored={stored.udp}

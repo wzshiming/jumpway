@@ -12,6 +12,7 @@ import { compatibility } from './en/compatibility';
 import { ipLocation } from './en/ipLocation';
 import { processes } from './en/processes';
 import { inspect } from './en/inspect';
+import { routing } from './en/routing';
 
 export const en = {
 	...common,
@@ -26,7 +27,8 @@ export const en = {
 	...compatibility,
 	...ipLocation,
 	...processes,
-	...inspect
+	...inspect,
+	...routing
 };
 
 export type MessageKey = keyof typeof en;

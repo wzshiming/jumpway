@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChainFlow, { type HopStage } from '../../lib/components/rules/ChainFlow.svelte';
+	import ForkTree from '../../lib/components/rules/ForkTree.svelte';
 	import VirtualPeers from '../../lib/components/rules/VirtualPeers.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
 	import HopDetail from '../../lib/components/stats/HopDetail.svelte';
@@ -11,7 +12,9 @@
 	import { t } from '../../lib/i18n.svelte';
 	import { statsRoute } from '../../lib/routes';
 	import { isForward } from '../../lib/rule';
-	import { statsChip, statsWayOf, type StatsRow } from '../../lib/statsRows';
+	import { list } from '../../lib/list';
+	import { countRoutes, outlineRoutes } from '../../lib/ruleRoutes';
+	import { statsChip, statsForwardOf, statsWayOf, type StatsRow } from '../../lib/statsRows';
 	import { trend } from '../../lib/trend.svelte';
 	import type { Rule } from '../../lib/types';
 	import { normalizeWay } from '../../lib/way';
@@ -43,6 +46,8 @@
 
 	const chip = $derived(statsChip(row));
 	const entry = $derived(row.entry);
+	// The hops of the forward way, and those of the ways of the routes that fork it.
+	const forward = $derived(statsForwardOf(entry?.forward, row.rule?.forward));
 	const remote = $derived(
 		row.runtime?.remote ?? (row.rule ? normalizeWay(row.rule.listen.way).length > 0 : false)
 	);
@@ -50,6 +55,35 @@
 
 {#snippet hopDetail(stage: HopStage)}
 	<HopDetail {entry} {stage} />
+{/snippet}
+{#snippet forkDetail()}
+	<!-- The fork as the tree it is; the line that goes on down to the targets is what no route matches. -->
+	<ForkTree
+		routes={outlineRoutes(row.rule?.forward.routes)}
+		preceded={forward.way.length > 0}
+		rest={false}
+	/>
+	{#if forward.branches.length}
+		<p class="mt-2 text-xs text-fg-muted">{t('routing.branchHops')}</p>
+		<ul class="mt-1.5 space-y-3">
+			{#each forward.branches as branch (branch.hop.index)}
+				<li data-branch-hop={branch.hop.index}>
+					<p class="text-xs text-fg-muted">
+						{t('hop', { number: branch.hop.index + 1 })}{#if branch.route}
+							&nbsp;&middot; {t('routing.routeTitle', { number: branch.route })}{/if}
+					</p>
+					<HopDetail
+						{entry}
+						stage={{
+							role: 'forward',
+							index: branch.hop.index,
+							urls: list(branch.hop.urls).map((url) => url.url)
+						}}
+					/>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/snippet}
 {#snippet targetsDetail()}
 	<RuleTargets name={row.name} {entry} {target} />
@@ -103,7 +137,9 @@
 	<ChainFlow
 		layout="timeline"
 		listenWay={statsWayOf(entry?.listen, row.rule?.listen.way)}
-		forwardWay={statsWayOf(entry?.forward, row.rule?.forward.way)}
+		forwardWay={forward.way}
+		forks={countRoutes(row.rule?.forward.routes)}
+		{forkDetail}
 		{target}
 		{address}
 		hop={hopDetail}

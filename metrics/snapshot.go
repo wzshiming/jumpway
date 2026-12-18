@@ -124,10 +124,7 @@ func snapshotConnections(live []liveConn) []Connection {
 func snapshotWay(way []hop) []Hop {
 	hops := make([]Hop, len(way))
 	for index, entry := range way {
-		hop := Hop{Index: index, ParentIndex: index + 1, URLs: make([]URLStats, 0, len(entry.urls))}
-		if index == len(way)-1 {
-			hop.ParentIndex = -1
-		}
+		hop := Hop{Index: index, ParentIndex: parentOf(way, index), URLs: make([]URLStats, 0, len(entry.urls))}
 		for _, url := range entry.urls {
 			hop.URLs = append(hop.URLs, URLStats{URL: url.url, Stats: url.count.stats()})
 		}

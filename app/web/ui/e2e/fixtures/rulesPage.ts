@@ -18,7 +18,18 @@ export const unsaved = (page: Page) => page.getByRole('main').getByText('Unsaved
 export const confirmDialog = (page: Page) => page.locator('dialog[open][data-confirm]');
 export const builder = (page: Page) =>
 	page.locator('dialog[open][aria-labelledby="url-builder-title"]');
-export const exitEditor = (page: Page) => page.locator('#exit-hint').locator('..');
+// The exit chain of the rule editor: a map of the way, a line a way, with its hops and the routes
+// that fork it, and beside it the panel where what is picked on the map is edited, one at a time.
+export const exitEditor = (page: Page) => page.locator('fieldset[aria-labelledby="exit-heading"]');
+export const wayMap = (page: Page) => exitEditor(page).locator('[data-way-map]');
+export const exitPanel = (page: Page) => exitEditor(page).locator('#exit-panel');
+// The hops of the way of the rule itself, in the order connections pass them.
+export const exitHops = (page: Page) => wayMap(page).locator('> [data-way-line] [data-hop]');
+// The line of the way of the rule itself, as it reads.
+export const exitLine = async (page: Page) =>
+	(await wayMap(page).locator('> [data-way-line]').innerText()).replace(/\s+/g, ' ').trim();
+// The URLs of the hop that is being edited.
+export const hopUrls = (page: Page) => exitPanel(page).locator('input[id*="-url-"]');
 export const chainStages = async (page: Page) =>
 	page
 		.getByRole('list', { name: 'Chain' })

@@ -20,6 +20,7 @@ import (
 	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/hosts"
+	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/plugin"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
@@ -60,6 +61,8 @@ type Engine struct {
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
+	// lists are the lists of the config, which the routes of the rules match by name.
+	lists *lists.Manager
 	// runTPROXY runs the packet filter capture of the TPROXY entry, with Options.Launcher unless JumpWay has administrator privileges.
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
 	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
@@ -146,6 +149,7 @@ func New(store *config.Store, options Options) *Engine {
 		metrics:     metrics.NewRegistry(),
 		geo:         geoip.NewResolver(),
 		geoDownload: newDownloadTransport(),
+		lists:       lists.New(nil, logList),
 		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
 			return tunelevated.Open(ctx, options.Launcher, cfg)
 		},
@@ -242,6 +246,9 @@ func (e *Engine) stop() {
 	}
 	if e.geoDownload != nil {
 		e.geoDownload.close()
+	}
+	if e.lists != nil {
+		e.lists.Close()
 	}
 	for _, server := range []*http.Server{server, fallback} {
 		if server != nil {

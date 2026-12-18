@@ -12,12 +12,15 @@ import type {
 	GeoSources,
 	IP,
 	IPLocation,
+	Lists,
+	ListStatus,
 	ModeName,
 	NoProxy,
 	ObservedReport,
 	PrivilegedStatus,
 	ProcessReport,
 	RawConfig,
+	Routing,
 	Rule,
 	Snapshot,
 	Status,
@@ -169,7 +172,8 @@ const sections = {
 	ip: resource<IP>(CONFIGS + '/ip'),
 	tun: resource<TUN>(CONFIGS + '/tun'),
 	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
-	raw: resource<RawConfig>(CONFIGS + '/raw')
+	raw: resource<RawConfig>(CONFIGS + '/raw'),
+	lists: resource<Lists>(CONFIGS + '/lists')
 };
 
 export const configsApi = {
@@ -210,6 +214,18 @@ export const configsApi = {
 		request<null>(CONFIGS + '/compatibility', { method: 'PUT', body: switches, signal }),
 	getRaw: sections.raw.get,
 	updateRaw: sections.raw.update,
+	getLists: sections.lists.get,
+	updateLists: sections.lists.update,
+	// How the lists run: what each holds and how its last read went.
+	listStatus: (signal?: AbortSignal) =>
+		request<ListStatus[] | null>(CONFIGS + '/lists/status', { signal }),
+	// Reads the file of a list again, or starts a download of its URL.
+	refreshList: (name: string, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/lists/' + encodeURIComponent(name) + '/refresh', {
+			method: 'POST',
+			signal
+		}),
+	getRouting: (signal?: AbortSignal) => request<Routing>(CONFIGS + '/routing', { signal }),
 	status: (signal?: AbortSignal) => request<Status>(CONFIGS + '/status', { signal }),
 	// Runs the proxy mode from the rule, or turns it off for '', as the tray does.
 	selectMode: (mode: ModeName, rule: string, signal?: AbortSignal) =>

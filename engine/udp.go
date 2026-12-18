@@ -27,7 +27,7 @@ func newUDPListenConfig(rule config.Rule, policy rulePolicy, dialer bridge.Diale
 	switch {
 	case options.Mode == config.UDPModeBlock:
 		return udpBlocked(rule.Name)
-	case options.Mode == config.UDPModeDirect || rule.Forward.Target() == "" && len(rule.Forward.Way) == 0:
+	case options.Mode == config.UDPModeDirect || rule.Forward.Target() == "" && len(rule.Forward.Way) == 0 && len(rule.Forward.Routes) == 0:
 		if options.NAT == config.NATSymmetric {
 			return udpListenConfig{PacketListener: udp.Proxied(policy.base, udp.ProxiedOptions{Symmetric: true, IdleTimeout: idle}), account: account}
 		}
@@ -40,6 +40,10 @@ func newUDPListenConfig(rule config.Rule, policy rulePolicy, dialer bridge.Diale
 	shunted := len(policy.noProxy) != 0
 	if captured {
 		shunted = noProxyMatchesCaptured(policy.noProxy)
+	}
+	// The routes of the rule decide each destination, whatever udp.nat: one socket through one way could not follow them.
+	if len(rule.Forward.Routes) != 0 {
+		return udpListenConfig{PacketListener: udp.Proxied(dialer, udp.ProxiedOptions{Symmetric: true, IdleTimeout: idle})}
 	}
 	symmetric := options.NAT == config.NATSymmetric ||
 		options.NAT == "" && (chain.OnlyProxy != nil || chain.NoProxy != nil || shunted)

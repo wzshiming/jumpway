@@ -117,6 +117,16 @@
             "translation": "Use Proxy"
         },
         {
+            "id": "Route",
+            "message": "Route",
+            "translation": "Route"
+        },
+        {
+            "id": "List",
+            "message": "List",
+            "translation": "List"
+        },
+        {
             "id": "Listen {Address}",
             "message": "Listen {Address}",
             "translation": "Listen {Address}",

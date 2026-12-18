@@ -218,3 +218,45 @@ func TestDNSGroupFingerprints(test *testing.T) {
 		})
 	}
 }
+
+// TestRoutesComeBeforeTheDNSGroupOfARule has a rule that names a DNS and forks its way match a connection by its
+// domain first, whatever address the DNS has of it, and only then resolve the domain of what leaves through the way: a
+// domain a route refuses is refused, one a route sends out from this machine is dialled as it is, which the DNS has no
+// address of, and the rest is dialled at the address the DNS answers.
+func TestRoutesComeBeforeTheDNSGroupOfARule(test *testing.T) {
+	local := netip.MustParseAddr("127.0.0.1")
+	server := testutil.DNSZone(test, map[string][]netip.Addr{"app.jumpway.test": {local}, "refused.jumpway.test": {local}})
+	target := ttHTTPTarget(test)
+	port := strconv.Itoa(target.Listener.Addr().(*net.TCPAddr).Port)
+	app := newTestApp(test, &config.Config{
+		DNS: config.DNS{Groups: []config.DNSGroup{{Name: "local", Servers: []string{"tcp://" + server.TCP.String()}}}},
+		Rules: []config.Rule{{Name: "routed", Listen: config.Listen{Host: "127.0.0.1"}, Forward: config.Forward{DNS: "local", Routes: []config.Route{
+			{Match: map[string]config.Values{"domain": {"refused.jumpway.test"}}, Action: config.RouteReject},
+			{Match: map[string]config.Values{"domain": {"localhost"}}, Action: config.RouteDirect},
+		}}}},
+	})
+	if err := app.Reload(); err != nil {
+		test.Fatal(err)
+	}
+	proxyURL := &url.URL{Scheme: "http", Host: app.ruleAddress("routed")}
+	if code, err := requestThrough(test, proxyURL, "http://app.jumpway.test:"+port+"/"); err != nil || code != http.StatusOK {
+		test.Fatalf("response to a domain of the DNS = %d, %v; want 200", code, err)
+	}
+	if server.Queries.Load() == 0 {
+		test.Fatal("the DNS server the rule names got no query")
+	}
+	if code, err := requestThrough(test, proxyURL, "http://refused.jumpway.test:"+port+"/"); err == nil && code == http.StatusOK {
+		test.Fatal("the rule dialled a domain its route refuses, at the address its DNS has of it")
+	}
+	// localhost resolves on this machine alone: the DNS has no address of it, see TestRuleDNSGroupFailsWithoutAnAddress.
+	if code, err := requestThrough(test, proxyURL, "http://localhost:"+port+"/"); err != nil || code != http.StatusOK {
+		test.Fatalf("response to a domain a route sends out from this machine = %d, %v; want 200", code, err)
+	}
+	// The queries went through the way of the rule, which has no hop: they show in its targets, leaving from this machine.
+	snapshot := waitForSnapshot(test, app, func(snapshot metrics.Snapshot) bool {
+		return slices.Contains(targetsOf(snapshot, "routed"), server.TCP.String())
+	})
+	if !slices.Contains(targetsOf(snapshot, "routed"), "app.jumpway.test:"+port) {
+		test.Errorf("the targets of the rule, %q, lack the domain it resolved", targetsOf(snapshot, "routed"))
+	}
+}

@@ -4,16 +4,20 @@
 	import IconGlobe from '~icons/lucide/globe';
 	import IconLaptop from '~icons/lucide/laptop';
 	import IconServer from '~icons/lucide/server';
+	import IconSplit from '~icons/lucide/split';
 	import { t } from '../../i18n.svelte';
 	import { hopHost, routeSummary, type RouteHop } from '../../rule';
+	import { outlineRoutes, type RouteOutline } from '../../ruleRoutes';
 	import type { Rule } from '../../types';
 	import Address from '../inspect/Address.svelte';
 	import HopRef from '../inspect/HopRef.svelte';
 	import HelpTip from '../ui/HelpTip.svelte';
+	import ForkTree from './ForkTree.svelte';
 	import VirtualPeers from './VirtualPeers.svelte';
 
 	// The overview card's route, top to bottom in the order a connection travels:
-	// entry → listen chain (remote entries only) → this machine → exit chain → target.
+	// entry → listen chain (remote entries only) → this machine → exit chain → the routes that fork
+	// it, each with the hops it goes on through → target.
 	interface Props {
 		rule: Rule;
 		// Every configured rule, for virtual peer links; null while unknown.
@@ -43,6 +47,11 @@
 	);
 	const count = (hops: readonly RouteHop[]) =>
 		hops.length === 1 ? t('hopCountOne') : t('hopCount', { count: hops.length });
+
+	const fork = $derived(route.exit === 'proxy' ? outlineRoutes(rule.forward.routes) : []);
+	const countForks = (routes: readonly RouteOutline[]): number =>
+		routes.reduce((total, entry) => total + 1 + countForks(entry.routes), 0);
+	const forks = $derived(countForks(fork));
 </script>
 
 <!-- One rail: node markers on it, a link segment between them; a dashed rail is a listen chain, which carries connections back in from a remote entry. -->
@@ -143,6 +152,29 @@
 		</li>
 	{/if}
 	{@render segment('forward', route.exitHops, t('routeExitChain'), t('help.route.exitChain'))}
+	{#if forks}
+		<li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5" data-route-node="fork">
+			<span class="flex flex-col items-center" aria-hidden="true">
+				<span
+					class="flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-fg-muted"
+				>
+					<IconSplit class="size-3.5" />
+				</span>
+				{@render rail('solid')}
+			</span>
+			<div class="min-w-0 pb-2 text-xs text-fg-muted">
+				<p class="flex items-center gap-1 pt-1">
+					<span>
+						{t('routing.title')} &middot;
+						{forks === 1 ? t('routing.countOne') : t('routing.count', { count: forks })}
+					</span>
+					<HelpTip concept={t('routing.title')} text={t('routing.forkHelp')} />
+				</p>
+				<!-- The line that goes on down to the target is the connections no route matches. -->
+				<ForkTree routes={fork} preceded={route.exitHops.length > 0} rest={false} />
+			</div>
+		</li>
+	{/if}
 	<li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5" data-route-node="target">
 		{@render marker(route.exit === 'virtual' ? 'virtual' : 'target', null)}
 		<div class="min-w-0">
