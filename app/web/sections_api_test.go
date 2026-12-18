@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -86,12 +87,19 @@ func TestNoProxy(t *testing.T) {
 
 func TestTopLevelSections(t *testing.T) {
 	for _, testCase := range []struct {
-		key, seed, get, put, invalid, invalidError string
-		saved                                      func(config.Config) any
+		name, key, seed, get, put, invalid, invalidError string
+		saved                                            func(config.Config) any
 	}{
 		{
 			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}`,
 			invalid: `{"rule":"a","direct":true}`, invalidError: "dns.rule and dns.direct cannot both be set",
+			saved: func(conf config.Config) any { return conf.DNS },
+		},
+		{
+			// One address alone in the file reads as a list of it.
+			name: "dns hosts", key: "dns", seed: "hosts: {nas.lan: 192.168.1.2}", get: `{"hosts":{"nas.lan":["192.168.1.2"]}}`,
+			put:     `{"hosts":{"*.dev.example":["127.0.0.1"],"nas.lan":["192.168.1.2","fd00::2"]},"system_hosts":true}`,
+			invalid: `{"hosts":{"nas.lan":["192.168.1"]}}`, invalidError: `dns.hosts["nas.lan"][0] "192.168.1" must be an IP address`,
 			saved: func(conf config.Config) any { return conf.DNS },
 		},
 		{
@@ -110,7 +118,7 @@ func TestTopLevelSections(t *testing.T) {
 			saved: func(conf config.Config) any { return conf.Capture },
 		},
 	} {
-		t.Run(testCase.key, func(t *testing.T) {
+		t.Run(cmp.Or(testCase.name, testCase.key), func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
 			if err := store.SaveRaw([]byte(testConfigYAML + testCase.key + ":\n  " + testCase.seed + "\n")); err != nil {
 				t.Fatal(err)

@@ -302,13 +302,19 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await servers.fill(' tls://1.1.1.1?sni=one.one.one.one \n[2606:4700::1111]:53\n');
 	await via.selectOption({ label: 'Rule office' });
 	await idle.fill('7');
+	// A line of a hosts file reads as well as a domain and its addresses.
+	await expect(form.getByRole('button', { name: 'About Hosts' })).toBeVisible();
+	await form.locator('#dns-hosts').fill('192.168.1.2 nas.lan\nnas.lan fd00::2');
+	await form.locator('#dns-system-hosts').selectOption({ label: 'On' });
 	await idle.focus();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
 	const want = {
 		servers: ['tls://1.1.1.1?sni=one.one.one.one', '[2606:4700::1111]:53'],
 		rule: 'office',
-		idle: 7
+		idle: 7,
+		hosts: { 'nas.lan': ['192.168.1.2', 'fd00::2'] },
+		system_hosts: true
 	};
 	expect(api.writes).toEqual([{ method: 'PUT', path: '/apis/configs/dns', body: want }]);
 	expect(api.dns).toEqual(want);

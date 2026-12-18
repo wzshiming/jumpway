@@ -13,7 +13,7 @@ export const ruleOfVia = (via: string): string | null =>
 	via.startsWith('rule:') ? via.slice('rule:'.length) : null;
 
 // The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers, the
-// fake ranges and the fake filter are edited one per line.
+// fake ranges and the fake filter are edited one per line, and the hosts one domain per line, see readHosts.
 export interface DNSDraft {
 	servers: string;
 	via: string;
@@ -22,6 +22,9 @@ export interface DNSDraft {
 	fakeIP: '' | 'on';
 	fakeRanges: string;
 	fakeFilter: string;
+	hosts: string;
+	// 'on' answers the queries by the hosts file of the system too.
+	systemHosts: '' | 'on';
 }
 
 export interface DNSErrors {
@@ -29,6 +32,7 @@ export interface DNSErrors {
 	dnsIdle?: MessageKey;
 	dnsFakeRanges?: MessageKey;
 	dnsFakeFilter?: MessageKey;
+	dnsHosts?: MessageKey;
 }
 
 type DNSReadResult = { ok: true; dns: DNS } | { ok: false; errors: DNSErrors };
@@ -52,9 +56,50 @@ export const dnsDraftFrom = (dns: DNS | null | undefined, defaults: DNS = {}): D
 		idle: idleText(dns?.idle || defaults.idle),
 		fakeIP: dns?.fake_ip?.enabled ? 'on' : '',
 		fakeRanges: storedList(dns?.fake_ip?.ranges, defaults.fake_ip?.ranges).join('\n'),
-		fakeFilter: storedList(dns?.fake_ip?.filter, defaults.fake_ip?.filter).join('\n')
+		fakeFilter: storedList(dns?.fake_ip?.filter, defaults.fake_ip?.filter).join('\n'),
+		hosts: hostsText(dns?.hosts),
+		systemHosts: dns?.system_hosts ? 'on' : ''
 	};
 };
+
+// The hosts as the draft shows them: a line per domain, in order, then its addresses.
+const hostsText = (hosts: DNS['hosts']): string =>
+	Object.keys(hosts ?? {})
+		.sort()
+		.map((domain) => [domain, ...list(hosts?.[domain])].join(' '))
+		.join('\n');
+
+// isHostAddress tells an address of dns.hosts as far as its form goes: an IPv4 address, or an IPv6 one without a zone.
+// The server checks the rest.
+export function isHostAddress(value: string): boolean {
+	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value))
+		return value.split('.').every((part) => Number(part) <= 255);
+	return /^[0-9a-fA-F:.]*:[0-9a-fA-F:.]*$/.test(value);
+}
+
+// readHosts reads the hosts of the draft: a line per domain and its addresses apart by spaces, as nas.lan 192.168.1.2,
+// or a line of a hosts file, an address and its domains, as 192.168.1.2 nas.lan; "#" starts a comment. A domain is
+// taken in lower case without its trailing dot, may be a pattern of the rules, as *.example.com, and gets the
+// addresses of every line it is on, once each, in order. null when a line has no domain, no address or a domain that
+// is not one.
+export function readHosts(text: string): Record<string, string[]> | null {
+	const hosts: Record<string, string[]> = {};
+	for (const line of readLines(text)) {
+		const fields = line.replace(/#.*/, '').trim().split(/\s+/).filter(Boolean);
+		if (!fields.length) continue;
+		const addresses = fields.filter(isHostAddress);
+		const domains = fields
+			.filter((field) => !isHostAddress(field))
+			.map((domain) => domain.toLowerCase().replace(/\.$/, ''));
+		if (!addresses.length || !domains.length) return null;
+		if (!domains.every((domain) => domain !== '' && isFakeFilterDomain(domain))) return null;
+		for (const domain of domains) {
+			const known = (hosts[domain] ??= []);
+			for (const address of addresses) if (!known.includes(address)) known.push(address);
+		}
+	}
+	return hosts;
+}
 
 // isFakeRange tells a network as the Go config takes it for dns.fake_ip.ranges, as far as its form goes: an IPv4 or
 // IPv6 address and its prefix length. The server checks the rest: that it is a network, its size and what it overlaps.
@@ -124,7 +169,13 @@ const normal = (draft: DNSDraft, defaults: DNS) => {
 		idle: idle === null ? draft.idle.trim() : idle || (defaults.idle ?? 0),
 		fakeIP: draft.fakeIP === 'on',
 		fakeRanges: orDefault(readLines(draft.fakeRanges), defaults.fake_ip?.ranges),
-		fakeFilter: orDefault(readLines(draft.fakeFilter), defaults.fake_ip?.filter)
+		fakeFilter: orDefault(readLines(draft.fakeFilter), defaults.fake_ip?.filter),
+		// Hosts that do not read are kept as typed; those that do as the server would show them.
+		hosts: (() => {
+			const hosts = readHosts(draft.hosts);
+			return hosts === null ? draft.hosts.trim() : hostsText(hosts);
+		})(),
+		systemHosts: draft.systemHosts === 'on'
 	};
 };
 
@@ -144,6 +195,8 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 		errors.dnsFakeRanges = 'dnsFakeRangesFamily';
 	if (!readLines(draft.fakeFilter).every(isFakeFilterDomain))
 		errors.dnsFakeFilter = 'dnsFakeFilterInvalid';
+	const hosts = readHosts(draft.hosts);
+	if (hosts === null) errors.dnsHosts = 'dnsHostsInvalid';
 	if (Object.keys(errors).length) return { ok: false, errors };
 	const changed = dnsChanged(draft, defaults);
 	const fields = normal(draft, defaults);
@@ -159,6 +212,8 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 	if (changed.fakeRanges && fields.fakeRanges.length) fake.ranges = fields.fakeRanges;
 	if (changed.fakeFilter && fields.fakeFilter.length) fake.filter = fields.fakeFilter;
 	if (Object.keys(fake).length) dns.fake_ip = fake;
+	if (hosts && Object.keys(hosts).length) dns.hosts = hosts;
+	if (fields.systemHosts) dns.system_hosts = true;
 	return { ok: true, dns };
 }
 

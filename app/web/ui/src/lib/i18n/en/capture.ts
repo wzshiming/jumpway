@@ -42,6 +42,15 @@ export const capture = {
 	dnsFakeFilter: 'Domains with real addresses',
 	dnsFakeFilterHelp:
 		'Domains answered with their real addresses, one per line, written as in the rules: example.com for the domain alone, *.example.com for those under it. Default: LAN suffixes such as *.lan, *.local and *.home.arpa, connectivity checks, NTP and *.ts.net.',
+	dnsHosts: 'Hosts',
+	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
+	dnsHostsHelp:
+		'Domains answered at once with addresses of their own, as a hosts file does, before fake IP and the servers: one domain per line with its IPv4 and IPv6 addresses, such as nas.lan 192.168.1.2 fd00::2; a line of a hosts file, 192.168.1.2 nas.lan, works too. *.example.com answers the domains under example.com. A domain gets no address of a family it lists none of. Changes apply without restarting the TUN or TPROXY entry.',
+	dnsSystemHosts: 'System hosts file',
+	'dnsSystemHosts.off': 'Off',
+	'dnsSystemHosts.on': 'On',
+	dnsSystemHostsHelp:
+		"Also answers the queries by this machine's hosts file, after the hosts above: /etc/hosts, or C:\\Windows\\System32\\drivers\\etc\\hosts on Windows. Edits to the file apply within seconds.",
 	ipFamily: 'IP families',
 	'ipFamily.both': 'IPv4 and IPv6',
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',

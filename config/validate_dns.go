@@ -8,10 +8,13 @@ import (
 	"github.com/wzshiming/netflow/rule"
 )
 
-// validateDNS checks the global dns settings, whose servers, given as IPs, are of a family ip keeps, and whose fake
-// addresses are out of the subnets of the addresses of tun.
+// validateDNS checks the global dns settings, whose servers, given as IPs, are of a family ip keeps, whose fake
+// addresses are out of the subnets of the addresses of tun, and whose hosts map domains to addresses.
 func validateDNS(prefix string, dns DNS, ip IP, tun TUN) error {
 	if err := validateFakeIP(prefix+".fake_ip", dns.FakeIP, tun); err != nil {
+		return err
+	}
+	if err := validateHosts(prefix+".hosts", dns.Hosts); err != nil {
 		return err
 	}
 	if dns.Rule != "" && dns.Direct {

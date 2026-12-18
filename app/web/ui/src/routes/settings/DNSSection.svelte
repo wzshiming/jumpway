@@ -53,8 +53,10 @@
 	});
 
 	// Reset puts a field's default back and clears the errors of the form.
-	const reset = (key: 'servers' | 'via' | 'idle' | 'fakeIP' | 'fakeRanges' | 'fakeFilter') =>
-		form.reset(key, dnsDraftFrom(null, defaults)[key]);
+	const reset = (
+		key:
+			'servers' | 'via' | 'idle' | 'fakeIP' | 'fakeRanges' | 'fakeFilter' | 'hosts' | 'systemHosts'
+	) => form.reset(key, dnsDraftFrom(null, defaults)[key]);
 </script>
 
 <SettingsForm
@@ -201,4 +203,47 @@
 			</Field>
 		</div>
 	{/if}
+	<div class="mt-4 grid items-start gap-4 sm:grid-cols-2">
+		<Field
+			id="dns-hosts"
+			changed={mods.hosts}
+			onreset={() => reset('hosts')}
+			label={t('dnsHosts')}
+			help={t('dnsHostsHelp')}
+			error={form.errors.dnsHosts ? t(form.errors.dnsHosts) : null}
+		>
+			{#snippet children({ describedBy, invalid })}
+				<textarea
+					id="dns-hosts"
+					class="textarea font-mono text-[13px]"
+					rows="4"
+					placeholder={t('dnsHostsPlaceholder')}
+					bind:value={form.draft.hosts}
+					oninput={() => (form.errors.dnsHosts = undefined)}
+					aria-invalid={invalid || undefined}
+					aria-describedby={describedBy}
+					autocapitalize="off"
+					spellcheck="false"></textarea>
+			{/snippet}
+		</Field>
+		<Field
+			id="dns-system-hosts"
+			changed={mods.systemHosts}
+			onreset={() => reset('systemHosts')}
+			label={t('dnsSystemHosts')}
+			help={t('dnsSystemHostsHelp')}
+		>
+			{#snippet children({ describedBy })}
+				<select
+					id="dns-system-hosts"
+					class="input"
+					bind:value={form.draft.systemHosts}
+					aria-describedby={describedBy}
+				>
+					<option value="">{t('dnsSystemHosts.off')}</option>
+					<option value="on">{t('dnsSystemHosts.on')}</option>
+				</select>
+			{/snippet}
+		</Field>
+	</div>
 </SettingsForm>

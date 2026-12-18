@@ -60,6 +60,11 @@ export interface DNS {
 	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
 	server?: string;
 	fake_ip?: FakeIP;
+	// Domains, or patterns of the rules as *.example.com, and their addresses, IPv4 or IPv6, answered at once as a
+	// hosts file would, before fake IP and the servers.
+	hosts?: Nullable<Record<string, Nullable<string[]>>>;
+	// The hosts file of the system answers too, after hosts.
+	system_hosts?: boolean;
 }
 
 // The fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with, one per domain,

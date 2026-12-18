@@ -101,6 +101,8 @@ export const rules = {
 		'Enter each range on its own line as an IP and its prefix length, such as 198.19.0.0/16.',
 	dnsFakeRangesFamily: 'Enter at most one range per IP family.',
 	dnsFakeFilterInvalid: 'Enter each domain on its own line, such as example.com or *.example.com.',
+	dnsHostsInvalid:
+		'Enter each domain on its own line followed by its IP addresses, such as nas.lan 192.168.1.2, or a line of a hosts file, such as 192.168.1.2 nas.lan.',
 	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',
 	tproxySetsInvalid: 'Write each set on its own line as name = IPs and CIDRs, each name once.',
 	ruleNotFound: 'Rule "{name}" was not found.',

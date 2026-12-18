@@ -30,6 +30,16 @@ type DNS struct {
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
 	// FakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.
 	FakeIP FakeIP `yaml:"fake_ip,omitempty" json:"fake_ip,omitempty,omitzero"`
+	// Hosts maps domains to their addresses, as a hosts file does: the A and AAAA queries of such a domain are answered
+	// at once with its addresses of their family, or with no record when it has none, and before fake IP, and the PTR
+	// query of such an address with the first domain, in order, it is an address of; see package hosts. A domain may
+	// be a pattern, in the syntax of the domains of the rules, as *.example.com for those under example.com, with "*"
+	// for any characters, dots included: it maps the domains no domain of Hosts is, the pattern with the most
+	// characters other than "*" first. A change takes effect at once, without restarting the entry.
+	Hosts map[string]HostAddresses `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	// SystemHosts answers the queries by the hosts file of the system as well, after Hosts: /etc/hosts, or
+	// drivers\etc\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.
+	SystemHosts bool `yaml:"system_hosts,omitempty" json:"system_hosts,omitempty"`
 }
 
 // DNSServers are the servers of dns, those of Servers or else Server, which Validate checked.

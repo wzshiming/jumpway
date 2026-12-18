@@ -95,6 +95,8 @@ export const rules = {
 	dnsFakeRangesInvalid: '每行写一个网段，格式为 IP 及前缀长度，例如 198.19.0.0/16。',
 	dnsFakeRangesFamily: '每个 IP 协议族最多写一个网段。',
 	dnsFakeFilterInvalid: '每行写一个域名，例如 example.com 或 *.example.com。',
+	dnsHostsInvalid:
+		'每行写一个域名及其 IP 地址，例如 nas.lan 192.168.1.2，或写 hosts 文件的行，例如 192.168.1.2 nas.lan。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',
 	tproxySetsInvalid: '每行写一个集合，格式为 名称 = IP 和 CIDR，名称不能重复。',
 	ruleNotFound: '未找到规则“{name}”。',

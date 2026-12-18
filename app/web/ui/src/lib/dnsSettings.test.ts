@@ -6,7 +6,9 @@ import {
 	isDNSServer,
 	isFakeFilterDomain,
 	isFakeRange,
+	isHostAddress,
 	readDNS,
+	readHosts,
 	VIA_CAPTURE,
 	VIA_DIRECT,
 	viaRule,
@@ -39,7 +41,10 @@ describe('global DNS settings', () => {
 			{ rule: 'proxy', idle: 5 },
 			{ fake_ip: { enabled: true } },
 			{ fake_ip: { ranges: ['10.200.0.0/16'] } },
-			{ fake_ip: { enabled: true, ranges: ['fd00::/64', '10.200.0.0/16'], filter: ['*.corp'] } }
+			{ fake_ip: { enabled: true, ranges: ['fd00::/64', '10.200.0.0/16'], filter: ['*.corp'] } },
+			{ hosts: { 'nas.lan': ['192.168.1.2', 'fd00::2'], '*.dev.example': ['127.0.0.1'] } },
+			{ system_hosts: true },
+			{ hosts: { 'nas.lan': ['192.168.1.2'] }, system_hosts: true }
 		] as DNS[]) {
 			expect(saved(dnsDraftFrom(dns)), JSON.stringify(dns)).toEqual(dns);
 		}
@@ -54,7 +59,9 @@ describe('global DNS settings', () => {
 				idle: '',
 				fakeIP: '',
 				fakeRanges: '',
-				fakeFilter: ''
+				fakeFilter: '',
+				hosts: '',
+				systemHosts: ''
 			});
 			expect(saved(draft)).toEqual({});
 		}
@@ -176,7 +183,9 @@ describe('global DNS settings', () => {
 			(draft: DNSDraft) => (draft.idle = '3'),
 			(draft: DNSDraft) => (draft.fakeIP = 'on'),
 			(draft: DNSDraft) => (draft.fakeRanges = '10.200.0.0/16'),
-			(draft: DNSDraft) => (draft.fakeFilter = '*.corp')
+			(draft: DNSDraft) => (draft.fakeFilter = '*.corp'),
+			(draft: DNSDraft) => (draft.hosts = 'nas.lan 192.168.1.2'),
+			(draft: DNSDraft) => (draft.systemHosts = 'on')
 		]) {
 			const draft = dnsDraftFrom(stored);
 			edit(draft);
@@ -279,11 +288,74 @@ describe('DNS defaults', () => {
 			idle: '10',
 			fakeIP: '',
 			fakeRanges: '',
-			fakeFilter: ''
+			fakeFilter: '',
+			hosts: '',
+			systemHosts: ''
 		});
 		expect(Object.values(dnsChanged(draft, defaults)).some(Boolean)).toBe(false);
 		expect(readDNS(draft, defaults)).toEqual({ ok: true, dns: {} });
 		expect(dnsChanged({ ...draft, idle: '30' }, defaults).idle).toBe(true);
 		expect(saved({ ...draft, idle: '' }, defaults)).toEqual({});
+	});
+});
+
+describe('hosts', () => {
+	test('a line is a domain and its addresses, or a line of a hosts file, and a domain gathers those of its lines', () => {
+		expect(
+			readHosts(
+				[
+					'nas.lan 192.168.1.2 fd00::2',
+					'  # a comment',
+					'192.168.1.3 NAS.lan. printer.lan # the printer',
+					'*.dev.example\t127.0.0.1',
+					'nas.lan 192.168.1.2'
+				].join('\n')
+			)
+		).toEqual({
+			'nas.lan': ['192.168.1.2', 'fd00::2', '192.168.1.3'],
+			'printer.lan': ['192.168.1.3'],
+			'*.dev.example': ['127.0.0.1']
+		});
+		expect(readHosts('')).toEqual({});
+		for (const line of [
+			'nas.lan',
+			'192.168.1.2',
+			'192.168.1.2 192.168.1.3',
+			'nas/lan 192.168.1.2',
+			'nas.lan fe80::1%eth0',
+			'nas.lan 192.168.1.256'
+		]) {
+			expect(readHosts(line), line).toBeNull();
+		}
+	});
+
+	test('an address is IPv4 or IPv6 without a zone', () => {
+		for (const address of ['192.0.2.1', '0.0.0.0', '::1', '2001:db8::1', '::ffff:192.0.2.1'])
+			expect(isHostAddress(address), address).toBe(true);
+		for (const address of ['192.0.2', '192.0.2.256', 'fe80::1%eth0', 'nas.lan', '1.2.3.4/32'])
+			expect(isHostAddress(address), address).toBe(false);
+	});
+
+	test('the hosts show a line per domain in order, save as the Go config reads them, and a line that does not read is refused', () => {
+		const draft = dnsDraftFrom({
+			hosts: { 'nas.lan': ['192.168.1.2', 'fd00::2'], 'a.lan': ['10.0.0.1'] },
+			system_hosts: true
+		});
+		expect(draft.hosts).toBe('a.lan 10.0.0.1\nnas.lan 192.168.1.2 fd00::2');
+		expect(draft.systemHosts).toBe('on');
+		expect(saved({ ...draft, hosts: '10.0.0.9 b.lan c.lan', systemHosts: '' })).toEqual({
+			hosts: { 'b.lan': ['10.0.0.9'], 'c.lan': ['10.0.0.9'] }
+		});
+		expect(errorsOf({ ...empty(), hosts: 'nas.lan' })).toEqual({ dnsHosts: 'dnsHostsInvalid' });
+	});
+
+	test('the same hosts written in another order or form are unchanged', () => {
+		const stored: DNS = { hosts: { 'nas.lan': ['192.168.1.2'], 'a.lan': ['10.0.0.1'] } };
+		const before = dnsSnapshot(dnsDraftFrom(stored));
+		const draft = dnsDraftFrom(stored);
+		draft.hosts = '192.168.1.2 nas.lan\n\na.lan 10.0.0.1 # the router';
+		expect(dnsSnapshot(draft)).toBe(before);
+		expect(dnsChanged(draft).hosts).toBe(true);
+		expect(dnsChanged(dnsDraftFrom({})).hosts).toBe(false);
 	});
 });

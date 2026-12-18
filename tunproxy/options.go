@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/jumpway/fakeip"
+	"github.com/wzshiming/jumpway/hosts"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/rule"
@@ -112,4 +113,8 @@ type DNS struct {
 	DirectListenConfig netflow.PacketListener
 	// TLS, unless nil, is the base of the TLS configuration of the Servers asked over TLS, whose ServerName each sets.
 	TLS *tls.Config
+	// Hosts, unless nil, returns the hosts that answer the queries of the domains and the addresses they map, before
+	// the fake addresses of FakeIP and the servers, see hosts.Middleware; it is called once per query, and a nil Source
+	// it returns answers none.
+	Hosts func() hosts.Source
 }

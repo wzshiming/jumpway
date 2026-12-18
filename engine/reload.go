@@ -75,6 +75,8 @@ func (e *Engine) reload() error {
 	i18n.SetLanguage(conf.Language)
 
 	e.listenWebUI(conf.WebUI.String())
+	// Before the captures that start serve a query, and in place for those that keep running.
+	e.setHosts(conf.DNS)
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
 	plugins := conf.EnabledPlugins()
 	fakeRanges := conf.DNS.FakeIP.FakeIPRanges()
@@ -239,11 +241,14 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	if in.dnsRule != nil {
 		dnsForward = &in.dnsRule.Forward
 	}
+	// The hosts change in the capture that runs, see Engine.setHosts.
+	dns := in.dns
+	dns.Hosts, dns.SystemHosts = nil, false
 	dnsJSON, _ := json.Marshal(struct {
 		DNS        config.DNS
 		DNSForward *config.Forward
 		IP         config.IP
-	}{in.dns, dnsForward, in.ip})
+	}{dns, dnsForward, in.ip})
 	for _, rule := range in.rules {
 		if rule.Disabled {
 			continue

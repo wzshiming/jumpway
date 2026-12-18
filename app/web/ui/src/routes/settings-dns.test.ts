@@ -118,3 +118,41 @@ test('DNS: fake IP shows its ranges and filter filled with the defaults, saves w
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: want }]);
 	expect(dns).toEqual(want);
 });
+
+test('DNS: the hosts and the system hosts file load, refuse a line that does not read, and save as the Go config reads them', async () => {
+	dns = { hosts: { 'nas.lan': ['192.168.1.2', 'fd00::2'] }, system_hosts: true };
+	await render('#/settings');
+	const systemHosts = target.querySelector<HTMLSelectElement>('#dns-system-hosts')!;
+	expect(field('dns-hosts').value).toBe('nas.lan 192.168.1.2 fd00::2');
+	expect(systemHosts.value).toBe('on');
+	expect(resetButtons(dnsForm())).toEqual([
+		'Reset Hosts to its default',
+		'Reset System hosts file to its default'
+	]);
+
+	type('dns-hosts', 'nas.lan');
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([]);
+	expect(target.querySelector('#dns-hosts-error')?.textContent).toBe(
+		'Enter each domain on its own line followed by its IP addresses, such as nas.lan 192.168.1.2, or a line of a hosts file, such as 192.168.1.2 nas.lan.'
+	);
+
+	type('dns-hosts', '192.168.1.3 nas.lan printer.lan\n*.dev.example 127.0.0.1');
+	systemHosts.value = '';
+	systemHosts.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	const want = {
+		hosts: {
+			'nas.lan': ['192.168.1.3'],
+			'printer.lan': ['192.168.1.3'],
+			'*.dev.example': ['127.0.0.1']
+		}
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: want }]);
+	expect(dns).toEqual(want);
+	// The text stays as typed, and reads as what was saved.
+	expect(badge(dnsForm())).toBeNull();
+});

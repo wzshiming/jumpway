@@ -42,6 +42,15 @@ export const capture = {
 	dnsFakeFilter: '使用真实地址的域名',
 	dnsFakeFilterHelp:
 		'以真实地址应答的域名，每行一个，写法同规则：example.com 仅匹配该域名，*.example.com 匹配其下的域名。默认：*.lan、*.local、*.home.arpa 等局域网后缀，联网检测、NTP 和 *.ts.net。',
+	dnsHosts: 'Hosts',
+	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
+	dnsHostsHelp:
+		'像 hosts 文件一样，直接以指定地址应答这些域名，优先于 Fake IP 和 DNS 服务器：每行一个域名及其 IPv4、IPv6 地址，例如 nas.lan 192.168.1.2 fd00::2；也可直接写 hosts 文件的行，如 192.168.1.2 nas.lan。*.example.com 匹配 example.com 下的域名。没有写某协议族地址的域名，该协议族的查询不返回地址。修改后立即生效，无需重启 TUN 或 TPROXY。',
+	dnsSystemHosts: '系统 hosts 文件',
+	'dnsSystemHosts.off': '关闭',
+	'dnsSystemHosts.on': '开启',
+	dnsSystemHostsHelp:
+		'在上方 Hosts 之后，也按本机的 hosts 文件应答查询：/etc/hosts，Windows 上为 C:\\Windows\\System32\\drivers\\etc\\hosts。文件修改后数秒内生效。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',
