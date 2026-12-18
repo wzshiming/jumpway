@@ -258,7 +258,7 @@ test('TUN and TPROXY: the routes and system rules the draft generates are explai
 	);
 });
 
-test('TUN and TPROXY: each turns its own fuse on in its settings; the sidebar tells what that of the entry that is on does', async ({
+test('TUN and TPROXY: each checks the behaviors of its own fuse in its settings; the sidebar tells what that of the entry that is on does', async ({
 	page,
 	api
 }) => {
@@ -268,10 +268,12 @@ test('TUN and TPROXY: each turns its own fuse on in its settings; the sidebar te
 	await page.goto('/#/settings');
 	await showSection(page, 'tproxy');
 	const form = tproxyForm(page);
-	const fuse = form.getByLabel('Fuse', { exact: true });
-	await expect(fuse).toHaveValue('');
+	const block = form
+		.getByRole('group', { name: 'Fuse', exact: true })
+		.getByRole('checkbox', { name: 'Block traffic', exact: true });
+	await expect(block).not.toBeChecked();
 	await expect(page.locator('aside [data-fuse]')).toHaveCount(0);
-	await fuse.selectOption('block');
+	await block.check();
 	await expect(unsaved(form)).toHaveCount(1);
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
@@ -285,5 +287,9 @@ test('TUN and TPROXY: each turns its own fuse on in its settings; the sidebar te
 
 	// The TUN has its own, off.
 	await showSection(page, 'tun');
-	await expect(tunForm(page).getByLabel('Fuse', { exact: true })).toHaveValue('');
+	await expect(
+		tunForm(page)
+			.getByRole('group', { name: 'Fuse', exact: true })
+			.getByRole('checkbox', { name: 'Block traffic', exact: true })
+	).not.toBeChecked();
 });

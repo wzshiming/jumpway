@@ -55,7 +55,7 @@ describe('global TUN settings', () => {
 				sets: '',
 				strictRoutes: '',
 				stack: 'gvisor',
-				fuse: ''
+				fuse: { block: false }
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
 		}
@@ -111,7 +111,7 @@ describe('global TPROXY settings', () => {
 
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		const draft = tproxyDraftFrom(null);
-		expect(draft).toEqual({ backend: '', rules: '', sets: '', fuse: '' });
+		expect(draft).toEqual({ backend: '', rules: '', sets: '', fuse: { block: false } });
 		expect(readTPROXY(draft)).toEqual({ ok: true, tproxy: {} });
 	});
 
@@ -153,7 +153,7 @@ describe('defaults', () => {
 			sets: '',
 			strictRoutes: '',
 			stack: 'gvisor',
-			fuse: ''
+			fuse: { block: false }
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: {} });
@@ -181,26 +181,27 @@ describe('defaults', () => {
 		);
 	});
 
-	test('the fuse of either entry does nothing by default, and is saved only when it blocks', () => {
+	test('the fuse of either entry has no behavior checked by default, and is saved only with one', () => {
 		const tun = tunDraftFrom({}, tunDefaults);
-		expect(tunChanged({ ...tun, fuse: 'block' }, tunDefaults).fuse).toBe(true);
-		expect(readTUN({ ...tun, fuse: 'block' }, tunDefaults)).toEqual({
+		expect(tunChanged({ ...tun, fuse: { block: true } }, tunDefaults).fuse).toBe(true);
+		expect(readTUN({ ...tun, fuse: { block: true } }, tunDefaults)).toEqual({
 			ok: true,
 			tun: { fuse: { block: true } }
 		});
-		expect(tunDraftFrom({ fuse: { block: true } }, tunDefaults).fuse).toBe('block');
+		expect(tunDraftFrom({ fuse: { block: true } }, tunDefaults).fuse).toEqual({ block: true });
 		// A fuse with no behavior is one that does nothing.
-		expect(tunDraftFrom({ fuse: {} }, tunDefaults).fuse).toBe('');
-		expect(tunSnapshot({ ...tun, fuse: 'block' }, tunDefaults)).not.toBe(
+		expect(tunDraftFrom({ fuse: {} }, tunDefaults).fuse).toEqual({ block: false });
+		expect(readTUN({ ...tun, fuse: { block: false } }, tunDefaults)).toEqual({ ok: true, tun: {} });
+		expect(tunSnapshot({ ...tun, fuse: { block: true } }, tunDefaults)).not.toBe(
 			tunSnapshot(tun, tunDefaults)
 		);
 		const tproxy = tproxyDraftFrom({});
-		expect(tproxyChanged({ ...tproxy, fuse: 'block' }).fuse).toBe(true);
-		expect(readTPROXY({ ...tproxy, fuse: 'block' })).toEqual({
+		expect(tproxyChanged({ ...tproxy, fuse: { block: true } }).fuse).toBe(true);
+		expect(readTPROXY({ ...tproxy, fuse: { block: true } })).toEqual({
 			ok: true,
 			tproxy: { fuse: { block: true } }
 		});
-		expect(readTPROXY({ ...tproxy, fuse: '' })).toEqual({ ok: true, tproxy: {} });
+		expect(readTPROXY({ ...tproxy, fuse: { block: false } })).toEqual({ ok: true, tproxy: {} });
 	});
 
 	test('the stack is saved only when it differs from the default', () => {
@@ -252,7 +253,7 @@ describe('defaults', () => {
 			backend: 'iptables',
 			rules: 'udp->53\ntcp\nudp',
 			sets: '',
-			fuse: ''
+			fuse: { block: false }
 		});
 		expect(readTPROXY({ ...draft, rules: '' }, defaults)).toEqual({ ok: true, tproxy: {} });
 		const rules = 'udp->53\npass->@office\ntcp\nudp';

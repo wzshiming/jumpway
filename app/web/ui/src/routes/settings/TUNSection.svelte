@@ -17,6 +17,7 @@
 	import type { IPDraft } from '../../lib/ipSettings';
 	import { status } from '../../lib/status.svelte';
 	import type { TUN } from '../../lib/types';
+	import FuseField from './FuseField.svelte';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -145,25 +146,13 @@
 			{/snippet}
 		</Field>
 		{#if fuseOffered(status.data)}
-			<Field
+			<FuseField
 				id="tun-fuse"
+				help={t('tunFuseHelp')}
+				bind:fuse={form.draft.fuse}
 				changed={mods.fuse}
 				onreset={() => reset('fuse')}
-				label={t('fuse')}
-				help={t('tunFuseHelp')}
-			>
-				{#snippet children({ describedBy })}
-					<select
-						id="tun-fuse"
-						class="input"
-						bind:value={form.draft.fuse}
-						aria-describedby={describedBy}
-					>
-						<option value="">{t('fuse.off')}</option>
-						<option value="block">{t('fuse.block')}</option>
-					</select>
-				{/snippet}
-			</Field>
+			/>
 		{/if}
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">

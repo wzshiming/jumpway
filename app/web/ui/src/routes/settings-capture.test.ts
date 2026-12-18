@@ -178,42 +178,57 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(badge(tproxyForm())).toBeNull();
 });
 
-test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offers it', async () => {
+test('TUN and TPROXY: each checks the behaviors of its own fuse in its form, where JumpWay offers it', async () => {
 	tproxy = { fuse: { block: true } };
-	await render('#/settings');
-	const fuse = (id: string) => target.querySelector<HTMLSelectElement>('#' + id);
-	const choose = (id: string, value: string) => {
-		fuse(id)!.value = value;
-		fuse(id)!.dispatchEvent(new Event('change', { bubbles: true }));
-		flushSync();
-	};
-	expect(fuse('tun-fuse')!.value).toBe('');
-	expect(fuse('tproxy-fuse')!.value).toBe('block');
-	expect(Array.from(fuse('tun-fuse')!.options).map((option) => option.textContent?.trim())).toEqual(
-		['Off', 'Block traffic']
-	);
-	expect(
-		target.querySelector('label[for="tun-fuse"]')?.textContent?.trim().startsWith('Fuse')
-	).toBe(true);
-	// Off is the default: TPROXY's can be reset to it.
+	await render('#/settings/tproxy');
+	const group = (id: string) => target.querySelector<HTMLElement>('#' + id)!;
+	// Each checkbox of the group as [its label, checked].
+	const behaviors = (id: string) =>
+		Array.from(group(id).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map(
+			(box) => [box.closest('label')!.textContent!.trim(), box.checked]
+		);
+	const toggle = (id: string) => click(target.querySelector('#' + id));
+	// A group named Fuse, with a checkbox per behavior.
+	for (const id of ['tun-fuse', 'tproxy-fuse']) {
+		expect(group(id).getAttribute('role')).toBe('group');
+		const name = document.getElementById(group(id).getAttribute('aria-labelledby')!);
+		expect(name?.textContent?.trim()).toBe('Fuse');
+	}
+	expect(behaviors('tun-fuse')).toEqual([['Block traffic', false]]);
+	expect(behaviors('tproxy-fuse')).toEqual([['Block traffic', true]]);
+	// None checked is the default: TPROXY's can be reset to it.
 	expect(resetButtons(tproxyForm())).toEqual(['Reset Fuse to its default']);
 	expect(resetButtons(tunForm())).toEqual([]);
 
-	choose('tun-fuse', 'block');
+	// The reset unchecks every behavior, and the focus moves to the first.
+	click(button('Reset Fuse to its default', tproxyForm()));
+	await settle();
+	expect(behaviors('tproxy-fuse')).toEqual([['Block traffic', false]]);
+	expect(document.activeElement).toBe(target.querySelector('#tproxy-fuse-block'));
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: {} }]);
+	expect(tproxy).toEqual({});
+
+	toggle('tun-fuse-block');
+	expect(behaviors('tun-fuse')).toEqual([['Block traffic', true]]);
 	expect(badge(tunForm())).toBe('Unsaved changes');
 	expect(badge(tproxyForm())).toBeNull();
 	click(button('Save & Apply', tunForm()));
 	await settle();
-	expect(writes()).toEqual([
-		{ method: 'PUT', url: '/apis/configs/tun', body: { fuse: { block: true } } }
-	]);
+	expect(writes().at(-1)).toEqual({
+		method: 'PUT',
+		url: '/apis/configs/tun',
+		body: { fuse: { block: true } }
+	});
 	expect(tun).toEqual({ fuse: { block: true } });
 
-	choose('tproxy-fuse', '');
-	click(button('Save & Apply', tproxyForm()));
+	// Unchecked again, it saves none.
+	toggle('tun-fuse-block');
+	click(button('Save & Apply', tunForm()));
 	await settle();
-	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/configs/tproxy', body: {} });
-	expect(tproxy).toEqual({});
+	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/configs/tun', body: {} });
+	expect(tun).toEqual({});
 });
 
 test('TUN and TPROXY: no fuse where JumpWay does not offer it, and a stored one is kept', async () => {

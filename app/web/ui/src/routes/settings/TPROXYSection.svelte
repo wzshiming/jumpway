@@ -17,6 +17,7 @@
 	import type { IPDraft } from '../../lib/ipSettings';
 	import { status } from '../../lib/status.svelte';
 	import type { TPROXY } from '../../lib/types';
+	import FuseField from './FuseField.svelte';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -88,25 +89,13 @@
 			{/snippet}
 		</Field>
 		{#if fuseOffered(status.data)}
-			<Field
+			<FuseField
 				id="tproxy-fuse"
+				help={t('tproxyFuseHelp')}
+				bind:fuse={form.draft.fuse}
 				changed={mods.fuse}
 				onreset={() => reset('fuse')}
-				label={t('fuse')}
-				help={t('tproxyFuseHelp')}
-			>
-				{#snippet children({ describedBy })}
-					<select
-						id="tproxy-fuse"
-						class="input"
-						bind:value={form.draft.fuse}
-						aria-describedby={describedBy}
-					>
-						<option value="">{t('fuse.off')}</option>
-						<option value="block">{t('fuse.block')}</option>
-					</select>
-				{/snippet}
-			</Field>
+			/>
 		{/if}
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">

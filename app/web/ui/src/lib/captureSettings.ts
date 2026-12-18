@@ -19,7 +19,7 @@ export interface TUNDraft {
 	strictRoutes: '' | 'on';
 	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
-	// What the TUN does while it is on but not up: block, block what it would capture; '' nothing.
+	// What the TUN does while it is on but not up.
 	fuse: FuseDraft;
 }
 
@@ -29,17 +29,20 @@ export interface TPROXYDraft {
 	rules: string;
 	// One set per line: its name, =, then its IPs and CIDRs separated by commas or spaces.
 	sets: string;
-	// What TPROXY does while it is on but not up: block, block what it would capture; '' nothing.
+	// What TPROXY does while it is on but not up.
 	fuse: FuseDraft;
 }
 
-// The behavior of the fuse the form offers: '' none, or block.
-export type FuseDraft = '' | 'block';
+// The behaviors of the fuse, each checked on or off: block, block what the entry would capture.
+export interface FuseDraft {
+	block: boolean;
+}
 
-const fuseDraft = (fuse: FuseSettings | undefined): FuseDraft => (fuse?.block ? 'block' : '');
+const fuseDraft = (fuse: FuseSettings | undefined): FuseDraft => ({ block: fuse?.block === true });
 
+// The behaviors checked on, or nothing when none is.
 const fuseSettings = (draft: FuseDraft): FuseSettings | undefined =>
-	draft === 'block' ? { block: true } : undefined;
+	draft.block ? { block: true } : undefined;
 
 export interface TUNErrors {
 	tunMTU?: MessageKey;
@@ -130,7 +133,7 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
 		strictRoutes: draft.strictRoutes === 'on',
 		stack: draft.stack,
-		fuse: draft.fuse
+		fuse: fuseDraft(draft.fuse)
 	};
 };
 
@@ -140,7 +143,7 @@ const tproxyNormal = (draft: TPROXYDraft, defaults: TPROXY) => {
 		backend: draft.backend || text(defaults.backend),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
-		fuse: draft.fuse
+		fuse: fuseDraft(draft.fuse)
 	};
 };
 
