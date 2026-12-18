@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 		if _, err := log.CaptureCrashes(dir); err != nil {
 			os.Exit(3)
 		}
-		m := monitor{interval: time.Millisecond, timeout: 10 * time.Millisecond, failures: 2, hung: panicHung, alive: func() {}}
+		m := monitor{interval: time.Millisecond, timeout: 10 * time.Millisecond, failures: 2, hung: panicHung}
 		m.run(context.Background(), []Probe{{Name: "actions worker", Check: func(context.Context) error {
 			stuckInADeadlock()
 			return nil

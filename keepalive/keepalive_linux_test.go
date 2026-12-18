@@ -49,13 +49,23 @@ func TestApplyWritesTheDropInOnce(t *testing.T) {
 }
 
 func TestApplyReplacesAnOutdatedDropIn(t *testing.T) {
-	dir, reloads := useSystemd(t, true)
-	_ = os.WriteFile(filepath.Join(dir, "JumpWay.service"), nil, 0o644)
-	path := filepath.Join(dir, "JumpWay.service.d", systemdDropInName)
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	_ = os.WriteFile(path, []byte("[Service]\nRestart=always\n"), 0o644)
-	if changed, err := Apply("JumpWay", false); err != nil || !changed || *reloads != 1 {
-		t.Fatalf("Apply = %v, %v, reloads = %d", changed, err, *reloads)
+	for name, outdated := range map[string]string{
+		"other":    "[Service]\nRestart=always\n",
+		"watchdog": systemdDropIn + "WatchdogSec=300\nNotifyAccess=main\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, reloads := useSystemd(t, true)
+			_ = os.WriteFile(filepath.Join(dir, "JumpWay.service"), nil, 0o644)
+			path := filepath.Join(dir, "JumpWay.service.d", systemdDropInName)
+			_ = os.MkdirAll(filepath.Dir(path), 0o755)
+			_ = os.WriteFile(path, []byte(outdated), 0o644)
+			if changed, err := Apply("JumpWay", false); err != nil || !changed || *reloads != 1 {
+				t.Fatalf("Apply = %v, %v, reloads = %d", changed, err, *reloads)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != systemdDropIn {
+				t.Fatalf("drop-in = %q, %v", data, err)
+			}
+		})
 	}
 }
 

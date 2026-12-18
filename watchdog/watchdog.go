@@ -3,8 +3,7 @@
 // A hang, such as a deadlock, keeps the process running while it no longer does its work, and no service manager
 // sees it. Run checks the parts of the process that a hang would stop, on a timer; when one stays without answer it
 // panics with the stacks of every goroutine, which package log keeps as the report of the crash, and the service
-// manager starts the process again. Where systemd watches the service (WatchdogSec), Run also tells it that the
-// process is alive while every check passes, so that systemd ends a process that hangs as a whole, the watchdog too.
+// manager starts the process again.
 package watchdog
 
 import (
@@ -25,8 +24,7 @@ type Probe struct {
 }
 
 // The timing of Run. A probe that fails every check ends the process within Interval*Failures+Timeout of the last
-// round that passed; the systemd watchdog that package keepalive sets up waits longer, so that this panic, whose
-// report names what hung, comes first. A test of package keepalive checks it.
+// round that passed.
 const (
 	// Interval is how often Run checks.
 	Interval = 30 * time.Second
@@ -42,19 +40,16 @@ type monitor struct {
 	failures          int
 	// hung ends the process that a probe found hung, after it failed failures checks in a row.
 	hung func(name string, failures int, err error)
-	// alive tells the service manager that the process is alive.
-	alive func()
 }
 
 // Run checks the probes every Interval until ctx is done. When a probe fails Failures times in a row, it panics with the
-// stacks of every goroutine. With no probes, it only tells the service manager that the process is alive.
+// stacks of every goroutine.
 func Run(ctx context.Context, probes ...Probe) {
-	m := monitor{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung, alive: notifyAlive}
+	m := monitor{interval: Interval, timeout: Timeout, failures: Failures, hung: panicHung}
 	m.run(ctx, probes)
 }
 
 func (m monitor) run(ctx context.Context, probes []Probe) {
-	m.alive()
 	ticker := time.NewTicker(m.interval)
 	defer ticker.Stop()
 	failed := make([]int, len(probes))
@@ -65,7 +60,6 @@ func (m monitor) run(ctx context.Context, probes []Probe) {
 		case <-ticker.C:
 		}
 		errs := m.checkAll(ctx, probes)
-		healthy := true
 		for i, probe := range probes {
 			// A check that failed as Run stops is no sign of a hang.
 			if ctx.Err() != nil {
@@ -76,16 +70,12 @@ func (m monitor) run(ctx context.Context, probes []Probe) {
 				failed[i] = 0
 				continue
 			}
-			healthy = false
 			failed[i]++
 			log.Warn("Watchdog check failed", "probe", probe.Name, "failures", failed[i], "of", m.failures, "err", err)
 			if failed[i] >= m.failures {
 				m.hung(probe.Name, failed[i], err)
 				return
 			}
-		}
-		if healthy {
-			m.alive()
 		}
 	}
 }

@@ -12,7 +12,6 @@ import (
 // recorder is a monitor whose ends record what they are told.
 type recorder struct {
 	mu     sync.Mutex
-	alive  int
 	hungAs string
 	hung   chan struct{}
 }
@@ -29,18 +28,7 @@ func newMonitor(r *recorder) monitor {
 			r.mu.Unlock()
 			close(r.hung)
 		},
-		alive: func() {
-			r.mu.Lock()
-			r.alive++
-			r.mu.Unlock()
-		},
 	}
-}
-
-func (r *recorder) aliveCount() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.alive
 }
 
 func TestRunEndsAProcessThatStaysWithoutAnswer(t *testing.T) {
@@ -63,8 +51,8 @@ func TestRunEndsAProcessThatStaysWithoutAnswer(t *testing.T) {
 		t.Fatal("no end for a probe that never answers")
 	}
 	<-done
-	if r.hungAs != "worker" || r.aliveCount() != 1 {
-		t.Fatalf("hung as %q, told alive %d times, want worker and only at start", r.hungAs, r.aliveCount())
+	if r.hungAs != "worker" {
+		t.Fatalf("hung as %q, want worker", r.hungAs)
 	}
 }
 
@@ -73,6 +61,11 @@ func TestRunForgivesFailuresThatDoNotLast(t *testing.T) {
 	m := newMonitor(r)
 	var mu sync.Mutex
 	calls := 0
+	callCount := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -88,10 +81,16 @@ func TestRunForgivesFailuresThatDoNotLast(t *testing.T) {
 		}}})
 		close(done)
 	}()
+	// Four rounds of two failures and a pass: more failures than it takes for a hang, none of them three in a row.
 	deadline := time.Now().Add(5 * time.Second)
-	for r.aliveCount() < 4 {
+	for callCount() < 12 {
+		select {
+		case <-r.hung:
+			t.Fatal("took failures that did not last for a hang")
+		default:
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("told alive %d times", r.aliveCount())
+			t.Fatalf("checked %d times", callCount())
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -128,26 +127,6 @@ func TestRunStopsWithItsContext(t *testing.T) {
 		t.Fatal("took a stop for a hang")
 	default:
 	}
-}
-
-func TestRunWithoutProbesTellsItIsAlive(t *testing.T) {
-	r := &recorder{}
-	m := newMonitor(r)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		m.run(ctx, nil)
-		close(done)
-	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for r.aliveCount() < 3 {
-		if time.Now().After(deadline) {
-			t.Fatalf("told alive %d times", r.aliveCount())
-		}
-		time.Sleep(time.Millisecond)
-	}
-	cancel()
-	<-done
 }
 
 func TestPanicHungReportsTheProbe(t *testing.T) {

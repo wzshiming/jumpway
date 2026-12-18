@@ -15,7 +15,6 @@ import (
 
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
-	"github.com/wzshiming/jumpway/watchdog"
 )
 
 // helperCommands are the helpers the service starts.
@@ -38,8 +37,6 @@ func (p *program) Start(service.Service) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.done = cancel, make(chan struct{})
-	// Tells systemd, where it watches the service, that the service is alive, during the wait too.
-	go watchdog.Run(ctx)
 	if wait <= 0 {
 		if err := p.listenAndServe(ctx); err != nil {
 			cancel()
