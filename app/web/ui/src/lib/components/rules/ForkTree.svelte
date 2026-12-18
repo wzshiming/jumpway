@@ -15,7 +15,9 @@
 	// its number, what it matches, the hops it goes on through and where it ends, at the target,
 	// refused, or at the routes that fork its own way, which hang under it. The connections no route
 	// matches are the last line: that of the last route when it has no conditions, and one that
-	// leaves where the fork is without it.
+	// leaves where the fork is without it. Where they go on through hops that fork again, those hops
+	// are a line, and the lines of that fork follow on the same level: read down, the lines are in
+	// the order connections are tried against them, and what matches nothing is the last, once.
 	interface Props {
 		routes: readonly RouteOutline[];
 		// Whether hops come before the fork: with none, what leaves at the fork leaves this machine
@@ -41,8 +43,9 @@
 		(values.length > SHOWN_VALUES
 			? ' ' + t('routing.moreValues', { count: values.length - SHOWN_VALUES })
 			: '');
-	// The hops of a route in the order connections pass them, as the exit chain shows its own.
-	const hopsOf = (entry: RouteOutline): RouteHop[] =>
+	// The hops of a route in the order connections pass them, as the exit chain shows its own;
+	// preceded tells whether hops come before its fork.
+	const hopsOf = (entry: RouteOutline, preceded: boolean): RouteHop[] =>
 		entry.target === WAY
 			? entry.way
 					.map((hop, index) => ({
@@ -52,10 +55,11 @@
 					.reverse()
 			: [];
 	const forksAgain = (entry: RouteOutline) => entry.target === WAY && entry.routes.length > 0;
-	// The route for the connections no other matches, and the routes before it.
-	const last = $derived(routes.at(-1));
-	const others = $derived(last && !last.conditions.length ? last : null);
-	const matching = $derived(others ? routes.slice(0, -1) : routes);
+	// The route of a fork for the connections no other matches, if it has one.
+	const othersOf = (routes: readonly RouteOutline[]): RouteOutline | null => {
+		const last = routes.at(-1);
+		return last && !last.conditions.length ? last : null;
+	};
 	const actionOf = (target: string) => target.replace(/^action:/, '');
 </script>
 
@@ -78,14 +82,16 @@
 	</span>
 {/snippet}
 
-<!-- A route's line: its number, what it matches, then the hops it goes on through and where it ends. -->
-{#snippet line(entry: RouteOutline, everythingElse: boolean)}
-	{@const hops = hopsOf(entry)}
+<!-- A route's line: its number, what it matches, then the hops it goes on through and where it ends. That of the connections no route matches says so, or, where they go on to a fork whose lines follow, that they go on. -->
+{#snippet line(entry: RouteOutline, kind: 'route' | 'rest' | 'through', preceded: boolean)}
+	{@const hops = hopsOf(entry, preceded)}
 	<!-- The number keeps a column of its own, so what wraps stays beside it. -->
 	<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5" data-branch-line>
 		<span class="font-mono leading-6 text-fg-subtle">{entry.number}</span>
 		<div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-			{#if everythingElse}
+			{#if kind === 'through'}
+				<span>{t(hops.length ? 'routing.goesOn' : 'routing.goesOnFork')}</span>
+			{:else if kind === 'rest'}
 				<span>{t('routing.others')}</span>
 			{:else if entry.conditions.length}
 				{#each entry.conditions as condition (condition.kind)}
@@ -136,20 +142,27 @@
 			{/if}
 		</div>
 	</div>
-	{#if forksAgain(entry)}
+	{#if kind !== 'through' && forksAgain(entry)}
 		<ForkTree routes={entry.routes} preceded={preceded || hops.length > 0} />
 	{/if}
 {/snippet}
 
-<ol class="branches text-xs text-fg-muted" class:branches-side={stem === 'side'} data-fork-tree>
-	{#each matching as entry (entry.number)}
+<!-- The lines of a fork, in the order connections are tried against them. -->
+{#snippet lines(routes: readonly RouteOutline[], preceded: boolean)}
+	{@const others = othersOf(routes)}
+	{#each others ? routes.slice(0, -1) : routes as entry (entry.number)}
 		<li data-route-branch={entry.number}>
-			{@render line(entry, false)}
+			{@render line(entry, 'route', preceded)}
 		</li>
 	{/each}
-	{#if others}
+	{#if others && forksAgain(others)}
+		<li data-route-rest={others.number} data-route-through>
+			{@render line(others, 'through', preceded)}
+		</li>
+		{@render lines(others.routes, preceded || others.way.length > 0)}
+	{:else if others}
 		<li data-route-rest={others.number}>
-			{@render line(others, true)}
+			{@render line(others, 'rest', preceded)}
 		</li>
 	{:else if rest}
 		<li data-route-rest="">
@@ -160,4 +173,8 @@
 			</div>
 		</li>
 	{/if}
+{/snippet}
+
+<ol class="branches text-xs text-fg-muted" class:branches-side={stem === 'side'} data-fork-tree>
+	{@render lines(routes, preceded)}
 </ol>

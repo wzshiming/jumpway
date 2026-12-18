@@ -33,9 +33,15 @@ const lineOf = (entry: Locator) => entry.locator('> .way-line');
 // What picks a route on the map: its number and what it matches.
 const head = (page: Page, number: string) => lineOf(row(page, number)).locator('[data-route-head]');
 // The branch of the connections no route matches, of the fork of the rule or of that after the way
-// of the route numbered: the last of its fork, and no route to take out.
+// of the route numbered: the last of its fork, and no route to take out. Where it goes on through
+// hops and forks again, it is the row of those hops, and the rows of that fork follow it.
 const rest = (page: Page, fork = '') =>
-	wayMap(page).locator(`[data-routes="${fork}"] > [data-route-rest]`);
+	wayMap(page).locator(`[data-route-rest][data-fork="${fork}"]`);
+// The fork each row of the map is of, read down: the number of the way that forks, none the rule's.
+const forksOf = (page: Page) =>
+	wayMap(page)
+		.locator('.way-line')
+		.evaluateAll((lines) => lines.map((line) => line.parentElement!.getAttribute('data-fork')));
 const restHead = (page: Page, fork = '') => lineOf(rest(page, fork)).locator('[data-rest-head]');
 // The hops a row goes on through.
 const hopsOf = (entry: Locator) => lineOf(entry).locator('[data-hop]');
@@ -510,8 +516,14 @@ test('the chain forks after any place of it: the hops from there on go on as the
 	await expect(rows(page)).toHaveCount(2);
 	await expect(title(page)).toHaveText('Route 2.1');
 	await expect(kind(page, 1)).toBeFocused();
+	// What no route of the rule matches goes on through the hop before that fork: a row that says
+	// so, and the rows of the fork after it on the same level, the rest of them the last of all.
+	await expect(rest(page)).toHaveAttribute('data-route-through', '');
+	await expect(restHead(page)).toHaveText(/Everything else\s*2\s*Then through/);
+	await expect(hopsOf(rest(page))).toHaveText([/hop-a\.example\s*socks5/]);
 	await expect(rest(page, '2')).toHaveAttribute('data-route-rest', '2.2');
 	await expect(hopsOf(rest(page, '2'))).toHaveText([/tokyo\.example\s*http/]);
+	await expect(wayMap(page).locator('[data-routes]')).toHaveCount(1);
 
 	// What the lists select leaves directly at the first fork, and SSH where the second is.
 	await head(page, '1').click();
@@ -524,15 +536,16 @@ test('the chain forks after any place of it: the hops from there on go on as the
 	expect(await mapLines(page)).toEqual([
 		'This machine bastion.example ssh +1 Fork',
 		'1 List mine direct Target',
-		'2 Everything else hop-a.example socks5 Fork',
+		'2 Then through hop-a.example socks5 Fork',
 		'2.1 Destination port 22 Target',
 		'2.2 Everything else tokyo.example http Target'
 	]);
+	expect(await forksOf(page)).toEqual([null, '', '', '2', '2']);
 	expect(
 		await lines(page.getByRole('list', { name: 'Chain' }).locator('[data-stage="fork"]'))
 	).toEqual([
 		'1 List mine direct Target',
-		'2 Everything else hop-a.example socks5 Fork',
+		'2 Then through hop-a.example socks5 Fork',
 		'2.1 Destination port 22 Target',
 		'2.2 Everything else tokyo.example http Target'
 	]);
@@ -548,6 +561,95 @@ test('the chain forks after any place of it: the hops from there on go on as the
 			}
 		]
 	});
+});
+
+test('what no route matches reads down as one line: where it goes on through hops and forks again, the rows of that fork follow on the same level, and the rest is the last row, once', async ({
+	page,
+	api
+}) => {
+	// What no route of the rule matches goes on through Tokyo and forks there, and what nothing
+	// matches there forks once more, where it is.
+	api.rules = [
+		...api.rules,
+		{
+			name: 'deep',
+			listen: { host: '127.0.0.1', port: 18310 },
+			forward: {
+				way: ['socks5://demo:placeholder@hop-a.example:1080'],
+				routes: [
+					{ match: { geoip: ['cn'] }, action: 'direct' },
+					{
+						way: ['http://tokyo.example:8080'],
+						routes: [
+							{ match: { port: ['22'] }, way: ['ssh://ops@osaka.example:22'] },
+							{ routes: [{ match: { network: 'udp' }, action: 'reject' }] }
+						]
+					}
+				]
+			}
+		}
+	];
+	await page.goto('/#/rules/deep');
+	await expect(heading(page)).toHaveText('deep');
+	const panel = exitPanel(page);
+	// Read down, the rows are in the order connections are tried against them: nothing is under
+	// the rows of what goes on, and Everything else is said once, by the last.
+	const drawn = [
+		'This machine hop-a.example socks5 Fork',
+		'1 Country (GeoIP) cn direct Target',
+		'2 Then through tokyo.example http Fork',
+		'2.1 Destination port 22 osaka.example ssh Target',
+		'2.2 Then Fork',
+		'2.2.1 Network udp reject',
+		'Everything else Target'
+	];
+	expect(await mapLines(page)).toEqual(drawn);
+	expect(await forksOf(page)).toEqual([null, '', '', '2', '2', '2.2', '2.2']);
+	await expect(wayMap(page).locator('[data-routes]')).toHaveCount(1);
+	// The row of what goes on is the rest of its fork all the same: picked, it is edited as that.
+	await expect(rest(page)).toHaveAttribute('data-route-through', '');
+	await restHead(page).click();
+	await expect(restHead(page)).toHaveAttribute('aria-current', 'true');
+	await expect(then(page).getByRole('radio', { name: 'More hops' })).toBeChecked();
+	await expect(listed(page)).toHaveText([/tokyo\.example\s*http/]);
+	await expect(panel.getByRole('button', { name: 'Delete route' })).toHaveCount(0);
+	await restHead(page, '2').click();
+	await expect(restHead(page)).not.toHaveAttribute('aria-current', 'true');
+	await expect(restHead(page, '2')).toHaveAttribute('aria-current', 'true');
+	await expect(listed(page)).toHaveCount(0);
+	// Every fork takes a route where its rows are, before what goes on.
+	await expect(wayMap(page).getByRole('button', { name: 'Add route', exact: true })).toHaveCount(3);
+	// Where the hops of what goes on begin, a fork is one more route of the fork before them.
+	const through = lineOf(rest(page));
+	expect(await places(through)).toEqual(['Add at the start of everything else', 'Add after hop 1']);
+	await plus(through, 'Add at the start of everything else').click();
+	await offer(page, 'Add route').click();
+	await expect(title(page)).toHaveText('Route 2');
+	await expect(rest(page)).toHaveAttribute('data-route-rest', '3');
+	expect((await mapLines(page)).slice(2)).toEqual([
+		expect.stringMatching(/^2 /),
+		'3 Then through tokyo.example http Fork',
+		'3.1 Destination port 22 osaka.example ssh Target',
+		'3.2 Then Fork',
+		'3.2.1 Network udp reject',
+		'Everything else Target'
+	]);
+	await panel.getByRole('button', { name: 'Delete route' }).click();
+	expect(await mapLines(page)).toEqual(drawn);
+	await expect(unsaved(page)).toHaveCount(0);
+
+	// The overview and the preview read the same way: the hops of what goes on are a line, and the
+	// lines of the fork after them come next, not under it.
+	expect(
+		await lines(page.getByRole('list', { name: 'Chain' }).locator('[data-stage="fork"]'))
+	).toEqual(drawn.slice(1));
+	await page.goto('/');
+	const fork = cards(page)
+		.filter({ has: page.getByRole('link', { name: 'deep', exact: true }) })
+		.locator('[data-route-node="fork"]');
+	expect(await lines(fork)).toEqual(drawn.slice(1, -1));
+	await expect(fork.locator('[data-fork-tree]')).toHaveCount(1);
+	await expect(fork.locator('[data-route-through]')).toHaveCount(2);
 });
 
 test('a way begins with a fork too, at this machine, and the hops of a branch are added where it is edited', async ({

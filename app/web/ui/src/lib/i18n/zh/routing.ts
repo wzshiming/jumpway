@@ -114,6 +114,8 @@ export const routing = {
 	'routing.forkHelp':
 		'连接经过出口链路之后在这里分叉：第一条匹配的分流规则决定连接接下来怎么走，都不匹配的连接经过出口链路后出去。',
 	'routing.allConnections': '所有连接',
+	'routing.goesOn': '接着经过',
+	'routing.goesOnFork': '接着',
 	'routing.others': '其余连接',
 	'routing.othersHint': '以上分流规则都不匹配的连接。',
 	'routing.rest.here': '其余连接经过分叉之前的节点后直接出去。',

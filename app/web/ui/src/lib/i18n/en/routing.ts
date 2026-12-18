@@ -120,6 +120,8 @@ export const routing = {
 	'routing.forkHelp':
 		'After the exit chain the connections fork: the first route that matches a connection decides how it goes on. One that matches none leaves after the exit chain.',
 	'routing.allConnections': 'everything',
+	'routing.goesOn': 'Then through',
+	'routing.goesOnFork': 'Then',
 	'routing.others': 'Everything else',
 	'routing.othersHint': 'The connections none of the routes above matches.',
 	'routing.rest.here': 'They leave here, after the hops before the fork.',
