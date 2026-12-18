@@ -1,16 +1,21 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import type { SvelteHTMLElements } from 'svelte/elements';
+	import IconComputer from '~icons/lucide/computer';
+	import IconEthernetPort from '~icons/lucide/ethernet-port';
+	import IconSplit from '~icons/lucide/split';
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
-	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
 	import { list } from '../../lib/list';
 	import { modeRun, modeSwitch, type ModeEntry, type ModeState } from '../../lib/modes.svelte';
-	import type { RuleStatus } from '../../lib/types';
+	import type { ModeName, RuleStatus } from '../../lib/types';
 
-	// The proxy modes this rule can carry, as the tray's menu offers them: a toggle each, pressed
-	// while the mode runs through this rule. Pressing one moves the mode here from any other rule
-	// (TUN and TPROXY share one capture, so turning one on turns the other off); pressing it again
-	// turns it off. The tray and every page then show the change. Being switched here, a mode shows
-	// as starting until the status says how it runs. One row: a long interface name truncates.
+	// The proxy modes this rule can carry, as the tray's menu offers them: an icon toggle each in
+	// the card's footer, before its actions, pressed while the mode runs through this rule. Pressing
+	// one moves the mode here from any other rule (TUN and TPROXY share one capture, so turning one
+	// on turns the other off); pressing it again turns it off. The tray and every page then show
+	// the change. A pressed toggle's dot tells how the mode runs, its tooltip what it runs on;
+	// being switched here, it shows as starting until the status says.
 	interface Props {
 		rule: string;
 		// The modes JumpWay offers, with the rule each runs from.
@@ -26,9 +31,12 @@
 		modes.filter((entry) => entry.mode.rule === rule || list(entry.mode.rules).includes(rule))
 	);
 
-	// What the modes are, then each this rule offers.
-	const help = $derived([t('help.modes'), ...offered.map((entry) => t(entry.help))].join(' '));
-
+	// TUN and TPROXY as the settings' sidebar shows them.
+	const ICONS: Record<ModeName, Component<SvelteHTMLElements['svg']>> = {
+		'system-proxy': IconComputer,
+		tun: IconEthernetPort,
+		tproxy: IconSplit
+	};
 	const DOT: Record<ModeState, string> = {
 		off: 'bg-unknown',
 		on: 'bg-running',
@@ -50,10 +58,14 @@
 		);
 	}
 
-	// What pressing the toggle does, and how the mode runs while it is pressed.
-	function tip(entry: ModeEntry, pressed: boolean, state: ModeState): string {
+	// What pressing the toggle does, and how the mode runs while it is pressed: on what, for a
+	// capture that is up.
+	function tip(entry: ModeEntry, pressed: boolean, state: ModeState, detail: string): string {
 		const mode = t(entry.label);
-		if (pressed) return t('modeTurnOff', { mode, state: t(STATE[state]) });
+		if (pressed) {
+			const how = t(STATE[state]) + (detail ? ' \u00b7 ' + detail : '');
+			return t('modeTurnOff', { mode, state: how });
+		}
 		const other = otherCapture(entry);
 		return other
 			? t('modeTurnOnInstead', { mode, other: t(other.label) })
@@ -62,7 +74,7 @@
 </script>
 
 {#if offered.length}
-	<div role="group" aria-label={t('modes')} class="flex min-w-0 items-center gap-1" data-rule-modes>
+	<span role="group" aria-label={t('modes')} class="flex items-center gap-0.5" data-rule-modes>
 		{#each offered as entry (entry.name)}
 			{@const run = modeRun(entry.name, entry.mode, rules)}
 			{@const pending = modeSwitch.pending(entry.name)}
@@ -71,26 +83,30 @@
 			{@const state = pending === rule ? 'starting' : here ? run.state : 'off'}
 			{@const detail =
 				here && run.state === 'on' && entry.name !== 'system-proxy' ? run.detail : ''}
+			{@const Icon = ICONS[entry.name]}
 			<button
 				type="button"
-				class="inline-flex h-6 min-w-0 items-center gap-1 rounded-full border border-line px-1.5 text-xs whitespace-nowrap text-fg-muted transition-colors hover:border-line-strong hover:text-fg disabled:opacity-60 aria-pressed:border-accent/40 aria-pressed:bg-accent-soft aria-pressed:text-accent"
+				class="icon-btn relative"
+				aria-label={t(entry.label)}
 				aria-pressed={pressed}
 				disabled={pending !== undefined}
 				aria-busy={pending === rule || undefined}
 				data-mode={entry.name}
 				data-state={state}
-				use:tooltip={tip(entry, pressed, state)}
+				data-detail={detail || undefined}
+				use:tooltip={tip(entry, pressed, state, detail)}
 				onclick={() => void modeSwitch.select(entry.name, pressed ? '' : rule)}
 			>
+				<Icon class="size-4" aria-hidden="true" />
 				{#if pressed}
-					<span class="size-1.5 shrink-0 rounded-full {DOT[state]}" aria-hidden="true"></span>
-				{/if}
-				<span class="shrink-0">{t(entry.label)}</span>
-				{#if detail}
-					<span class="truncate font-mono text-[11px]" data-mode-detail>{detail}</span>
+					<span
+						class="absolute top-0.5 right-0.5 size-1.5 rounded-full {DOT[state]}"
+						aria-hidden="true"
+						data-mode-dot
+					></span>
 				{/if}
 			</button>
 		{/each}
-		<span class="shrink-0"><HelpTip concept={t('modes')} text={help} /></span>
-	</div>
+	</span>
+	<span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
 {/if}

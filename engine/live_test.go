@@ -3,8 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
-	"net/netip"
 	"reflect"
 	"slices"
 	"sync"
@@ -127,22 +127,27 @@ func TestReloadUpdatesTheTUNInPlace(test *testing.T) {
 	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Running && status.Rules[0].Tun == "utun9" })
 }
 
-func TestReloadUpdatesTheTUNOfAForwardRuleForNoProxy(test *testing.T) {
+func TestAPortForwardCarriesNoCapture(test *testing.T) {
 	forward := config.Rule{Name: "database", Listen: config.Listen{Host: "127.0.0.1"}, Forward: config.Forward{Host: "127.0.0.1", Port: 9}}
 	conf := &config.Config{Rules: []config.Rule{forward, ttTUNRule("alpha", 0)}}
-	app, opener, reconfigure, _ := ttStartTUN(test, conf, nil)
-	// A forward rule does not shunt by no_proxy: its TUN takes the networks of no_proxy in place, while alpha restarts.
-	conf.NoProxy.List = []string{"11.0.0.0/8"}
-	ttSaveAndReload(test, app, conf)
-	want := tunConfig(conf.NoProxy.List, conf.TUN)
-	if calls := reconfigure.calls(); len(calls) != 1 || !reflect.DeepEqual(calls[0], want) {
-		test.Fatalf("Reconfigure got %+v, want one call with %+v", calls, want)
+	opener := &ttTUNOpener{}
+	app, _ := ttNewTUNApp(test, conf, opener)
+	ttStart(test, app)
+	// A port forward is no proxy: it is not offered, and a selection of it is refused.
+	if rules := app.Status().Modes.TUN.Rules; !slices.Equal(rules, []string{"alpha"}) {
+		test.Fatalf("TUN rules = %q, want only alpha", rules)
 	}
-	if opened := opener.calls.Load(); opened != 1 || opener.device(0).isClosed() {
-		test.Fatalf("open calls = %d, want the device kept", opened)
+	if err := app.SelectMode(api.ModeTUN, "database"); err == nil || err.Error() != fmt.Sprintf("mode %q cannot run from rule %q", api.ModeTUN, "database") {
+		test.Fatalf("SelectMode(tun, database) = %v, want it refused", err)
 	}
-	if got := app.tunRoutes.load(); got.Contains(netip.MustParseAddr("11.2.3.4")) {
-		test.Fatalf("the bypass keeps %v out of the TUN, want 11.0.0.0/8 left to the system", got)
+	// A config that still names it, as an older one may, starts no capture and fails nothing.
+	app.selectTUN("database")
+	status := app.Status()
+	if status.Modes.TUN.Rule != "" || status.Error != "" || !status.Rules[0].Running || status.Rules[0].Tun != "" {
+		test.Fatalf("status after selecting the TUN of a port forward = %+v", status)
+	}
+	if opened := opener.calls.Load(); opened != 0 {
+		test.Fatalf("open calls = %d, want no TUN", opened)
 	}
 }
 

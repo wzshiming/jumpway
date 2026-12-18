@@ -238,11 +238,9 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 		enabled = append(enabled, rule)
 		ruleJSON, _ := json.Marshal(rule)
 		fingerprint := string(ruleJSON)
+		// The rule carrying a capture is a proxy too: a port forward carries none.
 		if rule.Forward.IsProxy() {
-			fingerprint += string(noProxyJSON)
-		}
-		if rule.Forward.IsProxy() || rule.Name == in.captureRule {
-			fingerprint += string(udpJSON)
+			fingerprint += string(noProxyJSON) + string(udpJSON)
 		}
 		if capture {
 			fingerprint += in.captureMode

@@ -112,7 +112,7 @@ func TestBuildMenuTUNItems(test *testing.T) {
 		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true},
 		{Name: "virtual", Address: "virtual://x", Virtual: true, HTTP: true, Running: true},
-	}, TUNRule: "database"}}
+	}, TUNRule: "socks"}}
 	app := ttMenuApp(state)
 	app.buildMenu()
 	if items := app.menuItems; items.tunOff != nil || len(items.tun) != 0 {
@@ -120,15 +120,17 @@ func TestBuildMenuTUNItems(test *testing.T) {
 	}
 	tunSupported = func() bool { return true }
 	app.buildMenu()
-	// Remote and virtual rules cannot carry the TUN.
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "database", "alpha", "database", "socks")
+	// Remote and virtual rules cannot carry the TUN, nor a port forward, which is no proxy.
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "socks", "alpha", "socks")
 	state.set(func(s *engine.Snapshot) { s.TUNRule = "" })
 	app.updateStatus()
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
+	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "socks")
 	// A selection the menu does not list checks Off.
-	state.set(func(s *engine.Snapshot) { s.TUNRule = "remote" })
-	app.updateStatus()
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "database", "socks")
+	for _, unlisted := range []string{"remote", "database"} {
+		state.set(func(s *engine.Snapshot) { s.TUNRule = unlisted })
+		app.updateStatus()
+		ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "socks")
+	}
 }
 
 func TestBuildMenuTPROXYItems(test *testing.T) {

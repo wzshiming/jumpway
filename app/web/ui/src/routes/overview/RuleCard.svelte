@@ -109,60 +109,57 @@
 	{#if runtime?.error}
 		<p class="line-clamp-2 text-xs break-words text-danger">{redactCredentials(runtime.error)}</p>
 	{/if}
-	<!-- The modes and the footer sit on the card's foot, however tall its neighbours are. -->
-	<div class="mt-auto flex flex-col gap-3">
-		<RuleModes rule={rule.name} {modes} rules={statuses} />
-		<footer
-			class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-sm"
-		>
-			<!-- Upload above download in slots as wide as the longest rate, the line beside them: nothing shifts as the numbers change. -->
-			<span class="flex items-center gap-2 font-mono text-[13px] text-fg-muted tabular-nums">
-				<span class="flex flex-col gap-y-0.5">
-					{#each DIRECTIONS as direction (direction.key)}
-						<span class="inline-flex items-center gap-1 whitespace-nowrap">
-							<DirectionArrow {direction} />
-							<span class="sr-only">{t(direction.label)}</span>
-							<span class="min-w-[11ch]">{stats ? formatRate(stats[direction.rate]) : DASH}</span>
-						</span>
-					{/each}
-				</span>
-				<Sparkline series={trend.of(rule.name)} class="h-9 w-16 shrink-0" />
+	<footer
+		class="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-sm"
+	>
+		<!-- Upload above download in slots as wide as the longest rate, the line beside them: nothing shifts as the numbers change. -->
+		<span class="flex items-center gap-2 font-mono text-[13px] text-fg-muted tabular-nums">
+			<span class="flex flex-col gap-y-0.5">
+				{#each DIRECTIONS as direction (direction.key)}
+					<span class="inline-flex items-center gap-1 whitespace-nowrap">
+						<DirectionArrow {direction} />
+						<span class="sr-only">{t(direction.label)}</span>
+						<span class="min-w-[11ch]">{stats ? formatRate(stats[direction.rate]) : DASH}</span>
+					</span>
+				{/each}
 			</span>
-			<!-- Icon actions one row tall, sitting on the card's own edge. -->
-			<span class="-my-1.5 ml-auto flex items-center gap-0.5">
-				<a
-					href={ruleRoute(rule.name)}
-					class="icon-btn"
-					aria-label={t('edit')}
-					use:tooltip={t('edit')}
-				>
-					<IconPencil class="size-4" aria-hidden="true" />
-				</a>
-				<a
-					href={duplicateRoute(rule.name)}
-					class="icon-btn"
-					aria-label={t('duplicateRule')}
-					use:tooltip={t('duplicateRule')}
-				>
-					<IconCopy class="size-4" aria-hidden="true" />
-				</a>
-				<a
-					href={statsRoute('stats', rule.name)}
-					class="icon-btn"
-					aria-label={t('page.stats')}
-					use:tooltip={t('page.stats')}
-				>
-					<IconChartColumn class="size-4" aria-hidden="true" />
-				</a>
-				<IconButton
-					label={t('deleteRule')}
-					disabled={pending}
-					onclick={onDelete}
-					bind:element={deleteButton}
-				>
-					<IconTrash class="size-4" aria-hidden="true" />
-				</IconButton>
-			</span>
-		</footer>
-	</div>
+			<Sparkline series={trend.of(rule.name)} class="h-9 w-16 shrink-0" />
+		</span>
+		<!-- Icon actions one row tall, sitting on the card's own edge: the proxy modes, then the rule's own. -->
+		<span class="-my-1.5 ml-auto flex items-center gap-0.5">
+			<RuleModes rule={rule.name} {modes} rules={statuses} />
+			<a
+				href={ruleRoute(rule.name)}
+				class="icon-btn"
+				aria-label={t('edit')}
+				use:tooltip={t('edit')}
+			>
+				<IconPencil class="size-4" aria-hidden="true" />
+			</a>
+			<a
+				href={duplicateRoute(rule.name)}
+				class="icon-btn"
+				aria-label={t('duplicateRule')}
+				use:tooltip={t('duplicateRule')}
+			>
+				<IconCopy class="size-4" aria-hidden="true" />
+			</a>
+			<a
+				href={statsRoute('stats', rule.name)}
+				class="icon-btn"
+				aria-label={t('page.stats')}
+				use:tooltip={t('page.stats')}
+			>
+				<IconChartColumn class="size-4" aria-hidden="true" />
+			</a>
+			<IconButton
+				label={t('deleteRule')}
+				disabled={pending}
+				onclick={onDelete}
+				bind:element={deleteButton}
+			>
+				<IconTrash class="size-4" aria-hidden="true" />
+			</IconButton>
+		</span>
+	</footer>
 </article>

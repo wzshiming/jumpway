@@ -24,8 +24,9 @@ func (r Rule) LocalProxy() bool {
 	return !r.Remote && !r.Virtual && r.Target == "" && r.HTTP
 }
 
-// TUNCapable reports whether the rule runs on this machine and so can serve the TUN or the TPROXY entry.
-func (r Rule) TUNCapable() bool { return !r.Remote && !r.Virtual }
+// TUNCapable reports whether the rule is a proxy that runs on this machine, and so can serve the TUN or the TPROXY
+// entry. A port forward, which sends every connection to its one target, is no proxy: it carries no captured traffic.
+func (r Rule) TUNCapable() bool { return !r.Remote && !r.Virtual && r.Target == "" }
 
 // DisplayAddress is the bound address, or the configured one before the first bind, made dialable for local rules.
 func (r Rule) DisplayAddress() string {

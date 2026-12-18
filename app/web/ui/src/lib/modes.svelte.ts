@@ -12,11 +12,10 @@ export const MODES: readonly {
 	name: ModeName;
 	key: keyof Modes;
 	label: MessageKey;
-	help: MessageKey;
 }[] = [
-	{ name: 'system-proxy', key: 'system_proxy', label: 'systemProxy', help: 'help.systemProxy' },
-	{ name: 'tun', key: 'tun', label: 'tun', help: 'help.tun' },
-	{ name: 'tproxy', key: 'tproxy', label: 'tproxy', help: 'help.tproxy' }
+	{ name: 'system-proxy', key: 'system_proxy', label: 'systemProxy' },
+	{ name: 'tun', key: 'tun', label: 'tun' },
+	{ name: 'tproxy', key: 'tproxy', label: 'tproxy' }
 ];
 
 export type ModeEntry = (typeof MODES)[number] & { mode: Mode };

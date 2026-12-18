@@ -31,8 +31,9 @@ func TestStatusModes(test *testing.T) {
 	status := app.Status()
 	want := api.Modes{
 		SystemProxy: api.Mode{Supported: true, Rule: "alpha", Rules: []string{"alpha"}},
-		TUN:         api.Mode{Supported: true, Rule: "socks", Rules: []string{"alpha", "database", "socks"}},
-		TPROXY:      api.Mode{Supported: false, Rules: []string{"alpha", "database", "socks"}},
+		// The proxies on this machine: not the remote rule, the virtual one, nor the database's port forward.
+		TUN:    api.Mode{Supported: true, Rule: "socks", Rules: []string{"alpha", "socks"}},
+		TPROXY: api.Mode{Supported: false, Rules: []string{"alpha", "socks"}},
 	}
 	if !reflect.DeepEqual(status.Modes, want) {
 		test.Fatalf("modes = %+v, want %+v", status.Modes, want)
