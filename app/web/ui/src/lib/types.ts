@@ -268,7 +268,7 @@ export interface PrivilegedStatus {
 	// The saved setting: JumpWay keeps the service installed.
 	keep: boolean;
 	installed: boolean;
-	// The service runs and answers.
+	// The service starts helpers when asked: it answers, or, as it runs only while a helper does, it can be started.
 	listening: boolean;
 }
 

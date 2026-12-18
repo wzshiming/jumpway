@@ -58,7 +58,8 @@ type Status struct {
 	Keep bool `json:"keep"`
 	// Installed tells whether the service is installed.
 	Installed bool `json:"installed"`
-	// Listening tells whether the service runs and answers.
+	// Listening tells whether the service starts helpers when asked: it answers, or, as it runs only while a helper
+	// does, the service manager or JumpWay can start it.
 	Listening bool `json:"listening"`
 }
 
@@ -79,7 +80,7 @@ func (s *PrivilegedService) status() (*Status, error) {
 		Elevated:  st.Elevated,
 		Keep:      conf.KeepPrivilegedService(),
 		Installed: st.Installed,
-		Listening: st.Listening,
+		Listening: st.Ready,
 	}, nil
 }
 

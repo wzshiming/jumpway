@@ -33,13 +33,13 @@ export const settings = {
 	filesHint: '每行一个文件路径或 URL；每个来源的内容为每行一项的不走代理列表。',
 	yamlSource: 'YAML 配置',
 	authorizationIntro:
-		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。',
+		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。该服务只在辅助进程运行时运行，JumpWay 退出后不留下它的进程。',
 	privilegedService: '特权服务',
 	privilegedKeep: '保持安装特权服务',
 	privilegedKeepHint:
 		'开启时，JumpWay 在首次获得授权后安装该服务，之后打开 TUN 和 TPROXY 入口不再弹出授权提示。关闭会卸载该服务，JumpWay 每次运行询问一次。两者都可能需要现在进行一次管理员授权。',
-	privilegedListening: '已安装，运行中',
-	privilegedNotListening: '已安装，未运行',
+	privilegedListening: '已安装，需要时运行',
+	privilegedNotListening: '已安装，未就绪',
 	privilegedNotInstalled: '未安装',
 	privilegedUnsupported: '此系统不支持特权服务。',
 	privilegedElevated: 'JumpWay 本身以管理员权限运行，打开 TUN 和 TPROXY 入口不需要该服务。',

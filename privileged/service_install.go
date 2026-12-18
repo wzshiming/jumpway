@@ -66,12 +66,15 @@ func asAdministrator(ctx context.Context, args []string) error {
 	return p.Wait()
 }
 
-// serviceConfig is the OS service that runs `jumpway privileged-service run -user user` from exe.
+// serviceConfig is the OS service that runs `jumpway privileged-service run -user user` from exe: as kardianos/service
+// runs it everywhere, and installs it on the systems that start it from boot.
 func serviceConfig(exe, user string) *service.Config {
 	option := service.KeyValue{
 		"UserService": false,
 		"RunAtLoad":   true,
 		"KeepAlive":   true,
+		// Windows starts the service when JumpWay asks it to, see startOnDemand.
+		"StartType": "manual",
 	}
 	if dir := logDirectory(); dir != "" {
 		option["LogDirectory"] = dir
@@ -79,15 +82,27 @@ func serviceConfig(exe, user string) *service.Config {
 	return &service.Config{
 		Name:        serviceName,
 		DisplayName: jumpway.AppName + " Helper",
-		Description: "Starts the TUN and TPROXY helpers of " + jumpway.AppName + " with administrator privileges for user " + user,
+		Description: serviceDescription(user),
 		Executable:  exe,
-		Arguments:   []string{Command, "run", "-user", user},
+		Arguments:   serviceArguments(user),
 		Option:      option,
 	}
 }
 
-// installHere copies this executable to where the service runs it from and (re)installs and starts the service for
-// user, in this process, which must have administrator privileges: Install asks for them.
+// serviceDescription describes the service that starts the helpers for user.
+func serviceDescription(user string) string {
+	return "Starts the TUN and TPROXY helpers of " + jumpway.AppName + " with administrator privileges for user " + user
+}
+
+// serviceArguments are the arguments of jumpway that run the service for user.
+func serviceArguments(user string) []string {
+	return []string{Command, "run", "-user", user}
+}
+
+// installHere copies this executable to where the service runs it from and (re)installs the service for user, in this
+// process, which must have administrator privileges: Install asks for them. Where the service manager can, it starts
+// the service on demand, when JumpWay connects to its socket or, on Windows, asks it to start; elsewhere it runs from
+// boot.
 func installHere(user string) error {
 	if user == "" {
 		return errors.New("no user to start helpers for")
@@ -104,12 +119,7 @@ func installHere(user string) error {
 		return err
 	}
 	// An earlier service stops first, so that its copy can be replaced.
-	if svc, err := service.New(nil, serviceConfig(exe, user)); err == nil {
-		if _, err := svc.Status(); err == nil {
-			_ = svc.Stop()
-			_ = svc.Uninstall()
-		}
-	}
+	uninstallService(exe)
 	// This build starts afresh: the failures of the earlier one do not hold it back from listening.
 	if err := keepalive.End(filepath.Dir(exe)); err != nil {
 		log.Warn("Forget the failures of the earlier privileged service", "err", err)
@@ -117,19 +127,8 @@ func installHere(user string) error {
 	if err := copyExecutable(self, exe); err != nil {
 		return err
 	}
-	svc, err := service.New(nil, serviceConfig(exe, user))
-	if err != nil {
+	if err := installService(exe, user); err != nil {
 		return err
-	}
-	if err := svc.Install(); err != nil {
-		return fmt.Errorf("install the service: %w", err)
-	}
-	// Restart the service after it fails or crashes; without it, the helpers fall back to the privileged session.
-	if _, err := keepalive.Apply(serviceName, false); err != nil {
-		log.Warn("Keep the privileged service running after a failure", "err", err)
-	}
-	if err := svc.Start(); err != nil {
-		return fmt.Errorf("start the service: %w", err)
 	}
 	if socket, err := socketPath(); err == nil && !waitAnswers(socket, installWait) {
 		log.Warn("The privileged service does not answer yet", "socket", socket)
@@ -142,8 +141,14 @@ func installHere(user string) error {
 // is the one the service settles in.
 const installWait = 5 * time.Second
 
-// waitAnswers reports whether the service answers on socket within d.
+// waitAnswers reports whether the service answers on socket within d, starting it where JumpWay has to, as on Windows.
+// Where the service starts on demand, it stops again once idle.
 func waitAnswers(socket string, d time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	if err := startOnDemand(ctx, socket); err != nil {
+		log.Warn("Start the privileged service", "err", err)
+	}
 	deadline := time.Now().Add(d)
 	for {
 		if answers(socket) {
@@ -163,9 +168,43 @@ func removeHere() error {
 	if err != nil {
 		return err
 	}
-	svc, err := service.New(nil, serviceConfig(exe, ""))
+	uninstallService(exe)
+	// The directory is the service's own; a helper still running from it on Windows keeps its file until it exits.
+	if err := os.RemoveAll(filepath.Dir(exe)); err != nil {
+		log.Warn("Remove the privileged service's copy of JumpWay", "err", err)
+	}
+	log.Info("Privileged service removed")
+	return nil
+}
+
+// installAlwaysRunning installs the service with kardianos/service, which has it run from boot, and starts it: where the
+// service manager cannot start it on demand.
+func installAlwaysRunning(exe, user string) error {
+	svc, err := service.New(nil, serviceConfig(exe, user))
 	if err != nil {
 		return err
+	}
+	if err := svc.Install(); err != nil {
+		return fmt.Errorf("install the service: %w", err)
+	}
+	// Restart the service after it fails or crashes; without it, the helpers fall back to the privileged session.
+	if _, err := keepalive.Apply(serviceName, false); err != nil {
+		log.Warn("Keep the privileged service running after a failure", "err", err)
+	}
+	if err := svc.Start(); err != nil {
+		return fmt.Errorf("start the service: %w", err)
+	}
+	return nil
+}
+
+// uninstallKardianos stops and uninstalls the service that kardianos/service installed, if any.
+func uninstallKardianos(exe string) {
+	svc, err := service.New(nil, serviceConfig(exe, ""))
+	if err != nil {
+		return
+	}
+	if _, err := svc.Status(); errors.Is(err, service.ErrNotInstalled) {
+		return
 	}
 	_ = svc.Stop()
 	if err := keepalive.Remove(serviceName); err != nil {
@@ -174,10 +213,4 @@ func removeHere() error {
 	if err := svc.Uninstall(); err != nil && !errors.Is(err, service.ErrNotInstalled) {
 		log.Warn("Uninstall the privileged service", "err", err)
 	}
-	// The directory is the service's own; a helper still running from it on Windows keeps its file until it exits.
-	if err := os.RemoveAll(filepath.Dir(exe)); err != nil {
-		log.Warn("Remove the privileged service's copy of JumpWay", "err", err)
-	}
-	log.Info("Privileged service removed")
-	return nil
 }

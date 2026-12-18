@@ -19,18 +19,11 @@ func Launcher(keep func() bool) elevate.Launcher {
 	if err != nil {
 		return defaultSession.Launch
 	}
-	client := broker.Client{Path: socket}
 	l := &launcher{
-		service: func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
-			p, err := client.Launch(ctx, exe, args)
-			if err != nil && IsInstalled() {
-				log.Info("The privileged service did not start the helper; starting it through the privileged session", "err", err)
-			}
-			return p, err
-		},
+		service: serviceLauncher(socket),
 		session: defaultSession.Launch,
 		keep:    keep,
-		install: installService,
+		install: installServiceAside,
 	}
 	return l.Launch
 }
@@ -56,8 +49,24 @@ func (l *launcher) Launch(ctx context.Context, exe string, args []string) (eleva
 	})(ctx, exe, args)
 }
 
-// installService installs the service with this build, through the session that runs already.
-func installService() {
+// serviceLauncher starts helpers through the service listening on socket, which it starts first where JumpWay has to,
+// as on Windows; elsewhere the service manager starts it when JumpWay connects.
+func serviceLauncher(socket string) elevate.Launcher {
+	client := broker.Client{Path: socket}
+	return func(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+		if err := startOnDemand(ctx, socket); err != nil && IsInstalled() {
+			log.Info("Start the privileged service", "err", err)
+		}
+		p, err := client.Launch(ctx, exe, args)
+		if err != nil && IsInstalled() {
+			log.Info("The privileged service did not start the helper; starting it through the privileged session", "err", err)
+		}
+		return p, err
+	}
+}
+
+// installServiceAside installs the service with this build, through the session that runs already.
+func installServiceAside() {
 	log.Info("Installing the privileged service, so that JumpWay asks for administrator authorization no more")
 	if err := Install(context.Background()); err != nil {
 		log.Warn("Install the privileged service; JumpWay asks for administrator authorization once per run", "err", err)

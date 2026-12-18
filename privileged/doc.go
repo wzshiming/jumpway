@@ -7,7 +7,10 @@
 //   - through the privileged service, which Install installs and which then starts them for the user who installed it,
 //     across restarts of JumpWay, for the processes of that user that run the same build of jumpway;
 //     the service runs its own copy of the jumpway executable, in a directory only administrators can write to, and
-//     starts it through package github.com/wzshiming/elevate/broker;
+//     starts it through package github.com/wzshiming/elevate/broker. It runs only while JumpWay needs it: systemd and
+//     launchd listen on its socket and start it when JumpWay connects, and on Windows JumpWay starts it, as the user it
+//     was installed for may; it stops itself once no helper ran for a while, so that no process of it is left once
+//     JumpWay quits. Linux without systemd runs it from boot;
 //   - otherwise through the privileged session, the jumpway executable run as `privileged-session` behind the prompt the
 //     first time JumpWay needs the privileges, which starts them over its connection to JumpWay until JumpWay quits:
 //     turning the TUN and TPROXY entries on and off, or switching between them, asks once per run of JumpWay.

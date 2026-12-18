@@ -4,34 +4,51 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 )
 
 // testHelperCommand is the command of the helpers the tests have the session start: the test binary itself, which exits
-// with the code of its next argument after writing the one after to its standard error, or after a while with "wait".
+// with the code of its next argument after writing the one after to its standard error, or, with "wait", after the
+// duration that follows, 5s without one.
 const testHelperCommand = "privileged-test-helper"
 
 func TestMain(m *testing.M) {
-	if len(os.Args) >= 3 && os.Args[1] == testHelperCommand {
-		if os.Args[2] == "wait" {
-			time.Sleep(5 * time.Second)
-			os.Exit(0)
-		}
-		if len(os.Args) >= 4 {
-			_, _ = fmt.Fprintln(os.Stderr, os.Args[3])
-		}
-		code, _ := strconv.Atoi(os.Args[2])
-		os.Exit(code)
-	}
-	if len(os.Args) >= 2 && os.Args[1] == SessionCommand {
+	switch {
+	case len(os.Args) >= 3 && (os.Args[1] == testHelperCommand || slices.Contains(helperCommands, os.Args[1])):
+		// A helper, as the session starts it, or the service in the e2e tests, in place of the TUN and TPROXY helpers.
+		os.Exit(runTestHelper(os.Args[2:]))
+	case len(os.Args) >= 2 && os.Args[1] == SessionCommand:
 		// The session, as JumpWay starts it, but without administrator privileges and for the helpers above.
 		isElevated = func() bool { return true }
 		sessionCommands = []string{testHelperCommand}
 		os.Exit(RunSession(os.Args[2:]))
+	case len(os.Args) >= 2 && os.Args[1] == Command:
+		// The privileged service, which the e2e tests install with the test binary as its copy of jumpway.
+		os.Exit(Main(os.Args[2:]))
 	}
 	os.Exit(m.Run())
+}
+
+// runTestHelper runs the test helper with args, its arguments past its command, and returns its exit code.
+func runTestHelper(args []string) int {
+	if args[0] == "wait" {
+		d := 5 * time.Second
+		if len(args) >= 2 {
+			if v, err := time.ParseDuration(args[1]); err == nil {
+				d = v
+			}
+		}
+		time.Sleep(d)
+		return 0
+	}
+	if len(args) >= 2 {
+		_, _ = fmt.Fprintln(os.Stderr, args[1])
+	}
+	code, _ := strconv.Atoi(args[0])
+	return code
 }
 
 // testExecutable is the path of the test binary, as the session runs it.

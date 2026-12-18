@@ -61,7 +61,7 @@ const toggleKeep = () => click(keepSwitch());
 test('Authorization: the privileged service shows whether it runs, and saving it off uninstalls it after asking', async () => {
 	await render('#/settings/authorization');
 	expect(target.querySelector('h1')?.textContent).toBe('Authorization');
-	expect(serviceState()).toBe('Installed and running');
+	expect(serviceState()).toBe('Installed, runs when needed');
 	expect(keepSwitch().checked).toBe(true);
 
 	toggleKeep();
@@ -94,7 +94,7 @@ test('Authorization: the privileged service shows whether it runs, and saving it
 	await settle();
 	expect(confirmDialog()).toBeNull();
 	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/privileged', body: { keep: true } });
-	expect(serviceState()).toBe('Installed and running');
+	expect(serviceState()).toBe('Installed, runs when needed');
 });
 
 test('Authorization: a setting saved whose service change failed is reported as a warning', async () => {
@@ -106,7 +106,7 @@ test('Authorization: a setting saved whose service change failed is reported as 
 	click(confirmDialog()!.querySelectorAll('button')[1]);
 	await settle();
 	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
-	expect(serviceState()).toBe('Installed and running');
+	expect(serviceState()).toBe('Installed, runs when needed');
 	expect(keepSwitch().checked).toBe(false);
 });
 
@@ -129,10 +129,10 @@ test('Authorization: a status read that a later save overtakes does not replace 
 	toggleKeep();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
-	expect(serviceState()).toBe('Installed and running');
+	expect(serviceState()).toBe('Installed, runs when needed');
 	answerRead();
 	await settle();
-	expect(serviceState()).toBe('Installed and running');
+	expect(serviceState()).toBe('Installed, runs when needed');
 });
 
 test('Authorization: a system without the privileged service says so, with nothing to save', async () => {
