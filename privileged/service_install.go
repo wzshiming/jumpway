@@ -125,7 +125,9 @@ func installHere(user string) error {
 		return fmt.Errorf("install the service: %w", err)
 	}
 	// Restart the service after it fails or crashes; without it, the helpers fall back to the privileged session.
-	if _, err := keepalive.Apply(serviceName, false); err != nil {
+	// Without the systemd watchdog: the service has nothing for package watchdog to check and does not run it, so
+	// systemd would end it, and the helpers it started with it, every WatchdogSec.
+	if _, err := keepalive.ApplyWithoutWatchdog(serviceName, false); err != nil {
 		log.Warn("Keep the privileged service running after a failure", "err", err)
 	}
 	if err := svc.Start(); err != nil {

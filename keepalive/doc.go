@@ -5,7 +5,8 @@
 // this system:
 //   - launchd (macOS): the plist's KeepAlive becomes {SuccessfulExit: false}, with a ThrottleInterval of a second.
 //   - systemd (Linux): a drop-in sets Restart=on-failure a second after a failure, and never gives up, in place of the
-//     Restart=always and RestartSec=120 of the unit kardianos writes.
+//     Restart=always and RestartSec=120 of the unit kardianos writes; with Apply, also WatchdogSec, for a program that
+//     runs package watchdog, which ApplyWithoutWatchdog leaves out.
 //   - Windows: recovery actions restart the service a second after a crash, and after it stops with an error.
 //
 // The service manager restarts at once, as it cannot back off on every system; Begin and End have the program

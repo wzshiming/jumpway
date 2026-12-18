@@ -78,3 +78,25 @@ func TestApplyLeavesOtherInitSystems(t *testing.T) {
 		t.Fatalf("wrote %v", entries)
 	}
 }
+
+// A service installed by an earlier JumpWay with the drop-in of Apply gets that of ApplyWithoutWatchdog, which leaves
+// out the watchdog, and keeps it.
+func TestApplyWithoutWatchdogReplacesTheWatchdog(t *testing.T) {
+	dir, reloads := useSystemd(t, true)
+	if err := os.WriteFile(filepath.Join(dir, "JumpWayHelper.service"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := Apply("JumpWayHelper", false); err != nil || !changed {
+		t.Fatalf("Apply = %v, %v", changed, err)
+	}
+	if changed, err := ApplyWithoutWatchdog("JumpWayHelper", false); err != nil || !changed || *reloads != 2 {
+		t.Fatalf("ApplyWithoutWatchdog = %v, %v, reloads = %d", changed, err, *reloads)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "JumpWayHelper.service.d", systemdDropInName))
+	if err != nil || string(data) != systemdRestartDropIn {
+		t.Fatalf("drop-in = %q, %v", data, err)
+	}
+	if changed, err := ApplyWithoutWatchdog("JumpWayHelper", false); err != nil || changed || *reloads != 2 {
+		t.Fatalf("ApplyWithoutWatchdog again = %v, %v, reloads = %d", changed, err, *reloads)
+	}
+}
