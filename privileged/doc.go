@@ -14,4 +14,7 @@
 //
 // JumpWay installs the service by itself, through the session, the first time the session starts a helper, and installs
 // it again when it runs another build, as after an update; `jumpway privileged-service remove` removes it.
+//
+// From an AppImage, the prompt runs the AppImage as the session, which mounts it again as root: root cannot read the
+// mount JumpWay runs from. The service's copy is the jumpway executable inside, which runs alone.
 package privileged

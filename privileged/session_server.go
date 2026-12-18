@@ -15,6 +15,7 @@ import (
 
 	"github.com/wzshiming/elevate/connect"
 
+	"github.com/wzshiming/jumpway/appimage"
 	"github.com/wzshiming/jumpway/log"
 )
 
@@ -43,7 +44,7 @@ func RunSession(args []string) int {
 		return sessionFailed(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if err := serveSession(conn, exe, sessionCommands); err != nil {
+	if err := serveSession(conn, exe, appimage.File(), sessionCommands); err != nil {
 		return sessionFailed(err)
 	}
 	return 0
@@ -56,11 +57,20 @@ func sessionFailed(err error) int {
 }
 
 // serveSession starts exe for each request of conn, with arguments that begin with one of commands, and reports when
-// it started and how it exited, until conn ends; it returns nil then. The helpers outlive it.
-func serveSession(conn io.ReadWriter, exe string, commands []string) error {
-	self, err := os.Stat(exe)
-	if err != nil {
-		return err
+// it started and how it exited, until conn ends; it returns nil then. The helpers outlive it. A request names exe, or
+// image, the AppImage exe runs from, unless image is empty.
+func serveSession(conn io.ReadWriter, exe, image string, commands []string) error {
+	names := []string{exe}
+	if image != "" {
+		names = append(names, image)
+	}
+	selves := make([]os.FileInfo, 0, len(names))
+	for _, name := range names {
+		info, err := os.Stat(name)
+		if err != nil {
+			return err
+		}
+		selves = append(selves, info)
 	}
 	replies := newReplyWriter(conn)
 	dec := json.NewDecoder(conn)
@@ -76,8 +86,9 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 			replies.send(sessionReply{ID: req.ID, Error: "the helper's arguments do not begin with a command the session allows"})
 			continue
 		}
-		// The session runs nothing but its own executable, the one JumpWay asked for.
-		if info, err := os.Stat(req.Exe); err != nil || !os.SameFile(self, info) {
+		// The session runs nothing but its own executable, the one JumpWay asked for: by its AppImage, when JumpWay runs
+		// from one, as the session cannot read JumpWay's mount of it.
+		if info, err := os.Stat(req.Exe); err != nil || !slices.ContainsFunc(selves, func(self os.FileInfo) bool { return os.SameFile(self, info) }) {
 			replies.send(sessionReply{ID: req.ID, Error: fmt.Sprintf("%q is not the executable the session runs", req.Exe)})
 			continue
 		}

@@ -47,10 +47,16 @@ func testExecutable(t *testing.T) string {
 // serveTestSession returns the connection to a session that serves on the other end of a pipe, for the test binary.
 func serveTestSession(t *testing.T) net.Conn {
 	t.Helper()
+	return serveTestSessionFrom(t, "")
+}
+
+// serveTestSessionFrom is serveTestSession for a session that runs from the AppImage image, unless it is empty.
+func serveTestSessionFrom(t *testing.T, image string) net.Conn {
+	t.Helper()
 	client, server := net.Pipe()
 	exe := testExecutable(t)
 	done := make(chan error, 1)
-	go func() { done <- serveSession(server, exe, []string{testHelperCommand}) }()
+	go func() { done <- serveSession(server, exe, image, []string{testHelperCommand}) }()
 	t.Cleanup(func() {
 		_ = client.Close()
 		_ = server.Close()

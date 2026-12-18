@@ -246,6 +246,26 @@ func TestNewDaemonOnDemand(t *testing.T) {
 	}
 }
 
+func TestServiceRunsTheAppImage(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := serviceConfig("").Executable; got != "" {
+		t.Fatalf("Executable = %q outside an AppImage, want this executable", got)
+	}
+	// The directory of the test binary stands for the AppImage's mount.
+	image := filepath.Join(t.TempDir(), "JumpWay.AppImage")
+	if err := os.WriteFile(image, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APPIMAGE", image)
+	t.Setenv("APPDIR", filepath.Dir(exe))
+	if got := serviceConfig("").Executable; got != image {
+		t.Fatalf("Executable = %q, want the AppImage %q", got, image)
+	}
+}
+
 func TestNoServiceSystem(t *testing.T) {
 	useSystems(t)
 	stopService()

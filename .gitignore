@@ -15,7 +15,7 @@
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
-# Release builds (tools/build_*) and the code generator (app/web/Makefile)
+# Release builds (tools/build_*), the AppImage tools of tools/build_linux.sh and the code generator (app/web/Makefile)
 release
 tmp
 
