@@ -9,9 +9,9 @@
 	import IconSplit from '~icons/lucide/split';
 	import IconUsers from '~icons/lucide/users';
 	import { tooltip } from '../../actions/tooltip.svelte';
-	import { schemeOf } from '../../format';
+	import { GEO_TYPING_DELAY_MS } from '../../geo.svelte';
 	import { t, tOr } from '../../i18n.svelte';
-	import { BRANCH_ROLES, EXIT_ROLES, hopHost, hopTitle, LISTEN_ROLES } from '../../rule';
+	import { BRANCH_ROLES, EXIT_ROLES, hopTitle, LISTEN_ROLES } from '../../rule';
 	import type { DraftErrors, HopDraft } from '../../ruleEditor';
 	import {
 		actionTarget,
@@ -180,12 +180,10 @@
 {#snippet gap(leg: Leg, position: number, before: (() => void) | null)}
 	{@const id = gapId(leg, position)}
 	{@const label = gapLabel(leg, position)}
-	<!-- A fork there: none where the way forks already, or where it would be one more route of the fork before, which the rows of that fork take. -->
-	{@const forkable =
-		forks &&
-		!leg.inward &&
-		!(position === 0 && before) &&
-		!(position === leg.hops.length && leg.routes.length)}
+	<!-- A fork there. Where the way forks already it is one more route of that fork, tried first; where the way of the rest of a fork begins, one more route of the fork before. -->
+	{@const forkable = forks && !leg.inward}
+	{@const joins = position === 0 && before ? before : null}
+	{@const forked = position === leg.hops.length && leg.routes.length > 0}
 	{#if !readonly && !closed(leg)}
 		<span class="way-step way-plus" data-gap={position}>
 			<button
@@ -200,14 +198,14 @@
 				<IconPlus class="size-3" aria-hidden="true" />
 			</button>
 			{#if forkable}
-				{@const forkLabel = forkLabelOf(leg, position)}
+				{@const forkLabel = joins ? t('routing.addBeforeRest') : forkLabelOf(leg, position)}
 				<button
 					type="button"
 					id="{id}-fork"
 					class="way-gap"
 					aria-label={forkLabel}
 					data-gap-fork
-					onclick={() => onfork(leg, position)}
+					onclick={() => (joins ? joins() : forked ? onaddroute(leg, 0) : onfork(leg, position))}
 					use:tooltip={forkLabel}
 				>
 					<IconSplit class="size-3" aria-hidden="true" />
@@ -221,36 +219,42 @@
 {#snippet chip(leg: Leg, hop: HopDraft, index: number)}
 	{@const urls = hop.urls.map((url) => url.value.trim()).filter(Boolean)}
 	{@const title = hopTitle(index, leg.hops.length, rolesOf(leg))}
-	{@const schemes = [...new Set(urls.map(schemeOf).filter(Boolean))].join('/')}
 	{@const invalid = hopInvalid(hop, errors)}
 	{#if readonly}
 		<span class="way-node way-still" data-hop={index + 1}>
 			<HopRef {title} {urls} />
 		</span>
 	{:else}
-		<button
-			type="button"
-			id="map-hop-{hop.id}"
-			class="way-node"
+		<!-- The button that picks the hop lies under what is drawn of it; the tags of its address and protocol stay pressable on top. -->
+		<span
+			class="way-node relative"
 			aria-current={isHop(hop) ? 'true' : undefined}
 			data-hop={index + 1}
 			data-invalid={invalid ? '' : undefined}
-			onclick={() => onpick({ kind: 'hop', id: hop.id })}
-			use:tooltip={title}
 		>
-			<span class="sr-only">{title}</span>
-			{#if urls.length}
-				<span class="min-w-0 truncate font-mono text-[12px] text-fg">{hopHost(urls[0])}</span>
-				<span class="tag shrink-0 text-fg-muted">
-					{schemes || '?'}{#if urls.length > 1}{' '}+{urls.length - 1}{/if}
+			<button
+				type="button"
+				id="map-hop-{hop.id}"
+				class="absolute inset-0 cursor-pointer rounded-md"
+				aria-current={isHop(hop) ? 'true' : undefined}
+				data-hop-pick
+				onclick={() => onpick({ kind: 'hop', id: hop.id })}
+				use:tooltip={title}
+			>
+				<span class="sr-only">
+					{title}{#if invalid}{' '}{t('routing.needsFixing')}{/if}
 				</span>
-			{:else}
-				<span class="text-fg-subtle italic">{t('routing.blankHop')}</span>
-			{/if}
-			{#if invalid}
-				<span class="sr-only">{t('routing.needsFixing')}</span>
-			{/if}
-		</button>
+			</button>
+			<span
+				class="pointer-events-none relative flex max-w-full min-w-0 [&_button]:pointer-events-auto"
+			>
+				{#if urls.length}
+					<HopRef {title} {urls} delay={GEO_TYPING_DELAY_MS} />
+				{:else}
+					<span class="text-fg-subtle italic">{t('routing.blankHop')}</span>
+				{/if}
+			</span>
+		</span>
 	{/if}
 {/snippet}
 
@@ -296,11 +300,12 @@
 
 <!-- An address beside what it is of. Where the map is only read it is what the rule runs with, and says where it is. -->
 {#snippet place(address: string)}
-	{#if readonly}
-		<Address {address} class="text-[12px] [overflow-wrap:anywhere]" data-way-address />
-	{:else}
-		<span class="font-mono text-[12px]" data-way-address>{address}</span>
-	{/if}
+	<Address
+		{address}
+		class="text-[12px] [overflow-wrap:anywhere]"
+		delay={readonly ? 0 : GEO_TYPING_DELAY_MS}
+		data-way-address
+	/>
 {/snippet}
 
 <!-- This machine: where the forward way begins, and where the listen way ends. -->

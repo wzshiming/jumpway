@@ -231,7 +231,7 @@ test('fields with a default offer a reset: the listen address, the shared and pe
 	).toBeNull();
 });
 
-test('the map says the target as it is typed, and looks no address up', async () => {
+test('the map says the target as it is typed, and looks it up once the typing rests', async () => {
 	geo.reset();
 	await render('#/new');
 	const lookups = () =>
@@ -245,7 +245,8 @@ test('the map says the target as it is typed, and looks no address up', async ()
 		await vi.advanceTimersByTimeAsync(100);
 	}
 	expect(chain().at(-1)).toBe('direct Target example.org:443');
+	expect(lookups().filter((address) => /^e/.test(address))).toEqual([]);
 	await vi.advanceTimersByTimeAsync(GEO_TYPING_DELAY_MS);
-	expect(lookups()).not.toContain('example.org');
+	expect(lookups().filter((address) => /^e/.test(address))).toEqual(['example.org']);
 	geo.reset();
 });

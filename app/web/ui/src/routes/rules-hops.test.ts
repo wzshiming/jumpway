@@ -54,7 +54,7 @@ const line = () => read(lane('exit'));
 const title = () => read(panel().querySelector('h4')!);
 const picked = () => read(map().querySelector('[aria-current="true"]')!);
 async function pick(position: number) {
-	click(hops()[position]);
+	click(hops()[position].querySelector('[data-hop-pick]'));
 	await settle();
 }
 // The URL of the exit node, hop 1: the last on the map.

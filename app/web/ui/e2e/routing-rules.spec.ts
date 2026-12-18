@@ -585,8 +585,11 @@ test('what no route matches reads down as one line: where it goes on through hop
 	// them: the place before that row adds it, and the line itself offers the fork after its hop.
 	const through = lineOf(rest(page));
 	expect(await places(through)).toEqual(['Add at the start of everything else', 'Add after hop 1']);
-	await expect(through.locator('[data-gap-fork]')).toHaveCount(0);
-	await adders(page).last().click();
+	expect(await named(through.locator('[data-gap-fork]'))).toEqual([
+		'Add a route before everything else',
+		'Fork after hop 1'
+	]);
+	await through.locator('[data-gap-fork]').first().click();
 	await expect(title(page)).toHaveText('Route 2');
 	await expect(rest(page)).toHaveAttribute('data-route-rest', '3');
 	expect((await mapLines(page)).slice(2)).toEqual([
@@ -750,11 +753,13 @@ test('without lists a new route starts from domains, and the lists are a link aw
 	await expect(rows(page)).toHaveCount(2);
 	await expect(title(page)).toHaveText('Route 2');
 	// Where the way forks already, the line offers no second fork; a route is added before any row.
-	await expect(plus(trunk(page), 'Fork after hop 1')).toHaveCount(0);
 	await expect(plus(trunk(page), 'Fork after this machine')).toHaveCount(1);
-	await adders(page).first().click();
+	await plus(trunk(page), 'Fork after hop 1').click();
 	await expect(rows(page)).toHaveCount(3);
 	await expect(title(page)).toHaveText('Route 1');
+	await adders(page).nth(1).click();
+	await expect(rows(page)).toHaveCount(4);
+	await expect(title(page)).toHaveText('Route 2');
 });
 
 test('the way of a forward does not fork, and a rule that becomes one saves no routes', async ({
@@ -914,7 +919,9 @@ test('the map follows the language, the countries by their names in it', async (
 	]);
 	await expect(zhThen).toContainText('匹配的连接继续经过这条规则自己的节点，之后还能再分流。');
 	// Beside a plus on a line the way forks there; among the rows of a fork routes are added.
-	expect(await named(trunk(page).locator('[data-gap-fork]'))).toEqual(['在本机之后分流']);
+	await expect
+		.poll(() => named(trunk(page).locator('[data-gap-fork]')))
+		.toEqual(['在本机之后分流', '在跳板节点 1 之后分流']);
 	await head(page, '3.1').click();
 	await expect(title(page)).toHaveText('分流规则 3.1');
 	await restHead(page).click();

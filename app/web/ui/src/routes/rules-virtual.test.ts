@@ -67,7 +67,11 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	expect(target.querySelector('main')?.textContent).not.toContain('Listen through');
 	expect(field('listen-username').value).toBe('demo');
 	type('listen-virtual', 'exit');
-	expect(chain()).toEqual(['Clients virtual://exit', 'This machine', 'direct Target']);
+	expect(chain()).toEqual([
+		'Clients virtual://exit Virtual channel',
+		'This machine',
+		'direct Target'
+	]);
 
 	choose(target.querySelector<HTMLInputElement>('input[name="mode"][value="forward"]')!);
 	expect(kind('target', 'address').checked).toBe(true);
@@ -79,7 +83,11 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	expect(target.querySelector('main [data-chain-summary]')).toBeNull();
 	expect(target.querySelector('#listen-username')).toBeNull();
 	type('target-virtual', 'exit');
-	expect(chain()).toEqual(['Clients virtual://exit', 'This machine', 'Target virtual://exit']);
+	expect(chain()).toEqual([
+		'Clients virtual://exit Virtual channel',
+		'This machine',
+		'Target virtual://exit Virtual channel'
+	]);
 	await save();
 	expect(writes()).toEqual([]);
 	expect(target.querySelector('#target-virtual-error')?.textContent).toBe(
@@ -147,7 +155,7 @@ test('switching kinds keeps every typed draft and hides inactive hops from the d
 	choose(kind('listen', 'virtual'));
 	type('listen-virtual', 'entry');
 	expect(chain().join(' ')).not.toContain('edge.example');
-	expect(chain()).toContain('Clients virtual://entry');
+	expect(chain()).toContain('Clients virtual://entry Virtual channel');
 	choose(kind('listen', 'address'));
 	expect(inputs()).toMatchObject({ 'listen-host': '0.0.0.0', 'listen-port': '18099' });
 	expect(chain().join(' ')).toContain('edge.example ssh');

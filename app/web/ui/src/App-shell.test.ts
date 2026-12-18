@@ -185,7 +185,7 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	expect(cards[1].textContent).toContain('10.0.0.5:5432');
 	expect(cards[2].textContent).toContain('Retrying (3)');
 	expect(cards[2].textContent).toContain('connection refused');
-	expect(cards[2].textContent).toContain('edge.example ssh');
+	expect(cards[2].textContent!.replace(/\s+/g, ' ')).toContain('edge.example ssh');
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();
 	expect(statsSummary.active).toBe(true);

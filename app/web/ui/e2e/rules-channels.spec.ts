@@ -33,7 +33,7 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	await page.getByLabel('Username', { exact: true }).fill('demo');
 	await page.getByLabel('Password', { exact: true }).fill('placeholder');
 	expect(await chainStages(page)).toEqual([
-		'Clients virtual://exit',
+		'Clients virtual://exit Virtual channel',
 		'This machine',
 		'direct Target'
 	]);
@@ -64,7 +64,7 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	expect(await chainStages(page)).toEqual([
 		'Clients 127.0.0.1:18101',
 		'This machine',
-		'Target virtual://exit'
+		'Target virtual://exit Virtual channel'
 	]);
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(page).toHaveURL(/#\/rules\/lan-entry$/);

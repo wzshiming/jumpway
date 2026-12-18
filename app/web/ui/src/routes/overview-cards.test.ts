@@ -240,7 +240,7 @@ test('a card draws its route as the map it is edited on: a multi-hop listen chai
 		);
 	const hops = (name: string, side: 'listen' | 'exit') =>
 		Array.from(card(name).querySelectorAll(`[data-way-line="${side}"] [data-hop]`)).map((hop) =>
-			hop.textContent?.trim()
+			hop.textContent!.replace(/\s+/g, ' ').trim()
 		);
 	// The map reads down as a connection travels: the clients, this machine, the way out. Nothing
 	// of it is to pick or add.
@@ -269,7 +269,7 @@ test('a card draws its route as the map it is edited on: a multi-hop listen chai
 
 	// A hop chip names its role and masked URLs, and opens a card with each proxy server.
 	const chip = card('deep-listen').querySelector<HTMLElement>(
-		'[data-way-line="listen"] [data-hop] button'
+		'[data-way-line="listen"] [data-hop] [data-hop-tag]'
 	)!;
 	expect(chip.getAttribute('aria-label')).toBe(
 		'Hop 1 \u00b7 binds the port\nssh://xxxxx@public.example:22'
