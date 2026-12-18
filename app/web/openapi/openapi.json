@@ -755,6 +755,38 @@
     }
    }
   },
+  "/configs/system-hosts": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not",
+    "description": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not\n\n\n#route:\"GET /system-hosts\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemHosts"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/tproxy": {
    "get": {
     "tags": [
@@ -1744,6 +1776,13 @@
       ],
       "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
      },
+     "hosts": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/HostAddresses"
+      },
+      "description": "Hosts maps domains to their addresses, as a hosts file does: the A and AAAA queries of such a domain are answered\nat once with its addresses of their family, or with no record when it has none, and before fake IP, and the PTR\nquery of such an address with the first domain, in order, it is an address of; see package hosts. A domain may\nbe a pattern, in the syntax of the domains of the rules, as *.example.com for those under example.com, with \"*\"\nfor any characters, dots included: it maps the domains no domain of Hosts is, the pattern with the most\ncharacters other than \"*\" first. A change takes effect at once, without restarting the entry.\n"
+     },
      "idle": {
       "type": "integer",
       "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
@@ -1763,6 +1802,10 @@
        "type": "string"
       },
       "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
+     },
+     "system_hosts": {
+      "type": "boolean",
+      "description": "SystemHosts answers the queries by the hosts file of the system as well, after Hosts: /etc/hosts, or\ndrivers\\etc\\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
      }
     },
     "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
@@ -1782,6 +1825,13 @@
       ],
       "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
      },
+     "hosts": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/HostAddresses"
+      },
+      "description": "Hosts maps domains to their addresses, as a hosts file does: the A and AAAA queries of such a domain are answered\nat once with its addresses of their family, or with no record when it has none, and before fake IP, and the PTR\nquery of such an address with the first domain, in order, it is an address of; see package hosts. A domain may\nbe a pattern, in the syntax of the domains of the rules, as *.example.com for those under example.com, with \"*\"\nfor any characters, dots included: it maps the domains no domain of Hosts is, the pattern with the most\ncharacters other than \"*\" first. A change takes effect at once, without restarting the entry.\n"
+     },
      "idle": {
       "type": "integer",
       "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
@@ -1801,6 +1851,10 @@
        "type": "string"
       },
       "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
+     },
+     "system_hosts": {
+      "type": "boolean",
+      "description": "SystemHosts answers the queries by the hosts file of the system as well, after Hosts: /etc/hosts, or\ndrivers\\etc\\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
      }
     },
     "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
@@ -1958,6 +2012,32 @@
      }
     },
     "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.\n"
+   },
+   "HostAddresses": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "HostAddresses are the addresses a domain of DNS.Hosts maps to, each an IPv4 or IPv6 address: a list of them, or one\nwritten alone, as example.com: 192.0.2.1.\n"
+   },
+   "HostsEntry": {
+    "required": [
+     "domain",
+     "addresses"
+    ],
+    "type": "object",
+    "properties": {
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "domain": {
+      "type": "string"
+     }
+    },
+    "description": "HostsEntry is a domain of a hosts file and its addresses.\n"
    },
    "IP": {
     "type": "object",
@@ -3222,6 +3302,37 @@
     },
     "description": "Summary is the totals of every enabled rule, in configuration order: a Snapshot without the hops, targets and live\nconnections of the rules.\n"
    },
+   "SystemHosts": {
+    "required": [
+     "path",
+     "entries",
+     "total"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HostsEntry"
+      },
+      "description": "Entries are its domains with their addresses, in the order of the file, the first MaxSystemHostsEntries of them.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the file cannot be read, which then maps no domain.\n"
+     },
+     "path": {
+      "type": "string",
+      "description": "Path is the path of the file.\n"
+     },
+     "total": {
+      "type": "integer",
+      "description": "Total is the number of its domains, of which Entries may hold fewer.\n",
+      "format": "int64"
+     }
+    },
+    "description": "SystemHosts is the hosts file of the system, by which dns.system_hosts has the TUN and TPROXY entries answer the\nDNS queries they capture, as JumpWay reads it.\n"
+   },
    "TPROXY": {
     "type": "object",
     "properties": {
@@ -4005,6 +4116,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Summary"
+      }
+     }
+    }
+   },
+   "systemHosts_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/SystemHosts"
       }
      }
     }

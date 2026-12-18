@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { configsApi } from '../../lib/api';
+	import { onDestroy, untrack } from 'svelte';
+	import { configsApi, errorMessage } from '../../lib/api';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import {
 		dnsChanged,
 		dnsDraftFrom,
 		dnsSnapshot,
+		hostsEntriesText,
 		readDNS,
 		ruleOfVia,
 		VIA_CAPTURE,
@@ -15,6 +17,7 @@
 	} from '../../lib/dnsSettings';
 	import { t } from '../../lib/i18n.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
+	import { createLoader } from '../../lib/loader.svelte';
 	import type { DNS } from '../../lib/types';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
@@ -52,9 +55,20 @@
 			: proxyRules;
 	});
 
+	// The hosts file of the system, shown while the switch is on: read again each time it shows, as the switch turns on
+	// or the section is shown with it on, and on demand.
+	const systemHosts = createLoader((signal) => configsApi.getSystemHosts(signal));
+	const showSystemHosts = $derived(form.draft.systemHosts === 'on');
+	$effect(() => {
+		if (shown && showSystemHosts) untrack(() => systemHosts.load());
+	});
+	onDestroy(() => systemHosts.abort());
+
 	// Reset puts a field's default back and clears the errors of the form.
-	const reset = (key: 'servers' | 'via' | 'idle' | 'fakeIP' | 'fakeRanges' | 'fakeFilter') =>
-		form.reset(key, dnsDraftFrom(null, defaults)[key]);
+	const reset = (
+		key:
+			'servers' | 'via' | 'idle' | 'fakeIP' | 'fakeRanges' | 'fakeFilter' | 'hosts' | 'systemHosts'
+	) => form.reset(key, dnsDraftFrom(null, defaults)[key]);
 </script>
 
 <SettingsForm
@@ -201,4 +215,89 @@
 			</Field>
 		</div>
 	{/if}
+	<div class="mt-4 grid items-start gap-4 sm:grid-cols-2">
+		<Field
+			id="dns-hosts"
+			changed={mods.hosts}
+			onreset={() => reset('hosts')}
+			label={t('dnsHosts')}
+			help={t('dnsHostsHelp')}
+			error={form.errors.dnsHosts ? t(form.errors.dnsHosts) : null}
+		>
+			{#snippet children({ describedBy, invalid })}
+				<textarea
+					id="dns-hosts"
+					class="textarea font-mono text-[13px]"
+					rows="4"
+					placeholder={t('dnsHostsPlaceholder')}
+					bind:value={form.draft.hosts}
+					oninput={() => (form.errors.dnsHosts = undefined)}
+					aria-invalid={invalid || undefined}
+					aria-describedby={describedBy}
+					autocapitalize="off"
+					spellcheck="false"></textarea>
+			{/snippet}
+		</Field>
+		<div>
+			<Field
+				id="dns-system-hosts"
+				changed={mods.systemHosts}
+				onreset={() => reset('systemHosts')}
+				label={t('dnsSystemHosts')}
+				help={t('dnsSystemHostsHelp')}
+			>
+				{#snippet children({ describedBy })}
+					<select
+						id="dns-system-hosts"
+						class="input"
+						bind:value={form.draft.systemHosts}
+						aria-describedby={describedBy}
+					>
+						<option value="">{t('dnsSystemHosts.off')}</option>
+						<option value="on">{t('dnsSystemHosts.on')}</option>
+					</select>
+				{/snippet}
+			</Field>
+			{#if showSystemHosts}
+				{@const file = systemHosts.value}
+				<section class="mt-2" aria-labelledby="dns-system-hosts-file" data-system-hosts>
+					<div class="flex flex-wrap items-center justify-between gap-x-3 text-xs text-fg-muted">
+						<h3 id="dns-system-hosts-file" class="font-medium">
+							{#if file?.error}
+								{file.path}
+							{:else if file}
+								{t('dnsSystemHostsFile', { path: file.path, count: file.total })}
+							{:else}
+								{t('dnsSystemHostsFileUnread')}
+							{/if}
+						</h3>
+						<button
+							type="button"
+							class="rounded text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 disabled:hover:no-underline"
+							onclick={() => systemHosts.load()}
+							disabled={systemHosts.loading}
+						>
+							{systemHosts.loading ? t('loading') : t('dnsSystemHostsReread')}
+						</button>
+					</div>
+					{#if systemHosts.error}
+						<p class="mt-1 text-xs text-danger" role="alert">{errorMessage(systemHosts.error)}</p>
+					{:else if file?.error}
+						<p class="mt-1 text-xs text-danger" role="alert">
+							{t('dnsSystemHostsUnreadable', { error: file.error })}
+						</p>
+					{:else if file}
+						<pre class="explain-text mt-1 max-h-48" data-system-hosts-entries>{hostsEntriesText(
+								file.entries
+							) || t('explainNone')}</pre>
+						{#if file.total > (file.entries?.length ?? 0)}
+							<p class="mt-1 text-xs text-fg-muted">
+								{t('dnsSystemHostsFirst', { count: file.entries?.length ?? 0 })}
+							</p>
+						{/if}
+					{/if}
+				</section>
+			{/if}
+		</div>
+	</div>
 </SettingsForm>

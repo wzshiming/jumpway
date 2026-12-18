@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/hosts"
 )
 
 func TestWebUI(t *testing.T) {
@@ -86,12 +88,19 @@ func TestNoProxy(t *testing.T) {
 
 func TestTopLevelSections(t *testing.T) {
 	for _, testCase := range []struct {
-		key, seed, get, put, invalid, invalidError string
-		saved                                      func(config.Config) any
+		name, key, seed, get, put, invalid, invalidError string
+		saved                                            func(config.Config) any
 	}{
 		{
 			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}`,
 			invalid: `{"rule":"a","direct":true}`, invalidError: "dns.rule and dns.direct cannot both be set",
+			saved: func(conf config.Config) any { return conf.DNS },
+		},
+		{
+			// One address alone in the file reads as a list of it.
+			name: "dns hosts", key: "dns", seed: "hosts: {nas.lan: 192.168.1.2}", get: `{"hosts":{"nas.lan":["192.168.1.2"]}}`,
+			put:     `{"hosts":{"*.dev.example":["127.0.0.1"],"nas.lan":["192.168.1.2","fd00::2"]},"system_hosts":true}`,
+			invalid: `{"hosts":{"nas.lan":["192.168.1"]}}`, invalidError: `dns.hosts["nas.lan"][0] "192.168.1" must be an IP address`,
 			saved: func(conf config.Config) any { return conf.DNS },
 		},
 		{
@@ -110,7 +119,7 @@ func TestTopLevelSections(t *testing.T) {
 			saved: func(conf config.Config) any { return conf.Capture },
 		},
 	} {
-		t.Run(testCase.key, func(t *testing.T) {
+		t.Run(cmp.Or(testCase.name, testCase.key), func(t *testing.T) {
 			handler, fake, store, _ := setupConfigAPI(t)
 			if err := store.SaveRaw([]byte(testConfigYAML + testCase.key + ":\n  " + testCase.seed + "\n")); err != nil {
 				t.Fatal(err)
@@ -360,4 +369,22 @@ func TestCompatibility(t *testing.T) {
 		t.Fatalf("saved compatibility = %v, want none named", conf.Compatibility)
 	}
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/compatibility", `null`, http.StatusBadRequest)
+}
+
+// The hosts file of the system is read whether dns.system_hosts is on or not; one that cannot be read is told of in
+// the answer, which succeeds.
+func TestSystemHostsAPI(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/system-hosts", "", http.StatusOK)
+	var systemHosts struct {
+		Path    string            `json:"path"`
+		Entries []json.RawMessage `json:"entries"`
+		Total   *int              `json:"total"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &systemHosts); err != nil {
+		t.Fatal(err)
+	}
+	if systemHosts.Path != hosts.SystemPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
+		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), hosts.SystemPath())
+	}
 }

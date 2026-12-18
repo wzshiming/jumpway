@@ -16,6 +16,7 @@ A cross-platform proxy GUI client
 - System proxy, TUN and TPROXY entries on macOS, Linux and Windows
 - Compatibility options that let TUN and TPROXY coexist with another VPN, such as Tailscale (`compatibility: {tailscale: true}`)
 - Fake IP for TUN and TPROXY: the DNS queries they capture get an address of a fake range at once, and its connections go through the way by domain, which the far end resolves and the rules match (`dns: {fake_ip: {enabled: true}}`)
+- Hosts for TUN and TPROXY: the DNS queries they capture of the domains it maps, `*.example.com` patterns included, are answered at once with its addresses, as a hosts file does, and the hosts file of the system can answer as well (`dns: {hosts: {nas.lan: 192.168.1.2}, system_hosts: true}`)
 - Copy the proxy command to the clipboard for Shell, Cmd and PowerShell
 - Traffic statistics per rule, with Prometheus metrics at `/metrics`
 - IP location of peers and targets ([IP Location](https://github.com/wzshiming/iplocation))

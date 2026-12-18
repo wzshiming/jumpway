@@ -2,17 +2,17 @@ import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
 import type {
 	Address,
+	CompatibilityOption,
 	Defaults,
 	DNS,
-	GeoResult,
 	GeoDatabaseStatus,
+	GeoResult,
 	GeoSources,
 	IP,
 	IPLocation,
 	ModeName,
 	NoProxy,
 	ObservedReport,
-	CompatibilityOption,
 	PrivilegedStatus,
 	ProcessReport,
 	RawConfig,
@@ -20,6 +20,7 @@ import type {
 	Snapshot,
 	Status,
 	Summary,
+	SystemHosts,
 	TPROXY,
 	TPROXYExplanation,
 	TUN,
@@ -181,6 +182,9 @@ export const configsApi = {
 	getIP: sections.ip.get,
 	updateIP: sections.ip.update,
 	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
+	// Reads the hosts file of the system, whether dns.system_hosts is on or not.
+	getSystemHosts: (signal?: AbortSignal) =>
+		request<SystemHosts>(CONFIGS + '/system-hosts', { signal }),
 	getTUN: sections.tun.get,
 	updateTUN: sections.tun.update,
 	explainTUN: (tun: TUN, signal?: AbortSignal) =>

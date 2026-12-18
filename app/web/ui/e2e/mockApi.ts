@@ -18,6 +18,7 @@ import type {
 	Snapshot,
 	Stats,
 	Status,
+	SystemHosts,
 	TPROXY,
 	TUN,
 	UDP
@@ -38,6 +39,7 @@ import {
 	statsOf,
 	statusFixture,
 	summaryOf,
+	systemHostsFixture,
 	tproxyFixture,
 	tproxyExplanationFixture,
 	tunExplanationFixture,
@@ -68,6 +70,8 @@ export interface MockApi {
 	ipLocation: IPLocation;
 	udp: UDP;
 	dns: DNS;
+	// GET /apis/configs/system-hosts.
+	systemHosts: SystemHosts;
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
@@ -160,6 +164,7 @@ export async function installMockApi(
 		ipLocation: structuredClone(ipLocationFixture),
 		udp: structuredClone(udpFixture),
 		dns: structuredClone(dnsFixture),
+		systemHosts: structuredClone(systemHostsFixture),
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
 		tproxy: structuredClone(tproxyFixture),
@@ -325,6 +330,8 @@ export async function installMockApi(
 					return json(api.udp);
 				case '/apis/configs/dns':
 					return json(api.dns);
+				case '/apis/configs/system-hosts':
+					return json(api.systemHosts);
 				case '/apis/configs/ip':
 					return json(api.ip);
 				case '/apis/configs/tun':

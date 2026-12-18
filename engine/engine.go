@@ -19,6 +19,7 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/jumpway/hosts"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/plugin"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
@@ -68,6 +69,9 @@ type Engine struct {
 	// fakeIP is the pool of the fake addresses of the running capture, whose addresses the dials of every rule
 	// translate; nil while no capture gives fake addresses.
 	fakeIP atomic.Pointer[fakeip.Pool]
+	// hosts are those of the dns settings the last reload applied, which the DNS queries of the captures are answered
+	// by first, see setHosts; nil before the first.
+	hosts atomic.Pointer[hosts.Sources]
 	// observer, unless nil, is told of every reload and status change.
 	observer Observer
 	// noSystemProxy leaves the system proxy alone.

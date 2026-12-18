@@ -1,5 +1,7 @@
 import { flushSync } from 'svelte';
 import { expect, test } from 'vitest';
+import { router } from '../lib/router.svelte';
+import { settingsRoute } from '../lib/routes';
 import type { DNS } from '../lib/types';
 import {
 	badge,
@@ -9,7 +11,9 @@ import {
 	dnsForm,
 	field,
 	render,
+	requested,
 	resetButtons,
+	settings,
 	settle,
 	shortcut,
 	type,
@@ -117,4 +121,106 @@ test('DNS: fake IP shows its ranges and filter filled with the defaults, saves w
 	const want = { fake_ip: { ranges: ['10.200.0.0/16'], filter: ['*.corp'] } };
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: want }]);
 	expect(dns).toEqual(want);
+});
+
+test('DNS: the hosts and the system hosts file load, refuse a line that does not read, and save as the Go config reads them', async () => {
+	dns = { hosts: { 'nas.lan': ['192.168.1.2', 'fd00::2'] }, system_hosts: true };
+	await render('#/settings');
+	const systemHosts = target.querySelector<HTMLSelectElement>('#dns-system-hosts')!;
+	expect(field('dns-hosts').value).toBe('nas.lan 192.168.1.2 fd00::2');
+	expect(systemHosts.value).toBe('on');
+	expect(resetButtons(dnsForm())).toEqual([
+		'Reset Hosts to its default',
+		'Reset System hosts file to its default'
+	]);
+
+	type('dns-hosts', 'nas.lan');
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([]);
+	expect(target.querySelector('#dns-hosts-error')?.textContent).toBe(
+		'Enter each domain on its own line followed by its IP addresses, such as nas.lan 192.168.1.2, or a line of a hosts file, such as 192.168.1.2 nas.lan.'
+	);
+
+	type('dns-hosts', '192.168.1.3 nas.lan printer.lan\n*.dev.example 127.0.0.1');
+	systemHosts.value = '';
+	systemHosts.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	const want = {
+		hosts: {
+			'nas.lan': ['192.168.1.3'],
+			'printer.lan': ['192.168.1.3'],
+			'*.dev.example': ['127.0.0.1']
+		}
+	};
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: want }]);
+	expect(dns).toEqual(want);
+	// The text stays as typed, and reads as what was saved.
+	expect(badge(dnsForm())).toBeNull();
+});
+
+test('DNS: the system hosts file shows what it holds while it is on and its section shows, and tells why it cannot be read', async () => {
+	const reads = () => requested('GET /apis/configs/system-hosts');
+	const preview = () => target.querySelector('[data-system-hosts]');
+	const entries = () => preview()?.querySelector('[data-system-hosts-entries]')?.textContent;
+	const heading = () => preview()?.querySelector('h3')?.textContent?.trim();
+	await render(settingsRoute('dns'));
+	expect(preview()).toBeNull();
+	expect(reads()).toBe(0);
+
+	const systemHosts = target.querySelector<HTMLSelectElement>('#dns-system-hosts')!;
+	systemHosts.value = 'on';
+	systemHosts.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	await settle();
+	expect(reads()).toBe(1);
+	expect(heading()).toBe('/etc/hosts: 3 domains');
+	expect(entries()).toBe('localhost 127.0.0.1 ::1\nip6-localhost ::1\nnas.lan 192.168.1.2');
+
+	// A bounded answer says how many it shows.
+	settings.systemHosts = {
+		path: '/etc/hosts',
+		entries: [{ domain: 'localhost', addresses: ['127.0.0.1'] }],
+		total: 1200
+	};
+	click(button('Read again', preview()!));
+	await settle();
+	expect(heading()).toBe('/etc/hosts: 1200 domains');
+	expect(entries()).toBe('localhost 127.0.0.1');
+	expect(preview()?.textContent).toContain('The first 1 shown.');
+
+	// A file that cannot be read says why, in place of what it holds.
+	settings.systemHosts = {
+		path: '/etc/hosts',
+		entries: null,
+		total: 0,
+		error: 'open /etc/hosts: permission denied'
+	};
+	click(button('Read again', preview()!));
+	await settle();
+	expect(reads()).toBe(3);
+	expect(heading()).toBe('/etc/hosts');
+	expect(entries()).toBeUndefined();
+	expect(preview()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+		'Cannot read the file, so it answers nothing: open /etc/hosts: permission denied'
+	);
+
+	// Not read behind another section, read again as its section shows.
+	await router.navigate(settingsRoute('udp'));
+	await settle();
+	expect(reads()).toBe(3);
+	settings.systemHosts = { path: '/etc/hosts', entries: [], total: 0 };
+	await router.navigate(settingsRoute('dns'));
+	await settle();
+	expect(reads()).toBe(4);
+	expect(entries()).toBe('None.');
+
+	// Off hides it.
+	systemHosts.value = '';
+	systemHosts.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(preview()).toBeNull();
+	expect(reads()).toBe(4);
 });

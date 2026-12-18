@@ -9,6 +9,7 @@ import type {
 	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
+	SystemHosts,
 	TPROXY,
 	TUN,
 	UDP
@@ -31,6 +32,17 @@ export const udpFixture: UDP = {};
 
 // No dns key: every DNS setting is the default, as the Go server encodes it.
 export const dnsFixture: DNS = {};
+
+// The hosts file of the system as GET /system-hosts reads it on Linux.
+export const systemHostsFixture: SystemHosts = {
+	path: '/etc/hosts',
+	entries: [
+		{ domain: 'localhost', addresses: ['127.0.0.1', '::1'] },
+		{ domain: 'ip6-localhost', addresses: ['::1'] },
+		{ domain: 'nas.lan', addresses: ['192.168.1.2'] }
+	],
+	total: 3
+};
 
 // No ip key: both IP families are kept.
 export const ipFixture: IP = {};

@@ -4,6 +4,7 @@ import (
 	"net"
 
 	"github.com/wzshiming/jumpway/fakeip"
+	"github.com/wzshiming/jumpway/hosts"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/handler/tcp"
@@ -69,6 +70,10 @@ func newDNSHandler(opts Options) *dns.Handler {
 		handler.Upstreams = append(handler.Upstreams, server.String())
 	}
 	handler.Middleware = append(handler.Middleware, familyMiddleware(opts.NoIPv4, opts.NoIPv6)...)
+	if opts.DNS.Hosts != nil {
+		// After the filters, as the fake addresses, and before those: a domain of the hosts gets the addresses they give.
+		handler.Middleware = append(handler.Middleware, hosts.Middleware(opts.DNS.Hosts))
+	}
 	if opts.FakeIP.Pool != nil {
 		// After the filters, which answer the queries of a family left out themselves.
 		handler.Middleware = append(handler.Middleware, opts.FakeIP.Pool.Middleware)

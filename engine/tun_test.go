@@ -59,6 +59,9 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 	tproxyAlpha := with(off, func(a *args) { a.selected, a.mode = "alpha", "tproxy" })
 	otherNoProxy := func(a *args) { a.noProxy = []string{"192.0.2.0/24"} }
 	dns := func(a *args) { a.dns = config.DNS{Server: "192.0.2.53:53"} }
+	hosts := func(a *args) {
+		a.dns.Hosts, a.dns.SystemHosts = map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}, true
+	}
 	ip := func(a *args) { a.ip = config.IP{DisableIPv6: true} }
 	udp := func(a *args) { a.udp = config.UDP{Mode: config.UDPModeDirect} }
 	toBeta := func(a *args) { a.selected = "beta" }
@@ -90,12 +93,15 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		})},
 		{name: "tun: move", before: tunAlpha, after: with(tunAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
+		// The hosts change in the capture that runs.
+		{name: "tun: hosts", before: tunAlpha, after: with(tunAlpha, hosts)},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
 		// The TPROXY entry swaps every rule's base as the TUN does, so moving between them restarts every rule.
 		{name: "select TPROXY", before: off, after: tproxyAlpha, restarted: all},
 		{name: "tun to tproxy", before: tunAlpha, after: tproxyAlpha, restarted: all},
 		{name: "tproxy: move", before: tproxyAlpha, after: with(tproxyAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tproxy: dns", before: tproxyAlpha, after: with(tproxyAlpha, dns), restarted: []string{"alpha"}},
+		{name: "tproxy: hosts", before: tproxyAlpha, after: with(tproxyAlpha, hosts)},
 		{name: "tproxy: ip", before: tproxyAlpha, after: with(tproxyAlpha, ip), restarted: []string{"alpha"}},
 	} {
 		prints := func(a args) map[string]string {
@@ -444,8 +450,11 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 		udpIdle        time.Duration
 		dns            tunproxy.DNS
 		noIPv4, noIPv6 bool
+		// hosts are the addresses the hosts the TUN answers by give nas.lan, none when they map it not.
+		hosts []string
 	}{
 		{name: "absent"},
+		{name: "hosts", globalDNS: config.DNS{Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}}, hosts: []string{"10.0.0.2"}},
 		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
 		{
 			name:      "servers",
@@ -471,6 +480,21 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 				test.Fatalf("TUN served with DNS %+v and Direct %v, want the servers and the flows the rules let through relayed directly", opts.DNS, opts.Direct)
 			}
 			opts.DNS.Direct, opts.DNS.DirectDialer, opts.DNS.DirectListenConfig = nil, nil, nil
+			// The hosts are those of the moment, which the reloads change in place.
+			if opts.DNS.Hosts == nil {
+				test.Fatal("TUN served without the hosts")
+			}
+			var hosts []string
+			if source := opts.DNS.Hosts(); source != nil {
+				addrs, _ := source.Lookup("nas.lan")
+				for _, addr := range addrs {
+					hosts = append(hosts, addr.String())
+				}
+			}
+			if !slices.Equal(hosts, scenario.hosts) {
+				test.Fatalf("the hosts of the TUN map nas.lan to %v, want %v", hosts, scenario.hosts)
+			}
+			opts.DNS.Hosts = nil
 			if rules, sets := tunRules(nil, config.TUN{}.WithPlugins(plugin.Enabled(ttTailscaleOn))); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
 				test.Fatalf("TUN served with rules %v and sets %v, want the default rules %v", opts.Rules, opts.Sets, rules)
 			}

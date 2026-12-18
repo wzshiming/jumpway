@@ -13,6 +13,7 @@ import {
 	snapshotFixture,
 	summaryOf,
 	statusFixture,
+	systemHostsFixture,
 	tproxyFixture,
 	tunFixture,
 	udpFixture,
@@ -33,6 +34,7 @@ import type {
 	PrivilegedStatus,
 	RawConfig,
 	StatusLanguage,
+	SystemHosts,
 	TPROXY,
 	TUN,
 	UDP
@@ -56,6 +58,7 @@ export interface SettingsState {
 	ipLocation: IPLocation;
 	udp: UDP;
 	dns: DNS;
+	systemHosts: SystemHosts;
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
@@ -159,6 +162,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.udp);
 			settings.udp = body as UDP;
 			return answer();
+		case '/apis/configs/system-hosts':
+			return json(settings.systemHosts);
 		case '/apis/configs/dns':
 			if (method === 'GET') return json(settings.dns);
 			settings.dns = body as DNS;
@@ -277,6 +282,7 @@ export function stubApi() {
 	settings.ipLocation = structuredClone(ipLocationFixture);
 	settings.udp = structuredClone(udpFixture);
 	settings.dns = structuredClone(dnsFixture);
+	settings.systemHosts = structuredClone(systemHostsFixture);
 	settings.ip = structuredClone(ipFixture);
 	settings.tun = structuredClone(tunFixture);
 	settings.tproxy = structuredClone(tproxyFixture);

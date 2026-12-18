@@ -17,7 +17,8 @@ import (
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, the UDP of VPN tunnels out of the capture as the plugins ask, and counted in its metrics;
 // direct tells the DNS servers queried from this machine with directDialer.
-// The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct.
+// The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct, but those the
+// hosts of the moment answer, see Engine.setHosts.
 func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
 	udp, dns := policy.udp, policy.dns
 	dnsDialer, dnsListen, err := e.dnsWay(ctx, rule, policy, directDialer)
@@ -38,6 +39,7 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 			Servers: dnsServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
 			Dialer: dnsDialer, ListenConfig: dnsListen,
 			Direct: direct, DirectDialer: directDialer, DirectListenConfig: policy.directUDP(),
+			Hosts: e.currentHosts,
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
