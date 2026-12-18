@@ -10,7 +10,7 @@ import {
 import App from '../App.svelte';
 import { SAVED_PREFIX } from '../lib/api';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, Protocol, Rule } from '../lib/types';
+import type { Address, DNS, Protocol, Rule } from '../lib/types';
 import { fieldsOf, layoutFor } from '../lib/urlBuilder';
 
 // Shared pieces of the rule editor tests: the whole app mounted in jsdom against a
@@ -40,6 +40,8 @@ export interface ApiState {
 	fail: Map<string, string>;
 	// `${method} ${url}` whose next answer waits for the promise; its body is fixed when the request arrives.
 	delay: Map<string, Promise<void>>;
+	// The DNS GET /dns reads, the rules choose from; none when absent.
+	dns?: DNS;
 }
 
 const json = (body: unknown) =>
@@ -78,6 +80,7 @@ export function stubFetch(state: () => ApiState) {
 			const answer = () => (injected === undefined ? json(null) : text(400, injected));
 			if (url === '/apis/configs/status') return json(statusFixture);
 			if (url === '/apis/configs/web-ui') return json(webUI);
+			if (url === '/apis/configs/dns') return json(state().dns ?? {});
 			if (url === '/apis/stats') return json(snapshotFixture);
 			if (url === '/apis/stats/summary') return json(summaryOf(snapshotFixture));
 			const rule = body as Rule;

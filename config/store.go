@@ -184,6 +184,8 @@ func (s *Store) saveKey(key string, value any, empty bool, set func(conf *Config
 		}
 		return s.save(conf)
 	}
+	// What a config of then kept in another section moves along, not to be lost with the section replaced.
+	migrateNode(document.Content[0])
 	var node *yaml.Node
 	if !empty {
 		node = &yaml.Node{}

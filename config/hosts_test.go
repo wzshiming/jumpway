@@ -12,56 +12,56 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestValidateHosts covers the hosts of dns.
+// TestValidateHosts covers the hosts of a DNS.
 func TestValidateHosts(t *testing.T) {
 	runValidateCases(t, []validateCase{
-		{name: "hosts", conf: &Config{DNS: DNS{SystemHosts: true, Hosts: map[string]HostAddresses{
+		{name: "hosts", conf: &Config{DNS: dnsOf(DNSGroup{Name: "d", SystemHosts: true, Hosts: map[string]HostAddresses{
 			"nas.lan":       {"192.168.1.2"},
 			"example.com":   {"192.0.2.1", "2001:db8::1"},
 			"*.dev.example": {"127.0.0.1"},
 			"localhost":     {"::1"},
 			"*":             {"0.0.0.0"},
-		}}}},
+		}})}},
 		{
 			name:      "hosts_domain_invalid",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"Example.com": {"192.0.2.1"}}}},
-			wantError: `dns.hosts["Example.com"]: ` + rule.CheckDomain("Example.com").Error(),
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"Example.com": {"192.0.2.1"}}})},
+			wantError: `dns.groups[0].hosts["Example.com"]: ` + rule.CheckDomain("Example.com").Error(),
 		},
 		{
 			name:      "hosts_domain_with_a_trailing_dot",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"example.com.": {"192.0.2.1"}}}},
-			wantError: `dns.hosts["example.com."]: ` + rule.CheckDomain("example.com.").Error(),
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"example.com.": {"192.0.2.1"}}})},
+			wantError: `dns.groups[0].hosts["example.com."]: ` + rule.CheckDomain("example.com.").Error(),
 		},
 		{
 			name:      "hosts_without_address",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"example.com": nil}}},
-			wantError: `dns.hosts["example.com"] has no address, give one or more, as 192.0.2.1`,
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"example.com": nil}})},
+			wantError: `dns.groups[0].hosts["example.com"] has no address, give one or more, as 192.0.2.1`,
 		},
 		{
 			name:      "hosts_address_invalid",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"example.com": {"192.0.2.1", "192.0.2"}}}},
-			wantError: `dns.hosts["example.com"][1] "192.0.2" must be an IP address, as 192.0.2.1 or 2001:db8::1`,
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"example.com": {"192.0.2.1", "192.0.2"}}})},
+			wantError: `dns.groups[0].hosts["example.com"][1] "192.0.2" must be an IP address, as 192.0.2.1 or 2001:db8::1`,
 		},
 		{
 			name:      "hosts_address_of_a_zone",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"example.com": {"fe80::1%eth0"}}}},
-			wantError: `dns.hosts["example.com"][0] "fe80::1%eth0" must be an IP address, as 192.0.2.1 or 2001:db8::1`,
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"example.com": {"fe80::1%eth0"}}})},
+			wantError: `dns.groups[0].hosts["example.com"][0] "fe80::1%eth0" must be an IP address, as 192.0.2.1 or 2001:db8::1`,
 		},
 		{
 			name:      "hosts_address_repeated",
-			conf:      &Config{DNS: DNS{Hosts: map[string]HostAddresses{"example.com": {"192.0.2.1", "2001:db8::1", "::ffff:192.0.2.1"}}}},
-			wantError: `dns.hosts["example.com"][2] "::ffff:192.0.2.1" repeats dns.hosts["example.com"][0]`,
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "d", Hosts: map[string]HostAddresses{"example.com": {"192.0.2.1", "2001:db8::1", "::ffff:192.0.2.1"}}})},
+			wantError: `dns.groups[0].hosts["example.com"][2] "::ffff:192.0.2.1" repeats dns.groups[0].hosts["example.com"][0]`,
 		},
 	})
 }
 
 func TestHostAddressesYAML(t *testing.T) {
-	var dns DNS
-	text := "hosts:\n  one.example: 192.0.2.1\n  two.example: [192.0.2.2, '2001:db8::2']\n  none.example:\nsystem_hosts: true\n"
+	var dns DNSGroup
+	text := "name: g\nhosts:\n  one.example: 192.0.2.1\n  two.example: [192.0.2.2, '2001:db8::2']\n  none.example:\nsystem_hosts: true\n"
 	if err := yaml.Unmarshal([]byte(text), &dns); err != nil {
 		t.Fatal(err)
 	}
-	want := DNS{SystemHosts: true, Hosts: map[string]HostAddresses{
+	want := DNSGroup{Name: "g", SystemHosts: true, Hosts: map[string]HostAddresses{
 		"one.example":  {"192.0.2.1"},
 		"two.example":  {"192.0.2.2", "2001:db8::2"},
 		"none.example": nil,
@@ -79,22 +79,22 @@ func TestHostAddressesYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const wantYAML = "hosts:\n    one.example: 192.0.2.1\n    two.example:\n        - 192.0.2.2\n        - 2001:db8::2\nsystem_hosts: true\n"
+	const wantYAML = "name: g\nhosts:\n    one.example: 192.0.2.1\n    two.example:\n        - 192.0.2.2\n        - 2001:db8::2\nsystem_hosts: true\n"
 	if string(out) != wantYAML {
 		t.Errorf("yaml.Marshal = %q, want %q", out, wantYAML)
 	}
-	var back DNS
+	var back DNSGroup
 	if err := yaml.Unmarshal(out, &back); err != nil || !reflect.DeepEqual(back, want) {
 		t.Errorf("yaml.Unmarshal(yaml.Marshal) = %+v, %v, want %+v", back, err, want)
 	}
 }
 
 func TestHostAddressesJSON(t *testing.T) {
-	var dns DNS
-	if err := json.Unmarshal([]byte(`{"hosts":{"one.example":"192.0.2.1","two.example":["192.0.2.2","2001:db8::2"],"none.example":null},"system_hosts":true}`), &dns); err != nil {
+	var dns DNSGroup
+	if err := json.Unmarshal([]byte(`{"name":"g","hosts":{"one.example":"192.0.2.1","two.example":["192.0.2.2","2001:db8::2"],"none.example":null},"system_hosts":true}`), &dns); err != nil {
 		t.Fatal(err)
 	}
-	want := DNS{SystemHosts: true, Hosts: map[string]HostAddresses{
+	want := DNSGroup{Name: "g", SystemHosts: true, Hosts: map[string]HostAddresses{
 		"one.example":  {"192.0.2.1"},
 		"two.example":  {"192.0.2.2", "2001:db8::2"},
 		"none.example": nil,
@@ -106,14 +106,14 @@ func TestHostAddressesJSON(t *testing.T) {
 		t.Error("json.Unmarshal of a number as addresses succeeded")
 	}
 	// The web UI reads the addresses as a list, one or more.
-	out, err := json.Marshal(DNS{Hosts: map[string]HostAddresses{"one.example": {"192.0.2.1"}}})
-	if err != nil || string(out) != `{"hosts":{"one.example":["192.0.2.1"]}}` {
+	out, err := json.Marshal(DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}, Hosts: map[string]HostAddresses{"one.example": {"192.0.2.1"}}})
+	if err != nil || string(out) != `{"name":"g","servers":["1.1.1.1"],"hosts":{"one.example":["192.0.2.1"]}}` {
 		t.Errorf("json.Marshal = %s, %v", out, err)
 	}
 }
 
 func TestHostEntries(t *testing.T) {
-	dns := DNS{Hosts: map[string]HostAddresses{
+	dns := DNSGroup{Hosts: map[string]HostAddresses{
 		"b.example":   {"192.0.2.2", "2001:db8::2"},
 		"a.example":   {"192.0.2.1"},
 		"*.a.example": {"192.0.2.3"},
@@ -128,7 +128,7 @@ func TestHostEntries(t *testing.T) {
 	}) {
 		t.Errorf("HostEntries = %+v, want %+v", got, want)
 	}
-	if got := (DNS{}).HostEntries(); len(got) != 0 {
+	if got := (DNSGroup{}).HostEntries(); len(got) != 0 {
 		t.Errorf("HostEntries of no hosts = %+v", got)
 	}
 }

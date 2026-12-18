@@ -71,9 +71,9 @@ type Engine struct {
 	// fakeIP is the pool of the fake addresses of the running capture, whose addresses the dials of every rule
 	// translate; nil while no capture gives fake addresses.
 	fakeIP atomic.Pointer[fakeip.Pool]
-	// hosts are those of the dns settings the last reload applied, which the DNS queries of the captures are answered
-	// by first, see setHosts; nil before the first.
-	hosts atomic.Pointer[hosts.Sources]
+	// hosts are those of each DNS the last reload applied, by the name of the DNS, which the queries the DNS answers are
+	// answered by first, see setHosts; nil before the first.
+	hosts atomic.Pointer[map[string]hosts.Sources]
 	// observer, unless nil, is told of every reload and status change.
 	observer Observer
 	// noSystemProxy leaves the system proxy alone.

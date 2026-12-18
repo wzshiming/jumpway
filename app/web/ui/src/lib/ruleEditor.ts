@@ -69,7 +69,8 @@ export interface RuleDraft {
 	};
 	mode: Mode;
 	target: { kind: EndpointKind; host: string; port: string; virtual: string };
-	forward: { way: HopDraft[] };
+	// dns names the DNS group that resolves the domains the rule dials; '' dials them as they are.
+	forward: { way: HopDraft[]; dns: string };
 }
 
 let sequence = 0;
@@ -125,7 +126,7 @@ export function draftFrom(rule: Rule): RuleDraft {
 			port: port > 0 ? text(port) : '',
 			virtual: text(rule.forward.virtual)
 		},
-		forward: { way: hopsFrom(rule.forward.way) }
+		forward: { way: hopsFrom(rule.forward.way), dns: text(rule.forward.dns) }
 	};
 }
 
@@ -349,6 +350,8 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 		forward.port = targetPort;
 	}
 	if (forwardWay.length) forward.way = forwardWay;
+	// A virtual target dials no domain, which the server refuses a DNS group for.
+	if (!targetVirtual && draft.forward.dns) forward.dns = draft.forward.dns;
 
 	const rule: Rule = { name, listen, forward };
 	if (!draft.enabled) rule.disabled = true;

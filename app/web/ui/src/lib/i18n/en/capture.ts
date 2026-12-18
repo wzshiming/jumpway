@@ -20,27 +20,20 @@ export const capture = {
 	udpIdle: 'UDP idle timeout (s)',
 	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
 	dnsServers: 'DNS servers',
-	dnsServersPlaceholder: 'Server the query was sent to, over TCP',
-	dnsServersHelp:
-		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. udp://IP[:port] for DNS over UDP (an IP) and tcp://host[:port] for DNS over TCP, both on port 53 by default, and tls://host[:port] for DNS over TLS, on port 853 by default (add ?sni=name to verify the certificate for a name other than the host). A plain IP[:port], such as 8.8.8.8, is DNS over UDP too. Empty asks the server each query was sent to, over TCP.',
 	dnsVia: 'Ask through',
-	dnsViaHelp:
-		"Which way the queries to the DNS servers take. A proxy rule's way carries them even when the rule is stopped, and its traffic counts towards it; queries over UDP follow the UDP mode. Servers on the local network the capture rules let through are always asked directly.",
-	dnsViaCapture: 'The rule carrying the capture',
+	dnsViaOwn: 'The rule that uses it',
 	dnsViaDirect: 'Direct (from this machine)',
 	dnsIdle: 'DNS timeout (s)',
-	dnsIdleHelp:
-		'Seconds a query waits for its answer, and a DNS session for queries, before it ends.',
-	dnsFakeIP: 'Fake IP',
-	'dnsFakeIP.off': 'Off (real addresses)',
-	'dnsFakeIP.on': 'On',
-	dnsFakeIPHelp:
+	fakeIP: 'Fake addresses',
+	'fakeIP.off': 'Off (real addresses)',
+	'fakeIP.on': 'On',
+	fakeIPHelp:
 		'Answers the A and AAAA queries the TUN or TPROXY entry captures at once with an address of the fake ranges, one per domain, instead of asking the servers. A connection to that address goes through the way to the domain itself, which the far end resolves, and the rules decide it by that domain: a rule naming only IPs or CIDRs matches none of these connections. A connection the rules let through goes directly to an address the DNS servers give. Domains of the list below, names of a single label, no_proxy domains and the hosts of the proxies get real addresses. Only the queries the entry captures get fake ones: a TUN captures those to the servers it routes, such as public ones, not those to a LAN server its rules let through.',
-	dnsFakeRanges: 'Fake address ranges',
-	dnsFakeRangesHelp:
+	fakeRanges: 'Fake address ranges',
+	fakeRangesHelp:
 		'The networks the fake addresses are taken from, one per line and at most one per IP family: /30 or wider for IPv4, /126 or wider for IPv6, outside the subnets of the TUN addresses. Once every address is taken, the one unused the longest is given to the next domain. Default: 198.19.0.0/16 and fd00:6a77:7761:1::/64.',
-	dnsFakeFilter: 'Domains with real addresses',
-	dnsFakeFilterHelp:
+	fakeFilter: 'Domains with real addresses',
+	fakeFilterHelp:
 		'Domains answered with their real addresses, one per line, written as in the rules: example.com for the domain alone, *.example.com for those under it. Default: LAN suffixes such as *.lan, *.local and *.home.arpa, connectivity checks, NTP and *.ts.net.',
 	dnsHosts: 'Hosts',
 	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
@@ -64,7 +57,19 @@ export const capture = {
 		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses. DNS queries (port 53) are never refused. The DNS servers and the TUN addresses must keep an address of the family used.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
-	dnsScope: 'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.',
+	dnsScope:
+		'The DNS of JumpWay, by name, each with hosts of its own. TUN and TPROXY answer the DNS queries they capture by the one chosen on their page, or else by the default one, and a rule can resolve the domains it dials by any of them that has servers.',
+	dnsGroups: 'DNS list',
+	dnsGroupsHelp:
+		'Each DNS has servers, a way to ask them, a timeout and hosts that answer first. The one switched to Default answers the queries TUN and TPROXY capture when they choose none. Renaming one here renames it in the rules, TUN and TPROXY that use it.',
+	fakeIPTitle: 'Fake IP',
+	fakeIPScope:
+		'The fake addresses TUN and TPROXY answer the A and AAAA queries they capture with, whichever DNS they answer by. Fields left at the defaults are not saved.',
+	captureDNS: 'DNS',
+	captureDNSHelp:
+		'The DNS the DNS queries this entry captures are answered by: one set up on the DNS page, whose servers, way, timeout and hosts it then takes, or else the default one. A DNS asked through the rule that uses it goes through the rule carrying this entry.',
+	captureDNSDefault: 'Default DNS ({name})',
+	captureDNSAddressed: 'The server each query was sent to',
 	tunScope:
 		"For the virtual network interface the TUN entry opens. Fields left at this machine's defaults are not saved.",
 	tunName: 'Interface name',

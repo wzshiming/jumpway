@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	followDNS,
 	parseMTU,
 	parseSets,
 	readTPROXY,
@@ -53,7 +54,8 @@ describe('global TUN settings', () => {
 				rules: '',
 				sets: '',
 				strictRoutes: '',
-				stack: 'gvisor'
+				stack: 'gvisor',
+				dns: ''
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
 		}
@@ -108,7 +110,7 @@ describe('global TPROXY settings', () => {
 
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		const draft = tproxyDraftFrom(null);
-		expect(draft).toEqual({ backend: '', rules: '', sets: '' });
+		expect(draft).toEqual({ backend: '', rules: '', sets: '', dns: '' });
 		expect(readTPROXY(draft)).toEqual({ ok: true, tproxy: {} });
 	});
 
@@ -149,7 +151,8 @@ describe('defaults', () => {
 			rules: 'pass->@reserved,@local,@no_proxy\ntcp\nudp',
 			sets: '',
 			strictRoutes: '',
-			stack: 'gvisor'
+			stack: 'gvisor',
+			dns: ''
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: {} });
@@ -164,7 +167,8 @@ describe('defaults', () => {
 			rules: false,
 			sets: false,
 			strictRoutes: false,
-			stack: false
+			stack: false,
+			dns: false
 		});
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: { name: 'jw', mtu: 1400 } });
 		for (const mtu of ['1500', ' 1500 ', '']) {
@@ -221,7 +225,7 @@ describe('defaults', () => {
 	test('the TPROXY rules show the defaults and are saved only when they differ', () => {
 		const defaults: TPROXY = { backend: 'iptables', rules: ['udp->53', 'tcp', 'udp'] };
 		const draft = tproxyDraftFrom({}, defaults);
-		expect(draft).toEqual({ backend: 'iptables', rules: 'udp->53\ntcp\nudp', sets: '' });
+		expect(draft).toEqual({ backend: 'iptables', rules: 'udp->53\ntcp\nudp', sets: '', dns: '' });
 		expect(readTPROXY({ ...draft, rules: '' }, defaults)).toEqual({ ok: true, tproxy: {} });
 		const rules = 'udp->53\npass->@office\ntcp\nudp';
 		expect(tproxyChanged({ ...draft, rules }, defaults).rules).toBe(true);
@@ -244,5 +248,29 @@ describe('defaults', () => {
 			ok: true,
 			tproxy: { backend: 'pf' }
 		});
+	});
+});
+
+describe('the DNS of the entries', () => {
+	test('an entry answers by the DNS it names, the default one when none is, and follows a DNS renamed', () => {
+		for (const dns of [undefined, '']) {
+			expect(tunDraftFrom({ dns }).dns).toBe('');
+			expect(readTUN(tunDraftFrom({ dns }))).toEqual({ ok: true, tun: {} });
+		}
+		// A DNS called default is one name of others, not the default one.
+		expect(readTUN(tunDraftFrom({ dns: 'default' }))).toEqual({
+			ok: true,
+			tun: { dns: 'default' }
+		});
+		const tun = tunDraftFrom({ dns: 'lan' });
+		expect(readTUN(tun)).toEqual({ ok: true, tun: { dns: 'lan' } });
+		const tproxy = tproxyDraftFrom({ dns: 'lan' });
+		expect(readTPROXY(tproxy)).toEqual({ ok: true, tproxy: { dns: 'lan' } });
+		expect(tunChanged(tun).dns).toBe(true);
+		followDNS(tun, { lan: 'home', other: 'x' });
+		expect(tun.dns).toBe('home');
+		const none = tunDraftFrom({});
+		followDNS(none, { '': 'x' });
+		expect(none.dns).toBe('');
 	});
 });

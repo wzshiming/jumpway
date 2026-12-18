@@ -5,6 +5,8 @@ import type {
 	CompatibilityOption,
 	Defaults,
 	DNS,
+	DNSChange,
+	FakeIP,
 	GeoDatabaseStatus,
 	GeoResult,
 	GeoSources,
@@ -147,11 +149,11 @@ export const privilegedApi = {
 		})
 };
 
-// A config section read with GET and replaced with PUT at the same path.
-function resource<T>(path: string) {
+// A config section read with GET and replaced with PUT at the same path, with a body of W.
+function resource<T, W = T>(path: string) {
 	return {
 		get: (signal?: AbortSignal) => request<T>(path, { signal }),
-		update: (value: T, signal?: AbortSignal) =>
+		update: (value: W, signal?: AbortSignal) =>
 			request<null>(path, { method: 'PUT', body: value, signal })
 	};
 }
@@ -161,7 +163,9 @@ const sections = {
 	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
 	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
 	udp: resource<UDP>(CONFIGS + '/udp'),
-	dns: resource<DNS>(CONFIGS + '/dns'),
+	// The DNS is read as it is, and written with the groups it renames, see DNSChange.
+	dns: resource<DNS, DNSChange>(CONFIGS + '/dns'),
+	fakeIP: resource<FakeIP>(CONFIGS + '/fake-ip'),
 	ip: resource<IP>(CONFIGS + '/ip'),
 	tun: resource<TUN>(CONFIGS + '/tun'),
 	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
@@ -179,10 +183,12 @@ export const configsApi = {
 	updateUDP: sections.udp.update,
 	getDNS: sections.dns.get,
 	updateDNS: sections.dns.update,
+	getFakeIP: sections.fakeIP.get,
+	updateFakeIP: sections.fakeIP.update,
 	getIP: sections.ip.get,
 	updateIP: sections.ip.update,
 	getDefaults: (signal?: AbortSignal) => request<Defaults>(CONFIGS + '/defaults', { signal }),
-	// Reads the hosts file of the system, whether dns.system_hosts is on or not.
+	// Reads the hosts file of the system, whether the system_hosts of any DNS is on or not.
 	getSystemHosts: (signal?: AbortSignal) =>
 		request<SystemHosts>(CONFIGS + '/system-hosts', { signal }),
 	getTUN: sections.tun.get,

@@ -710,7 +710,7 @@ func TestEnabledRulesFoldUDPIntoProxyRules(test *testing.T) {
 
 func TestEnabledRulesRestartTheCaptureWithTheWayOfTheDNSRule(test *testing.T) {
 	rules := []config.Rule{{Name: "alpha"}, {Name: "beta"}}
-	dns := config.DNS{Rule: "beta"}
+	dns := defaultOf(config.DNSGroup{Rule: "beta"})
 	_, before := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "")
 	rules[1].Forward.Way = []bridgeconfig.Node{{LB: []string{"socks5://192.0.2.1:1080"}}}
 	_, after := enabledRules(rules, nil, config.UDP{}, dns, config.IP{}, "alpha", config.CaptureTUN, "")

@@ -19,7 +19,7 @@ import {
 } from './ruleEditor';
 import { status } from './status.svelte';
 import { toasts } from './toast.svelte';
-import type { Address, Rule } from './types';
+import type { Address, DNS, Rule } from './types';
 import { writeConfig, writeFailure, type WriteFailure } from './write';
 
 // How save ended: the draft did not read as a rule (errors says why), the request failed (saveError says why), or the
@@ -45,11 +45,14 @@ export class RuleEditorPage {
 	peerRules = $state.raw<Rule[] | null>(null);
 	// The configured web UI address the server checks listen addresses against; null while unknown.
 	webUI = $state.raw<Address | null>(null);
+	// The names of the DNS the rule can resolve its domains by; null while unknown.
+	dnsChoices = $state.raw<string[] | null>(null);
 
 	#baseline = $state('');
 	#rule = new LatestRequest();
 	#peers = new LatestRequest();
 	#webUI = new LatestRequest();
+	#dns = new LatestRequest();
 	// Aborted when the page is left: a delete confirmed after that is not made.
 	#scope = new AbortController();
 
@@ -95,6 +98,7 @@ export class RuleEditorPage {
 			this.#rule.abort();
 			this.#peers.abort();
 			this.#webUI.abort();
+			this.#dns.abort();
 		};
 	}
 
@@ -105,6 +109,7 @@ export class RuleEditorPage {
 		this.errors = {};
 		const peers = this.#loadPeers();
 		this.#loadWebUI();
+		this.#loadDNS();
 		const stored = this.savedName ?? (this.source || null);
 		if (stored === null) {
 			this.#adopt(emptyDraft());
@@ -238,6 +243,19 @@ export class RuleEditorPage {
 		);
 	}
 
+	// Only offers the DNS to choose from: a failed load stays quiet, and the select keeps the rule's own DNS.
+	#loadDNS() {
+		const request = this.#dns.start();
+		configsApi.getDNS(request.signal).then(
+			(dns) => {
+				if (request.current()) this.dnsChoices = dnsChoices(dns);
+			},
+			() => {
+				if (request.current()) this.dnsChoices = null;
+			}
+		);
+	}
+
 	// Only refines a check the server repeats, so a failed load stays quiet and skips it.
 	#loadWebUI() {
 		const request = this.#webUI.start();
@@ -251,3 +269,9 @@ export class RuleEditorPage {
 		);
 	}
 }
+
+// The DNS a rule can resolve by: those of servers, as one without asks the server a captured query was sent to.
+export const dnsChoices = (dns: DNS): string[] =>
+	list(dns.groups)
+		.filter((group) => list(group.servers).length)
+		.map((group) => group.name);

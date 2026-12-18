@@ -22,6 +22,7 @@
 		Address,
 		Defaults,
 		DNS,
+		FakeIP,
 		GeoSources,
 		IP,
 		IPLocation,
@@ -36,6 +37,7 @@
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';
 	import CompatibilitySection from './settings/CompatibilitySection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
+	import FakeIPSection from './settings/FakeIPSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
 	import LanguageSection from './settings/LanguageSection.svelte';
@@ -47,9 +49,9 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Twelve sections, each a form of its own with an address of its own: saving one never touches
+	// Thirteen sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
-	// between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms show the defaults in
+	// between them keeps their drafts. The IP, UDP, fake IP, TUN and TPROXY forms show the defaults in
 	// unset fields and save only what differs. The language and the launch at startup are the
 	// status's, as the tray changes them too: a change of one, from here or from the tray, starts
 	// its form again.
@@ -60,6 +62,7 @@
 		ip: IP;
 		udp: UDP;
 		dns: DNS;
+		fakeIP: FakeIP;
 		tun: TUN;
 		tproxy: TPROXY;
 		compatibility: CompatibilityOption[];
@@ -74,6 +77,13 @@
 	let dirtyBy = $state(cleanSections());
 	// The family the saved IP settings keep, which UDP, DNS, TUN and TPROXY follow; '' keeps both.
 	let keptFamily = $state<IPDraft['family']>('');
+	// The names of the DNS other than the default one as saved, which TUN and TPROXY choose from, and those the last
+	// save of the DNS renamed, which they follow; the DNS form tells both as it saves.
+	let dnsNames = $state<string[]>([]);
+	let dnsDefault = $state<string | null>(null);
+	let dnsRenamed = $state<Record<string, string>>({});
+	const groupNames = (dns: DNS) => list(dns.groups).map((group) => group.name);
+	const defaultName = (dns: DNS) => list(dns.groups).find((group) => group.default)?.name ?? null;
 	let container = $state<HTMLElement | null>(null);
 
 	async function fetchStored(signal: AbortSignal): Promise<Stored> {
@@ -83,6 +93,7 @@
 			ip,
 			udp,
 			dns,
+			fakeIP,
 			tun,
 			tproxy,
 			compatibility,
@@ -97,6 +108,7 @@
 			configsApi.getIP(signal),
 			configsApi.getUDP(signal),
 			configsApi.getDNS(signal),
+			configsApi.getFakeIP(signal),
 			configsApi.getTUN(signal),
 			configsApi.getTPROXY(signal),
 			configsApi.listCompatibility(signal),
@@ -112,6 +124,7 @@
 			ip,
 			udp,
 			dns,
+			fakeIP,
 			tun,
 			tproxy,
 			compatibility: list(compatibility),
@@ -127,6 +140,9 @@
 
 	const loader = createLoader(fetchStored, (loaded) => {
 		keptFamily = ipDraftFrom(loaded.ip, loaded.defaults.ip).family;
+		dnsNames = groupNames(loaded.dns);
+		dnsDefault = defaultName(loaded.dns);
+		dnsRenamed = {};
 	});
 	const stored = $derived(loader.value);
 
@@ -211,15 +227,29 @@
 		/>
 		<DNSSection
 			stored={stored.dns}
-			defaults={stored.defaults.dns}
 			proxyRules={stored.proxyRules}
 			family={keptFamily}
 			shown={section === 'dns'}
 			bind:dirty={dirtyBy.dns}
+			onsaved={(dns) => {
+				dnsNames = groupNames(dns);
+				dnsDefault = defaultName(dns);
+				dnsRenamed = { ...dns.renamed };
+			}}
+		/>
+		<FakeIPSection
+			stored={stored.fakeIP}
+			defaults={stored.defaults.fake_ip}
+			family={keptFamily}
+			shown={section === 'fake-ip'}
+			bind:dirty={dirtyBy['fake-ip']}
 		/>
 		<TUNSection
 			stored={stored.tun}
 			defaults={stored.defaults.tun}
+			{dnsNames}
+			{dnsDefault}
+			{dnsRenamed}
 			family={keptFamily}
 			shown={section === 'tun'}
 			bind:dirty={dirtyBy.tun}
@@ -227,6 +257,9 @@
 		<TPROXYSection
 			stored={stored.tproxy}
 			defaults={stored.defaults.tproxy}
+			{dnsNames}
+			{dnsDefault}
+			{dnsRenamed}
 			family={keptFamily}
 			shown={section === 'tproxy'}
 			bind:dirty={dirtyBy.tproxy}

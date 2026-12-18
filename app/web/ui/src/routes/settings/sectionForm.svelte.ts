@@ -47,6 +47,9 @@ export interface SectionForm<D, B, E extends object> {
 	element: HTMLFormElement | null;
 	// Puts one field's value back and clears the errors of the form.
 	reset<K extends keyof D>(key: K, value: D[K]): void;
+	// Applies change to the draft and to the draft last saved alike, as when the server changed what was saved, so
+	// that the form shows it without taking it for an edit.
+	follow(change: (draft: D) => void): void;
 	// The draft as the server takes it, or null with its errors marked and the first focused.
 	read(): B | null;
 	save(): Promise<void>;
@@ -59,6 +62,8 @@ export function createSectionForm<D extends object, B, E extends object = Record
 ): SectionForm<D, B, E> {
 	const { section, snapshot } = options;
 	let draft = $state<D>(untrack(options.draftFrom));
+	// The draft last saved, or loaded, which the baseline is the snapshot of.
+	let saved = untrack(() => $state.snapshot(draft)) as D;
 	let baseline = $state(untrack(() => snapshot(draft)));
 	let errors = $state<E>({} as E);
 	let saving = $state(false);
@@ -120,6 +125,11 @@ export function createSectionForm<D extends object, B, E extends object = Record
 			draft = { ...draft, [key]: value };
 			errors = {} as E;
 		},
+		follow(change) {
+			change(draft);
+			change(saved);
+			baseline = snapshot(saved);
+		},
 		read,
 		async save() {
 			if (busy.value) return;
@@ -134,6 +144,7 @@ export function createSectionForm<D extends object, B, E extends object = Record
 				setFailure: (value) => (failure = value),
 				rebaseline: () => {
 					options.saved?.(body, draft);
+					saved = $state.snapshot(draft) as D;
 					baseline = snapshot(draft);
 				}
 			};

@@ -131,6 +131,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'No proxy',
 		'UDP',
 		'DNS',
+		'Fake IP',
 		'TUN',
 		'TPROXY',
 		'Compatibility',

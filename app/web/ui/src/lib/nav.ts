@@ -19,6 +19,7 @@ import IconRouteOff from '~icons/lucide/route-off';
 import IconSignpost from '~icons/lucide/signpost';
 import IconSplit from '~icons/lucide/split';
 import IconTarget from '~icons/lucide/target';
+import IconVenetianMask from '~icons/lucide/venetian-mask';
 import { t, type MessageKey } from './i18n.svelte';
 import {
 	SETTINGS_SECTIONS,
@@ -52,6 +53,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	'no-proxy': IconRouteOff,
 	udp: IconRadio,
 	dns: IconSignpost,
+	'fake-ip': IconVenetianMask,
 	tun: IconEthernetPort,
 	tproxy: IconSplit,
 	compatibility: IconPuzzle,

@@ -15,6 +15,7 @@ import (
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/proxy"
+	"github.com/wzshiming/jumpway/resolver"
 )
 
 // ruleRuntime is a running rule: its fingerprint tells whether a reload changed its definition, cancel stops it and
@@ -185,7 +186,7 @@ func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy rulePol
 	if err != nil {
 		return builtRule{}, err
 	}
-	dialer, err := e.buildDialer(ctx, rule, rs, policy)
+	dialer, err := e.buildDialer(ctx, rule, rs, policy, policy.dnsGroupOf(rule))
 	if err != nil {
 		return builtRule{}, err
 	}
@@ -215,8 +216,11 @@ func (e *Engine) buildRule(ctx context.Context, rule config.Rule, policy rulePol
 }
 
 // buildDialer is the exit side of a rule: the forward chain with retries, logging, no-proxy shunting and metrics.
-// A nil rs, for a rule that is not running, leaves out the metrics.
-func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy rulePolicy) (bridge.Dialer, error) {
+// A nil rs, for a rule that is not running, leaves out the metrics. A group, unless nil, resolves the domains of the
+// targets dialled through the chain, those the shunts of the environment and no_proxy leave to it, see
+// dnsGroupResolver: the rule's own clients have it resolve theirs, while what borrows the way of the rule, as the rule
+// of a DNS does, dials its targets as they are.
+func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.Rule, policy rulePolicy, group *dnsGroupWay) (bridge.Dialer, error) {
 	var hops proxy.HopWrapper
 	if rs != nil {
 		hops = rs.HopWrapper(metrics.Forward)
@@ -231,6 +235,13 @@ func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 	dialer, err := proxy.NewChainDialer(ctx, dialer, rule.Forward.Way, hops)
 	if err != nil {
 		return nil, err
+	}
+	if group != nil {
+		groupResolver, err := e.dnsGroupResolver(ctx, rule, rs, policy, *group, dialer)
+		if err != nil {
+			return nil, err
+		}
+		dialer = resolver.Dialer(dialer, groupResolver)
 	}
 	if target == "" && len(rule.Forward.Way) > 0 {
 		// chain.NewEnvDialer's shunts, direct through policy.base: its chain.Local would re-enter a TUN.

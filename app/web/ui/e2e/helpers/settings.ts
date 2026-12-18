@@ -9,13 +9,15 @@ export const bypassForm = (page: Page) => page.getByRole('form', { name: /No pro
 export const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exact: true });
 export const ipForm = (page: Page) => page.getByRole('form', { name: 'IP', exact: true });
 export const dnsForm = (page: Page) => page.getByRole('form', { name: 'DNS', exact: true });
+export const fakeIPForm = (page: Page) => page.getByRole('form', { name: 'Fake IP', exact: true });
 export const tunForm = (page: Page) => page.getByRole('form', { name: 'TUN', exact: true });
 export const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exact: true });
 // Each settings form is a section with an address of its own; a form is reachable once its
 // section is shown. Moving between sections keeps every draft, so this asks nothing.
 export const showSection = async (
 	page: Page,
-	section: 'web-ui' | 'ip' | 'no-proxy' | 'udp' | 'dns' | 'tun' | 'tproxy' | 'ip-location'
+	section:
+		'web-ui' | 'ip' | 'no-proxy' | 'udp' | 'dns' | 'fake-ip' | 'tun' | 'tproxy' | 'ip-location'
 ) => {
 	await page.evaluate((hash) => (location.hash = hash), '#/settings/' + section);
 	await expect(page.locator(`[data-settings-panel="${section}"]`)).toBeVisible();

@@ -7,8 +7,8 @@ import (
 // MaxSystemHostsEntries is the most entries GetSystemHosts returns: a hosts file that blocks domains may map many more.
 const MaxSystemHostsEntries = 1000
 
-// SystemHosts is the hosts file of the system, by which dns.system_hosts has the TUN and TPROXY entries answer the
-// DNS queries they capture, as JumpWay reads it.
+// SystemHosts is the hosts file of the system, by which a DNS with system_hosts answers before its servers, as JumpWay
+// reads it.
 type SystemHosts struct {
 	// Path is the path of the file.
 	Path string `json:"path"`
@@ -29,7 +29,7 @@ type HostsEntry struct {
 // systemHostsPath is the path of the hosts file of the system, see hosts.SystemPath; tests replace it.
 var systemHostsPath = hosts.SystemPath
 
-// GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not
+// GetSystemHosts reads the hosts file of the system as the system_hosts of a DNS answers by it, whether any is on or not
 // #route:"GET /system-hosts"#
 func (s *ConfigsService) GetSystemHosts() (systemHosts *SystemHosts, err error) {
 	path := systemHostsPath()

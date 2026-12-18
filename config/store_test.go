@@ -498,3 +498,85 @@ func TestStoreSaveLanguage(t *testing.T) {
 		t.Fatalf("config after following the system = %+v, %q", conf.Language, raw)
 	}
 }
+
+// TestStoreMovesTheEarlierFakeIP has the fake IP of earlier configurations, dns.fake_ip, load as fake_ip, and stay so
+// once a section is saved, whether alone, keeping the comments, or with the whole config.
+func TestStoreMovesTheEarlierFakeIP(t *testing.T) {
+	earlier := "dns: # the DNS\n  fake_ip: {enabled: true, ranges: [10.10.0.0/16]} # fake\n"
+	want := func(t *testing.T, conf *Config) {
+		t.Helper()
+		if want := (FakeIP{Enabled: true, Ranges: []string{"10.10.0.0/16"}}); !reflect.DeepEqual(conf.FakeIP, want) {
+			t.Errorf("fake_ip = %+v, want %+v", conf.FakeIP, want)
+		}
+		if !reflect.DeepEqual(conf.DNS, DNS{}) {
+			t.Errorf("dns = %+v, want none", conf.DNS)
+		}
+	}
+	for _, test := range []struct {
+		name string
+		save func(store *Store) error
+		// comments tells whether the save keeps the comments of the file.
+		comments bool
+	}{
+		{name: "load", save: func(*Store) error { return nil }, comments: true},
+		{name: "a section alone", save: func(store *Store) error { return store.SaveLanguage("zh") }, comments: true},
+		{name: "the whole config", save: func(store *Store) error {
+			return store.Update(func(conf *Config) error { conf.DNS = dnsOf(DNSGroup{Name: "d"}); return nil })
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore(t.TempDir())
+			if err := store.SaveRaw([]byte(earlier)); err != nil {
+				t.Fatal(err)
+			}
+			if err := test.save(store); err != nil {
+				t.Fatal(err)
+			}
+			conf, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			conf.DNS.Groups, conf.Language = nil, ""
+			want(t, conf)
+			raw, err := store.LoadRaw()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.name == "load" {
+				if string(raw) != earlier {
+					t.Errorf("loading changed the file: %q", raw)
+				}
+				return
+			}
+			var document yaml.Node
+			if err := yaml.Unmarshal(raw, &document); err != nil {
+				t.Fatal(err)
+			}
+			if earlierFakeIP(document.Content[0]) != nil {
+				t.Errorf("the saved file keeps dns.fake_ip: %q", raw)
+			}
+			if test.comments && !strings.Contains(string(raw), "# fake") {
+				t.Errorf("saving a section alone dropped the comment of the fake IP: %q", raw)
+			}
+		})
+	}
+}
+
+// TestUnmarshalLeavesTheNode has a config of then load without changing the node it is decoded from.
+func TestUnmarshalLeavesTheNode(t *testing.T) {
+	var node yaml.Node
+	if err := yaml.Unmarshal([]byte("dns: {fake_ip: {enabled: true}}\n"), &node); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := yaml.Marshal(&node)
+	var conf Config
+	if err := node.Decode(&conf); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := yaml.Marshal(&node); string(after) != string(before) {
+		t.Errorf("decoding changed the node: %q, was %q", after, before)
+	}
+	if !conf.FakeIP.Enabled {
+		t.Errorf("config = %+v, want the fake IP of dns", conf)
+	}
+}

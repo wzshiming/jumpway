@@ -10,6 +10,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	'no-proxy': 'settingsSection.noProxy',
 	udp: 'settingsSection.udp',
 	dns: 'settingsSection.dns',
+	'fake-ip': 'settingsSection.fakeIP',
 	tun: 'settingsSection.tun',
 	tproxy: 'settingsSection.tproxy',
 	compatibility: 'settingsSection.compatibility',
@@ -35,6 +36,8 @@ export function sectionHelp(section: SettingsSection, cacheDir = ''): string | n
 			return t('udpScope');
 		case 'dns':
 			return t('dnsScope');
+		case 'fake-ip':
+			return t('fakeIPScope');
 		case 'tun':
 			return t('captureIntro') + ' ' + t('tunScope');
 		case 'tproxy':

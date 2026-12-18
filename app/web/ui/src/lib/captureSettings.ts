@@ -19,6 +19,8 @@ export interface TUNDraft {
 	strictRoutes: '' | 'on';
 	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
+	// The DNS the captured queries are answered by: '' for the default one, or the name of a group.
+	dns: string;
 }
 
 export interface TPROXYDraft {
@@ -27,6 +29,8 @@ export interface TPROXYDraft {
 	rules: string;
 	// One set per line: its name, =, then its IPs and CIDRs separated by commas or spaces.
 	sets: string;
+	// The DNS the captured queries are answered by, as TUNDraft.dns.
+	dns: string;
 }
 
 export interface TUNErrors {
@@ -61,8 +65,12 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
 	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
-	stack: tun?.stack ?? defaults.stack ?? 'gvisor'
+	stack: tun?.stack ?? defaults.stack ?? 'gvisor',
+	dns: dnsName(tun?.dns)
 });
+
+// The DNS an entry names, '' for the default one.
+const dnsName = (name: string | undefined): string => name ?? '';
 
 export const tproxyDraftFrom = (
 	tproxy: TPROXY | null | undefined,
@@ -70,7 +78,8 @@ export const tproxyDraftFrom = (
 ): TPROXYDraft => ({
 	backend: tproxy?.backend ?? defaults.backend ?? '',
 	rules: lines(stored(tproxy?.rules, defaults.rules)),
-	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets)
+	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets),
+	dns: dnsName(tproxy?.dns)
 });
 
 // '' is 0, the default; anything else must be a whole number from 1280 to 65535.
@@ -115,7 +124,8 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
 		strictRoutes: draft.strictRoutes === 'on',
-		stack: draft.stack
+		stack: draft.stack,
+		dns: draft.dns
 	};
 };
 
@@ -124,7 +134,8 @@ const tproxyNormal = (draft: TPROXYDraft, defaults: TPROXY) => {
 	return {
 		backend: draft.backend || text(defaults.backend),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
-		sets: sets ? sortedSets(sets) : readLines(draft.sets)
+		sets: sets ? sortedSets(sets) : readLines(draft.sets),
+		dns: draft.dns
 	};
 };
 
@@ -159,6 +170,7 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (Object.keys(sets).length) tun.sets = sets;
 	if (normal.strictRoutes) tun.strict_routes = true;
 	if (changed.stack) tun.stack = draft.stack;
+	if (draft.dns) tun.dns = draft.dns;
 	return { ok: true, tun };
 }
 
@@ -171,6 +183,7 @@ export function readTPROXY(draft: TPROXYDraft, defaults: TPROXY = {}): TPROXYRea
 	if (changed.backend && draft.backend) tproxy.backend = draft.backend;
 	if (changed.rules && normal.rules.length) tproxy.rules = normal.rules;
 	if (Object.keys(sets).length) tproxy.sets = sets;
+	if (draft.dns) tproxy.dns = draft.dns;
 	return { ok: true, tproxy };
 }
 
@@ -179,3 +192,10 @@ export const tunSnapshot = (draft: TUNDraft, defaults: TUN = {}): string =>
 
 export const tproxySnapshot = (draft: TPROXYDraft, defaults: TPROXY = {}): string =>
 	JSON.stringify(tproxyNormal(draft, defaults));
+
+// Has a draft follow the DNS a save of the DNS renamed, by renamed, from its old name to its new one, as the server
+// has the entry follow it.
+export const followDNS = (draft: { dns: string }, renamed: Record<string, string>) => {
+	const to = draft.dns ? renamed[draft.dns] : undefined;
+	if (to) draft.dns = to;
+};

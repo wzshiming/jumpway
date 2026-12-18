@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wzshiming/jumpway/internal/dnsname"
+	"github.com/wzshiming/jumpway/resolver"
 	"github.com/wzshiming/netflow/handler/dns"
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -128,19 +129,7 @@ func (p *Pool) Resolve(ctx context.Context, addr netip.Addr) ([]netip.Addr, erro
 
 // resolve asks r the addresses of typ, A or AAAA, of the domain of e, of the server and the upstreams of e.
 func resolve(ctx context.Context, r dns.Resolver, e entry, typ dnsmessage.Type) ([]netip.Addr, error) {
-	name, err := dnsmessage.NewName(e.domain + ".")
-	if err != nil {
-		return nil, err
-	}
-	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: uint16(rand.Uint32()), RecursionDesired: true})
-	b.EnableCompression()
-	if err := b.StartQuestions(); err != nil {
-		return nil, err
-	}
-	if err := b.Question(dnsmessage.Question{Name: name, Type: typ, Class: dnsmessage.ClassINET}); err != nil {
-		return nil, err
-	}
-	message, err := b.Finish()
+	message, err := resolver.NewQuery(uint16(rand.Uint32()), e.domain, typ)
 	if err != nil {
 		return nil, err
 	}
@@ -151,50 +140,11 @@ func resolve(ctx context.Context, r dns.Resolver, e entry, typ dnsmessage.Type) 
 	if reply == nil {
 		return nil, errors.New("no reply")
 	}
-	return addresses(reply, typ)
-}
-
-// addresses returns the addresses of the records of typ, A or AAAA, in the answer of reply.
-func addresses(reply []byte, typ dnsmessage.Type) ([]netip.Addr, error) {
-	var parser dnsmessage.Parser
-	header, err := parser.Start(reply)
-	if err != nil {
-		return nil, err
+	addrs, rcode, err := resolver.Addresses(reply, typ)
+	if err == nil && rcode != dnsmessage.RCodeSuccess {
+		return nil, fmt.Errorf("the server answered %s", rcode)
 	}
-	if header.RCode != dnsmessage.RCodeSuccess {
-		return nil, fmt.Errorf("the server answered %s", header.RCode)
-	}
-	if err := parser.SkipAllQuestions(); err != nil {
-		return nil, err
-	}
-	var addrs []netip.Addr
-	for {
-		h, err := parser.AnswerHeader()
-		if errors.Is(err, dnsmessage.ErrSectionDone) {
-			return addrs, nil
-		}
-		if err != nil {
-			return addrs, err
-		}
-		switch {
-		case h.Type == typ && typ == dnsmessage.TypeA:
-			r, err := parser.AResource()
-			if err != nil {
-				return addrs, err
-			}
-			addrs = append(addrs, netip.AddrFrom4(r.A))
-		case h.Type == typ && typ == dnsmessage.TypeAAAA:
-			r, err := parser.AAAAResource()
-			if err != nil {
-				return addrs, err
-			}
-			addrs = append(addrs, netip.AddrFrom16(r.AAAA))
-		default:
-			if err := parser.SkipAnswer(); err != nil {
-				return addrs, err
-			}
-		}
-	}
+	return addrs, err
 }
 
 // domainName is name in lower case without its trailing dot.

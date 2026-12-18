@@ -96,11 +96,19 @@ export const rules = {
 	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
 	dnsServersInvalid:
 		'Enter each server on its own line as IP[:port], udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',
+	ruleDNS: 'DNS',
+	ruleDNSHelp:
+		'Resolves the domain of every connection this rule carries by the DNS chosen here, and dials the addresses it answers instead, so that no domain reaches the proxies; a domain without an address fails. Addresses no proxy lists are dialled as they are.',
+	ruleDNSNone: 'None: the proxies resolve domains',
+	ruleDNSAdd: 'Set up DNS in Settings',
+	dnsGroupNameRequired: 'Enter a name.',
+	dnsGroupNameSpaces: 'Names must not start or end with spaces.',
+	dnsGroupNameTaken: 'Another DNS has this name.',
 	dnsServersRepeated: 'List each server once.',
-	dnsFakeRangesInvalid:
+	fakeRangesInvalid:
 		'Enter each range on its own line as an IP and its prefix length, such as 198.19.0.0/16.',
-	dnsFakeRangesFamily: 'Enter at most one range per IP family.',
-	dnsFakeFilterInvalid: 'Enter each domain on its own line, such as example.com or *.example.com.',
+	fakeRangesFamily: 'Enter at most one range per IP family.',
+	fakeFilterInvalid: 'Enter each domain on its own line, such as example.com or *.example.com.',
 	dnsHostsInvalid:
 		'Enter each domain on its own line followed by its IP addresses, such as nas.lan 192.168.1.2, or a line of a hosts file, such as 192.168.1.2 nas.lan.',
 	tunMTUInvalid: 'Enter a whole number from 1280 to 65535, or leave it empty.',

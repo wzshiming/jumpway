@@ -96,6 +96,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/no-proxy',
 		'#/settings/udp',
 		'#/settings/dns',
+		'#/settings/fake-ip',
 		'#/settings/tun',
 		'#/settings/tproxy',
 		'#/settings/compatibility',
@@ -118,6 +119,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'No proxy',
 		'UDP',
 		'DNS',
+		'Fake IP',
 		'TUN',
 		'TPROXY',
 		'Compatibility',
@@ -127,7 +129,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(12);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(13);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -283,6 +285,7 @@ test('?lang=zh renders Chinese; the language is chosen under Settings, not in th
 		'\u4e0d\u8d70\u4ee3\u7406',
 		'UDP',
 		'DNS',
+		'Fake IP',
 		'TUN',
 		'TPROXY',
 		'\u517c\u5bb9',

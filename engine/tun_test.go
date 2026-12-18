@@ -58,9 +58,15 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 	tunAlpha := with(off, func(a *args) { a.selected, a.mode, a.settings = "alpha", "tun", settings })
 	tproxyAlpha := with(off, func(a *args) { a.selected, a.mode = "alpha", "tproxy" })
 	otherNoProxy := func(a *args) { a.noProxy = []string{"192.0.2.0/24"} }
-	dns := func(a *args) { a.dns = config.DNS{Server: "192.0.2.53:53"} }
+	dns := func(a *args) {
+		a.dns = config.DNS{Groups: []config.DNSGroup{{Name: "d", Default: true, Servers: []string{"tcp://192.0.2.53:53"}}}}
+	}
+	// The default DNS, without hosts and with them.
+	named := func(a *args) { a.dns = config.DNS{Groups: []config.DNSGroup{{Name: "d", Default: true}}} }
 	hosts := func(a *args) {
-		a.dns.Hosts, a.dns.SystemHosts = map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}, true
+		a.dns = config.DNS{Groups: []config.DNSGroup{{
+			Name: "d", Default: true, Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}, SystemHosts: true,
+		}}}
 	}
 	ip := func(a *args) { a.ip = config.IP{DisableIPv6: true} }
 	udp := func(a *args) { a.udp = config.UDP{Mode: config.UDPModeDirect} }
@@ -94,14 +100,14 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tun: move", before: tunAlpha, after: with(tunAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tun: dns", before: tunAlpha, after: with(tunAlpha, dns), restarted: []string{"alpha"}},
 		// The hosts change in the capture that runs.
-		{name: "tun: hosts", before: tunAlpha, after: with(tunAlpha, hosts)},
+		{name: "tun: hosts", before: with(tunAlpha, named), after: with(tunAlpha, hosts)},
 		{name: "tun: ip", before: tunAlpha, after: with(tunAlpha, ip), restarted: []string{"alpha"}},
 		// The TPROXY entry swaps every rule's base as the TUN does, so moving between them restarts every rule.
 		{name: "select TPROXY", before: off, after: tproxyAlpha, restarted: all},
 		{name: "tun to tproxy", before: tunAlpha, after: tproxyAlpha, restarted: all},
 		{name: "tproxy: move", before: tproxyAlpha, after: with(tproxyAlpha, toBeta), restarted: []string{"alpha", "beta"}},
 		{name: "tproxy: dns", before: tproxyAlpha, after: with(tproxyAlpha, dns), restarted: []string{"alpha"}},
-		{name: "tproxy: hosts", before: tproxyAlpha, after: with(tproxyAlpha, hosts)},
+		{name: "tproxy: hosts", before: with(tproxyAlpha, named), after: with(tproxyAlpha, hosts)},
 		{name: "tproxy: ip", before: tproxyAlpha, after: with(tproxyAlpha, ip), restarted: []string{"alpha"}},
 	} {
 		prints := func(a args) map[string]string {
@@ -443,10 +449,12 @@ func TestSelectTUNHandsRuleUDPListenConfig(test *testing.T) {
 
 func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 	for _, scenario := range []struct {
-		name           string
-		globalUDP      config.UDP
-		globalDNS      config.DNS
-		globalIP       config.IP
+		name      string
+		globalUDP config.UDP
+		globalDNS config.DNS
+		globalIP  config.IP
+		// tunDNS names the DNS the TUN answers by.
+		tunDNS         string
 		udpIdle        time.Duration
 		dns            tunproxy.DNS
 		noIPv4, noIPv6 bool
@@ -454,11 +462,11 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 		hosts []string
 	}{
 		{name: "absent"},
-		{name: "hosts", globalDNS: config.DNS{Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}}, hosts: []string{"10.0.0.2"}},
-		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: config.DNS{Server: "1.1.1.1:53", Idle: 30}, udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
+		{name: "hosts", globalDNS: defaultOf(config.DNSGroup{Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}}), hosts: []string{"10.0.0.2"}},
+		{name: "tcp", globalUDP: config.UDP{Idle: 120}, globalDNS: defaultOf(config.DNSGroup{Servers: []string{"tcp://1.1.1.1:53"}, Idle: 30}), udpIdle: 120 * time.Second, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "1.1.1.1:53"}}, Idle: 30 * time.Second}},
 		{
 			name:      "servers",
-			globalDNS: config.DNS{Servers: []string{"1.1.1.1:53", "tcp://[2606:4700::1111]", "tls://dns.google", "tls://1.1.1.1:8853?sni=cloudflare-dns.com"}},
+			globalDNS: defaultOf(config.DNSGroup{Servers: []string{"1.1.1.1:53", "tcp://[2606:4700::1111]", "tls://dns.google", "tls://1.1.1.1:8853?sni=cloudflare-dns.com"}}),
 			dns: tunproxy.DNS{Servers: []dns.Upstream{
 				{Network: "udp", Address: "1.1.1.1:53"},
 				{Network: "tcp", Address: "[2606:4700::1111]:53"},
@@ -466,15 +474,45 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 				{Network: "tcp", Address: "1.1.1.1:8853", TLS: true, ServerName: "cloudflare-dns.com"},
 			}},
 		},
+		{
+			// The captured queries are answered by the DNS tun.dns names, its servers and idle in place of the default's.
+			name: "capture",
+			globalDNS: config.DNS{Groups: []config.DNSGroup{
+				{Name: "d", Default: true, Servers: []string{"1.1.1.1:53"}, Idle: 30},
+				{Name: "lan", Servers: []string{"tcp://192.0.2.53"}, Idle: 7},
+			}},
+			tunDNS: "lan",
+			dns:    tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:53"}}, Idle: 7 * time.Second},
+		},
+		{
+			// The TUN answers by the hosts of its DNS, not those of the default one.
+			name: "hosts of the DNS of the TUN",
+			globalDNS: config.DNS{Groups: []config.DNSGroup{
+				{Name: "d", Default: true, Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2"}}},
+				{Name: "lan", Servers: []string{"tcp://192.0.2.53"}, Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.9"}}},
+			}},
+			tunDNS: "lan",
+			dns:    tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:53"}}},
+			hosts:  []string{"10.0.0.9"},
+		},
+		{
+			// The TUN that names no DNS answers by the default one.
+			name: "capture default",
+			globalDNS: config.DNS{Groups: []config.DNSGroup{
+				{Name: "lan", Servers: []string{"tcp://192.0.2.53"}},
+				{Name: "d", Default: true, Servers: []string{"1.1.1.1:53"}},
+			}},
+			dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "udp", Address: "1.1.1.1:53"}}},
+		},
 		{name: "no IPv6", globalIP: config.IP{DisableIPv6: true}, noIPv6: true},
-		{name: "no IPv4", globalDNS: config.DNS{Server: "[2606:4700::1111]:53"}, globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "[2606:4700::1111]:53"}}}, noIPv4: true},
+		{name: "no IPv4", globalDNS: defaultOf(config.DNSGroup{Servers: []string{"tcp://[2606:4700::1111]:53"}}), globalIP: config.IP{DisableIPv4: true}, dns: tunproxy.DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "[2606:4700::1111]:53"}}}, noIPv4: true},
 		{name: "udp direct", globalUDP: config.UDP{Mode: config.UDPModeDirect}},
 		{name: "udp block", globalUDP: config.UDP{Mode: config.UDPModeBlock}},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			direct := ttCountDirectUDP(test)
 			// The plugin tailscale has the UDP of VPN tunnels leave out of the TUN.
-			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, IP: scenario.globalIP, Compatibility: ttTailscaleOn})
+			_, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, UDP: scenario.globalUDP, DNS: scenario.globalDNS, TUN: config.TUN{DNS: scenario.tunDNS}, IP: scenario.globalIP, Compatibility: ttTailscaleOn})
 			// The servers the rules let through are asked directly, off the TUN.
 			if opts.DNS.Direct == nil || opts.DNS.DirectDialer == nil || opts.DNS.DirectListenConfig == nil || opts.Direct == nil {
 				test.Fatalf("TUN served with DNS %+v and Direct %v, want the servers and the flows the rules let through relayed directly", opts.DNS, opts.Direct)
@@ -740,10 +778,10 @@ func TestReloadRestartsTheSelectedTUNOnlyOnAChange(test *testing.T) {
 		{name: "udp.mode", apply: func() { conf.UDP.Mode = config.UDPModeDirect }},
 		{name: "udp.nat", apply: func() { conf.UDP.NAT = config.NATSymmetric }},
 		{name: "udp.idle", apply: func() { conf.UDP.Idle = 5 }},
-		{name: "dns.server", apply: func() { conf.DNS.Server = "192.0.2.53:53" }},
-		{name: "dns.servers", apply: func() { conf.DNS.Server, conf.DNS.Servers = "", []string{"192.0.2.53:53", "tls://192.0.2.54"} }},
-		{name: "dns.direct", apply: func() { conf.DNS.Direct = true }},
-		{name: "dns.idle", apply: func() { conf.DNS.Idle = 5 }},
+		{name: "dns default", apply: func() { conf.DNS = defaultOf(config.DNSGroup{Servers: []string{"tcp://192.0.2.53:53"}}) }},
+		{name: "dns servers", apply: func() { conf.DNS.Groups[0].Servers = []string{"192.0.2.53:53", "tls://192.0.2.54"} }},
+		{name: "dns direct", apply: func() { conf.DNS.Groups[0].Direct = true }},
+		{name: "dns idle", apply: func() { conf.DNS.Groups[0].Idle = 5 }},
 		{name: "tun.mtu", apply: func() { conf.TUN.MTU = 1400 }},
 		{name: "tun.name", apply: func() { conf.TUN.Name = "tt-tun" }},
 		{name: "tun.rules", apply: func() { conf.TUN.Rules = []string{"pass->203.0.113.0/24", "tcp", "udp"} }},
@@ -1069,22 +1107,49 @@ func TestTUNRulesDecideTheFlowsOfTheRoutes(test *testing.T) {
 }
 
 func TestSelectTUNSendsDNSThroughDNSRuleOrDirectly(test *testing.T) {
-	proxy := ttConnectRecorder(test)
-	beta := ttTUNRule("beta", 0)
-	beta.Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + proxy.addr}}}
 	for _, scenario := range []struct {
 		name string
 		dns  config.DNS
 		// via is "rule" for the way of dns.rule, "direct" for this machine and "" for the rule carrying the TUN.
 		via string
+		// tunDNS names the DNS the TUN answers by.
+		tunDNS string
 	}{
-		{name: "the rule carrying the TUN", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}}},
-		{name: "dns.rule naming the rule carrying the TUN", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Rule: "alpha"}},
-		{name: "dns.rule", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Rule: "beta"}, via: "rule"},
-		{name: "dns.direct", dns: config.DNS{Servers: []string{"tcp://192.0.2.53"}, Direct: true}, via: "direct"},
+		{name: "the rule carrying the TUN", dns: defaultOf(config.DNSGroup{Servers: []string{"tcp://192.0.2.53"}})},
+		{name: "a rule naming the rule carrying the TUN", dns: defaultOf(config.DNSGroup{Servers: []string{"tcp://192.0.2.53"}, Rule: "alpha"})},
+		{name: "a rule", dns: defaultOf(config.DNSGroup{Servers: []string{"tcp://192.0.2.53"}, Rule: "beta"}), via: "rule"},
+		{name: "direct", dns: defaultOf(config.DNSGroup{Servers: []string{"tcp://192.0.2.53"}, Direct: true}), via: "direct"},
+		// The way is that of the DNS tun.dns names, not that of the default DNS.
+		{
+			name: "tun.dns naming a DNS through a rule", tunDNS: "g",
+			dns: config.DNS{Groups: []config.DNSGroup{
+				{Name: "d", Default: true, Servers: []string{"tcp://192.0.2.54"}, Direct: true},
+				{Name: "g", Servers: []string{"tcp://192.0.2.53"}, Rule: "beta"},
+			}},
+			via: "rule",
+		},
+		{
+			name: "tun.dns naming a direct DNS", tunDNS: "g",
+			dns: config.DNS{Groups: []config.DNSGroup{
+				{Name: "d", Default: true, Servers: []string{"tcp://192.0.2.54"}, Rule: "beta"},
+				{Name: "g", Servers: []string{"tcp://192.0.2.53"}, Direct: true},
+			}},
+			via: "direct",
+		},
+		{
+			name: "tun.dns naming a DNS of no way", tunDNS: "g",
+			dns: config.DNS{Groups: []config.DNSGroup{
+				{Name: "d", Default: true, Servers: []string{"tcp://192.0.2.54"}, Rule: "beta"},
+				{Name: "g", Servers: []string{"tcp://192.0.2.53"}},
+			}},
+		},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
-			conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), beta}, DNS: scenario.dns}
+			// A proxy of its own, which the way of rule beta asks to CONNECT, for each scenario.
+			proxy := ttConnectRecorder(test)
+			beta := ttTUNRule("beta", 0)
+			beta.Forward.Way = []bridgeconfig.Node{{LB: []string{"http://" + proxy.addr}}}
+			conf := &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0), beta}, DNS: scenario.dns, TUN: config.TUN{DNS: scenario.tunDNS}}
 			_, opts := ttSelectTUNOptions(test, conf)
 			switch scenario.via {
 			case "":
@@ -1110,4 +1175,10 @@ func TestSelectTUNSendsDNSThroughDNSRuleOrDirectly(test *testing.T) {
 			}
 		})
 	}
+}
+
+// defaultOf is the DNS of group alone, named d, the default.
+func defaultOf(group config.DNSGroup) config.DNS {
+	group.Name, group.Default = "d", true
+	return config.DNS{Groups: []config.DNSGroup{group}}
 }

@@ -71,9 +71,9 @@ func (fake *fakeRuntime) Status() api.Status {
 func (fake *fakeRuntime) Defaults() api.Defaults {
 	return api.Defaults{
 		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
-		DNS:    config.DNS{Idle: config.DefaultDNSIdle},
 		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
 		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
+		FakeIP: config.FakeIP{Ranges: config.DefaultFakeIPRanges},
 	}
 }
 

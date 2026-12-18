@@ -91,10 +91,18 @@ export const rules = {
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	dnsServersInvalid:
 		'每行写一个服务器，格式为 IP[:port]、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',
+	ruleDNS: 'DNS',
+	ruleDNSHelp:
+		'用这里选择的 DNS 解析本规则承载的每个连接的域名，并改为连接它应答的地址，域名不会到达代理；没有地址的域名连接失败。no_proxy 中的地址按原样连接。',
+	ruleDNSNone: '无：由代理解析域名',
+	ruleDNSAdd: '在设置中配置 DNS',
+	dnsGroupNameRequired: '请输入名称。',
+	dnsGroupNameSpaces: '名称首尾不能有空格。',
+	dnsGroupNameTaken: '已有同名的 DNS。',
 	dnsServersRepeated: '每个服务器只写一次。',
-	dnsFakeRangesInvalid: '每行写一个网段，格式为 IP 及前缀长度，例如 198.19.0.0/16。',
-	dnsFakeRangesFamily: '每个 IP 协议族最多写一个网段。',
-	dnsFakeFilterInvalid: '每行写一个域名，例如 example.com 或 *.example.com。',
+	fakeRangesInvalid: '每行写一个网段，格式为 IP 及前缀长度，例如 198.19.0.0/16。',
+	fakeRangesFamily: '每个 IP 协议族最多写一个网段。',
+	fakeFilterInvalid: '每行写一个域名，例如 example.com 或 *.example.com。',
 	dnsHostsInvalid:
 		'每行写一个域名及其 IP 地址，例如 nas.lan 192.168.1.2，或写 hosts 文件的行，例如 192.168.1.2 nas.lan。',
 	tunMTUInvalid: '请输入 1280 到 65535 之间的整数，或留空。',

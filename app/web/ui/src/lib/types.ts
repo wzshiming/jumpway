@@ -44,30 +44,17 @@ export interface UDP {
 	idle?: number;
 }
 
-// How the TUN and TPROXY entries serve the DNS queries they capture, for every rule.
-// Every field is optional and absent when unset.
+// The DNS of JumpWay: a DNS each by name, one of which may be the default, which the TUN and TPROXY entries answer by
+// when they name none. Every field is optional and absent when unset.
 export interface DNS {
-	// Asked in turn, the next when one fails: host:port or udp://host[:port] for DNS over UDP to an IP,
-	// tcp://host[:port] for DNS over TCP, tls://host[:port][?sni=name] for DNS over TLS. None asks the
-	// server each query was sent to, over TCP.
-	servers?: string[];
-	// The proxy rule whose way carries the queries; absent means the rule carrying the capture.
-	rule?: string;
-	// The queries leave from this machine, through no way. Never set with rule.
-	direct?: boolean;
-	// Whole seconds; absent or 0 means 10.
-	idle?: number;
-	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
-	server?: string;
-	fake_ip?: FakeIP;
-	// Domains, or patterns of the rules as *.example.com, and their addresses, IPv4 or IPv6, answered at once as a
-	// hosts file would, before fake IP and the servers.
-	hosts?: Nullable<Record<string, Nullable<string[]>>>;
-	// The hosts file of the system answers too, after hosts.
-	system_hosts?: boolean;
+	groups?: DNSGroup[];
 }
 
-// The hosts file of the system, as dns.system_hosts answers by it: its domains with their addresses, in the
+// The DNS that replaces that of the config, and the old name of each group renamed among its groups, by which the
+// rules that name it follow it.
+export type DNSChange = DNS & { renamed?: Record<string, string> };
+
+// The hosts file of the system, as the system_hosts of a DNS answers by it: its domains with their addresses, in the
 // order of the file, the first of them when there are many.
 export interface SystemHosts {
 	path: string;
@@ -117,6 +104,8 @@ export interface TUN {
 	// What terminates the captured flows: gvisor, a gVisor netstack for all of them, or mixed, the system's TCP
 	// with UDP and ICMP in gVisor; absent means gvisor.
 	stack?: 'gvisor' | 'mixed';
+	// The DNS of DNS.groups the TUN answers the queries it captures by; absent means the default one.
+	dns?: string;
 }
 
 // The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.
@@ -126,6 +115,8 @@ export interface TPROXY {
 	rules?: Nullable<string[]>;
 	// Named sets of IPs and CIDRs the rules match by name.
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
+	// The DNS the TPROXY entry answers the queries it captures by, as TUN.dns.
+	dns?: string;
 }
 
 // How a TUN of some settings splits its traffic: the routes its rules generate, which take traffic into
@@ -197,10 +188,10 @@ export interface TPROXYFamilyExplanation {
 // whose absence means something no value says, as udp.mode or udp.nat, is absent here as well.
 export interface Defaults {
 	udp: UDP;
-	dns: DNS;
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	fake_ip: FakeIP;
 }
 
 // port 0 or absent means proxy mode: clients pick their own target; virtual is always a forward.
@@ -209,6 +200,30 @@ export interface Forward {
 	port?: number;
 	virtual?: string;
 	way?: Nullable<WayNode[]>;
+	// The DNS of DNS.groups that resolves the domains the rule dials to the addresses dialled in their place; absent
+	// dials them as they are, for the way to resolve. Never set with virtual.
+	dns?: string;
+}
+
+// A DNS of its own, by name: a group of DNS servers, with the hosts that answer before them.
+export interface DNSGroup {
+	name: string;
+	// The DNS the TUN and TPROXY entries answer by when they name none; one at most is.
+	default?: boolean;
+	// Asked in turn, the next when one fails: host:port or udp://host[:port] for DNS over UDP to an IP,
+	// tcp://host[:port] for DNS over TCP, tls://host[:port][?sni=name] for DNS over TLS. None asks the server each
+	// captured query was sent to, over TCP, which no rule can resolve by.
+	servers?: Nullable<string[]>;
+	// The proxy rule whose way carries the queries; absent means the way of the rule that resolves by the group.
+	rule?: string;
+	// The queries leave from this machine, through no way. Never set with rule.
+	direct?: boolean;
+	// Whole seconds; absent or 0 means 10.
+	idle?: number;
+	// Domains and their addresses, answered before the servers, written as those of DNS.hosts.
+	hosts?: Nullable<Record<string, Nullable<string[]>>>;
+	// The hosts file of the system answers too, after hosts.
+	system_hosts?: boolean;
 }
 
 export interface Rule {

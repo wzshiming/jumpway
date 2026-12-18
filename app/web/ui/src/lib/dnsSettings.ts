@@ -1,69 +1,42 @@
-import { changedFields, type Changed } from './changedFields';
 import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import type { DNS, FakeIP, HostsEntry, Nullable } from './types';
+import { isFakeFilterDomain } from './fakeIPSettings';
+import type { DNS, DNSChange, DNSGroup, HostsEntry, Nullable } from './types';
 
-// Where the DNS queries go, as the "Ask through" select gives it: the rule carrying the capture, this machine, or the
-// way of a proxy rule. The values of the select cannot collide with the name of a rule.
-export const VIA_CAPTURE = '';
+// Where the queries of a DNS go, as the "Ask through" select gives it: the way of the rule that uses it, the one
+// carrying the capture or the one that resolves by it, this machine, or the way of a proxy rule. The values of the
+// select cannot collide with the name of a rule.
+export const VIA_OWN = '';
 export const VIA_DIRECT = 'direct';
 export const viaRule = (name: string) => 'rule:' + name;
 export const ruleOfVia = (via: string): string | null =>
 	via.startsWith('rule:') ? via.slice('rule:'.length) : null;
 
-// The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers, the
-// fake ranges and the fake filter are edited one per line, and the hosts one domain per line, see readHosts.
+// The DNS settings as the Settings page edits them: the DNS, a row each, one of which may be the default.
 export interface DNSDraft {
-	servers: string;
-	via: string;
-	idle: string;
-	// 'on' answers the A and AAAA queries the entries capture with fake addresses, see FakeIP.
-	fakeIP: '' | 'on';
-	fakeRanges: string;
-	fakeFilter: string;
-	hosts: string;
-	// 'on' answers the queries by the hosts file of the system too.
-	systemHosts: '' | 'on';
+	groups: DNSGroupDraft[];
 }
 
 export interface DNSErrors {
-	dnsServers?: MessageKey;
-	dnsIdle?: MessageKey;
-	dnsFakeRanges?: MessageKey;
-	dnsFakeFilter?: MessageKey;
-	dnsHosts?: MessageKey;
+	// The errors of the rows, by id.
+	dnsGroups?: DNSGroupsErrors;
 }
 
-type DNSReadResult = { ok: true; dns: DNS } | { ok: false; errors: DNSErrors };
+type DNSReadResult = { ok: true; dns: DNSChange } | { ok: false; errors: DNSErrors };
 
-// The servers of dns: its list, or else the one server of an earlier configuration, asked over TCP.
-const storedServers = (dns: DNS | null | undefined): string[] =>
-	list(dns?.servers).length ? list(dns?.servers) : dns?.server ? ['tcp://' + dns.server] : [];
+export const dnsDraftFrom = (dns: DNS | null | undefined): DNSDraft => ({
+	groups: dnsGroupsDraftFrom(dns?.groups)
+});
 
-const storedVia = (dns: DNS | null | undefined): string =>
-	dns?.direct ? VIA_DIRECT : dns?.rule ? viaRule(dns.rule) : VIA_CAPTURE;
-
-// A list of the stored fake_ip, or else that of the defaults.
-const storedList = (value: string[] | null | undefined, fallback: string[] | null | undefined) =>
-	list(value).length ? list(value) : list(fallback);
-
-export const dnsDraftFrom = (dns: DNS | null | undefined, defaults: DNS = {}): DNSDraft => {
-	const servers = storedServers(dns);
-	return {
-		servers: (servers.length ? servers : storedServers(defaults)).join('\n'),
-		via: storedVia(dns),
-		idle: idleText(dns?.idle || defaults.idle),
-		fakeIP: dns?.fake_ip?.enabled ? 'on' : '',
-		fakeRanges: storedList(dns?.fake_ip?.ranges, defaults.fake_ip?.ranges).join('\n'),
-		fakeFilter: storedList(dns?.fake_ip?.filter, defaults.fake_ip?.filter).join('\n'),
-		hosts: hostsText(dns?.hosts),
-		systemHosts: dns?.system_hosts ? 'on' : ''
-	};
+// Hosts that do not read are kept as typed; those that do as the server would show them.
+const normalHosts = (text: string): string => {
+	const hosts = readHosts(text);
+	return hosts === null ? text.trim() : hostsText(hosts);
 };
 
 // The hosts as the draft shows them: a line per domain, in order, then its addresses.
-const hostsText = (hosts: DNS['hosts']): string =>
+const hostsText = (hosts: DNSGroup['hosts']): string =>
 	Object.keys(hosts ?? {})
 		.sort()
 		.map((domain) => [domain, ...list(hosts?.[domain])].join(' '))
@@ -75,7 +48,7 @@ export const hostsEntriesText = (entries: Nullable<HostsEntry[]>): string =>
 		.map((entry) => [entry.domain, ...list(entry.addresses)].join(' '))
 		.join('\n');
 
-// isHostAddress tells an address of dns.hosts as far as its form goes: an IPv4 address, or an IPv6 one without a zone.
+// isHostAddress tells an address of the hosts of a DNS as far as its form goes: an IPv4 address, or an IPv6 one without a zone.
 // The server checks the rest.
 export function isHostAddress(value: string): boolean {
 	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value))
@@ -106,25 +79,6 @@ export function readHosts(text: string): Record<string, string[]> | null {
 	}
 	return hosts;
 }
-
-// isFakeRange tells a network as the Go config takes it for dns.fake_ip.ranges, as far as its form goes: an IPv4 or
-// IPv6 address and its prefix length. The server checks the rest: that it is a network, its size and what it overlaps.
-export function isFakeRange(value: string): boolean {
-	const at = value.indexOf('/');
-	if (at < 0 || !/^\d{1,3}$/.test(value.slice(at + 1))) return false;
-	const address = value.slice(0, at);
-	const bits = Number(value.slice(at + 1));
-	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address))
-		return bits <= 32 && address.split('.').every((part) => Number(part) <= 255);
-	return /^[0-9a-fA-F:]*:[0-9a-fA-F:]*$/.test(address) && bits <= 128;
-}
-
-// The family of a range isFakeRange accepts.
-const familyOf = (range: string) => (range.includes(':') ? 6 : 4);
-
-// isFakeFilterDomain tells a domain of dns.fake_ip.filter as far as its form goes: a domain of the rules, with * for
-// any characters. The server checks the rest.
-export const isFakeFilterDomain = (value: string): boolean => !/[\s,/:@?#[\]]/.test(value);
 
 // A host alone, of a server whose scheme gives the port: a name or an IPv4 address, or an IPv6 one in brackets.
 const isHost = (value: string): boolean =>
@@ -162,66 +116,127 @@ export function isDNSServer(value: string): boolean {
 	);
 }
 
-// A list left empty stands for its default.
-const orDefault = (values: string[], fallback: string[] | null | undefined) =>
-	values.length ? values : list(fallback);
-
-// An empty or 0 idle is the default; an invalid idle is kept as typed. An empty fake list is its default.
-const normal = (draft: DNSDraft, defaults: DNS) => {
-	const idle = parseIdle(draft.idle);
-	return {
-		servers: readLines(draft.servers).join('\n'),
-		via: draft.via,
-		idle: idle === null ? draft.idle.trim() : idle || (defaults.idle ?? 0),
-		fakeIP: draft.fakeIP === 'on',
-		fakeRanges: orDefault(readLines(draft.fakeRanges), defaults.fake_ip?.ranges),
-		fakeFilter: orDefault(readLines(draft.fakeFilter), defaults.fake_ip?.filter),
-		// Hosts that do not read are kept as typed; those that do as the server would show them.
-		hosts: (() => {
-			const hosts = readHosts(draft.hosts);
-			return hosts === null ? draft.hosts.trim() : hostsText(hosts);
-		})(),
-		systemHosts: draft.systemHosts === 'on'
-	};
-};
-
-export const dnsChanged = (draft: DNSDraft, defaults: DNS = {}): Changed<DNSDraft> =>
-	changedFields(normal(draft, defaults), normal(dnsDraftFrom(null, defaults), defaults));
-
-export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
-	const errors: DNSErrors = {};
-	const servers = readLines(draft.servers);
-	if (!servers.every(isDNSServer)) errors.dnsServers = 'dnsServersInvalid';
-	else if (new Set(servers).size !== servers.length) errors.dnsServers = 'dnsServersRepeated';
-	const idle = parseIdle(draft.idle);
-	if (idle === null) errors.dnsIdle = 'idleInvalid';
-	const ranges = readLines(draft.fakeRanges);
-	if (!ranges.every(isFakeRange)) errors.dnsFakeRanges = 'dnsFakeRangesInvalid';
-	else if (new Set(ranges.map(familyOf)).size !== ranges.length)
-		errors.dnsFakeRanges = 'dnsFakeRangesFamily';
-	if (!readLines(draft.fakeFilter).every(isFakeFilterDomain))
-		errors.dnsFakeFilter = 'dnsFakeFilterInvalid';
-	const hosts = readHosts(draft.hosts);
-	if (hosts === null) errors.dnsHosts = 'dnsHostsInvalid';
-	if (Object.keys(errors).length) return { ok: false, errors };
-	const changed = dnsChanged(draft, defaults);
-	const fields = normal(draft, defaults);
-	const dns: DNS = {};
-	if (changed.servers && servers.length) dns.servers = servers;
-	const rule = ruleOfVia(draft.via);
-	if (rule) dns.rule = rule;
-	if (draft.via === VIA_DIRECT) dns.direct = true;
-	if (changed.idle && idle) dns.idle = idle;
-	// The ranges and the filter are kept while fake IP is off, for it to be turned on again as it was.
-	const fake: FakeIP = {};
-	if (fields.fakeIP) fake.enabled = true;
-	if (changed.fakeRanges && fields.fakeRanges.length) fake.ranges = fields.fakeRanges;
-	if (changed.fakeFilter && fields.fakeFilter.length) fake.filter = fields.fakeFilter;
-	if (Object.keys(fake).length) dns.fake_ip = fake;
-	if (hosts && Object.keys(hosts).length) dns.hosts = hosts;
-	if (fields.systemHosts) dns.system_hosts = true;
+export function readDNS(draft: DNSDraft): DNSReadResult {
+	const groups = readDNSGroups(draft.groups);
+	if (!groups.ok) return { ok: false, errors: { dnsGroups: groups.errors } };
+	const dns: DNSChange = {};
+	if (groups.groups.length) dns.groups = groups.groups;
+	if (Object.keys(groups.renamed).length) dns.renamed = groups.renamed;
 	return { ok: true, dns };
 }
 
-export const dnsSnapshot = (draft: DNSDraft, defaults: DNS = {}): string =>
-	JSON.stringify(normal(draft, defaults));
+export const dnsSnapshot = (draft: DNSDraft): string =>
+	JSON.stringify({ groups: dnsGroupsNormal(draft.groups) });
+
+// The DNS, its groups, as the DNS settings edit them: one row per DNS, in the order of the config.
+
+export interface DNSGroupDraft {
+	// Keys the row while its name is typed.
+	id: number;
+	// The name the config has the group by; null for a group added here. A save renames the group from it, which the
+	// rules that name the group follow.
+	from: string | null;
+	name: string;
+	// The DNS the captured queries are answered by when an entry names none; one row at most is.
+	isDefault: boolean;
+	// One per line; none asks the server each captured query was sent to.
+	servers: string;
+	via: string;
+	idle: string;
+	// The hosts, one domain per line, see readHosts, and 'on' for the hosts file of the system.
+	hosts: string;
+	systemHosts: '' | 'on';
+}
+
+export interface DNSGroupErrors {
+	name?: MessageKey;
+	servers?: MessageKey;
+	idle?: MessageKey;
+	hosts?: MessageKey;
+}
+
+// The errors of the rows, by id.
+export type DNSGroupsErrors = Record<number, DNSGroupErrors>;
+
+let sequence = 0;
+
+export const newDNSGroupDraft = (): DNSGroupDraft => ({
+	id: ++sequence,
+	from: null,
+	name: '',
+	isDefault: false,
+	servers: '',
+	via: VIA_OWN,
+	idle: '',
+	hosts: '',
+	systemHosts: ''
+});
+
+export const dnsGroupDraftFrom = (group: DNSGroup): DNSGroupDraft => ({
+	id: ++sequence,
+	from: group.name,
+	name: group.name,
+	isDefault: !!group.default,
+	servers: list(group.servers).join('\n'),
+	via: group.direct ? VIA_DIRECT : group.rule ? viaRule(group.rule) : VIA_OWN,
+	idle: idleText(group.idle),
+	hosts: hostsText(group.hosts),
+	systemHosts: group.system_hosts ? 'on' : ''
+});
+
+export const dnsGroupsDraftFrom = (groups: DNSGroup[] | null | undefined): DNSGroupDraft[] =>
+	list(groups).map(dnsGroupDraftFrom);
+
+// The rows as they would be saved, for the dirty check: their ids and the names they had are layout, not content.
+export const dnsGroupsNormal = (drafts: readonly DNSGroupDraft[]) =>
+	drafts.map((draft) => ({
+		name: draft.name,
+		isDefault: draft.isDefault,
+		servers: readLines(draft.servers),
+		via: draft.via,
+		idle: parseIdle(draft.idle) ?? draft.idle,
+		hosts: normalHosts(draft.hosts),
+		systemHosts: draft.systemHosts === 'on'
+	}));
+
+export type DNSGroupsReadResult =
+	| { ok: true; groups: DNSGroup[]; renamed: Record<string, string> }
+	| { ok: false; errors: DNSGroupsErrors };
+
+// Reads the rows as Validate checks dns.groups: each named, once, without spaces around its name, its servers each once,
+// a whole number of seconds and hosts that read; renamed maps the name each group renamed had to its name now.
+export function readDNSGroups(drafts: readonly DNSGroupDraft[]): DNSGroupsReadResult {
+	const errors: DNSGroupsErrors = {};
+	const mark = (draft: DNSGroupDraft, field: keyof DNSGroupErrors, key: MessageKey) =>
+		((errors[draft.id] ??= {})[field] = key);
+	const names = new Set<string>();
+	const groups: DNSGroup[] = [];
+	const renamed: Record<string, string> = {};
+	for (const draft of drafts) {
+		const name = draft.name;
+		if (!name.trim()) mark(draft, 'name', 'dnsGroupNameRequired');
+		else if (name.trim() !== name) mark(draft, 'name', 'dnsGroupNameSpaces');
+		else if (names.has(name)) mark(draft, 'name', 'dnsGroupNameTaken');
+		names.add(name);
+		const servers = readLines(draft.servers);
+		if (!servers.every(isDNSServer)) mark(draft, 'servers', 'dnsServersInvalid');
+		else if (new Set(servers).size !== servers.length) mark(draft, 'servers', 'dnsServersRepeated');
+		const idle = parseIdle(draft.idle);
+		if (idle === null) mark(draft, 'idle', 'idleInvalid');
+		const hosts = readHosts(draft.hosts);
+		if (hosts === null) mark(draft, 'hosts', 'dnsHostsInvalid');
+		const group: DNSGroup = { name };
+		if (draft.isDefault) group.default = true;
+		group.servers = servers;
+		const rule = ruleOfVia(draft.via);
+		if (rule) group.rule = rule;
+		else if (draft.via === VIA_DIRECT) group.direct = true;
+		if (idle) group.idle = idle;
+		if (hosts && Object.keys(hosts).length) group.hosts = hosts;
+		if (draft.systemHosts === 'on') group.system_hosts = true;
+		groups.push(group);
+		if (draft.from !== null && draft.from !== name) renamed[draft.from] = name;
+	}
+	if (Object.keys(errors).length) return { ok: false, errors };
+	return { ok: true, groups, renamed };
+}

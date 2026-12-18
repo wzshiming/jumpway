@@ -18,8 +18,8 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.UDP != (config.UDP{Idle: 60}) {
 			test.Errorf("%s: udp defaults = %+v, want only the idle", goos, got.UDP)
 		}
-		if want := (config.DNS{Idle: 10, FakeIP: config.FakeIP{Ranges: config.DefaultFakeIPRanges, Filter: config.DefaultFakeIPFilter}}); !reflect.DeepEqual(got.DNS, want) {
-			test.Errorf("%s: dns defaults = %+v, want %+v", goos, got.DNS, want)
+		if want := (config.FakeIP{Ranges: config.DefaultFakeIPRanges, Filter: config.DefaultFakeIPFilter}); !reflect.DeepEqual(got.FakeIP, want) {
+			test.Errorf("%s: fake IP defaults = %+v, want %+v", goos, got.FakeIP, want)
 		}
 		if got.IP != (config.IP{}) {
 			test.Errorf("%s: ip defaults = %+v, want both families", goos, got.IP)

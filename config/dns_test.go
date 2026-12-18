@@ -61,14 +61,12 @@ func TestParseDNSServer(t *testing.T) {
 
 func TestDNSServers(t *testing.T) {
 	for _, test := range []struct {
-		dns  DNS
+		dns  DNSGroup
 		want []DNSServer
 	}{
-		{dns: DNS{}, want: []DNSServer{}},
-		// The server of earlier configurations is asked over TCP, as it was.
-		{dns: DNS{Server: "1.1.1.1:53"}, want: []DNSServer{{Address: "1.1.1.1:53", Protocol: "tcp"}}},
-		{dns: DNS{Server: "dns.example:53"}, want: []DNSServer{{Address: "dns.example:53", Protocol: "tcp"}}},
-		{dns: DNS{Servers: []string{"1.1.1.1:53", "tls://dns.google"}}, want: []DNSServer{{Address: "1.1.1.1:53", Protocol: "udp"}, {Address: "dns.google:853", Protocol: "tls"}}},
+		{dns: DNSGroup{}, want: []DNSServer{}},
+		{dns: DNSGroup{Servers: []string{"tcp://dns.example:53"}}, want: []DNSServer{{Address: "dns.example:53", Protocol: "tcp"}}},
+		{dns: DNSGroup{Servers: []string{"1.1.1.1:53", "tls://dns.google"}}, want: []DNSServer{{Address: "1.1.1.1:53", Protocol: "udp"}, {Address: "dns.google:853", Protocol: "tls"}}},
 	} {
 		if got := test.dns.DNSServers(); !slices.Equal(got, test.want) {
 			t.Errorf("%+v.DNSServers() = %+v, want %+v", test.dns, got, test.want)

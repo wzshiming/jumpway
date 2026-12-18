@@ -38,14 +38,14 @@ useSettingsHarness({
 const compact = (element: Element | null | undefined) =>
 	element?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 
-test('UDP, DNS, TUN and TPROXY say when they follow an IP settings that keeps one family', async () => {
+test('UDP, DNS, fake IP, TUN and TPROXY say when they follow an IP settings that keeps one family', async () => {
 	ip = { disable_ipv6: true } as IP;
 	await render('#/settings/dns');
 	const notes = () =>
 		Array.from(target.querySelectorAll<HTMLElement>('[data-family-note]')).map(
 			(note) => note.closest<HTMLElement>('[data-settings-panel]')!.dataset.settingsPanel
 		);
-	expect(notes()).toEqual(['udp', 'dns', 'tun', 'tproxy']);
+	expect(notes()).toEqual(['udp', 'dns', 'fake-ip', 'tun', 'tproxy']);
 	const note = target.querySelector<HTMLElement>('[data-settings-panel="dns"] [data-family-note]')!;
 	expect(compact(note)).toBe('Only IPv4 is used here, following the IP settings.');
 	expect(note.querySelector('a')?.getAttribute('href')).toBe('#/settings/ip');

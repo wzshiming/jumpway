@@ -44,7 +44,6 @@ test('unset fields show the defaults GET /defaults reports; a changed field offe
 	expect(field('tun-addresses').value).toBe('198.18.0.1/30\nfd00:6a77:7761::1/64');
 	expect(field('tun-mtu').value).toBe('1500');
 	expect(field('udp-idle').value).toBe('60');
-	expect(field('dns-idle').value).toBe('10');
 	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
 	const sections = ['udp', 'dns', 'tun', 'tproxy'];
 	for (const section of sections)
