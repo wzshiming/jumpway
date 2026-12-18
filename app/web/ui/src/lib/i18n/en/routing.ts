@@ -58,10 +58,17 @@ export const routing = {
 	'routing.mapHelpPlain':
 		'The map reads left to right as connections travel: this machine dials the first hop, and the last hop is the exit node. With no hop, this machine connects to the target directly.',
 	'routing.mapHint':
-		'Select a hop, a route or everything else to edit it. A + on a line adds a hop or a fork there.',
+		'Select a hop, a route or everything else to edit it. On the line, a + adds a hop there and the fork beside it forks the way; among the routes of a fork it adds a route.',
 	'routing.mapHintPlain': 'Select a hop to edit it. A + on the line adds a hop there.',
 	'routing.editing': 'Editing',
 	'routing.addAfterLocal': 'Add after this machine',
+	'routing.addAfterClients': 'Add after the clients',
+	'routing.addAfterListenHop': 'Add after listen hop {number}',
+	'routing.forkAfterLocal': 'Fork after this machine',
+	'routing.forkAfterHop': 'Fork after hop {number}',
+	'routing.forkAtStart': 'Fork at the start of route {number}',
+	'routing.addBefore': 'Add a route before route {number}',
+	'routing.addBeforeRest': 'Add a route before everything else',
 	'routing.addAfterHop': 'Add after hop {number}',
 	'routing.addAtStart': 'Add at the start of route {number}',
 	'routing.addAtRestStart': 'Add at the start of everything else',
@@ -73,15 +80,14 @@ export const routing = {
 	'routing.moveLater': 'Move later',
 	'routing.wayPick': 'Select a hop to edit its address.',
 	'routing.emptyChain': 'No hop yet: this machine connects directly.',
+	'routing.emptySealed': 'No hop leads into a virtual channel.',
 	'routing.hint':
 		'The chain forks here: the routes are tried in order for every connection, and the first whose conditions all match decides how it goes on: on through more hops, which can fork again, out right there, directly from this machine, or nowhere. A connection that matches none leaves after the hops before the fork. No proxy, in Settings, comes before all of them.',
 	'routing.splitLocal': 'Fork at this machine',
-	'routing.splitHere': 'Fork here',
 	'routing.sniffHint':
 		'Matching by domain, by a list or by protocol reads what the client sends first on the connections TUN and TPROXY capture. A proxy listener matches by the domain its client names, and knows no protocol.',
 	'routing.valuesHint':
 		'One value that matches is enough. Countries, lists, protocols and networks are chosen, not typed. Typed values are separated with commas. Domain: example.com is that domain alone, *.example.com every domain under it. Destination IP and source address: addresses and CIDRs. Port: ports and ranges such as 8000-8999. ASN: numbers such as 13335.',
-	'routing.add': 'Add route',
 	'routing.delete': 'Delete route',
 	'routing.routeTitle': 'Route {number}',
 	'routing.when': 'When',

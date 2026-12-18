@@ -4,7 +4,8 @@ import {
 	confirmDialog,
 	exitEditor,
 	LEGACY,
-	unsaved
+	unsaved,
+	wayMap
 } from './fixtures/rulesPage.ts';
 import { expect, test } from './fixtures/test.ts';
 
@@ -27,15 +28,14 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	await expect(listen.getByRole('radio', { name: 'Virtual channel' })).toBeChecked();
 	await expect(page.getByLabel('Host', { exact: true })).toHaveCount(0);
 	await expect(page.getByLabel('Port', { exact: true })).toHaveCount(0);
-	await expect(page.getByText('Listen on a remote machine (advanced)')).toHaveCount(0);
+	await expect(wayMap(page).locator('[data-way-line="listen"] [data-gap]')).toHaveCount(0);
 	await listen.getByLabel('Channel', { exact: true }).fill('exit');
 	await page.getByLabel('Username', { exact: true }).fill('demo');
 	await page.getByLabel('Password', { exact: true }).fill('placeholder');
 	expect(await chainStages(page)).toEqual([
-		'Clients',
-		'This machine virtual://exit Virtual channel',
-		'Direct',
-		'Target any host:port'
+		'Clients virtual://exit',
+		'This machine',
+		'direct Target'
 	]);
 	await expect(peers).toHaveCount(0);
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
@@ -50,7 +50,9 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	await page.getByRole('radio', { name: 'Port forward' }).check();
 	await exit.getByRole('radio', { name: 'Virtual channel' }).check();
 	await expect(page.getByLabel('Target host', { exact: true })).toHaveCount(0);
-	await expect(exitEditor(page)).toHaveCount(0);
+	// No hop leads into a channel: the way out takes none.
+	await expect(wayMap(page).locator('[data-way-line="exit"] [data-gap]')).toHaveCount(0);
+	await expect(exitEditor(page).locator('#exit-dns')).toHaveCount(0);
 	await exit.getByLabel('Channel', { exact: true }).fill('missing');
 	await expect(peers).toHaveText('No enabled rule listens on this channel.');
 	await exit.getByLabel('Channel', { exact: true }).fill('exit');
@@ -60,10 +62,9 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 		'#/stats?rule=shared-exit'
 	);
 	expect(await chainStages(page)).toEqual([
-		'Clients',
-		'This machine 127.0.0.1:18101',
-		'Direct',
-		'Target virtual://exit Virtual channel'
+		'Clients 127.0.0.1:18101',
+		'This machine',
+		'Target virtual://exit'
 	]);
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(page).toHaveURL(/#\/rules\/lan-entry$/);

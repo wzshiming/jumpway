@@ -63,7 +63,6 @@ export const rules = {
 	'ruleKind.proxyHint': '应用把这个端口设为 HTTP 或 SOCKS 代理，由应用自己决定连接到哪里。',
 	'ruleKind.forwardHint':
 		'连接到这个端口的流量全部转发到一个固定地址，例如远端的 SSH 服务器或数据库。',
-	chainHint: '预览：连接从左到右依次经过这些位置。',
 	entryHint: '客户端连接到这条规则的位置。',
 	listenOnPort: '本机端口',
 	virtualChannelOption: '虚拟通道',
@@ -109,6 +108,6 @@ export const rules = {
 	ruleNotFound: '未找到规则“{name}”。',
 	breadcrumb: '面包屑导航',
 	chain: '链路',
-	routePreview: '连接路线',
+	routeMap: '线路',
 	urlNumber: 'URL {number}'
 } satisfies Record<keyof typeof en, string>;

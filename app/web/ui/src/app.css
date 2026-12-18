@@ -239,17 +239,34 @@
 	.way-branches {
 		--stub: 1.125rem;
 	}
+	/* A way is a column: what picks it or names it, then a row a place, strung on the line that
+	   comes down through them, as it does through this machine; a plus is on that line too. Only
+	   the routes of a fork turn off it. */
 	.way-line {
-		@apply flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1;
+		@apply flex min-w-0 flex-col items-start;
 	}
 	.way-step {
-		@apply inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1;
+		@apply relative flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1;
+	}
+	.way-step::before {
+		content: '';
+		@apply absolute top-0 left-3 h-full border-l border-line-strong;
+	}
+	.way-step:last-child::before {
+		@apply h-1;
+	}
+	.way-step > * {
+		@apply relative;
 	}
 	.way-node {
 		@apply inline-flex min-h-7 max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-left text-xs text-fg transition-colors hover:border-line-strong aria-[current=true]:border-accent aria-[current=true]:bg-accent-soft data-invalid:border-danger;
 	}
+	/* On a map that is only read nothing is picked. */
+	.way-still {
+		@apply cursor-default hover:border-line;
+	}
 	.way-gap {
-		@apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-dashed border-line-strong text-fg-muted transition-colors hover:border-accent hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent-soft aria-expanded:text-accent;
+		@apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-dashed border-line-strong bg-surface text-fg-muted transition-colors hover:border-accent hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent-soft aria-expanded:text-accent;
 	}
 	.way-end {
 		@apply inline-flex min-h-7 items-center gap-1 rounded-md px-1 text-xs whitespace-nowrap text-fg data-[way-end=reject]:text-danger;

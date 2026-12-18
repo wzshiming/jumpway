@@ -3,14 +3,11 @@
 	import { shortcut } from '../lib/actions/shortcut';
 	import { errorMessage } from '../lib/api';
 	import { busy } from '../lib/busy.svelte';
-	import ChainFlow from '../lib/components/rules/ChainFlow.svelte';
 	import UrlBuilderDialog from '../lib/components/rules/UrlBuilderDialog.svelte';
 	import Banner from '../lib/components/ui/Banner.svelte';
 	import Button from '../lib/components/ui/Button.svelte';
 	import FormActions from '../lib/components/ui/FormActions.svelte';
-	import HelpTip from '../lib/components/ui/HelpTip.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
-	import { GEO_TYPING_DELAY_MS } from '../lib/geo.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
 	import { HOME_ROUTE } from '../lib/routes';
@@ -23,11 +20,13 @@
 	import RuleEditorSkeleton from './ruleEditor/RuleEditorSkeleton.svelte';
 	import TargetStep from './ruleEditor/TargetStep.svelte';
 
-	// The editor reads in the order a connection travels: what the rule is (General), a preview of
-	// its route, where connections come in (Entry), where a forward delivers (Forward target), the
-	// proxies they pass on the way out (Exit chain), a tree where routes fork the way of a proxy
-	// rule, drawn as one and edited a part at a time. Each step is a component bound to its part of one draft; RuleEditorPage loads,
-	// checks and saves the draft as a whole.
+	// What the rule is (General), where connections come in (Entry), where a forward delivers
+	// (Forward target), then the route: the ways of the rule from this machine on, the hops a port
+	// is opened through on a remote host and the proxies connections pass on the way out, a tree
+	// where routes fork the way of a proxy rule, drawn as the map they are edited on, a part at a
+	// time. What the rule's card shows is the same map, with nothing to edit. Each step is a
+	// component bound to its part of one draft; RuleEditorPage loads, checks and saves the draft as
+	// a whole.
 
 	// null edits a new rule at #/new.
 	interface Props {
@@ -108,21 +107,6 @@
 
 		<GeneralStep bind:draft={editor.draft} bind:errors={editor.errors} />
 
-		<section class="band" aria-labelledby="chain-heading">
-			<h2 class="band-title flex items-center gap-1.5">
-				<span id="chain-heading">{t('routePreview')}</span>
-				<HelpTip concept={t('routePreview')} text={t('chainHint')} />
-			</h2>
-			<ChainFlow
-				listenWay={editor.listenWay}
-				forwardWay={editor.forwardWay}
-				fork={editor.forkOutline}
-				target={editor.targetLabel || (editor.forwarding ? '' : t('routeAnyTarget'))}
-				address={editor.listenLabel}
-				lookupDelay={GEO_TYPING_DELAY_MS}
-			/>
-		</section>
-
 		<EntryStep
 			bind:listen={editor.draft.listen}
 			bind:errors={editor.errors}
@@ -130,7 +114,6 @@
 			rules={editor.peerRules}
 			self={editor.self}
 			channels={editor.listenChannels}
-			build={openBuilder}
 		/>
 
 		{#if editor.forwarding}
@@ -143,20 +126,26 @@
 			/>
 		{/if}
 
-		{#if !editor.targetVirtual}
-			<ExitStep
-				bind:way={editor.draft.forward.way}
-				bind:routes={editor.draft.forward.routes}
-				bind:dns={editor.draft.forward.dns}
-				bind:errors={editor.errors}
-				dnsChoices={editor.dnsChoices}
-				forks={!editor.forwarding}
-				target={editor.targetLabel}
-				routing={editor.routing}
-				lists={editor.lists ?? []}
-				build={openBuilder}
-			/>
-		{/if}
+		<ExitStep
+			bind:way={editor.draft.forward.way}
+			bind:routes={editor.draft.forward.routes}
+			bind:listen={
+				() => (editor.listenVirtual ? null : editor.draft.listen.way),
+				(hops) => {
+					if (hops) editor.draft.listen.way = hops;
+				}
+			}
+			bind:dns={editor.draft.forward.dns}
+			bind:errors={editor.errors}
+			address={editor.listenLabel}
+			sealed={editor.targetVirtual}
+			dnsChoices={editor.dnsChoices}
+			forks={!editor.forwarding}
+			target={editor.targetLabel}
+			routing={editor.routing}
+			lists={editor.lists ?? []}
+			build={openBuilder}
+		/>
 
 		<FormActions
 			dirty={editor.dirty}

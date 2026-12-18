@@ -5,7 +5,6 @@ import { t } from './i18n.svelte';
 import { list } from './list';
 import { LatestRequest } from './loader.svelte';
 import { router } from './router.svelte';
-import { outlineDrafts } from './ruleRoutes';
 import { duplicateRoute, HOME_ROUTE, ruleRoute } from './routes';
 import { hostPort, virtualAddress, virtualChannels } from './rule';
 import {
@@ -14,7 +13,6 @@ import {
 	emptyDraft,
 	readRule,
 	snapshot,
-	wayOf,
 	type DraftErrors,
 	type RuleDraft
 } from './ruleEditor';
@@ -80,11 +78,6 @@ export class RuleEditorPage {
 				? hostPort(this.draft.target.host.trim(), this.draft.target.port.trim())
 				: ''
 	);
-	readonly listenWay = $derived(this.listenVirtual ? [] : wayOf(this.draft.listen.way));
-	readonly forwardWay = $derived(this.targetVirtual ? [] : wayOf(this.draft.forward.way));
-	// The routes that fork the forward way of a proxy rule, as they read: the tree the preview of the
-	// route draws.
-	readonly forkOutline = $derived(this.forwarding ? [] : outlineDrafts(this.draft.forward.routes));
 	readonly self = $derived(this.savedName ?? '');
 	readonly listenChannels = $derived(virtualChannels(this.peerRules ?? [], 'listen', this.self));
 	readonly targetChannels = $derived(virtualChannels(this.peerRules ?? [], 'forward', this.self));

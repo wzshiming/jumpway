@@ -179,13 +179,13 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	expect(chips).toEqual(['running', 'running', 'retrying', 'disabled']);
 	const office = cards[0].textContent!.replace(/\s+/g, ' ');
 	expect(office).toContain('127.0.0.1:18097');
-	expect(office).toContain('2 hops');
+	expect(office).toContain('bastion.example ssh +1');
 	expect(office).toContain('12.0 KB/s');
 	expect(office).toContain('1.0 MB/s');
 	expect(cards[1].textContent).toContain('10.0.0.5:5432');
 	expect(cards[2].textContent).toContain('Retrying (3)');
 	expect(cards[2].textContent).toContain('connection refused');
-	expect(cards[2].textContent).toContain('Listens on edge.example');
+	expect(cards[2].textContent).toContain('edge.example ssh');
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();
 	expect(statsSummary.active).toBe(true);

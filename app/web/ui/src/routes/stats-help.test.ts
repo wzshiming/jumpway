@@ -198,13 +198,7 @@ test('the overview KPIs and the rule card facts are explained too, and the cards
 	expect(compact(office.querySelector('footer'))).toMatch(/^Upload \S+ \S+ Download /);
 
 	// The facts a rule is managed by carry the definitions the rule list's headers used to.
-	expect(helpNames(office)).toEqual([
-		'About Mode',
-		'About State',
-		'About Listen',
-		'About Exit chain',
-		'About Target'
-	]);
+	expect(helpNames(office)).toEqual(['About Mode', 'About State']);
 	button('About Mode', office)!.dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toContain('port-forward rule pipes every connection to one target');

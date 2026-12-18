@@ -1,13 +1,9 @@
 <script lang="ts">
-	import { openInitially } from '../../lib/actions/openInitially';
 	import { busy } from '../../lib/busy.svelte';
-	import HopEditor from '../../lib/components/rules/HopEditor.svelte';
 	import ListenProtocols from '../../lib/components/rules/ListenProtocols.svelte';
 	import VirtualPeers from '../../lib/components/rules/VirtualPeers.svelte';
 	import BandTitle from '../../lib/components/ui/BandTitle.svelte';
-	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import { t } from '../../lib/i18n.svelte';
-	import { LISTEN_ROLES } from '../../lib/rule';
 	import { emptyDraft, type DraftErrors, type RuleDraft } from '../../lib/ruleEditor';
 	import type { Rule } from '../../lib/types';
 	import EndpointFields from './EndpointFields.svelte';
@@ -15,7 +11,8 @@
 	import VirtualChannelField from './VirtualChannelField.svelte';
 
 	// Where connections come in: a port of this machine or a virtual channel; a proxy also takes
-	// its protocols and credentials here, and a port can be opened on a remote host instead.
+	// its protocols and credentials here. The hops a port is opened through, on a remote host, are
+	// on the map of the route, with the exit chain.
 	interface Props {
 		listen: RuleDraft['listen'];
 		errors: DraftErrors;
@@ -26,7 +23,6 @@
 		// The rule being edited, left out of its own peers.
 		self: string;
 		channels: readonly string[];
-		build: (current: string) => Promise<string | null>;
 	}
 
 	let {
@@ -35,8 +31,7 @@
 		forwarding,
 		rules,
 		self,
-		channels,
-		build
+		channels
 	}: Props = $props();
 
 	// What a new rule starts with: the values the fields' reset buttons put back.
@@ -90,24 +85,5 @@
 		<p class="mt-3 text-xs text-fg-muted">{t('credentialsProxyOnly')}</p>
 	{:else}
 		<ListenProtocols bind:listen bind:errors />
-	{/if}
-	{#if !virtual}
-		<details class="advanced mt-5" use:openInitially={listen.way.length > 0}>
-			<summary>
-				{t('remoteListen')}
-				<HelpTip concept={t('remoteListen')} text={t('listenThroughHint')} />
-			</summary>
-			<div class="mt-3">
-				<h3 class="sr-only">{t('listenThrough')}</h3>
-				<HopEditor
-					bind:hops={listen.way}
-					bind:errors
-					idPrefix="listen"
-					roles={LISTEN_ROLES}
-					hint="listenThroughHint"
-					{build}
-				/>
-			</div>
-		</details>
 	{/if}
 </fieldset>

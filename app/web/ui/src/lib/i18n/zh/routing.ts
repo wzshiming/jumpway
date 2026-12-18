@@ -55,10 +55,18 @@ export const routing = {
 		'线路图从左到右是连接经过的顺序：第一个节点由本机连接，一条线上的最后一个节点是出口节点；没有节点时由本机直连。链路上的任意位置都可以分流：本机之后、任意一个节点之后，一部分连接从那里改走别的路。',
 	'routing.mapHelpPlain':
 		'线路图从左到右是连接经过的顺序：第一个节点由本机连接，最后一个节点是出口节点；没有节点时由本机直接连接目标。',
-	'routing.mapHint': '点节点、分流规则或“其余连接”来编辑它；点线上的 + 在那里添加节点或分流。',
+	'routing.mapHint':
+		'点节点、分流规则或“其余连接”来编辑它；线上的 + 在那里添加节点，旁边的分叉在那里分流；分流规则之间的分叉在那里添加一条。',
 	'routing.mapHintPlain': '点节点来编辑它；点线上的 + 在那里添加节点。',
 	'routing.editing': '正在编辑',
 	'routing.addAfterLocal': '在本机之后添加',
+	'routing.addAfterClients': '在客户端之后添加',
+	'routing.addAfterListenHop': '在监听节点 {number} 之后添加',
+	'routing.forkAfterLocal': '在本机之后分流',
+	'routing.forkAfterHop': '在跳板节点 {number} 之后分流',
+	'routing.forkAtStart': '在分流规则 {number} 的开头分流',
+	'routing.addBefore': '在分流规则 {number} 之前添加分流规则',
+	'routing.addBeforeRest': '在“其余连接”之前添加分流规则',
 	'routing.addAfterHop': '在跳板节点 {number} 之后添加',
 	'routing.addAtStart': '在分流规则 {number} 的开头添加',
 	'routing.addAtRestStart': '在其余连接的开头添加',
@@ -70,15 +78,14 @@ export const routing = {
 	'routing.moveLater': '后移',
 	'routing.wayPick': '点节点编辑它的地址。',
 	'routing.emptyChain': '还没有节点：由本机直连。',
+	'routing.emptySealed': '进入虚拟通道不经过节点。',
 	'routing.hint':
 		'链路在这里分叉：每个连接按顺序尝试这些分流规则，第一条所有条件都匹配的决定它接下来怎么走——继续经过更多节点（之后还能再分流）、就地出去、从本机直连，或者拒绝。都不匹配的连接经过分叉之前的节点后出去。设置中的“不走代理”优先于所有分流规则。',
 	'routing.splitLocal': '在本机分流',
-	'routing.splitHere': '在这里分流',
 	'routing.sniffHint':
 		'按域名、列表或协议匹配时，TUN 和 TPROXY 捕获的连接会先读取客户端最先发送的内容。代理监听收到的连接按客户端给出的域名匹配，不识别协议。',
 	'routing.valuesHint':
 		'匹配其中任意一个值即可。国家/地区、列表、协议和网络直接勾选，不需要输入。需要输入的值用逗号分隔。域名：example.com 仅表示该域名，*.example.com 表示其下所有域名。目标 IP 和来源地址：地址或 CIDR。端口：端口或 8000-8999 这样的范围。ASN：自治系统号，如 13335。',
-	'routing.add': '添加分流规则',
 	'routing.delete': '删除分流规则',
 	'routing.routeTitle': '分流规则 {number}',
 	'routing.when': '匹配条件',

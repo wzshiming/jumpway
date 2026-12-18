@@ -128,26 +128,23 @@ test('the cards follow the content width: one column beside the expanded sidebar
 						title.scrollWidth > title.clientWidth + 1
 					)
 						out.push(`${name}: title clipped`);
-					// Listen and target: 13px mono on one line is about 20px tall; two lines are 37px.
+					// Where the clients connect and the target: 12px mono on one line is about 18px tall.
 					for (const address of Array.from(
-						article.querySelectorAll<HTMLElement>('[data-route-address]')
+						article.querySelectorAll<HTMLElement>('[data-way-address]')
 					))
 						if (address.getBoundingClientRect().height >= 24)
 							out.push(`${name}: address wraps: ${address.textContent!.trim()}`);
-					// The route's rail runs straight down through the centre of its node circles.
+					// The line of the map comes down through the middle of this machine.
 					const circle = article
-						.querySelector('[data-route-node] [aria-hidden="true"] > span')!
+						.querySelector('[data-way-local] [aria-hidden="true"]')!
 						.getBoundingClientRect();
-					for (const rail of Array.from(
-						article.querySelectorAll('[data-route] [aria-hidden="true"] > span.border-l')
-					)) {
-						// The line drawn is the left border, wherever the box itself ends.
-						const line =
-							rail.getBoundingClientRect().left +
-							parseFloat(getComputedStyle(rail).borderLeftWidth) / 2;
-						const offset = line - (circle.left + circle.width / 2);
-						if (Math.abs(offset) > 0.5) out.push(`${name}: rail off centre by ${offset}px`);
-					}
+					const step = article.querySelector('[data-way-line="exit"] > .way-step')!;
+					const line =
+						step.getBoundingClientRect().left +
+						parseFloat(getComputedStyle(step, '::before').left) +
+						parseFloat(getComputedStyle(step, '::before').borderLeftWidth) / 2;
+					const offset = line - (circle.left + circle.width / 2);
+					if (Math.abs(offset) > 0.5) out.push(`${name}: line off centre by ${offset}px`);
 					return out;
 				})
 			};

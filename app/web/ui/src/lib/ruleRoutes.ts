@@ -234,7 +234,8 @@ export interface Leg {
 	hops: HopDraft[];
 	routes: RouteDraft[];
 	// Whether hops come before it: this machine dials none of the hops of a way that comes after some.
-	preceded: boolean;
+	preceded: boolean; // The listen way: this machine dials it to open the port, and no connection leaves by it.
+	inward?: boolean;
 }
 
 // The number of a route of a leg, by its place among them.

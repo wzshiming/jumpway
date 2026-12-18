@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import IconArrowRight from '~icons/lucide/arrow-right';
 	import IconBan from '~icons/lucide/ban';
+	import IconCable from '~icons/lucide/cable';
 	import IconGlobe from '~icons/lucide/globe';
 	import IconLaptop from '~icons/lucide/laptop';
 	import IconPlus from '~icons/lucide/plus';
 	import IconSplit from '~icons/lucide/split';
+	import IconUsers from '~icons/lucide/users';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { schemeOf } from '../../format';
 	import { t, tOr } from '../../i18n.svelte';
-	import { BRANCH_ROLES, EXIT_ROLES, hopHost, hopTitle } from '../../rule';
+	import { BRANCH_ROLES, EXIT_ROLES, hopHost, hopTitle, LISTEN_ROLES } from '../../rule';
 	import type { DraftErrors, HopDraft } from '../../ruleEditor';
 	import {
 		actionTarget,
@@ -26,41 +28,77 @@
 		type Picked,
 		type RouteDraft
 	} from '../../ruleRoutes';
+	import Address from '../inspect/Address.svelte';
+	import HopRef from '../inspect/HopRef.svelte';
 	import HelpTip from '../ui/HelpTip.svelte';
 
-	// The forward way of a rule as the tree it is, and what it is edited on: one line a way, left to
-	// right as connections pass it, from this machine through the hops of the rule, and under each
-	// way that forks a line a route, with what it matches, the hops it goes on through and where it
-	// ends. Every hop, every route and the branch of the connections no route matches is picked
-	// here, to be edited beside the map, one at a time; nothing is edited in it. A plus on a line
-	// adds there: a hop, or a fork. Read down, the lines of a fork are in the order connections are
-	// tried against them: where the connections no route matches go on through hops and fork again,
-	// those hops and the routes after them follow on the same level, so that the rest of a line is
-	// its last row, once.
+	// The ways of a rule as the tree they are, and what they are edited on, read down as a
+	// connection travels, every place a row of its own. Above this machine is the listen way, from
+	// the clients, where the port is opened, through its hops; below it the forward way, through
+	// the hops of the rule to where its connections end, and under each forward way that forks a
+	// row a route, with what it matches, then the hops it goes on through and where it ends. Every
+	// hop, every route and the branch of the connections no route matches is picked here, to be
+	// edited beside the map, one at a time; nothing is edited in it. A plus before a row adds
+	// there: a hop, or a fork. The rows of a fork are in the order connections are tried against
+	// them: where the connections no route matches go on through hops and fork again, those hops
+	// and the routes after them follow on the same level, so that the rest is the last row, once.
+	// A map that is `readonly` is the same drawing with nothing to pick or add: what a rule shows
+	// of its ways where it is not edited.
 	interface Props {
 		hops: HopDraft[];
-		routes: RouteDraft[];
+		routes?: RouteDraft[];
 		// Marks what does not read: errors.urls by UrlDraft.id, errors.routeValues by ConditionDraft.id.
-		errors: DraftErrors;
+		errors?: DraftErrors;
 		// A proxy rule forks its way; a forward has one target and one way to it.
-		forks: boolean;
+		forks?: boolean;
 		// The target of a forward, shown where its way ends.
-		target: string;
+		target?: string;
+		// The hops of the listen way, written as the forward way is, from its far end: the first binds
+		// the port, the last is dialed by this machine. Null where it takes none: a virtual channel.
+		listen?: HopDraft[] | null;
+		// The address clients connect to, said beside them.
+		address?: string;
+		// The forward way takes no hop: its target is a virtual channel.
+		sealed?: boolean;
+		// Nothing is picked or added: a hop opens its card.
+		readonly?: boolean;
 		// What is being edited.
-		found: Found | null;
+		found?: Found | null;
 		// Picks a hop, a route or the rest of a fork; `target` when it is how it goes on that is asked for.
-		onpick: (picked: Picked, part?: 'target') => void;
+		onpick?: (picked: Picked, part?: 'target') => void;
 		// Adds a hop to a leg after `gap` of its hops, as connections pass them.
-		onaddhop: (leg: Leg, gap: number) => void;
-		// Forks a leg there; after its last hop, where it forks already, that adds a route.
-		onfork: (leg: Leg, gap: number) => void;
+		onaddhop?: (leg: Leg, gap: number) => void;
+		// Forks a leg there.
+		onfork?: (leg: Leg, gap: number) => void;
+		// Adds a route to the fork of a leg, at its place among them.
+		onaddroute?: (leg: Leg, index: number) => void;
 	}
 
-	let { hops, routes, errors, forks, target, found, onpick, onaddhop, onfork }: Props = $props();
+	const NONE: RouteDraft[] = [];
+	const UNMARKED: DraftErrors = {};
+	const nothing = () => {};
+
+	let {
+		hops,
+		routes = NONE,
+		errors = UNMARKED,
+		forks = false,
+		target = '',
+		listen = null,
+		address = '',
+		sealed = false,
+		readonly = false,
+		found = null,
+		onpick = nothing,
+		onaddhop = nothing,
+		onfork = nothing,
+		onaddroute = nothing
+	}: Props = $props();
 
 	const DIRECT = actionTarget('direct');
 	const REJECT = actionTarget('reject');
-	const NONE: RouteDraft[] = [];
+	const VIRTUAL = 'virtual://';
+	const NO_HOPS: HopDraft[] = [];
 
 	const trunk = $derived<Leg>({
 		owner: null,
@@ -69,11 +107,24 @@
 		routes: forks ? routes : NONE,
 		preceded: false
 	});
+	const entry = $derived<Leg>({
+		owner: null,
+		number: '',
+		hops: listen ?? NO_HOPS,
+		routes: NONE,
+		preceded: false,
+		inward: true
+	});
+	// A way that takes no hop has no place to add one at.
+	const closed = (leg: Leg) => (leg.inward ? listen === null : !leg.owner && sealed);
+	// The hops of a way as this machine reaches them, each with its place in the way as written:
+	// from its far end.
+	const flowOf = (leg: Leg) => leg.hops.map((hop, index) => ({ hop, index })).reverse();
+	const rolesOf = (leg: Leg) =>
+		leg.inward ? LISTEN_ROLES : leg.preceded ? BRANCH_ROLES : EXIT_ROLES;
 
-	// The place on a line whose offers are open: what a plus adds there is chosen beside it.
-	let open = $state<string | null>(null);
-
-	const ownerKey = (leg: Leg) => (leg.owner ? `route-${leg.owner.id}` : 'exit');
+	const ownerKey = (leg: Leg) =>
+		leg.owner ? `route-${leg.owner.id}` : leg.inward ? 'listen' : 'exit';
 	const gapId = (leg: Leg, gap: number) => `${ownerKey(leg)}-gap-${gap}`;
 	const addId = (leg: Leg) => (leg.owner ? `route-${leg.owner.id}-add-route` : 'routes-add');
 	const restKey = (leg: Leg) => leg.owner?.id ?? null;
@@ -84,13 +135,25 @@
 
 	// What a plus adds after: the hop before it, or what its way begins at.
 	const gapLabel = (leg: Leg, gap: number) =>
+		leg.inward
+			? gap < leg.hops.length
+				? t('routing.addAfterListenHop', { number: leg.hops.length - gap })
+				: t('routing.addAfterClients')
+			: gap > 0
+				? t('routing.addAfterHop', { number: leg.hops.length - gap + 1 })
+				: !leg.owner
+					? t('routing.addAfterLocal')
+					: leg.owner.conditions.length
+						? t('routing.addAtStart', { number: leg.number })
+						: t('routing.addAtRestStart');
+
+	// What the fork beside a plus forks after.
+	const forkLabelOf = (leg: Leg, gap: number) =>
 		gap > 0
-			? t('routing.addAfterHop', { number: leg.hops.length - gap + 1 })
+			? t('routing.forkAfterHop', { number: leg.hops.length - gap + 1 })
 			: !leg.owner
-				? t('routing.addAfterLocal')
-				: leg.owner.conditions.length
-					? t('routing.addAtStart', { number: leg.number })
-					: t('routing.addAtRestStart');
+				? t('routing.forkAfterLocal')
+				: t('routing.forkAtStart', { number: leg.number });
 
 	// As many values of a condition as read at a glance; the others are counted.
 	const SHOWN_VALUES = 4;
@@ -106,43 +169,6 @@
 	const actionOf = (way: string) => way.replace(/^action:/, '');
 	// Where a line ends: at the target, or by the action that takes its connections.
 	const endOf = (way: string) => (way.startsWith('action:') ? actionOf(way) : 'target');
-
-	async function focus(id: string) {
-		await tick();
-		document.getElementById(id)?.focus();
-	}
-
-	// The way of a forward does not fork: there a plus adds a hop, and nothing is to choose.
-	function toggle(leg: Leg, gap: number) {
-		if (!forks) return onaddhop(leg, gap);
-		const id = gapId(leg, gap);
-		open = open === id ? null : id;
-		if (open) void focus(id + '-hop');
-	}
-
-	function choose(add: () => void) {
-		open = null;
-		add();
-	}
-
-	function leave(event: KeyboardEvent, id: string) {
-		if (event.key !== 'Escape' || open !== id) return;
-		event.stopPropagation();
-		open = null;
-		void focus(id);
-	}
-
-	// The offers of a place close when something else is pressed. Not when focus leaves them: a
-	// browser that does not focus a pressed button would close them under the press.
-	$effect(() => {
-		if (open === null) return;
-		const close = (event: PointerEvent) => {
-			if (!(event.target instanceof Element) || !event.target.closest('[data-gap-open]'))
-				open = null;
-		};
-		document.addEventListener('pointerdown', close);
-		return () => document.removeEventListener('pointerdown', close);
-	});
 </script>
 
 {#snippet arrow()}
@@ -152,103 +178,92 @@
 <!-- A place on a line: after this machine, after a hop, or where the way of a route begins. Where
      the way of the rest of a fork begins, a fork is one more route of that fork: before adds it. -->
 {#snippet gap(leg: Leg, position: number, before: (() => void) | null)}
-	{@const beside = position === 0 ? before : null}
 	{@const id = gapId(leg, position)}
 	{@const label = gapLabel(leg, position)}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<span
-		class="inline-flex items-center gap-1"
-		data-gap={position}
-		data-gap-open={open === id ? '' : undefined}
-		onkeydown={(event) => leave(event, id)}
-	>
-		<button
-			type="button"
-			{id}
-			class="way-gap"
-			aria-label={label}
-			aria-expanded={forks ? open === id : undefined}
-			onclick={() => toggle(leg, position)}
-			use:tooltip={label}
-		>
-			<IconPlus class="size-3" aria-hidden="true" />
-		</button>
-		{#if open === id}
-			<span
-				class="inline-flex flex-wrap items-center gap-1 rounded-md border border-dashed border-line-strong p-0.5"
-				role="group"
+	<!-- A fork there: none where the way forks already, or where it would be one more route of the fork before, which the rows of that fork take. -->
+	{@const forkable =
+		forks &&
+		!leg.inward &&
+		!(position === 0 && before) &&
+		!(position === leg.hops.length && leg.routes.length)}
+	{#if !readonly && !closed(leg)}
+		<span class="way-step way-plus" data-gap={position}>
+			<button
+				type="button"
+				{id}
+				class="way-gap"
 				aria-label={label}
-				data-gap-offers
+				data-gap-hop
+				onclick={() => onaddhop(leg, position)}
+				use:tooltip={label}
 			>
-				<button
-					type="button"
-					id="{id}-hop"
-					class="btn btn-ghost h-6 px-2 text-xs"
-					onclick={() => choose(() => onaddhop(leg, position))}
-				>
-					<IconPlus class="size-3.5" aria-hidden="true" />
-					{t('addHop')}
-				</button>
+				<IconPlus class="size-3" aria-hidden="true" />
+			</button>
+			{#if forkable}
+				{@const forkLabel = forkLabelOf(leg, position)}
 				<button
 					type="button"
 					id="{id}-fork"
-					class="btn btn-ghost h-6 px-2 text-xs"
-					onclick={() => choose(beside ?? (() => onfork(leg, position)))}
+					class="way-gap"
+					aria-label={forkLabel}
+					data-gap-fork
+					onclick={() => onfork(leg, position)}
+					use:tooltip={forkLabel}
 				>
-					<IconSplit class="size-3.5" aria-hidden="true" />
-					{beside || (position === leg.hops.length && leg.routes.length)
-						? t('routing.add')
-						: t('routing.splitHere')}
+					<IconSplit class="size-3" aria-hidden="true" />
 				</button>
-			</span>
-		{/if}
-	</span>
-	{@render arrow()}
+			{/if}
+		</span>
+	{/if}
 {/snippet}
 
 <!-- A hop: the host of its first server, the protocol, and how many more servers balance it. -->
 {#snippet chip(leg: Leg, hop: HopDraft, index: number)}
 	{@const urls = hop.urls.map((url) => url.value.trim()).filter(Boolean)}
-	{@const title = hopTitle(index, leg.hops.length, leg.preceded ? BRANCH_ROLES : EXIT_ROLES)}
+	{@const title = hopTitle(index, leg.hops.length, rolesOf(leg))}
 	{@const schemes = [...new Set(urls.map(schemeOf).filter(Boolean))].join('/')}
 	{@const invalid = hopInvalid(hop, errors)}
-	<button
-		type="button"
-		id="map-hop-{hop.id}"
-		class="way-node"
-		aria-current={isHop(hop) ? 'true' : undefined}
-		data-hop={index + 1}
-		data-invalid={invalid ? '' : undefined}
-		onclick={() => onpick({ kind: 'hop', id: hop.id })}
-		use:tooltip={title}
-	>
-		<span class="sr-only">{title}</span>
-		{#if urls.length}
-			<span class="min-w-0 truncate font-mono text-[12px] text-fg">{hopHost(urls[0])}</span>
-			<span class="tag shrink-0 text-fg-muted">
-				{schemes || '?'}{#if urls.length > 1}{' '}+{urls.length - 1}{/if}
-			</span>
-		{:else}
-			<span class="text-fg-subtle italic">{t('routing.blankHop')}</span>
-		{/if}
-		{#if invalid}
-			<span class="sr-only">{t('routing.needsFixing')}</span>
-		{/if}
-	</button>
+	{#if readonly}
+		<span class="way-node way-still" data-hop={index + 1}>
+			<HopRef {title} {urls} />
+		</span>
+	{:else}
+		<button
+			type="button"
+			id="map-hop-{hop.id}"
+			class="way-node"
+			aria-current={isHop(hop) ? 'true' : undefined}
+			data-hop={index + 1}
+			data-invalid={invalid ? '' : undefined}
+			onclick={() => onpick({ kind: 'hop', id: hop.id })}
+			use:tooltip={title}
+		>
+			<span class="sr-only">{title}</span>
+			{#if urls.length}
+				<span class="min-w-0 truncate font-mono text-[12px] text-fg">{hopHost(urls[0])}</span>
+				<span class="tag shrink-0 text-fg-muted">
+					{schemes || '?'}{#if urls.length > 1}{' '}+{urls.length - 1}{/if}
+				</span>
+			{:else}
+				<span class="text-fg-subtle italic">{t('routing.blankHop')}</span>
+			{/if}
+			{#if invalid}
+				<span class="sr-only">{t('routing.needsFixing')}</span>
+			{/if}
+		</button>
+	{/if}
 {/snippet}
 
 <!-- The hops of a way, as connections pass them, each behind a place to add at, and what comes after them behind the last. A line breaks before such a place, never between an arrow and what it points at. -->
 {#snippet chain(leg: Leg, pick: (() => void) | null, before: (() => void) | null)}
-	{#each leg.hops
-		.map((hop, index) => ({ hop, index }))
-		.reverse() as { hop, index }, position (hop.id)}
+	{#each flowOf(leg) as { hop, index }, position (hop.id)}
+		{@render gap(leg, position, before)}
 		<span class="way-step">
-			{@render gap(leg, position, before)}
 			{@render chip(leg, hop, index)}
 		</span>
 	{/each}
+	{@render gap(leg, leg.hops.length, before)}
 	<span class="way-step">
-		{@render gap(leg, leg.hops.length, before)}
 		{@render ending(leg, pick)}
 	</span>
 {/snippet}
@@ -261,6 +276,11 @@
 	{:else if way.startsWith('action:') && way !== DIRECT}
 		<!-- An action this interface does not know yet: named as the server names it. -->
 		{tOr('routing.short.' + actionOf(way), actionOf(way))}
+	{:else if address.startsWith(VIRTUAL)}
+		<!-- Into a channel between rules: nothing leaves this machine there. -->
+		<IconCable class="size-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
+		{t('target')}
+		{@render place(address)}
 	{:else}
 		{#if way === DIRECT || !through}
 			<span data-way-direct>{t('routing.short.direct')}</span>
@@ -269,9 +289,31 @@
 		<IconGlobe class="size-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
 		{t('target')}
 		{#if address}
-			<span class="font-mono text-[12px]">{address}</span>
+			{@render place(address)}
 		{/if}
 	{/if}
+{/snippet}
+
+<!-- An address beside what it is of. Where the map is only read it is what the rule runs with, and says where it is. -->
+{#snippet place(address: string)}
+	{#if readonly}
+		<Address {address} class="text-[12px] [overflow-wrap:anywhere]" data-way-address />
+	{:else}
+		<span class="font-mono text-[12px]" data-way-address>{address}</span>
+	{/if}
+{/snippet}
+
+<!-- This machine: where the forward way begins, and where the listen way ends. -->
+{#snippet machine()}
+	<span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-fg" data-way-local>
+		<span
+			class="flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-surface text-accent"
+			aria-hidden="true"
+		>
+			<IconLaptop class="size-3.5" />
+		</span>
+		{t('thisMachine')}
+	</span>
 {/snippet}
 
 <!-- What comes after the hops of a way: the fork its routes make, or where its connections end. A branch is picked by its end too, to say how it goes on. -->
@@ -282,7 +324,10 @@
 			{t('routing.title')}
 		</span>
 		{#if !leg.owner}
-			<HelpTip concept={t('routing.title')} text={t('routing.hint')} />
+			<HelpTip
+				concept={t('routing.title')}
+				text={t(readonly ? 'routing.forkHelp' : 'routing.hint')}
+			/>
 		{/if}
 	{:else}
 		{@render end(HERE, leg.preceded || leg.hops.length > 0, leg.owner ? '' : target, pick)}
@@ -290,7 +335,7 @@
 {/snippet}
 
 {#snippet end(way: string, through: boolean, address: string, pick: (() => void) | null)}
-	{#if pick}
+	{#if pick && !readonly}
 		<button
 			type="button"
 			class="way-end hover:bg-surface-2"
@@ -303,6 +348,37 @@
 		<span class="way-end" data-way-end={endOf(way)}>
 			{@render outcome(way, through, address)}
 		</span>
+	{/if}
+{/snippet}
+
+<!-- What picks a row: a route by what it matches, the rest of a fork by saying so. Where the map is only read it picks nothing. -->
+{#snippet node(
+	mark: 'data-route-head' | 'data-rest-head',
+	id: string,
+	current: boolean,
+	invalid: boolean,
+	pick: () => void,
+	body: Snippet
+)}
+	{#if readonly}
+		<span
+			class={['way-node way-still', mark === 'data-rest-head' && 'border-dashed']}
+			{...{ [mark]: '' }}
+		>
+			{@render body()}
+		</span>
+	{:else}
+		<button
+			type="button"
+			{id}
+			class={['way-node', mark === 'data-rest-head' && 'border-dashed']}
+			aria-current={current ? 'true' : undefined}
+			data-invalid={invalid ? '' : undefined}
+			{...{ [mark]: '' }}
+			onclick={pick}
+		>
+			{@render body()}
+		</button>
 	{/if}
 {/snippet}
 
@@ -319,7 +395,6 @@
 		{@render chain(legOf(leg, index), pick, before)}
 	{:else}
 		<span class="way-step">
-			{@render arrow()}
 			{@render end(route.target, through, '', pick)}
 		</span>
 	{/if}
@@ -333,20 +408,13 @@
 	{@const last = leg.routes.length - 1}
 	{@const pickRest = () => onpick({ kind: 'rest', owner: restKey(leg) })}
 	{@const pickRestTarget = () => onpick({ kind: 'rest', owner: restKey(leg) }, 'target')}
-	{@const addRoute = () => onfork(leg, leg.hops.length)}
+	{@const addRoute = () => onaddroute(leg, matching.length)}
 	{#each matching as route, index (route.id)}
 		{@const number = routeNumber(leg, index)}
+		{@render adder(leg, index, `map-route-${route.id}-before`, t('routing.addBefore', { number }))}
 		<li data-route={number} data-fork={leg.number}>
 			<div class="way-line">
-				<button
-					type="button"
-					id="map-route-{route.id}"
-					class="way-node"
-					aria-current={isRoute(route) ? 'true' : undefined}
-					data-route-head
-					data-invalid={routeInvalid(route, errors) ? '' : undefined}
-					onclick={() => onpick({ kind: 'route', id: route.id })}
-				>
+				{#snippet matched()}
 					<span class="sr-only">{t('routing.routeTitle', { number })}</span>
 					<span class="font-mono text-fg-subtle" aria-hidden="true">{number}</span>
 					<!-- Each ends in a blank, which shows nowhere and keeps them apart where they are read out. -->
@@ -361,7 +429,15 @@
 					{#if routeInvalid(route, errors)}
 						<span class="sr-only">{t('routing.needsFixing')}</span>
 					{/if}
-				</button>
+				{/snippet}
+				{@render node(
+					'data-route-head',
+					`map-route-${route.id}`,
+					isRoute(route),
+					routeInvalid(route, errors),
+					() => onpick({ kind: 'route', id: route.id }),
+					matched
+				)}
 				{@render onward(
 					leg,
 					index,
@@ -371,33 +447,29 @@
 				)}
 			</div>
 			{#if route.target === WAY && route.routes.length}
-				{@render branches(legOf(leg, index), 'ml-2')}
+				{@render branches(legOf(leg, index), 'ml-3')}
 			{/if}
 		</li>
 	{/each}
-	<li data-route-add data-fork={leg.number}>
-		<button type="button" id={addId(leg)} class="btn btn-ghost h-7 px-2 text-xs" onclick={addRoute}>
-			<IconPlus class="size-3.5" aria-hidden="true" />
-			{t('routing.add')}
-		</button>
-	</li>
+	{@render adder(leg, matching.length, addId(leg), t('routing.addBeforeRest'))}
 	{#if rest && rest.target === WAY && rest.routes.length}
 		{@const onto = legOf(leg, last)}
 		<!-- The connections no route matches go on: through these hops, to the fork whose rows come next. -->
 		<li data-route-rest={onto.number} data-route-through data-fork={leg.number}>
 			<div class="way-line">
-				<button
-					type="button"
-					id="{ownerKey(leg)}-map-rest"
-					class="way-node border-dashed"
-					aria-current={isRest(leg) ? 'true' : undefined}
-					data-rest-head
-					onclick={pickRest}
-				>
+				{#snippet goesOn()}
 					<span class="sr-only">{t('routing.others')}</span>
 					<span class="font-mono text-fg-subtle">{onto.number}</span>
 					<span>{t(onto.hops.length ? 'routing.goesOn' : 'routing.goesOnFork')}</span>
-				</button>
+				{/snippet}
+				{@render node(
+					'data-rest-head',
+					`${ownerKey(leg)}-map-rest`,
+					isRest(leg),
+					false,
+					pickRest,
+					goesOn
+				)}
 				{@render chain(onto, pickRestTarget, addRoute)}
 			</div>
 		</li>
@@ -406,28 +478,46 @@
 		<!-- The branch of the connections no route matches: always the last, and a route only once it does not just leave. -->
 		<li data-route-rest={rest ? routeNumber(leg, last) : ''} data-fork={leg.number}>
 			<div class="way-line">
-				<button
-					type="button"
-					id="{ownerKey(leg)}-map-rest"
-					class="way-node border-dashed"
-					aria-current={isRest(leg) ? 'true' : undefined}
-					data-rest-head
-					onclick={pickRest}
-				>
+				{#snippet others()}
 					{#if rest}
 						<span class="font-mono text-fg-subtle">{routeNumber(leg, last)}</span>
 					{/if}
 					<span>{t('routing.others')}</span>
-				</button>
+				{/snippet}
+				{@render node(
+					'data-rest-head',
+					`${ownerKey(leg)}-map-rest`,
+					isRest(leg),
+					false,
+					pickRest,
+					others
+				)}
 				{#if rest}
 					{@render onward(leg, last, through, pickRestTarget, addRoute)}
 				{:else}
 					<span class="way-step">
-						{@render arrow()}
 						{@render end(HERE, through, '', pickRestTarget)}
 					</span>
 				{/if}
 			</div>
+		</li>
+	{/if}
+{/snippet}
+
+<!-- A place among the rows of a fork: a route is added there, tried before the row under it. -->
+{#snippet adder(leg: Leg, index: number, id: string, label: string)}
+	{#if !readonly}
+		<li data-route-add={index} data-fork={leg.number}>
+			<button
+				type="button"
+				{id}
+				class="way-gap"
+				aria-label={label}
+				onclick={() => onaddroute(leg, index)}
+				use:tooltip={label}
+			>
+				<IconSplit class="size-3" aria-hidden="true" />
+			</button>
 		</li>
 	{/if}
 {/snippet}
@@ -440,16 +530,28 @@
 {/snippet}
 
 <div role="group" aria-label={t('routing.map')} data-way-map>
-	<div class="way-line" data-way-line>
-		<span class="inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-fg">
-			<span
-				class="flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-surface text-accent"
-				aria-hidden="true"
-			>
-				<IconLaptop class="size-3.5" />
-			</span>
-			{t('thisMachine')}
+	<!-- Above this machine, the way the port is opened by: read down as connections come in, from the clients, on the side of the hop that binds the port, to this machine. -->
+	<div class="way-line" data-way-line="listen">
+		<span class="way-end" data-way-end="clients">
+			<IconUsers class="size-3.5 shrink-0 text-fg-muted" aria-hidden="true" />
+			{t('clients')}
+			{#if address}
+				{@render place(address)}
+			{/if}
 		</span>
+		{#each entry.hops as hop, index (hop.id)}
+			{@render gap(entry, entry.hops.length - index, null)}
+			<span class="way-step">
+				{@render chip(entry, hop, index)}
+			</span>
+		{/each}
+		{@render gap(entry, 0, null)}
+		<span class="way-step">
+			{@render machine()}
+		</span>
+	</div>
+	<!-- Below it, the way connections leave by. -->
+	<div class="way-line" data-way-line="exit">
 		{@render chain(trunk, null, null)}
 	</div>
 	{#if trunk.routes.length}

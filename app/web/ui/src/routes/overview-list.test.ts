@@ -43,7 +43,7 @@ afterEach(() => {
 	resetApp();
 });
 
-test('the overview lists every rule with its management facts: state, mode and its route from entry through each chain to the target; disabled ones too', async () => {
+test('the overview lists every rule with its management facts: state, mode and its route from the clients through each chain to the target; disabled ones too', async () => {
 	await render('#/');
 	expect(target.querySelector('h1')?.textContent).toBe('Rules');
 	const cards = Array.from(target.querySelectorAll('main article'));
@@ -56,11 +56,8 @@ test('the overview lists every rule with its management facts: state, mode and i
 	const facts = (card: Element) => ({
 		state: card.querySelector('[data-state]')?.textContent?.trim(),
 		mode: card.querySelector('header p')?.textContent?.replace(/\s+/g, ' ').trim(),
-		route: Array.from(card.querySelectorAll<HTMLElement>('[data-route] > li')).map(
-			(step) =>
-				(step.dataset.routeNode ?? step.dataset.routeSegment) +
-				': ' +
-				step.textContent!.replace(/\s+/g, ' ').trim()
+		route: Array.from(card.querySelectorAll<HTMLElement>('[data-route] .way-line > *')).map((row) =>
+			row.textContent!.replace(/\s+/g, ' ').trim()
 		)
 	});
 	// The exit chain reads in the order connections pass it: hop 2 (dialed first), then the exit node.
@@ -68,31 +65,29 @@ test('the overview lists every rule with its management facts: state, mode and i
 		state: 'Running',
 		mode: 'Proxy',
 		route: [
-			'entry: Listens on this machine 127.0.0.1:18097',
-			'forward: Exit chain \u00b7 2 hops bastion.example ssh +1 hop-a.example socks5',
-			'target: Target chosen by each client any host:port'
+			'Clients 127.0.0.1:18097',
+			'This machine',
+			'bastion.example ssh +1',
+			'hop-a.example socks5',
+			'Target'
 		]
 	});
-	// A remote entry is bound on the listen chain's first hop and carried back to this machine.
+	// A remote entry is bound on the listen chain's first hop and carried back to this machine: its
+	// hops are above it.
 	expect(facts(cards[2])).toEqual({
 		state: 'Retrying (3)',
 		mode: 'Port forward',
 		route: [
-			'entry: Listens on edge.example 0.0.0.0:18099',
-			'listen: Listen chain \u00b7 1 hop edge.example ssh',
-			'local: This machine',
-			'forward: Exit chain \u00b7 direct',
-			'target: Target 127.0.0.1:5432'
+			'Clients 0.0.0.0:18099',
+			'edge.example ssh',
+			'This machine',
+			'direct Target 127.0.0.1:5432'
 		]
 	});
 	expect(facts(cards[3])).toEqual({
 		state: 'Disabled',
 		mode: 'Proxy',
-		route: [
-			'entry: Listens on this machine 127.0.0.1:18100',
-			'forward: Exit chain \u00b7 direct',
-			'target: Target chosen by each client any host:port'
-		]
+		route: ['Clients 127.0.0.1:18100', 'This machine', 'direct Target']
 	});
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();

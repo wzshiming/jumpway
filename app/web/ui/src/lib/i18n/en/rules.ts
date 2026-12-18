@@ -64,7 +64,6 @@ export const rules = {
 		'Applications use this port as their HTTP or SOCKS proxy and choose where to connect themselves.',
 	'ruleKind.forwardHint':
 		'Every connection to this port goes to one fixed address, such as a remote SSH server or database.',
-	chainHint: 'Preview: a connection passes through these stops from left to right.',
 	entryHint: 'Where clients connect to this rule.',
 	listenOnPort: 'Port on this machine',
 	virtualChannelOption: 'Virtual channel',
@@ -114,6 +113,6 @@ export const rules = {
 	ruleNotFound: 'Rule "{name}" was not found.',
 	breadcrumb: 'Breadcrumb',
 	chain: 'Chain',
-	routePreview: 'Route',
+	routeMap: 'Route',
 	urlNumber: 'URL {number}'
 };

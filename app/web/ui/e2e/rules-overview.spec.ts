@@ -39,13 +39,13 @@ test('the overview cards carry state, name, mode, address, target and chain size
 	);
 	await expect(office).toContainText('Proxy');
 	await expect(office).toContainText('127.0.0.1:18097');
-	await expect(office).toContainText('Exit chain · 2 hops');
+	await expect(office).toContainText('bastion.example ssh +1');
 	const tunnel = cards(page).nth(2);
 	await expect(tunnel.locator('header p')).toHaveText(/^\s*Port forward\s*$/);
-	await expect(tunnel).toContainText('Listens on edge.example');
+	await expect(tunnel).toContainText('edge.example ssh');
 	await expect(tunnel).toContainText('0.0.0.0:18099');
-	await expect(tunnel).toContainText('Listen chain · 1 hop');
-	await expect(tunnel).toContainText('Exit chain · direct');
+	await expect(tunnel.locator('[data-way-line="listen"] [data-hop]')).toHaveCount(1);
+	await expect(tunnel.locator('[data-way-direct]')).toHaveText('direct');
 	await expect(tunnel).toContainText('127.0.0.1:5432');
 	await expect(office.getByRole('link', { name: 'Edit' })).toHaveAttribute(
 		'href',

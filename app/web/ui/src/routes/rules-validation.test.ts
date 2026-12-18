@@ -164,10 +164,8 @@ test('a hop URL without a scheme or left blank is marked on the map and in its f
 	expect(hops()[0].getAttribute('aria-current')).toBe('true');
 	const [first] = urls();
 	type(first.id, '127.0.0.1:1080');
-	// A plus on the line offers what can be added there; a hop after the last is the exit node.
+	// A plus on the line adds a hop there; a hop after the last is the exit node.
 	click(button('Add after hop 1', exit));
-	await settle();
-	click(button('Add hop', exit.querySelector<HTMLElement>('[data-gap-offers]')!));
 	await settle();
 	expect(hops()).toHaveLength(3);
 	expect(hops()[2].getAttribute('aria-current')).toBe('true');

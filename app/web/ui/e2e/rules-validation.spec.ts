@@ -75,25 +75,13 @@ test('a hop URL without a scheme, or an added hop left blank, is marked on the m
 	await expect(hops.nth(0)).toHaveAttribute('aria-current', 'true');
 	const first = urls.first();
 	await first.fill('127.0.0.1:1080');
-	// A plus on the line of a proxy rule opens what can be added there, a hop or a fork, and
-	// Escape closes it again.
+	// A plus on the line of a proxy rule adds a hop there, and the fork beside it forks the way.
 	const plus = wayMap(page).getByRole('button', { name: 'Add after hop 1', exact: true });
-	const offers = wayMap(page).getByRole('group', { name: 'Add after hop 1', exact: true });
-	await plus.click();
-	await expect(plus).toHaveAttribute('aria-expanded', 'true');
-	await expect(offers.getByRole('button')).toHaveText(['Add hop', 'Fork here']);
-	await expect(offers.getByRole('button', { name: 'Add hop' })).toBeFocused();
-	await page.keyboard.press('Escape');
-	await expect(offers).toHaveCount(0);
-	await expect(plus).toBeFocused();
+	await expect(
+		wayMap(page).getByRole('button', { name: 'Fork after hop 1', exact: true })
+	).toBeVisible();
 	await expect(unsaved(page)).toBeVisible();
 	await plus.click();
-	// Pressing anything else closes it too.
-	await heading(page).click();
-	await expect(offers).toHaveCount(0);
-	await plus.click();
-	await offers.getByRole('button', { name: 'Add hop' }).click();
-	await expect(offers).toHaveCount(0);
 	// The hop added after the last is the one edited then.
 	await expect(hops).toHaveCount(3);
 	await expect(hops.nth(2)).toHaveAttribute('aria-current', 'true');

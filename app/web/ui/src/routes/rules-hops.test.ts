@@ -40,14 +40,17 @@ async function render(hash: string) {
 	({ target, app } = await mountApp(hash));
 }
 
-// The exit chain is a map of its hops, each picked on it to be edited beside it, one at a time.
+// The route is a map of the hops of the rule, each picked on it to be edited beside it, one at a
+// time: above this machine those the port is opened through, below it the exit chain.
+const lane = (side: 'listen' | 'exit') =>
+	map().querySelector<HTMLElement>(`[data-way-line="${side}"]`)!;
 const exit = () => target.querySelector<HTMLElement>('fieldset[aria-labelledby="exit-heading"]')!;
 const map = () => exit().querySelector<HTMLElement>('[data-way-map]')!;
 const panel = () => exit().querySelector<HTMLElement>('#exit-panel')!;
 const read = (element: Element) => element.textContent!.replace(/\s+/g, ' ').trim();
-const hops = () => Array.from(map().querySelectorAll<HTMLElement>('[data-hop]'));
+const hops = () => Array.from(lane('exit').querySelectorAll<HTMLElement>('[data-hop]'));
 const chips = () => hops().map(read);
-const line = () => read(map().querySelector('[data-way-line]')!);
+const line = () => read(lane('exit'));
 const title = () => read(panel().querySelector('h4')!);
 const picked = () => read(map().querySelector('[aria-current="true"]')!);
 async function pick(position: number) {
@@ -77,7 +80,7 @@ test('hops and URLs can be added, reordered and removed while the map follows; k
 	// Nothing on the way yet: the map is this machine and the target, and what is edited beside
 	// it is what the way can begin with.
 	expect(chips()).toEqual([]);
-	expect(line()).toBe('This machine direct Target 127.0.0.1:5432');
+	expect(line()).toBe('direct Target 127.0.0.1:5432');
 	expect(panel().dataset.panel).toBe('none');
 
 	click(button('Add hop', panel()));
@@ -94,11 +97,10 @@ test('hops and URLs can be added, reordered and removed while the map follows; k
 	]);
 
 	// A plus on the line adds there: after the hop there is, the new one is the exit node. A
-	// forward has one target, so its way is not offered to fork: the plus adds the hop itself.
-	expect(button('Add after hop 1', map())?.hasAttribute('aria-expanded')).toBe(false);
+	// forward has one target, so its way is not offered to fork.
+	expect(map().querySelector('[data-gap-fork]')).toBeNull();
 	click(button('Add after hop 1', map()));
 	await settle();
-	expect(map().querySelector('[data-gap-offers]')).toBeNull();
 	urlInputs = panel().querySelectorAll<HTMLInputElement>('input[id^="exit-url-"]');
 	expect(urlInputs).toHaveLength(1);
 	expect(document.activeElement).toBe(urlInputs[0]);
@@ -121,13 +123,13 @@ test('hops and URLs can be added, reordered and removed while the map follows; k
 	]);
 	expect(picked()).toBe('Hop 2 \u00b7 dialed from this machine entry.example ssh +1');
 	expect(line()).toBe(
-		'This machine Hop 2 \u00b7 dialed from this machine entry.example ssh +1 Hop 1 \u00b7 exit node exit.example socks5 Target 127.0.0.1:5432'
+		'Hop 2 \u00b7 dialed from this machine entry.example ssh +1 Hop 1 \u00b7 exit node exit.example socks5 Target 127.0.0.1:5432'
 	);
 	expect(chain().slice(1)).toEqual([
-		'Hop 1 \u00b7 binds the port \u00b7 dialed from this machine ssh://edge.example:22',
+		'Hop 1 \u00b7 binds the port \u00b7 dialed from this machine edge.example ssh',
 		'This machine',
-		'Hop 2 \u00b7 entry node \u00b7 dialed from this machine ssh://entry.example:22 ssh://entry-2.example:22',
-		'Hop 1 \u00b7 exit node socks5://exit.example:1080',
+		'Hop 2 \u00b7 dialed from this machine entry.example ssh +1',
+		'Hop 1 \u00b7 exit node exit.example socks5',
 		'Target 127.0.0.1:5432'
 	]);
 
@@ -243,7 +245,7 @@ test('the URL builder prefills from the row, previews live, and Cancel or Escape
 	expect(row.value).toBe('ss://aes-256-gcm:secret@ss.example:8379');
 	expect(badge()).toBe('Unsaved changes');
 	expect(document.activeElement).toBe(row);
-	expect(chain()).toContain('Hop 1 \u00b7 exit node ss://ss.example:8379');
+	expect(chain()).toContain('Hop 1 \u00b7 exit node ss.example ss');
 });
 
 test('the URL builder keeps its extra parameters field, and focus in it, while it is emptied', async () => {

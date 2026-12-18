@@ -18,29 +18,26 @@ export const unsaved = (page: Page) => page.getByRole('main').getByText('Unsaved
 export const confirmDialog = (page: Page) => page.locator('dialog[open][data-confirm]');
 export const builder = (page: Page) =>
 	page.locator('dialog[open][aria-labelledby="url-builder-title"]');
-// The exit chain of the rule editor: a map of the way, a line a way, with its hops and the routes
-// that fork it, and beside it the panel where what is picked on the map is edited, one at a time.
+// The route of the rule editor: a map of the ways of the rule, read down, a row a place: above this
+// machine the hops the port is opened through, below it the exit chain with its hops and the routes
+// that fork it; beside it the panel where what is picked on the map is edited, one at a time.
 export const exitEditor = (page: Page) => page.locator('fieldset[aria-labelledby="exit-heading"]');
 export const wayMap = (page: Page) => exitEditor(page).locator('[data-way-map]');
 export const exitPanel = (page: Page) => exitEditor(page).locator('#exit-panel');
 // The hops of the way of the rule itself, in the order connections pass them.
-export const exitHops = (page: Page) => wayMap(page).locator('> [data-way-line] [data-hop]');
+export const exitHops = (page: Page) => wayMap(page).locator('> [data-way-line="exit"] [data-hop]');
+// Those the port is opened through, on a remote host, from where the clients connect.
+export const listenHops = (page: Page) =>
+	wayMap(page).locator('> [data-way-line="listen"] [data-hop]');
 // The line of the way of the rule itself, as it reads.
 export const exitLine = async (page: Page) =>
-	(await wayMap(page).locator('> [data-way-line]').innerText()).replace(/\s+/g, ' ').trim();
+	(await wayMap(page).locator('> [data-way-line="exit"]').innerText()).replace(/\s+/g, ' ').trim();
 // The URLs of the hop that is being edited.
 export const hopUrls = (page: Page) => exitPanel(page).locator('input[id*="-url-"]');
 export const chainStages = async (page: Page) =>
-	page
-		.getByRole('list', { name: 'Chain' })
-		.locator('> li')
-		.evaluateAll((stages) =>
-			stages.map((stage) =>
-				Array.from(stage.querySelectorAll('p, li'))
-					.map((node) => node.textContent!.replace(/\s+/g, ' ').trim())
-					.join(' ')
-			)
-		);
+	wayMap(page)
+		.locator('> .way-line > :not([data-gap])')
+		.evaluateAll((rows) => rows.map((row) => row.textContent!.replace(/\s+/g, ' ').trim()));
 export const writes = (api: MockApi) => api.writes.map((write) => `${write.method} ${write.path}`);
 // Chrome logs its own console line for a 400 the test expects.
 export const expected400 = (entry: string) =>

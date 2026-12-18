@@ -193,11 +193,11 @@ export function rulesDom(root: () => HTMLElement) {
 				element.type === 'checkbox' || element.type === 'radio' ? element.checked : element.value
 			])
 		);
+	// The map of the ways of the rule being edited, a row a place, read down as a connection
+	// travels: the clients, the hops of the listen way, this machine, then the way out.
 	const chain = () =>
-		Array.from(root().querySelectorAll('main ol[aria-label="Chain"] > li')).map((stage) =>
-			Array.from(stage.querySelectorAll('p, li'))
-				.map((node) => node.textContent!.replace(/\s+/g, ' ').trim())
-				.join(' ')
+		Array.from(root().querySelectorAll('main [data-way-map] .way-line > :not([data-gap])')).map(
+			(row) => row.textContent!.replace(/\s+/g, ' ').trim()
 		);
 
 	const ruleNames = () =>
