@@ -116,6 +116,18 @@ test('a list is added with a file or a URL in its own format, and runs once save
 	await format.selectOption('dat');
 	await card.getByLabel('tag', { exact: true }).fill(' cn, ads ');
 	await card.getByLabel('Update', { exact: true }).selectOption({ label: 'Every 6 hours' });
+	// The URL downloads directly unless a proxy rule carries it; a rule with a fixed target cannot.
+	const download = card.getByLabel('Download through', { exact: true });
+	await expect(download).toHaveValue('');
+	const proxyRules = rulesFixture
+		.filter((rule) => !(rule.forward.port ?? 0) && !rule.forward.virtual)
+		.map((rule) => `Rule ${rule.name}`);
+	expect(await download.locator('option').allTextContents()).toEqual([
+		'Direct (honors HTTP(S)_PROXY)',
+		...proxyRules
+	]);
+	const via = rulesFixture.find((rule) => !(rule.forward.port ?? 0) && !rule.forward.virtual)!;
+	await download.selectOption(via.name);
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.writes).toEqual([
@@ -126,6 +138,7 @@ test('a list is added with a file or a URL in its own format, and runs once save
 				geo: {
 					url: 'https://lists.example/geo.dat',
 					update_interval: '6h',
+					download_rule: via.name,
 					format: 'dat',
 					options: { tag: ['cn', 'ads'] }
 				}
@@ -149,9 +162,10 @@ test('a list is added with a file or a URL in its own format, and runs once save
 		body: null
 	});
 
-	// A file is read as it is: no interval to choose.
+	// A file is read as it is: no interval to choose, and nothing to download.
 	await card.getByRole('radio', { name: 'File', exact: true }).check();
 	await expect(card.getByLabel('Update', { exact: true })).toHaveCount(0);
+	await expect(card.getByLabel('Download through', { exact: true })).toHaveCount(0);
 	await card.getByLabel('File path', { exact: true }).fill('./lists/geo.dat');
 	await card.getByLabel('Manual entries', { exact: true }).fill('extra.example');
 	await page.keyboard.press('ControlOrMeta+s');

@@ -349,9 +349,9 @@ type List struct {
 	// File is a file of the list; a leading tilde is the home directory and a leading dot the config directory, as
 	// for no_proxy. It is read at every reload.
 	File string `yaml:"file,omitempty" json:"file,omitempty"`
-	// URL is an http or https URL of such a file. It is downloaded in the background, kept under the config directory,
-	// and downloaded again every UpdateInterval; until its first download the list holds its Entries alone. The lists
-	// of one URL share its download.
+	// URL is an http or https URL of such a file. It is downloaded in the background, with no time limit, kept under
+	// the config directory, and downloaded again every UpdateInterval; until its first download the list holds its
+	// Entries alone. The lists of one URL share its download.
 	URL string `yaml:"url,omitempty" json:"url,omitempty"`
 	// Format names the format of File or URL, one of those package lists has registered; empty means text.
 	//   - text: one entry per line, written as Entries are, with comments after a hash sign.
@@ -367,6 +367,10 @@ type List struct {
 	// UpdateInterval is how often URL is downloaded again, as a Go duration such as "24h", an hour at least; empty
 	// means a day.
 	UpdateInterval string `yaml:"update_interval,omitempty" json:"update_interval,omitempty"`
+	// DownloadRule names the proxy rule whose forward way downloads URL, whether or not the rule runs; empty downloads
+	// it directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set. Of the lists of one URL, each
+	// downloads it through its own when it is due, and the others take that download while it is fresh.
+	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
 }
 
 // ListCacheDir is where the lists are downloaded, under the config directory.
@@ -376,7 +380,7 @@ func ListCacheDir(configDir string) string {
 
 // Source converts the list for package lists, its file resolved against configDir.
 func (l List) Source(configDir string) (lists.Source, error) {
-	source := lists.Source{Entries: l.Entries, URL: l.URL, Format: l.Format}
+	source := lists.Source{Entries: l.Entries, URL: l.URL, Format: l.Format, Via: l.DownloadRule}
 	if len(l.Options) != 0 {
 		source.Options = make(lists.Options, len(l.Options))
 		for name, values := range l.Options {

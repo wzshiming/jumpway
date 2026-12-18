@@ -31,12 +31,8 @@ const (
 	maxSize = 64 << 20
 )
 
-const (
-	// fetchTimeout bounds a download, its body included.
-	fetchTimeout = time.Minute
-	// retryDelay is how long after a failed download the next one is tried, see Manager.retry.
-	retryDelay = 5 * time.Minute
-)
+// retryDelay is how long after a failed download the next one is tried, see Manager.retry.
+const retryDelay = 5 * time.Minute
 
 // Source is where a list comes from: Entries, and the content of File or of URL, at most one of the two.
 type Source struct {
@@ -52,6 +48,11 @@ type Source struct {
 	Options Options
 	// Interval is how often URL is downloaded again; 0 means DefaultInterval.
 	Interval time.Duration
+	// Via names the way URL is downloaded through, which Transport carries; empty downloads it with the client of the
+	// Manager. A list that changes its Via is another list, unlike one whose Transport changes where it dials.
+	Via string
+	// Transport, unless nil, carries the downloads of URL in place of the transport of the client of the Manager.
+	Transport http.RoundTripper `json:"-"`
 }
 
 // Check reports why s is not the source of a list.
@@ -65,6 +66,8 @@ func (s Source) Check() error {
 		return errors.New("update_interval is only used with url")
 	case s.Interval < 0 || s.Interval != 0 && s.Interval < MinInterval:
 		return fmt.Errorf("update_interval %s is shorter than %s", s.Interval, MinInterval)
+	case s.Via != "" && s.URL == "":
+		return errors.New("download_rule is only used with url")
 	}
 	if s.URL != "" && !strings.HasPrefix(s.URL, "http://") && !strings.HasPrefix(s.URL, "https://") {
 		return fmt.Errorf("url %q is no http or https URL", s.URL)
@@ -112,9 +115,10 @@ type Manager struct {
 	mu     sync.Mutex
 	lists  map[string]*list
 	closed bool
-	// downloads has the lock of each cache file, held while it is downloaded: the lists of one URL, as those that
-	// take different parts of one file by their options, share its download.
-	downloads map[string]*sync.Mutex
+	// downloads has the lock of each cache file, a channel of one slot held while it is downloaded: the lists of one
+	// URL, as those that take different parts of one file by their options, share its download. A list waits for it
+	// until its own downloads end, as a download has no time limit.
+	downloads map[string]chan struct{}
 }
 
 // list is one list of a Manager.
@@ -146,7 +150,7 @@ func New(client *http.Client, log func(Status)) *Manager {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	return &Manager{client: client, log: log, retry: retryDelay, lists: map[string]*list{}, downloads: map[string]*sync.Mutex{}}
+	return &Manager{client: client, log: log, retry: retryDelay, lists: map[string]*list{}, downloads: map[string]chan struct{}{}}
 }
 
 // Get returns the list name as it is now, for the routes to match, see route.Env: nil for a name that is no list, and
@@ -237,7 +241,7 @@ func (m *Manager) Configure(cacheDir string, sources map[string]Source) {
 			sum := sha256.Sum256([]byte(source.URL))
 			l.cache = filepath.Join(cacheDir, hex.EncodeToString(sum[:16]))
 			if m.downloads[l.cache] == nil {
-				m.downloads[l.cache] = &sync.Mutex{}
+				m.downloads[l.cache] = make(chan struct{}, 1)
 			}
 			held, _ := m.readCache(l)
 			l.loading.Store(held.IsZero() || !time.Now().Before(l.due(held)))
@@ -380,7 +384,7 @@ func (m *Manager) readCache(l *list) (time.Time, error) {
 // download keeps l no older than its interval, until ctx ends: it loads a download of its URL whenever the interval
 // passed since the last it loaded or could not read, which was made at held, zero without one, and whenever Refresh
 // asks. downloading is the lock of its cache.
-func (m *Manager) download(ctx context.Context, l *list, downloading *sync.Mutex, held time.Time) {
+func (m *Manager) download(ctx context.Context, l *list, downloading chan struct{}, held time.Time) {
 	interval := l.interval()
 	next := l.due(held)
 	failures := 0
@@ -421,9 +425,13 @@ func (m *Manager) download(ctx context.Context, l *list, downloading *sync.Mutex
 // refresh loads into l a download of its URL younger than fresh, and returns when it was made: the one another list
 // of the URL kept since held, or else a new one. A download that is kept was read by a list, so that one l cannot read
 // is not downloaded again for it: the time is returned with the error.
-func (m *Manager) refresh(ctx context.Context, l *list, downloading *sync.Mutex, held time.Time, fresh time.Duration) (time.Time, error) {
-	downloading.Lock()
-	defer downloading.Unlock()
+func (m *Manager) refresh(ctx context.Context, l *list, downloading chan struct{}, held time.Time, fresh time.Duration) (time.Time, error) {
+	select {
+	case downloading <- struct{}{}:
+	case <-ctx.Done():
+		return time.Time{}, ctx.Err()
+	}
+	defer func() { <-downloading }()
 	if ctx.Err() != nil {
 		return time.Time{}, ctx.Err()
 	}
@@ -439,12 +447,11 @@ func (m *Manager) refresh(ctx context.Context, l *list, downloading *sync.Mutex,
 	return time.Now(), nil
 }
 
-// fetch downloads l into it and into its cache.
+// fetch downloads l into it and into its cache. It sets no time limit, the body included, as a long list over a slow
+// way takes what it takes: ctx alone, which ends with the list, ends it.
 func (m *Manager) fetch(ctx context.Context, l *list) error {
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	content, err := m.get(ctx, l.source.URL)
-	if ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled) {
+	content, err := m.get(ctx, l.source)
+	if ctx.Err() != nil {
 		// The list was dropped or changed meanwhile: its status is no longer anyone's.
 		return ctx.Err()
 	}
@@ -458,13 +465,20 @@ func (m *Manager) fetch(ctx context.Context, l *list) error {
 	return nil
 }
 
-// get returns the body of url, at most maxSize bytes of it.
-func (m *Manager) get(ctx context.Context, url string) ([]byte, error) {
+// get returns the body of the URL of source, at most maxSize bytes of it, downloaded over its Transport if it has one.
+func (m *Manager) get(ctx context.Context, source Source) ([]byte, error) {
+	url := source.URL
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := m.client.Do(req)
+	client := m.client
+	if source.Transport != nil {
+		via := *client
+		via.Transport = source.Transport
+		client = &via
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}

@@ -304,12 +304,6 @@ func (e *Engine) sniffsFlow(rule config.Rule) func(context.Context, netflow.Flow
 	}
 }
 
-// configureLists makes the lists of conf those the routes match by, downloaded under the config directory.
-func (e *Engine) configureLists(conf *config.Config) {
-	dir := e.store.Dir()
-	e.lists.Configure(config.ListCacheDir(dir), conf.ListSources(dir))
-}
-
 // logList logs what became of a load of a list.
 func logList(status lists.Status) {
 	if status.Error != "" {

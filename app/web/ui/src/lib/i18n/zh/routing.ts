@@ -3,7 +3,7 @@ import type { routing as en } from '../en/routing';
 export const routing = {
 	'settingsSection.lists': '列表',
 	'lists.intro':
-		'列表是一组有名字的域名和地址。由代理规则在“出口链路”的分流里选择要匹配的列表，列表本身不指向任何规则。条目既可以在这里手工填写，也可以来自文件或 URL（按其自身格式）。URL 由本机直接下载，并自动定期更新。',
+		'列表是一组有名字的域名和地址。由代理规则在“出口链路”的分流里选择要匹配的列表，列表本身不指向任何规则。条目既可以在这里手工填写，也可以来自文件或 URL（按其自身格式）。URL 由本机直接下载或经由代理规则的出口链路下载，并自动定期更新。',
 	'lists.cacheDir': '下载的内容保存在 {dir}。',
 	'lists.empty':
 		'还没有列表。先添加一个，写入需要另行处理的域名和地址，再到代理规则“出口链路”的分流里选择它。',
@@ -28,6 +28,9 @@ export const routing = {
 	'lists.optionHint': '多个值用逗号分隔。',
 	'lists.interval': '更新频率',
 	'lists.interval.': '每天（默认）',
+	'lists.downloadRule': '下载方式',
+	'lists.downloadRuleHint':
+		'经由规则的出口链路下载，规则未启用也可以；流量计入该规则。下载不限时。',
 	'interval.1h': '每小时',
 	'lists.entries': '手工条目',
 	'lists.entriesHint':

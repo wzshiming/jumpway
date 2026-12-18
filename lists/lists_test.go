@@ -114,6 +114,8 @@ func TestSourceCheck(t *testing.T) {
 		{Source{File: "a", URL: "https://example.com/a"}, "file and url cannot both be set"},
 		{Source{URL: "ftp://example.com/a"}, `url "ftp://example.com/a" is no http or https URL`},
 		{Source{File: "a", Interval: time.Hour}, "update_interval is only used with url"},
+		{Source{URL: "https://example.com/a", Via: "proxy"}, ""},
+		{Source{File: "a", Via: "proxy"}, "download_rule is only used with url"},
 		{Source{URL: "https://example.com/a", Interval: time.Minute}, "update_interval 1m0s is shorter than 1h0m0s"},
 		{Source{File: "a", Format: "dat"}, `format "dat" is not a format, which are abp, autoproxy, test_tagged, text`},
 		{Source{Entries: []string{"example.com"}, Format: FormatText}, "format and options are only used with file or url"},
@@ -552,6 +554,85 @@ func TestManagerSharesTheDownloadOfAURL(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if hits.Load() != downloads {
 		t.Fatal("a list of a URL downloaded within its interval was downloaded again")
+	}
+}
+
+// countingTransport counts the requests it carries.
+type countingTransport struct {
+	http.RoundTripper
+	requests *atomic.Int32
+}
+
+func (c countingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.requests.Add(1)
+	return c.RoundTripper.RoundTrip(req)
+}
+
+// A download goes over the Transport of its list, and has no time limit: a body that comes slowly is waited for, and
+// one that never ends is ended with its list, which a list of the same URL then downloads again.
+func TestManagerDownloadsOverTransportWithNoTimeLimit(t *testing.T) {
+	finish := make(chan struct{})
+	ended := make(chan struct{})
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit := hits.Add(1)
+		fmt.Fprint(w, "first.example\n")
+		w.(http.Flusher).Flush()
+		if hit == 2 {
+			// The second never ends but with its client.
+			<-r.Context().Done()
+			close(ended)
+			return
+		}
+		select {
+		case <-finish:
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprint(w, "second.example\n")
+	}))
+	defer server.Close()
+
+	var via atomic.Int32
+	source := Source{URL: server.URL + "/list.txt", Via: "proxy", Transport: countingTransport{server.Client().Transport, &via}}
+	m := New(server.Client(), nil)
+	defer m.Close()
+	dir := t.TempDir()
+	m.Configure(dir, map[string]Source{"slow": source})
+	eventually(t, "the download to start", func() bool { return hits.Load() == 1 })
+	// Long after the start, the download is still waited for.
+	time.Sleep(300 * time.Millisecond)
+	if status := statusOf(t, m, "slow"); !status.Loading || status.Error != "" {
+		t.Fatalf("status = %+v, want the download still under way", status)
+	}
+	close(finish)
+	eventually(t, "the slow download", func() bool {
+		list := m.Get("slow")
+		return has(list, "first.example") && has(list, "second.example")
+	})
+	if got := via.Load(); got != 1 {
+		t.Fatalf("requests over the transport of the list = %d, want 1", got)
+	}
+
+	// Dropped while its download goes on for ever, the list ends it; another list of its URL downloads it.
+	if err := m.Refresh("slow"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the endless download to start", func() bool { return hits.Load() == 2 })
+	again := source
+	again.Via, again.Transport = "", nil
+	m.Configure(dir, map[string]Source{"again": again})
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("dropping the list did not end its download")
+	}
+	if err := m.Refresh("again"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the download of the other list", func() bool { return hits.Load() == 3 })
+	if got := via.Load(); got != 2 {
+		t.Fatalf("requests over the transport of the dropped list = %d, want 2", got)
 	}
 }
 

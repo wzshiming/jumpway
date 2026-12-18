@@ -2,7 +2,7 @@
 export const routing = {
 	'settingsSection.lists': 'Lists',
 	'lists.intro':
-		'A list is a named set of domains and addresses. A proxy rule selects the lists it matches by in the fork of its exit chain; a list points at no rule. Its entries are those typed here and what a file or a URL lists, in the format it is written in. A URL is downloaded from this machine and updated on its own.',
+		'A list is a named set of domains and addresses. A proxy rule selects the lists it matches by in the fork of its exit chain; a list points at no rule. Its entries are those typed here and what a file or a URL lists, in the format it is written in. A URL is downloaded from this machine, or through the exit chain of a proxy rule, and updated on its own.',
 	'lists.cacheDir': 'Downloads are kept in {dir}.',
 	'lists.empty':
 		'No lists yet. Add one for the domains and addresses a rule should send another way, then select it in the fork of the exit chain of a proxy rule.',
@@ -29,6 +29,9 @@ export const routing = {
 	'lists.optionHint': 'Values are separated by commas.',
 	'lists.interval': 'Update',
 	'lists.interval.': 'Every day (default)',
+	'lists.downloadRule': 'Download through',
+	'lists.downloadRuleHint':
+		"A rule's exit chain carries the download, whether or not the rule is running; the traffic counts as the rule's. A download has no time limit.",
 	'interval.1h': 'Every hour',
 	'lists.entries': 'Manual entries',
 	'lists.entriesHint':

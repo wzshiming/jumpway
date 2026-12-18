@@ -52,7 +52,7 @@ func Validate(conf *Config) error {
 	if err := validateCapture("capture", conf.Capture); err != nil {
 		return err
 	}
-	if err := validateLists("lists", conf.Lists); err != nil {
+	if err := conf.validateLists("lists"); err != nil {
 		return err
 	}
 	names := make(map[string]struct{}, len(conf.Rules))

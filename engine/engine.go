@@ -61,8 +61,10 @@ type Engine struct {
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
-	// lists are the lists of the config, which the routes of the rules match by name.
-	lists *lists.Manager
+	// lists are the lists of the config, which the routes of the rules match by name, and listDownloads the transports
+	// of their download rules.
+	lists         *lists.Manager
+	listDownloads listDownloads
 	// runTPROXY runs the packet filter capture of the TPROXY entry, with Options.Launcher unless JumpWay has administrator privileges.
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
 	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
@@ -250,6 +252,7 @@ func (e *Engine) stop() {
 	if e.lists != nil {
 		e.lists.Close()
 	}
+	e.listDownloads.keep(nil)
 	for _, server := range []*http.Server{server, fallback} {
 		if server != nil {
 			server.Close()

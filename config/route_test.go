@@ -347,7 +347,7 @@ func TestListFormats(t *testing.T) {
 		"ads":     {URL: "https://example.com/filters.txt", Format: "abp", Entries: []string{"ads.example"}},
 		"cn":      {File: "./geo.dat", Format: "test_tagged", Options: map[string]Values{"tag": {"cn"}, "attr": {"ads", "1"}}},
 	}
-	if err := validateLists("lists", valid); err != nil {
+	if err := (&Config{Lists: valid}).validateLists("lists"); err != nil {
 		t.Fatal(err)
 	}
 	for name, tt := range map[string]struct {
@@ -359,9 +359,43 @@ func TestListFormats(t *testing.T) {
 		"tagged_option":    {List{File: "a.dat", Format: "test_tagged", Options: map[string]Values{"tag": {"cn"}, "result": {"proxy"}}}, `lists.x: format test_tagged: option "result" is unknown: the format takes tag, attr`},
 		"tagged_value":     {List{File: "a.dat", Format: "test_tagged", Options: map[string]Values{"tag": {""}}}, "lists.x: format test_tagged: option tag is required"},
 	} {
-		if err := validateLists("lists", map[string]List{"x": tt.list}); err == nil || err.Error() != tt.want {
+		if err := (&Config{Lists: map[string]List{"x": tt.list}}).validateLists("lists"); err == nil || err.Error() != tt.want {
 			t.Errorf("%s: %v, want %q", name, err, tt.want)
 		}
+	}
+}
+
+// A list of a URL may download it through a proxy rule.
+func TestListDownloadRule(t *testing.T) {
+	rules := []Rule{{Name: "proxy"}, {Name: "fixed", Forward: Forward{Host: "127.0.0.1", Port: 22}}}
+	for name, tt := range map[string]struct {
+		list List
+		want string
+	}{
+		"direct":     {List{URL: "https://example.com/a.txt"}, ""},
+		"proxy":      {List{URL: "https://example.com/a.txt", DownloadRule: "proxy"}, ""},
+		"fixed":      {List{URL: "https://example.com/a.txt", DownloadRule: "fixed"}, `lists.x.download_rule "fixed" forwards to a fixed target, not a proxy rule`},
+		"missing":    {List{URL: "https://example.com/a.txt", DownloadRule: "missing"}, `lists.x.download_rule "missing" is not a rule`},
+		"not_an_url": {List{File: "a.txt", DownloadRule: "proxy"}, "lists.x: download_rule is only used with url"},
+	} {
+		err := Validate(&Config{Rules: rules, Lists: map[string]List{"x": tt.list}})
+		if tt.want == "" && err != nil || tt.want != "" && (err == nil || err.Error() != tt.want) {
+			t.Errorf("%s: Validate = %v, want %q", name, err, tt.want)
+		}
+	}
+	source, err := List{URL: "https://example.com/a.txt", DownloadRule: "proxy"}.Source("")
+	if err != nil || source.Via != "proxy" {
+		t.Fatalf("Source = %+v, %v, want Via proxy", source, err)
+	}
+
+	// A rename carries the lists that name the rule along.
+	conf := &Config{Rules: rules, Lists: map[string]List{
+		"a": {URL: "https://example.com/a.txt", DownloadRule: "proxy"},
+		"b": {URL: "https://example.com/b.txt"},
+	}}
+	conf.RenameRuleReferences("proxy", "renamed")
+	if conf.Lists["a"].DownloadRule != "renamed" || conf.Lists["b"].DownloadRule != "" {
+		t.Fatalf("lists after the rename = %+v", conf.Lists)
 	}
 }
 

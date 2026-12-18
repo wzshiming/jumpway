@@ -241,6 +241,8 @@ export interface List {
 	options?: Nullable<Record<string, string | string[]>>;
 	// A Go duration; empty means the default interval.
 	update_interval?: string;
+	// The proxy rule whose forward way downloads url; unset downloads it directly.
+	download_rule?: string;
 }
 
 export type Lists = Record<string, List>;

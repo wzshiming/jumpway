@@ -82,8 +82,6 @@ func (e *Engine) reload() error {
 	e.listenWebUI(conf.WebUI.String())
 	// Before the captures that start serve a query, and in place for those that keep running.
 	e.setHosts(conf.DNS)
-	// Before the rules that start route a connection, and in place for those that keep running.
-	e.configureLists(conf)
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
 	plugins := conf.EnabledPlugins()
 	fakeRanges := conf.FakeIP.FakeIPRanges()
@@ -115,6 +113,9 @@ func (e *Engine) reload() error {
 		policy.dnsRule = &rule
 	}
 	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	// Before the rules that start route a connection, and in place for those that keep running; the downloads through a
+	// rule take its policy, which bypasses the capture.
+	listsErr := e.configureLists(conf, policy)
 	enabled, fingerprints := ruleInputs{
 		rules:           conf.Rules,
 		noProxy:         noProxy,
@@ -136,6 +137,9 @@ func (e *Engine) reload() error {
 	rules := e.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
 	failures := e.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
+	if listsErr != nil {
+		failures = append(failures, listsErr)
+	}
 	if err := e.configureGeo(conf, policy); err != nil {
 		failures = append(failures, err)
 	}

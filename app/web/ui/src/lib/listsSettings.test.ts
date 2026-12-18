@@ -38,7 +38,12 @@ describe('the lists of the settings', () => {
 			listsFixture,
 			{
 				corp: { file: './lists/corp.txt' },
-				ads: { url: 'https://lists.example/ads.txt', format: 'abp', update_interval: '6h' },
+				ads: {
+					url: 'https://lists.example/ads.txt',
+					format: 'abp',
+					update_interval: '6h',
+					download_rule: 'office'
+				},
 				geo: {
 					url: 'https://lists.example/geo.dat',
 					format: 'dat',
@@ -73,6 +78,7 @@ describe('the lists of the settings', () => {
 			format: 'dat',
 			options: { tag: 'cn' },
 			interval: '6h',
+			downloadRule: 'office',
 			entries: ' example.com \n\n  keyword:ads\n'
 		});
 		expect(saved(draft)).toEqual({ mine: { entries: ['example.com', 'keyword:ads'] } });
@@ -93,6 +99,7 @@ describe('the lists of the settings', () => {
 				entries: ['example.com', 'keyword:ads'],
 				url: 'https://lists.example/left.txt',
 				update_interval: '6h',
+				download_rule: 'office',
 				format: 'abp'
 			}
 		});

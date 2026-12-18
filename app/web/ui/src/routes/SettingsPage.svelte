@@ -242,6 +242,7 @@
 			stored={stored.lists}
 			routing={stored.routing}
 			users={stored.listUsers}
+			proxyRules={stored.proxyRules}
 			shown={section === 'lists'}
 			bind:dirty={dirtyBy.lists}
 		/>

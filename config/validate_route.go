@@ -9,13 +9,16 @@ import (
 )
 
 // validateLists checks the lists of the config: their names and their sources.
-func validateLists(prefix string, lists map[string]List) error {
-	for _, name := range slices.Sorted(maps.Keys(lists)) {
+func (c *Config) validateLists(prefix string) error {
+	for _, name := range slices.Sorted(maps.Keys(c.Lists)) {
 		if err := route.CheckListName(name); err != nil {
 			return fmt.Errorf("%s: %w", prefix, err)
 		}
-		if _, err := lists[name].Source(""); err != nil {
+		if _, err := c.Lists[name].Source(""); err != nil {
 			return fmt.Errorf("%s.%s: %w", prefix, name, err)
+		}
+		if err := c.validateProxyRule(prefix+"."+name+".download_rule", c.Lists[name].DownloadRule); err != nil {
+			return err
 		}
 	}
 	return nil

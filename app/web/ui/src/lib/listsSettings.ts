@@ -32,6 +32,8 @@ export interface ListDraft {
 	options: Record<string, string>;
 	// '' is the default interval.
 	interval: string;
+	// The proxy rule whose forward way downloads the URL; '' downloads it directly.
+	downloadRule: string;
 	// The manual entries, one per line.
 	entries: string;
 }
@@ -84,6 +86,7 @@ export function listDraftFrom(name: string, stored: List): ListDraft {
 			Object.entries(stored.options ?? {}).map(([option, values]) => [option, optionText(values)])
 		),
 		interval: stored.update_interval ?? '',
+		downloadRule: stored.download_rule ?? '',
 		entries: list(stored.entries).join('\n')
 	};
 }
@@ -123,6 +126,7 @@ export function listOf(draft: ListDraft, routing: Routing | null): List {
 	else {
 		body.url = draft.url.trim();
 		if (draft.interval) body.update_interval = draft.interval;
+		if (draft.downloadRule) body.download_rule = draft.downloadRule;
 	}
 	if (draft.format && draft.format !== defaultFormat(routing)) body.format = draft.format;
 	const options: Record<string, string[]> = {};

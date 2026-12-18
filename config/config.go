@@ -87,7 +87,7 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 }
 
 // RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS and
-// the IP location's download rule, name to instead; the rule itself is renamed by the caller.
+// the download rules of the IP location and of the lists, name to instead; the rule itself is renamed by the caller.
 func (c *Config) RenameRuleReferences(from, to string) {
 	if from == "" {
 		return
@@ -99,6 +99,12 @@ func (c *Config) RenameRuleReferences(from, to string) {
 	for _, field := range fields {
 		if *field == from {
 			*field = to
+		}
+	}
+	for name, list := range c.Lists {
+		if list.DownloadRule == from {
+			list.DownloadRule = to
+			c.Lists[name] = list
 		}
 	}
 }

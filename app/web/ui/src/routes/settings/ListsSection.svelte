@@ -45,11 +45,13 @@
 		routing: Routing;
 		// The rules whose routing matches by each list, by list name.
 		users: Record<string, string[]>;
+		// Proxy rules, which can download the URL of a list.
+		proxyRules: string[];
 		shown: boolean;
 		dirty?: boolean;
 	}
 
-	let { stored, routing, users, shown, dirty = $bindable(false) }: Props = $props();
+	let { stored, routing, users, proxyRules, shown, dirty = $bindable(false) }: Props = $props();
 
 	const STATUS_POLL_MS = 3_000;
 
@@ -96,6 +98,12 @@
 		(LIST_INTERVALS as readonly string[]).includes(entry.interval)
 			? [...LIST_INTERVALS]
 			: [...LIST_INTERVALS, entry.interval];
+
+	// A saved rule that is no longer a proxy rule stays selectable, so it is not silently replaced.
+	const downloadRulesFor = (entry: ListDraft): string[] =>
+		entry.downloadRule && !proxyRules.includes(entry.downloadRule)
+			? [entry.downloadRule, ...proxyRules]
+			: proxyRules;
 
 	async function focus(id: string) {
 		await tick();
@@ -382,6 +390,25 @@
 										>
 											{#each intervalsFor(entry) as value (value)}
 												<option {value}>{intervalLabel(value)}</option>
+											{/each}
+										</select>
+									{/snippet}
+								</Field>
+								<Field
+									id={fieldId(entry, 'download')}
+									label={t('lists.downloadRule')}
+									hint={t('lists.downloadRuleHint')}
+								>
+									{#snippet children({ describedBy })}
+										<select
+											id={fieldId(entry, 'download')}
+											class="input"
+											bind:value={entry.downloadRule}
+											aria-describedby={describedBy}
+										>
+											<option value="">{t('downloadDirect')}</option>
+											{#each downloadRulesFor(entry) as name (name)}
+												<option value={name}>{t('downloadViaRule', { rule: name })}</option>
 											{/each}
 										</select>
 									{/snippet}
