@@ -3,6 +3,7 @@ package tunproxy
 import (
 	"net"
 
+	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/netflow/handler/dns"
 	"github.com/wzshiming/netflow/handler/tcp"
@@ -19,13 +20,21 @@ func DirectHandler(dialer netflow.Dialer, listen netflow.PacketListener) netflow
 	return m
 }
 
-// Handler relays flows as opts says: TCP and DNS through Dialer, other UDP via ListenConfig if set. It reads neither
-// the fields only Serve reads, Config, Rules, Sets, Direct, Open, Up, Started, Reconfigure and Stack.
+// Handler relays flows as opts says: TCP and DNS through Dialer, other UDP via ListenConfig if set, and the flows to
+// the fake addresses of FakeIP as it says. It reads neither the fields only Serve reads, Config, Rules, Sets, Direct,
+// Open, Up, Started, Reconfigure and Stack.
 func Handler(opts Options) netflow.Handler {
 	// A nil dial is the zero net.Dialer to every handler.
 	var dial netflow.DialFunc
 	if opts.Dialer != nil {
 		dial = opts.Dialer.DialContext
+	}
+	if opts.FakeIP.Pool != nil {
+		var through netflow.Dialer = &net.Dialer{}
+		if opts.Dialer != nil {
+			through = opts.Dialer
+		}
+		dial = fakeip.DomainDialer(through, opts.FakeIP.pool).DialContext
 	}
 	m := netflow.NewServeMux()
 	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
@@ -36,10 +45,16 @@ func Handler(opts Options) netflow.Handler {
 	m.Handle("tcp", ":53", dnsHandler)
 	handler := &udp.Handler{DialContext: dial, IdleTimeout: opts.UDPIdle}
 	if listen := udpListen(opts); listen != nil {
+		if opts.FakeIP.Pool != nil {
+			listen = fakeip.PacketListener(listen, opts.FakeIP.pool)
+		}
 		handler.ListenPacket = listen.ListenPacket
 	}
 	m.Handle("udp", "", handler)
 	served := wrapConns(opts, m)
+	if opts.FakeIP.Pool != nil {
+		served = newFakeIPHandler(opts.FakeIP, served, served)
+	}
 	if opts.NoIPv4 || opts.NoIPv6 {
 		served = relay.RefuseFamilies(served, opts.NoIPv4, opts.NoIPv6)
 	}
@@ -54,6 +69,10 @@ func newDNSHandler(opts Options) *dns.Handler {
 		handler.Upstreams = append(handler.Upstreams, server.String())
 	}
 	handler.Middleware = append(handler.Middleware, familyMiddleware(opts.NoIPv4, opts.NoIPv6)...)
+	if opts.FakeIP.Pool != nil {
+		// After the filters, which answer the queries of a family left out themselves.
+		handler.Middleware = append(handler.Middleware, opts.FakeIP.Pool.Middleware)
+	}
 	if len(opts.DNS.Servers) != 0 && opts.DNS.Direct != nil {
 		// Innermost, so that the filters see the reply it settles on.
 		handler.Middleware = append(handler.Middleware, directFallback(opts.DNS.Direct))

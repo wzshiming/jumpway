@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/wzshiming/elevate"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/plugin"
@@ -63,6 +65,9 @@ type Engine struct {
 	tproxyEscape tproxyelevated.Escape
 	// tunRoutes are the destinations the TUN captures, which every rule's bypass keeps out of it.
 	tunRoutes liveRoutes
+	// fakeIP is the pool of the fake addresses of the running capture, whose addresses the dials of every rule
+	// translate; nil while no capture gives fake addresses.
+	fakeIP atomic.Pointer[fakeip.Pool]
 	// observer, unless nil, is told of every reload and status change.
 	observer Observer
 	// noSystemProxy leaves the system proxy alone.
@@ -106,9 +111,11 @@ type Engine struct {
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
-	// noProxy is the no_proxy list the last reload applied, and plugins the plugins it enabled.
-	noProxy []string
-	plugins []plugin.Plugin
+	// noProxy is the no_proxy list the last reload applied, plugins the plugins it enabled, and fakeRanges the ranges
+	// of the fake addresses its capture gives, none when off.
+	noProxy    []string
+	plugins    []plugin.Plugin
+	fakeRanges []netip.Prefix
 	// captureFailures counts the failures in a row of the capture of each rule, and captureRetry is the reload that
 	// starts it again; see recover.go.
 	captureFailures map[string]int

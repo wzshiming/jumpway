@@ -31,6 +31,17 @@ export const capture = {
 	dnsIdle: 'DNS timeout (s)',
 	dnsIdleHelp:
 		'Seconds a query waits for its answer, and a DNS session for queries, before it ends.',
+	dnsFakeIP: 'Fake IP',
+	'dnsFakeIP.off': 'Off (real addresses)',
+	'dnsFakeIP.on': 'On',
+	dnsFakeIPHelp:
+		'Answers the A and AAAA queries the TUN or TPROXY entry captures at once with an address of the fake ranges, one per domain, instead of asking the servers. A connection to that address goes through the way to the domain itself, which the far end resolves, and the rules decide it by that domain: a rule naming only IPs or CIDRs matches none of these connections. A connection the rules let through goes directly to an address the DNS servers give. Domains of the list below, names of a single label, no_proxy domains and the hosts of the proxies get real addresses. Only the queries the entry captures get fake ones: a TUN captures those to the servers it routes, such as public ones, not those to a LAN server its rules let through.',
+	dnsFakeRanges: 'Fake address ranges',
+	dnsFakeRangesHelp:
+		'The networks the fake addresses are taken from, one per line and at most one per IP family: /30 or wider for IPv4, /126 or wider for IPv6, outside the subnets of the TUN addresses. Once every address is taken, the one unused the longest is given to the next domain. Default: 198.19.0.0/16 and fd00:6a77:7761:1::/64.',
+	dnsFakeFilter: 'Domains with real addresses',
+	dnsFakeFilterHelp:
+		'Domains answered with their real addresses, one per line, written as in the rules: example.com for the domain alone, *.example.com for those under it. Default: LAN suffixes such as *.lan, *.local and *.home.arpa, connectivity checks, NTP and *.ts.net.',
 	ipFamily: 'IP families',
 	'ipFamily.both': 'IPv4 and IPv6',
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',

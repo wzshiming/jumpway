@@ -28,6 +28,8 @@ type DNS struct {
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
 	// Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
+	// FakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.
+	FakeIP FakeIP `yaml:"fake_ip,omitempty" json:"fake_ip,omitempty,omitzero"`
 }
 
 // DNSServers are the servers of dns, those of Servers or else Server, which Validate checked.

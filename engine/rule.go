@@ -10,6 +10,7 @@ import (
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/bridge/chain"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/metrics"
@@ -254,6 +255,9 @@ func (e *Engine) buildDialer(ctx context.Context, rule config.Rule, rs *metrics.
 		})
 		dialer = chain.NewShuntDialer(dialer, subDialer, policy.matcher)
 	}
+	// A client that resolved its target through the capture, as many a SOCKS5 client does, asks for a fake address,
+	// which only this machine can turn back into the domain.
+	dialer = fakeip.DomainDialer(dialer, e.fakeIP.Load)
 	if rs == nil {
 		return dialer, nil
 	}

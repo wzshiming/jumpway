@@ -1736,6 +1736,14 @@
       "type": "boolean",
       "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
      },
+     "fake_ip": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/FakeIP"
+       }
+      ],
+      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
+     },
      "idle": {
       "type": "integer",
       "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
@@ -1765,6 +1773,14 @@
      "direct": {
       "type": "boolean",
       "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
+     },
+     "fake_ip": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/FakeIP"
+       }
+      ],
+      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
      },
      "idle": {
       "type": "integer",
@@ -1862,6 +1878,30 @@
      }
     },
     "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out. IP is deliberately never\nset: both families are on unless the options turn one off, which its zero value already says.\n"
+   },
+   "FakeIP": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "description": "Enabled answers the queries with fake addresses; without it the other fields are kept, and unused.\n"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means DefaultFakeIPFilter.\n"
+     },
+     "ranges": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nDefaultFakeIPRanges. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
+     }
+    },
+    "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
    },
    "Forward": {
     "type": "object",

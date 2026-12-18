@@ -4,6 +4,8 @@ import {
 	dnsDraftFrom,
 	dnsSnapshot,
 	isDNSServer,
+	isFakeFilterDomain,
+	isFakeRange,
 	readDNS,
 	VIA_CAPTURE,
 	VIA_DIRECT,
@@ -34,7 +36,10 @@ describe('global DNS settings', () => {
 			},
 			{ servers: ['tls://dns.google'], rule: 'proxy' },
 			{ direct: true },
-			{ rule: 'proxy', idle: 5 }
+			{ rule: 'proxy', idle: 5 },
+			{ fake_ip: { enabled: true } },
+			{ fake_ip: { ranges: ['10.200.0.0/16'] } },
+			{ fake_ip: { enabled: true, ranges: ['fd00::/64', '10.200.0.0/16'], filter: ['*.corp'] } }
 		] as DNS[]) {
 			expect(saved(dnsDraftFrom(dns)), JSON.stringify(dns)).toEqual(dns);
 		}
@@ -43,7 +48,14 @@ describe('global DNS settings', () => {
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		for (const stored of [null, undefined, {}]) {
 			const draft = dnsDraftFrom(stored);
-			expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '' });
+			expect(draft).toEqual({
+				servers: '',
+				via: VIA_CAPTURE,
+				idle: '',
+				fakeIP: '',
+				fakeRanges: '',
+				fakeFilter: ''
+			});
 			expect(saved(draft)).toEqual({});
 		}
 	});
@@ -161,7 +173,10 @@ describe('global DNS settings', () => {
 			(draft: DNSDraft) => (draft.servers = '8.8.4.4:53'),
 			(draft: DNSDraft) => (draft.servers = '8.8.8.8:53\ntls://dns.google'),
 			(draft: DNSDraft) => (draft.via = VIA_DIRECT),
-			(draft: DNSDraft) => (draft.idle = '3')
+			(draft: DNSDraft) => (draft.idle = '3'),
+			(draft: DNSDraft) => (draft.fakeIP = 'on'),
+			(draft: DNSDraft) => (draft.fakeRanges = '10.200.0.0/16'),
+			(draft: DNSDraft) => (draft.fakeFilter = '*.corp')
 		]) {
 			const draft = dnsDraftFrom(stored);
 			edit(draft);
@@ -174,11 +189,98 @@ describe('global DNS settings', () => {
 	});
 });
 
+describe('fake IP', () => {
+	test('the ranges are networks, at most one per family', () => {
+		for (const range of [
+			'198.19.0.0/16',
+			'10.0.0.0/8',
+			'fd00:6a77:7761:1::/64',
+			'::/0',
+			'1.2.3.4/32'
+		]) {
+			expect(isFakeRange(range), range).toBe(true);
+		}
+		for (const range of [
+			'198.19.0.0',
+			'198.19.0.0/33',
+			'256.0.0.0/8',
+			'fd00::/129',
+			'x/8',
+			'/8',
+			'example.com/16',
+			'1.2.3/24',
+			'10.0.0.0/ 8'
+		]) {
+			expect(isFakeRange(range), range).toBe(false);
+		}
+		const check = (fakeRanges: string) =>
+			errorsOf({ ...empty(), fakeRanges }).dnsFakeRanges ?? null;
+		expect(check('198.19.0.0/16\nfd00::/64')).toBeNull();
+		expect(check('198.19.0.0/16\nnonsense')).toBe('dnsFakeRangesInvalid');
+		expect(check('198.19.0.0/16\n10.0.0.0/8')).toBe('dnsFakeRangesFamily');
+		expect(check('fd00::/64\nfd01::/64')).toBe('dnsFakeRangesFamily');
+	});
+
+	test('the filter holds domains as the rules write them', () => {
+		for (const domain of [
+			'example.com',
+			'*.example.com',
+			'time.*.com',
+			'localhost',
+			'xn--fiqs8s.cn'
+		]) {
+			expect(isFakeFilterDomain(domain), domain).toBe(true);
+		}
+		for (const domain of ['a b', 'example.com:443', 'https://example.com', 'a,b', '1.2.3.0/24']) {
+			expect(isFakeFilterDomain(domain), domain).toBe(false);
+		}
+		expect(errorsOf({ ...empty(), fakeFilter: '*.corp\nexample.com:80' })).toEqual({
+			dnsFakeFilter: 'dnsFakeFilterInvalid'
+		});
+	});
+
+	test('the default ranges and filter show unchanged and are not saved; other ones are, on or off', () => {
+		const defaults: DNS = {
+			fake_ip: { ranges: ['198.19.0.0/16', 'fd00:6a77:7761:1::/64'], filter: ['*.lan', '*.local'] }
+		};
+		const draft = dnsDraftFrom({ fake_ip: { enabled: true } }, defaults);
+		expect(draft.fakeIP).toBe('on');
+		expect(draft.fakeRanges).toBe('198.19.0.0/16\nfd00:6a77:7761:1::/64');
+		expect(draft.fakeFilter).toBe('*.lan\n*.local');
+		const changed = dnsChanged(draft, defaults);
+		expect([changed.fakeIP, changed.fakeRanges, changed.fakeFilter]).toEqual([true, false, false]);
+		expect(saved(draft, defaults)).toEqual({ fake_ip: { enabled: true } });
+		// Emptied lists stand for their defaults.
+		expect(saved({ ...draft, fakeRanges: ' \n', fakeFilter: '' }, defaults)).toEqual({
+			fake_ip: { enabled: true }
+		});
+		// Lists of its own are kept while fake IP is off, and nothing is saved once everything is back to the defaults.
+		const own = {
+			...draft,
+			fakeIP: '' as const,
+			fakeRanges: ' 10.200.0.0/16 ',
+			fakeFilter: '*.lan\n*.corp'
+		};
+		expect(dnsChanged(own, defaults).fakeRanges).toBe(true);
+		expect(saved(own, defaults)).toEqual({
+			fake_ip: { ranges: ['10.200.0.0/16'], filter: ['*.lan', '*.corp'] }
+		});
+		expect(saved({ ...draft, fakeIP: '' }, defaults)).toEqual({});
+	});
+});
+
 describe('DNS defaults', () => {
 	test('the unset idle shows its default, unchanged and not saved', () => {
 		const defaults: DNS = { idle: 10 };
 		const draft = dnsDraftFrom({}, defaults);
-		expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '10' });
+		expect(draft).toEqual({
+			servers: '',
+			via: VIA_CAPTURE,
+			idle: '10',
+			fakeIP: '',
+			fakeRanges: '',
+			fakeFilter: ''
+		});
 		expect(Object.values(dnsChanged(draft, defaults)).some(Boolean)).toBe(false);
 		expect(readDNS(draft, defaults)).toEqual({ ok: true, dns: {} });
 		expect(dnsChanged({ ...draft, idle: '30' }, defaults).idle).toBe(true);

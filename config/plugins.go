@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -23,6 +24,34 @@ func (t TPROXY) WithPlugins(plugins []plugin.Plugin) TPROXY {
 	t.Rules = slices.Concat(plugin.TPROXYRules(plugins), orDefault(t.Rules, DefaultTPROXYRules))
 	t.Sets = plugin.Sets(t.Sets, plugins)
 	return t
+}
+
+// WithFakeIP is the TUN that captures the connections to the fake addresses of ranges before t's rules, or before
+// DefaultTUNRules when t has none, see FakeIP: the TUN routes them, and the flows to them are decided by their domain.
+// No range leaves t as it is.
+func (t TUN) WithFakeIP(ranges []netip.Prefix) TUN {
+	if len(ranges) != 0 {
+		t.Rules = slices.Concat([]string{FakeIPRule(ranges)}, orDefault(t.Rules, DefaultTUNRules))
+	}
+	return t
+}
+
+// WithFakeIP is the TPROXY capture that captures the connections to the fake addresses of ranges before t's rules, or
+// before DefaultTPROXYRules when t has none, see TUN.WithFakeIP.
+func (t TPROXY) WithFakeIP(ranges []netip.Prefix) TPROXY {
+	if len(ranges) != 0 {
+		t.Rules = slices.Concat([]string{FakeIPRule(ranges)}, orDefault(t.Rules, DefaultTPROXYRules))
+	}
+	return t
+}
+
+// FakeIPRule is the rule that captures the connections and datagrams to the fake addresses of ranges, which are none.
+func FakeIPRule(ranges []netip.Prefix) string {
+	texts := make([]string, 0, len(ranges))
+	for _, network := range ranges {
+		texts = append(texts, network.String())
+	}
+	return "->" + strings.Join(texts, ",")
 }
 
 // orDefault is list, or defaults when list is empty.

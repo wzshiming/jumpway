@@ -42,7 +42,25 @@ export const tproxyFixture: TPROXY = {};
 // The defaults of JumpWay on Linux, as GET /defaults reports them.
 export const defaultsFixture: Defaults = {
 	udp: { idle: 60 },
-	dns: { idle: 10 },
+	dns: {
+		idle: 10,
+		fake_ip: {
+			ranges: ['198.19.0.0/16', 'fd00:6a77:7761:1::/64'],
+			filter: [
+				'*.home.arpa',
+				'*.internal',
+				'*.lan',
+				'*.local',
+				'*.localdomain',
+				'*.localhost',
+				'*.msftconnecttest.com',
+				'*.msftncsi.com',
+				'*.ntp.org',
+				'*.ts.net',
+				'time.*.com'
+			]
+		}
+	},
 	ip: {},
 	tun: {
 		name: 'jumpway',

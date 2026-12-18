@@ -46,8 +46,12 @@ type rulePolicy struct {
 	tunnel func(b []byte, addr net.Addr) bool
 	// plugins are the enabled plugins, whose rules and sets the capture takes before its own.
 	plugins []plugin.Plugin
-	tun     bool
-	tproxy  bool
+	// fakeRanges are the ranges of the fake addresses the TUN or TPROXY entry answers the A and AAAA queries with, none
+	// when dns.fake_ip is off, and fakeFilter the domains it answers with real ones, see config.FakeIP.
+	fakeRanges []netip.Prefix
+	fakeFilter []string
+	tun        bool
+	tproxy     bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -73,12 +77,20 @@ func (e *Engine) reload() error {
 	e.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
 	plugins := conf.EnabledPlugins()
+	fakeRanges := conf.DNS.FakeIP.FakeIPRanges()
 	e.mu.Lock()
 	e.noProxy = noProxy
 	e.plugins = plugins
+	e.fakeRanges = fakeRanges
 	e.mu.Unlock()
 	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP,
-		tunnel: plugin.Tunnel(plugins), plugins: plugins}
+		tunnel: plugin.Tunnel(plugins), plugins: plugins,
+		// The hosts of the hops are those this machine dials, and so resolves, itself.
+		fakeRanges: fakeRanges, fakeFilter: conf.DNS.FakeIP.FakeIPFilter(noProxy, conf.ProxyHosts())}
+	if pool := e.fakeIP.Load(); pool != nil {
+		// The capture that keeps running answers by the filter of now; one that restarts takes it as it opens.
+		pool.SetFilter(policy.fakeFilter)
+	}
 	if rule, ok := conf.DNSRule(); ok {
 		policy.dnsRule = &rule
 	}
@@ -134,16 +146,17 @@ type reloadCapture struct {
 func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
 	switch {
 	case tunRule != "":
-		policy.plan = tunPlan(policy.noProxy, conf.TUN.WithPlugins(policy.plugins))
+		policy.plan = tunPlan(policy.noProxy, conf.TUN.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
 		routes := netset.PrefixesOf(policy.plan.tun.Routes...)
 		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
 		policy.routes = e.tunRoutes.load
-		policy.base = bypassBase(policy.routes)
+		policy.base = fakeIPBase(bypassBase(policy.routes), e.fakeIP.Load)
 		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
-		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins))
+		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
+		policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
 		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
 	}
 	return reloadCapture{}

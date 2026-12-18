@@ -2,7 +2,7 @@ import { changedFields, type Changed } from './changedFields';
 import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import type { DNS } from './types';
+import type { DNS, FakeIP } from './types';
 
 // Where the DNS queries go, as the "Ask through" select gives it: the rule carrying the capture, this machine, or the
 // way of a proxy rule. The values of the select cannot collide with the name of a rule.
@@ -12,17 +12,23 @@ export const viaRule = (name: string) => 'rule:' + name;
 export const ruleOfVia = (via: string): string | null =>
 	via.startsWith('rule:') ? via.slice('rule:'.length) : null;
 
-// The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers are
-// edited one per line.
+// The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers, the
+// fake ranges and the fake filter are edited one per line.
 export interface DNSDraft {
 	servers: string;
 	via: string;
 	idle: string;
+	// 'on' answers the A and AAAA queries the entries capture with fake addresses, see FakeIP.
+	fakeIP: '' | 'on';
+	fakeRanges: string;
+	fakeFilter: string;
 }
 
 export interface DNSErrors {
 	dnsServers?: MessageKey;
 	dnsIdle?: MessageKey;
+	dnsFakeRanges?: MessageKey;
+	dnsFakeFilter?: MessageKey;
 }
 
 type DNSReadResult = { ok: true; dns: DNS } | { ok: false; errors: DNSErrors };
@@ -34,14 +40,40 @@ const storedServers = (dns: DNS | null | undefined): string[] =>
 const storedVia = (dns: DNS | null | undefined): string =>
 	dns?.direct ? VIA_DIRECT : dns?.rule ? viaRule(dns.rule) : VIA_CAPTURE;
 
+// A list of the stored fake_ip, or else that of the defaults.
+const storedList = (value: string[] | null | undefined, fallback: string[] | null | undefined) =>
+	list(value).length ? list(value) : list(fallback);
+
 export const dnsDraftFrom = (dns: DNS | null | undefined, defaults: DNS = {}): DNSDraft => {
 	const servers = storedServers(dns);
 	return {
 		servers: (servers.length ? servers : storedServers(defaults)).join('\n'),
 		via: storedVia(dns),
-		idle: idleText(dns?.idle || defaults.idle)
+		idle: idleText(dns?.idle || defaults.idle),
+		fakeIP: dns?.fake_ip?.enabled ? 'on' : '',
+		fakeRanges: storedList(dns?.fake_ip?.ranges, defaults.fake_ip?.ranges).join('\n'),
+		fakeFilter: storedList(dns?.fake_ip?.filter, defaults.fake_ip?.filter).join('\n')
 	};
 };
+
+// isFakeRange tells a network as the Go config takes it for dns.fake_ip.ranges, as far as its form goes: an IPv4 or
+// IPv6 address and its prefix length. The server checks the rest: that it is a network, its size and what it overlaps.
+export function isFakeRange(value: string): boolean {
+	const at = value.indexOf('/');
+	if (at < 0 || !/^\d{1,3}$/.test(value.slice(at + 1))) return false;
+	const address = value.slice(0, at);
+	const bits = Number(value.slice(at + 1));
+	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address))
+		return bits <= 32 && address.split('.').every((part) => Number(part) <= 255);
+	return /^[0-9a-fA-F:]*:[0-9a-fA-F:]*$/.test(address) && bits <= 128;
+}
+
+// The family of a range isFakeRange accepts.
+const familyOf = (range: string) => (range.includes(':') ? 6 : 4);
+
+// isFakeFilterDomain tells a domain of dns.fake_ip.filter as far as its form goes: a domain of the rules, with * for
+// any characters. The server checks the rest.
+export const isFakeFilterDomain = (value: string): boolean => !/[\s,/:@?#[\]]/.test(value);
 
 // A host alone, of a server whose scheme gives the port: a name or an IPv4 address, or an IPv6 one in brackets.
 const isHost = (value: string): boolean =>
@@ -79,13 +111,20 @@ export function isDNSServer(value: string): boolean {
 	);
 }
 
-// An empty or 0 idle is the default; an invalid idle is kept as typed.
+// A list left empty stands for its default.
+const orDefault = (values: string[], fallback: string[] | null | undefined) =>
+	values.length ? values : list(fallback);
+
+// An empty or 0 idle is the default; an invalid idle is kept as typed. An empty fake list is its default.
 const normal = (draft: DNSDraft, defaults: DNS) => {
 	const idle = parseIdle(draft.idle);
 	return {
 		servers: readLines(draft.servers).join('\n'),
 		via: draft.via,
-		idle: idle === null ? draft.idle.trim() : idle || (defaults.idle ?? 0)
+		idle: idle === null ? draft.idle.trim() : idle || (defaults.idle ?? 0),
+		fakeIP: draft.fakeIP === 'on',
+		fakeRanges: orDefault(readLines(draft.fakeRanges), defaults.fake_ip?.ranges),
+		fakeFilter: orDefault(readLines(draft.fakeFilter), defaults.fake_ip?.filter)
 	};
 };
 
@@ -99,14 +138,27 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 	else if (new Set(servers).size !== servers.length) errors.dnsServers = 'dnsServersRepeated';
 	const idle = parseIdle(draft.idle);
 	if (idle === null) errors.dnsIdle = 'idleInvalid';
+	const ranges = readLines(draft.fakeRanges);
+	if (!ranges.every(isFakeRange)) errors.dnsFakeRanges = 'dnsFakeRangesInvalid';
+	else if (new Set(ranges.map(familyOf)).size !== ranges.length)
+		errors.dnsFakeRanges = 'dnsFakeRangesFamily';
+	if (!readLines(draft.fakeFilter).every(isFakeFilterDomain))
+		errors.dnsFakeFilter = 'dnsFakeFilterInvalid';
 	if (Object.keys(errors).length) return { ok: false, errors };
 	const changed = dnsChanged(draft, defaults);
+	const fields = normal(draft, defaults);
 	const dns: DNS = {};
 	if (changed.servers && servers.length) dns.servers = servers;
 	const rule = ruleOfVia(draft.via);
 	if (rule) dns.rule = rule;
 	if (draft.via === VIA_DIRECT) dns.direct = true;
 	if (changed.idle && idle) dns.idle = idle;
+	// The ranges and the filter are kept while fake IP is off, for it to be turned on again as it was.
+	const fake: FakeIP = {};
+	if (fields.fakeIP) fake.enabled = true;
+	if (changed.fakeRanges && fields.fakeRanges.length) fake.ranges = fields.fakeRanges;
+	if (changed.fakeFilter && fields.fakeFilter.length) fake.filter = fields.fakeFilter;
+	if (Object.keys(fake).length) dns.fake_ip = fake;
 	return { ok: true, dns };
 }
 

@@ -18,8 +18,8 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.UDP != (config.UDP{Idle: 60}) {
 			test.Errorf("%s: udp defaults = %+v, want only the idle", goos, got.UDP)
 		}
-		if !reflect.DeepEqual(got.DNS, config.DNS{Idle: 10}) {
-			test.Errorf("%s: dns defaults = %+v", goos, got.DNS)
+		if want := (config.DNS{Idle: 10, FakeIP: config.FakeIP{Ranges: config.DefaultFakeIPRanges, Filter: config.DefaultFakeIPFilter}}); !reflect.DeepEqual(got.DNS, want) {
+			test.Errorf("%s: dns defaults = %+v, want %+v", goos, got.DNS, want)
 		}
 		if got.IP != (config.IP{}) {
 			test.Errorf("%s: ip defaults = %+v, want both families", goos, got.IP)
@@ -45,5 +45,17 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if !reflect.DeepEqual(tunConfig(nil, stored), tunConfig(nil, config.TUN{})) {
 			test.Errorf("%s: the stored defaults open %+v, want the default device", goos, tunConfig(nil, stored))
 		}
+	}
+}
+
+// TestDefaultTUNAddressesAreTheDevices checks that the config, which keeps the fake addresses out of the TUN's subnets,
+// knows the addresses of a TUN of no addresses.
+func TestDefaultTUNAddressesAreTheDevices(test *testing.T) {
+	var addresses []string
+	for _, address := range tun.DefaultConfig().Addresses {
+		addresses = append(addresses, address.String())
+	}
+	if !slices.Equal(addresses, config.DefaultTUNAddresses) {
+		test.Errorf("config.DefaultTUNAddresses = %v, want the device's %v", config.DefaultTUNAddresses, addresses)
 	}
 }

@@ -30,7 +30,7 @@ func Validate(conf *Config) error {
 	if err := validateUDP("udp", conf.UDP); err != nil {
 		return err
 	}
-	if err := validateDNS("dns", conf.DNS, conf.IP); err != nil {
+	if err := validateDNS("dns", conf.DNS, conf.IP, conf.TUN); err != nil {
 		return err
 	}
 	if err := conf.validateProxyRule("dns.rule", conf.DNS.Rule); err != nil {

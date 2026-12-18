@@ -57,6 +57,8 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 		'Reset Ask through to its default',
 		'Reset DNS timeout (s) to its default'
 	]);
+	// The fake ranges and filter show once fake IP is on.
+	expect(target.querySelector('#dns-fake-ranges')).toBeNull();
 	expect(badge(dnsForm())).toBeNull();
 	expect(dnsForm().getAttribute('aria-describedby')).toBe('dns-heading-help');
 
@@ -82,4 +84,37 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 	expect(dns).toEqual(want);
 	expect(badge(dnsForm())).toBeNull();
 	expect(unloadArmed()).toBe(false);
+});
+
+test('DNS: fake IP shows its ranges and filter filled with the defaults, saves what differs from them and keeps them while off', async () => {
+	dns = { fake_ip: { enabled: true, filter: ['*.corp'] } };
+	await render('#/settings');
+	const fakeIP = target.querySelector<HTMLSelectElement>('#dns-fake-ip')!;
+	expect(fakeIP.value).toBe('on');
+	expect(field('dns-fake-ranges').value).toBe('198.19.0.0/16\nfd00:6a77:7761:1::/64');
+	expect(field('dns-fake-filter').value).toBe('*.corp');
+	expect(resetButtons(dnsForm())).toEqual([
+		'Reset Fake IP to its default',
+		'Reset Domains with real addresses to its default'
+	]);
+
+	type('dns-fake-ranges', '198.19.0.0/16\n10.0.0.0/8');
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	expect(writes()).toEqual([]);
+	expect(target.querySelector('#dns-fake-ranges-error')?.textContent).toBe(
+		'Enter at most one range per IP family.'
+	);
+
+	type('dns-fake-ranges', '10.200.0.0/16');
+	fakeIP.value = '';
+	fakeIP.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	// Lists of its own stay shown, and saved, while fake IP is off.
+	expect(target.querySelector('#dns-fake-ranges')).not.toBeNull();
+	(document.activeElement as HTMLElement | null)?.blur();
+	await shortcut();
+	const want = { fake_ip: { ranges: ['10.200.0.0/16'], filter: ['*.corp'] } };
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: want }]);
+	expect(dns).toEqual(want);
 });
