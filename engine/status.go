@@ -15,6 +15,10 @@ func (e *Engine) Status() api.Status {
 	e.mu.Unlock()
 	status := snapshot.status(listening)
 	status.Modes = snapshot.modes(!e.noSystemProxy)
+	status.KillSwitch = api.KillSwitch{Supported: tproxySupported, Enabled: snapshot.KillSwitch, Blocking: snapshot.KillSwitchBlocking}
+	if snapshot.KillSwitchErr != nil {
+		status.KillSwitch.Error = snapshot.KillSwitchErr.Error()
+	}
 	return status
 }
 
@@ -30,9 +34,11 @@ func (e *Engine) snapshot() Snapshot {
 	snapshot := Snapshot{
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
-		Language: e.language,
-		Rules:    make([]Rule, 0, len(e.rules)),
+		Language: e.language, KillSwitch: e.killSwitchOn,
+		Rules: make([]Rule, 0, len(e.rules)),
 	}
+	kill := e.killSwitch().state()
+	snapshot.KillSwitchBlocking, snapshot.KillSwitchErr = kill.Blocking, kill.Err
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)
 	}

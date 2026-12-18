@@ -52,7 +52,12 @@ type Snapshot struct {
 	TUNRule, TPROXYRule string
 	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
 	Language string
-	Rules    []Rule
+	// KillSwitch tells that the config turns the kill switch on, KillSwitchBlocking that it blocks now, and
+	// KillSwitchErr why it does not while it would.
+	KillSwitch         bool
+	KillSwitchBlocking bool
+	KillSwitchErr      error
+	Rules              []Rule
 }
 
 // Rule is the rule called name, false when no enabled rule is.

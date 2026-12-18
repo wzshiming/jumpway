@@ -31,5 +31,9 @@ export const overview = {
 	modeTurnOn: '通过此规则开启 {mode}',
 	modeTurnOnInstead: '通过此规则开启 {mode}，同时关闭 {other}',
 	modeTurnOff: '{mode}：{state}。点击关闭。',
-	modeSwitchFailed: '无法切换 {mode}：{error}'
+	modeSwitchFailed: '无法切换 {mode}：{error}',
+	killSwitch: '断网保护',
+	killSwitchBlocking: '正在阻断',
+	killSwitchFailed: '无法阻断',
+	killSwitchSwitchFailed: '无法切换断网保护：{error}'
 } satisfies Record<keyof typeof en, string>;

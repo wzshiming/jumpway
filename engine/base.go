@@ -56,7 +56,8 @@ var newDirectUDP = func(routes func() netset.Prefixes) netflow.PacketListener {
 	return bypass.NewPacketListener(routes)
 }
 
-// directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session bound out of the TUN's routes.
+// directUDP opens the sockets of direct UDP sessions: policy's own while a TPROXY capture runs, else one per session
+// bound out of the TUN's routes, or through the block of the kill switch while it holds.
 func (policy rulePolicy) directUDP() netflow.PacketListener {
 	if policy.packet != nil {
 		return policy.packet
@@ -64,6 +65,9 @@ func (policy rulePolicy) directUDP() netflow.PacketListener {
 	routes := policy.routes
 	if routes == nil {
 		routes = func() netset.Prefixes { return netset.Prefixes{} }
+	}
+	if policy.kill != nil {
+		return policy.kill.escapePackets(newDirectUDP(routes))
 	}
 	return newDirectUDP(routes)
 }

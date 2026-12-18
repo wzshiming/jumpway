@@ -39,38 +39,41 @@ func init() {
 }
 
 var messageKeyToIndex = map[string]int{
-	"%d/%d rules running":   13,
-	"About":                 24,
-	"Alert %s":              35,
-	"Args":                  30,
-	"Connect":               32,
-	"Copy Proxy Command":    14,
-	"Crashed Last Time":     28,
-	"Edit Config":           21,
-	"Follow System":         17,
-	"Init Config":           27,
-	"Language":              16,
-	"Launch at Startup":     20,
-	"Listen %s":             34,
-	"No enabled local rule": 5,
-	"No rules":              12,
-	"Off":                   3,
-	"Open Config Folder":    18,
-	"Open File":             31,
-	"Open Log":              19,
-	"Open Web UI":           10,
-	"Proxy Mode":            4,
-	"Quit":                  25,
-	"Redirect Log":          26,
-	"Reload Config":         22,
-	"Remote":                9,
-	"Retrying (%d)":         7,
-	"Rules":                 11,
-	"Running":               6,
-	"Settings":              15,
-	"Stopped":               8,
-	"System Proxy":          0,
-	"TPROXY":                2,
+	"%d/%d rules running":                  13,
+	"About":                                24,
+	"Alert %s":                             35,
+	"Args":                                 30,
+	"Blocking":                             44,
+	"Connect":                              32,
+	"Copy Proxy Command":                   14,
+	"Crashed Last Time":                    28,
+	"Edit Config":                          21,
+	"Follow System":                        17,
+	"Init Config":                          27,
+	"Kill Switch":                          42,
+	"Kill switch cannot block the traffic": 43,
+	"Language":                             16,
+	"Launch at Startup":                    20,
+	"Listen %s":                            34,
+	"No enabled local rule":                5,
+	"No rules":                             12,
+	"Off":                                  3,
+	"Open Config Folder":                   18,
+	"Open File":                            31,
+	"Open Log":                             19,
+	"Open Web UI":                          10,
+	"Proxy Mode":                           4,
+	"Quit":                                 25,
+	"Redirect Log":                         26,
+	"Reload Config":                        22,
+	"Remote":                               9,
+	"Retrying (%d)":                        7,
+	"Rules":                                11,
+	"Running":                              6,
+	"Settings":                             15,
+	"Stopped":                              8,
+	"System Proxy":                         0,
+	"TPROXY":                               2,
 	"TPROXY denied; re-select it in the TPROXY menu or reload config to retry": 39,
 	"TPROXY failed; retrying": 41,
 	"TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry": 38,
@@ -83,7 +86,7 @@ var messageKeyToIndex = map[string]int{
 	"Write Clipboard": 29,
 }
 
-var enIndex = []uint32{ // 43 elements
+var enIndex = []uint32{ // 46 elements
 	// Entry 0 - 1F
 	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
 	0x0000001c, 0x00000027, 0x0000003d, 0x00000045,
@@ -96,10 +99,11 @@ var enIndex = []uint32{ // 43 elements
 	// Entry 20 - 3F
 	0x00000171, 0x00000179, 0x00000183, 0x00000190,
 	0x0000019c, 0x000001df, 0x00000227, 0x00000275,
-	0x000002be, 0x000002d3, 0x000002eb,
-} // Size: 196 bytes
+	0x000002be, 0x000002d3, 0x000002eb, 0x000002f7,
+	0x0000031c, 0x00000325,
+} // Size: 208 bytes
 
-const enData string = "" + // Size: 747 bytes
+const enData string = "" + // Size: 805 bytes
 	"\x02System Proxy\x02TUN\x02TPROXY\x02Off\x02Proxy Mode\x02No enabled loc" +
 	"al rule\x02Running\x02Retrying (%[1]d)\x02Stopped\x02Remote\x02Open Web " +
 	"UI\x02Rules\x02No rules\x02%[1]d/%[2]d rules running\x02Copy Proxy Comma" +
@@ -112,9 +116,10 @@ const enData string = "" + // Size: 747 bytes
 	"d config to retry\x02TPROXY unavailable; re-select it in the TPROXY menu" +
 	" or reload config to retry\x02TPROXY denied; re-select it in the TPROXY " +
 	"menu or reload config to retry\x02TUN failed; retrying\x02TPROXY failed;" +
-	" retrying"
+	" retrying\x02Kill Switch\x02Kill switch cannot block the traffic\x02Bloc" +
+	"king"
 
-var zhIndex = []uint32{ // 43 elements
+var zhIndex = []uint32{ // 46 elements
 	// Entry 0 - 1F
 	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
 	0x0000001f, 0x0000002c, 0x00000048, 0x00000052,
@@ -127,16 +132,18 @@ var zhIndex = []uint32{ // 43 elements
 	// Entry 20 - 3F
 	0x000001ab, 0x000001b2, 0x000001bf, 0x000001cc,
 	0x000001d9, 0x00000225, 0x0000026b, 0x000002b7,
-	0x00000309, 0x00000323, 0x00000340,
-} // Size: 196 bytes
+	0x00000309, 0x00000323, 0x00000340, 0x0000034d,
+	0x0000036c, 0x00000379,
+} // Size: 208 bytes
 
-const zhData string = "" + // Size: 832 bytes
+const zhData string = "" + // Size: 889 bytes
 	"\x02系统代理\x02TUN\x02TPROXY\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中\x02重试中 (%[1]" +
 	"d)\x02已停止\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运行中\x02复制代理命令" +
 	"\x02设置\x02语言\x02跟随系统\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置\x02网页配置" +
 	"\x02关于\x02退出\x02重定向日志\x02初始化加载配置\x02上次运行崩溃\x02导出到剪切板\x02参数\x02打开文件\x02连接" +
 	"\x02使用代理\x02监听 %[1]s\x02警告 %[1]s\x02TUN 授权被拒绝；在 TUN 菜单中重新选择或重载配置以重试\x02T" +
 	"UN 不可用；在 TUN 菜单中重新选择或重载配置以重试\x02TPROXY 不可用；在 TPROXY 菜单中重新选择或重载配置以重试\x02T" +
-	"PROXY 授权被拒绝；在 TPROXY 菜单中重新选择或重载配置以重试\x02TUN 出错；正在重试\x02TPROXY 出错；正在重试"
+	"PROXY 授权被拒绝；在 TPROXY 菜单中重新选择或重载配置以重试\x02TUN 出错；正在重试\x02TPROXY 出错；正在重试" +
+	"\x02断网保护\x02断网保护无法阻断流量\x02正在阻断"
 
-	// Total table size 1971 bytes (1KiB); checksum: E66B0A5D
+	// Total table size 2110 bytes (2KiB); checksum: C9F8EB34

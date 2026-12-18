@@ -180,6 +180,21 @@
             "id": "TPROXY failed; retrying",
             "message": "TPROXY failed; retrying",
             "translation": "TPROXY failed; retrying"
+        },
+        {
+            "id": "Kill Switch",
+            "message": "Kill Switch",
+            "translation": "Kill Switch"
+        },
+        {
+            "id": "Kill switch cannot block the traffic",
+            "message": "Kill switch cannot block the traffic",
+            "translation": "Kill switch cannot block the traffic"
+        },
+        {
+            "id": "Blocking",
+            "message": "Blocking",
+            "translation": "Blocking"
         }
     ]
 }

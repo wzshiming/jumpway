@@ -301,6 +301,18 @@ export interface Modes {
 	tproxy: Mode;
 }
 
+// The kill switch: while the TUN or TPROXY entry is on but not up, the packet filter blocks what
+// the entry would capture instead of letting it out directly.
+export interface KillSwitch {
+	// It blocks with the packet filter of the TPROXY entry, which not every platform has.
+	supported: boolean;
+	enabled: boolean;
+	// It blocks now: the entry is on but not up.
+	blocking?: boolean;
+	// Why it does not block while it would.
+	error?: string;
+}
+
 export interface Status {
 	address: string;
 	running: boolean;
@@ -308,6 +320,7 @@ export interface Status {
 	// Absent from a backend that does not share them with the tray.
 	language?: StatusLanguage;
 	modes?: Modes;
+	kill_switch?: KillSwitch;
 	rules: Nullable<RuleStatus[]>;
 }
 

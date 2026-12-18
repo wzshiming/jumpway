@@ -9,11 +9,12 @@ A cross-platform proxy GUI client
 ## Feature
 
 - System tray, with i18n
-- Web UI to configure the proxies, in step with the tray: the language (`language: zh`) and the system proxy, TUN and TPROXY switches show and change the same state in both
+- Web UI to configure the proxies, in step with the tray: the language (`language: zh`) and the system proxy, TUN and TPROXY switches and the kill switch show and change the same state in both
 - Multi-level proxy ([Bridge](https://github.com/wzshiming/bridge)), each hop a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI
 - Several rules at once, each on its own port, with port forwarding and remote entry over SSH
 - Multiple proxy protocols on one port ([Any Proxy](https://github.com/wzshiming/anyproxy)): SSH, HTTP, SOCKS4, SOCKS5, Shadowsocks
 - System proxy, TUN and TPROXY entries on macOS, Linux and Windows
+- Kill switch for TUN and TPROXY (`kill_switch: true`, in the tray and the web UI): while the entry is on but not up — starting, restarting after a config change, or failed until it is back — the packet filter blocks what it would capture instead of letting it leave directly, letting JumpWay's own connections out
 - Compatibility options that let TUN and TPROXY coexist with another VPN, such as Tailscale (`compatibility: {tailscale: true}`)
 - Fake IP for TUN and TPROXY: the DNS queries they capture get an address of a fake range at once, and its connections go through the way by domain, which the far end resolves and the rules match (`dns: {fake_ip: {enabled: true}}`)
 - Hosts for TUN and TPROXY: the DNS queries they capture of the domains it maps, `*.example.com` patterns included, are answered at once with its addresses, as a hosts file does, and the hosts file of the system can answer as well (`dns: {hosts: {nas.lan: 192.168.1.2}, system_hosts: true}`)

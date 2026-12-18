@@ -208,6 +208,9 @@ export const configsApi = {
 	// Runs the proxy mode from the rule, or turns it off for '', as the tray does.
 	selectMode: (mode: ModeName, rule: string, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/modes/' + mode, { method: 'PUT', body: { rule }, signal }),
+	// Turns the kill switch on or off, as the tray does.
+	setKillSwitch: (enabled: boolean, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/kill-switch', { method: 'PUT', body: { enabled }, signal }),
 	// The language of the tray and the web UI; '' follows the system.
 	selectLanguage: (language: string, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/language', { method: 'PUT', body: { language }, signal }),

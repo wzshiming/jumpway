@@ -234,6 +234,13 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/language").Handler(__operationPutConfigsLanguage)
 
+	// Registered routing PUT /configs/kill-switch
+	var __operationPutConfigsKillSwitch http.Handler
+	__operationPutConfigsKillSwitch = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsKillSwitch(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/kill-switch").Handler(__operationPutConfigsKillSwitch)
+
 	// Registered routing GET /configs/ip-location
 	var __operationGetConfigsIPLocation http.Handler
 	__operationGetConfigsIPLocation = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -616,6 +623,29 @@ func _requestBodyIP(w http.ResponseWriter, r *http.Request) (_ip *githubComWzshi
 	}
 
 	err = json.Unmarshal(__ip, &_ip)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyKillSwitch Parsing the body for of killSwitch
+func _requestBodyKillSwitch(w http.ResponseWriter, r *http.Request) (_killSwitch *githubComWzshimingJumpwayAppWebServicesConfigs.KillSwitchSelection, err error) {
+
+	defer r.Body.Close()
+
+	var __killSwitch []byte
+	__killSwitch, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__killSwitch, &_killSwitch)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 
@@ -1271,6 +1301,35 @@ func _operationPutConfigsLanguage(s *githubComWzshimingJumpwayAppWebServicesConf
 
 	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateLanguage.
 	_err_1 = s.UpdateLanguage(_language)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsKillSwitch Is the route of UpdateKillSwitch
+func _operationPutConfigsKillSwitch(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateKillSwitch.killSwitch
+	var _killSwitch *githubComWzshimingJumpwayAppWebServicesConfigs.KillSwitchSelection
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateKillSwitch.err
+	var _err_1 error
+
+	// Parsing killSwitch.
+	_killSwitch, _err_1 = _requestBodyKillSwitch(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateKillSwitch.
+	_err_1 = s.UpdateKillSwitch(_killSwitch)
 
 	// Response code 400 Bad Request for err.
 	if _err_1 != nil {

@@ -41,6 +41,9 @@ type rulePolicy struct {
 	dnsRule *config.Rule
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
 	ip config.IP
+	// kill, unless nil, is the kill switch whose block the direct UDP sockets leave through while it holds, see
+	// killSwitch.escapePackets.
+	kill *killSwitch
 	// tunnel, unless nil, reports the datagrams of VPN tunnels, which have the UDP sessions the TUN or TPROXY entry
 	// captures leave out of the capture once they send one, as the enabled plugins tell them, see plugin.Plugin.Tunnel.
 	tunnel func(b []byte, addr net.Addr) bool
@@ -85,7 +88,9 @@ func (e *Engine) reload() error {
 	e.plugins = plugins
 	e.fakeRanges = fakeRanges
 	e.mu.Unlock()
-	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP,
+	// JumpWay's own sockets leave through the block of the kill switch while it holds.
+	kill := e.killSwitch()
+	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: kill.blockEscape(directBase), kill: kill, udp: conf.UDP, dns: conf.DNS, ip: conf.IP,
 		tunnel: plugin.Tunnel(plugins), plugins: plugins,
 		// The hosts of the hops are those this machine dials, and so resolves, itself.
 		fakeRanges: fakeRanges, fakeFilter: conf.DNS.FakeIP.FakeIPFilter(noProxy, conf.ProxyHosts())}
@@ -98,6 +103,8 @@ func (e *Engine) reload() error {
 	}
 	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
 	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	// Before the rules stop, so that a TUN that stops has the block of the config hold first.
+	e.applyKillSwitch(conf, capture, policy.plan)
 	enabled, fingerprints := ruleInputs{
 		rules:           conf.Rules,
 		noProxy:         noProxy,
@@ -153,10 +160,11 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
 		policy.routes = e.tunRoutes.load
-		policy.base = fakeIPBase(bypassBase(policy.routes), e.fakeIP.Load)
+		policy.base = fakeIPBase(policy.kill.blockEscape(bypassBase(policy.routes)), e.fakeIP.Load)
 		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
 		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
+		// The escape of the TPROXY entry is that of the block: the two are one helper, see killswitch.go.
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
 		policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
 		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
@@ -272,7 +280,8 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	return enabled, fingerprints
 }
 
-// stopStaleRules cancels every runtime whose rule vanished, changed or is not running, and waits for it to exit.
+// stopStaleRules cancels every runtime whose rule vanished, changed or is not running, and waits for it to exit. A
+// TUN that stops has the block of the kill switch hold first, while the reload keeps it on.
 func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 	var stopped []*ruleRuntime
 	for name, runtime := range e.runtimes {
@@ -281,6 +290,9 @@ func (e *Engine) stopStaleRules(fingerprints map[string]string) {
 		e.mu.Unlock()
 		if fingerprint, ok := fingerprints[name]; ok && fingerprint == runtime.fingerprint && running {
 			continue
+		}
+		if runtime.capture != nil {
+			e.killSwitch().hold()
 		}
 		runtime.cancel()
 		stopped = append(stopped, runtime)

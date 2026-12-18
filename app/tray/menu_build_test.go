@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -223,5 +224,31 @@ func TestMenuViewCaptureUp(test *testing.T) {
 	})
 	if view = app.view(); view.tproxyLabel != i18n.TPROXY()+" \u00b7 beta (nftables)" || view.tunLabel != i18n.TUN()+" \u00b7 "+i18n.Off() {
 		test.Fatalf("entries = %q / %q", view.tunLabel, view.tproxyLabel)
+	}
+}
+
+func TestMenuViewKillSwitch(test *testing.T) {
+	ttForceCaptureSupported(test)
+	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
+	app := ttMenuApp(state)
+	if view := app.view(); view.killSwitch || view.killSwitchLabel != i18n.KillSwitch() || strings.Contains(view.tooltip, i18n.KillSwitch()) {
+		test.Fatalf("kill switch off = %v %q, tooltip %q", view.killSwitch, view.killSwitchLabel, view.tooltip)
+	}
+	state.set(func(s *engine.Snapshot) { s.KillSwitch = true })
+	if view := app.view(); !view.killSwitch || view.killSwitchLabel != i18n.KillSwitch() {
+		test.Fatalf("kill switch on, not blocking = %v %q", view.killSwitch, view.killSwitchLabel)
+	}
+	state.set(func(s *engine.Snapshot) { s.KillSwitchBlocking = true })
+	want := i18n.KillSwitch() + " \u00b7 " + i18n.Blocking()
+	if view := app.view(); view.killSwitchLabel != want || !strings.Contains(view.tooltip, want) {
+		test.Fatalf("kill switch blocking = %q, tooltip %q, want %q", view.killSwitchLabel, view.tooltip, want)
+	}
+	state.set(func(s *engine.Snapshot) { s.KillSwitchBlocking, s.KillSwitchErr = false, errors.New("tt denied") })
+	if view := app.view(); view.killSwitchLabel != i18n.KillSwitch()+" \u00b7 \u26a0 tt denied" {
+		test.Fatalf("kill switch that failed = %q", view.killSwitchLabel)
+	}
+	app.buildMenu()
+	if item := app.menuItems.killSwitch; item == nil || !item.IsChecked() {
+		test.Fatalf("kill switch item = %v, want it checked", item)
 	}
 }

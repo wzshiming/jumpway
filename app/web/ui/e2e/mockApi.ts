@@ -263,6 +263,14 @@ export async function installMockApi(
 		return null;
 	}
 
+	// Turns the kill switch on or off as JumpWay does: one it does not offer here is refused.
+	function setKillSwitch(enabled: boolean): string | null {
+		const kill = api.status.kill_switch;
+		if (enabled && !kill?.supported) return 'the kill switch is not offered here';
+		if (kill) api.status.kill_switch = { ...kill, enabled };
+		return null;
+	}
+
 	function disconnect(id: number): string | null {
 		for (const rule of api.snapshot.rules ?? []) {
 			const index = (rule.connections ?? []).findIndex((connection) => connection.id === id);
@@ -413,6 +421,8 @@ export async function installMockApi(
 			error = selectMode(MODE_PATH.exec(path)![1] as ModeName, (body as { rule: string }).rule);
 		else if (method === 'PUT' && path === '/apis/configs/language')
 			error = selectLanguage((body as { language: string }).language);
+		else if (method === 'PUT' && path === '/apis/configs/kill-switch')
+			error = setKillSwitch((body as { enabled: boolean }).enabled);
 		else if (method === 'DELETE' && path === '/apis/stats') {
 			resetSnapshot(api.snapshot, new Date().toISOString());
 			error = null;

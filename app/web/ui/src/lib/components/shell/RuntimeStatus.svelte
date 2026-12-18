@@ -1,9 +1,17 @@
 <script lang="ts">
 	import Address from '../inspect/Address.svelte';
+	import HelpTip from '../ui/HelpTip.svelte';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { sidebar } from '../../sidebar.svelte';
+	import {
+		killSwitch,
+		killSwitchError,
+		killSwitchLabel,
+		killSwitchState,
+		offeredKillSwitch
+	} from '../../killSwitch.svelte';
 	import { modeLabel, offeredModes, runtimeRules } from '../../modes.svelte';
 	import { runtimeState, status } from '../../status.svelte';
 
@@ -20,6 +28,14 @@
 	} as const;
 
 	const DETAILS_ID = 'runtime-details';
+	const KILL_SWITCH_ID = 'runtime-kill-switch';
+
+	const KILL_SWITCH_TEXT = {
+		off: 'text-fg-muted',
+		on: 'text-fg-muted',
+		blocking: 'text-warning',
+		failed: 'text-danger'
+	} as const;
 
 	const runtime = $derived(runtimeState());
 	const label = $derived(t(runtime === 'unknown' ? 'checking' : runtime));
@@ -34,8 +50,18 @@
 			value: modeLabel(entry.name, entry.mode, runtimeRules(status.data))
 		}))
 	);
+	// The kill switch beside them, as the tray shows it.
+	const kill = $derived(offeredKillSwitch(status.data));
+	const killState = $derived(kill ? killSwitchState(kill) : 'off');
+	const killLabel = $derived(kill ? killSwitchLabel(kill) : '');
+	const killError = $derived(kill ? killSwitchError(kill) : '');
+	const killDetail = $derived(
+		kill?.enabled
+			? `${t('killSwitch')}: ${killLabel}` + (killError ? ` \u00b7 ${killError}` : '')
+			: ''
+	);
 	const details = $derived(
-		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), error]
+		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), killDetail, error]
 			.filter(Boolean)
 			.join('\n')
 	);
@@ -86,6 +112,38 @@
 					</div>
 				{/each}
 			</dl>
+		{/if}
+		{#if kill}
+			<div class="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs" data-kill-switch>
+				<label for={KILL_SWITCH_ID} class="shrink-0 text-fg-subtle">{t('killSwitch')}</label>
+				<HelpTip concept={t('killSwitch')} text={t('help.killSwitch')} />
+				<span class="min-w-0 flex-1 truncate {KILL_SWITCH_TEXT[killState]}" data-state={killState}>
+					{killLabel}
+				</span>
+				<!-- preventDefault keeps the switch on the stored setting until the write is answered. -->
+				<input
+					id={KILL_SWITCH_ID}
+					type="checkbox"
+					role="switch"
+					class="switch"
+					checked={kill.enabled}
+					disabled={killSwitch.pending !== undefined}
+					aria-busy={killSwitch.pending !== undefined || undefined}
+					onclick={(event) => {
+						event.preventDefault();
+						void killSwitch.set(!kill.enabled);
+					}}
+				/>
+			</div>
+			{#if killError}
+				<p
+					class="mt-0.5 line-clamp-2 text-xs break-words text-danger"
+					data-kill-switch-error
+					use:tooltip={killError}
+				>
+					{killError}
+				</p>
+			{/if}
 		{/if}
 		{#if error}
 			<button

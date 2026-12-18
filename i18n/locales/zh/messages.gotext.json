@@ -258,6 +258,21 @@
             "id": "TPROXY failed; retrying",
             "message": "TPROXY failed; retrying",
             "translation": "TPROXY 出错；正在重试"
+        },
+        {
+            "id": "Kill Switch",
+            "message": "Kill Switch",
+            "translation": "断网保护"
+        },
+        {
+            "id": "Kill switch cannot block the traffic",
+            "message": "Kill switch cannot block the traffic",
+            "translation": "断网保护无法阻断流量"
+        },
+        {
+            "id": "Blocking",
+            "message": "Blocking",
+            "translation": "正在阻断"
         }
     ]
 }

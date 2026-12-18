@@ -233,3 +233,97 @@ test('the modes JumpWay does not offer here are left out, and none without modes
 	expect(target.querySelector('main [data-rule-modes]')).toBeNull();
 	expect(target.querySelector('aside [data-runtime-modes]')).toBeNull();
 });
+
+// The kill switch in the sidebar, beside the modes: [label, state].
+const killSwitchRow = () => target.querySelector<HTMLElement>('aside [data-kill-switch]');
+const killSwitchToggle = () => killSwitchRow()!.querySelector<HTMLInputElement>('[role="switch"]')!;
+const killSwitchShown = () => {
+	const state = killSwitchRow()!.querySelector<HTMLElement>('[data-state]')!;
+	return [compact(state), state.dataset.state];
+};
+
+test('the sidebar switches the kill switch as the tray does, and tells when it blocks', async () => {
+	runtime.kill_switch = { supported: true, enabled: false };
+	await render();
+	expect(compact(killSwitchRow()!.querySelector('label'))).toBe('Kill switch');
+	expect(killSwitchShown()).toEqual(['Off', 'off']);
+	expect(killSwitchToggle().checked).toBe(false);
+
+	click(killSwitchToggle());
+	await settle();
+	flushSync();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/kill-switch', body: { enabled: true } }
+	]);
+	expect(killSwitchToggle().checked).toBe(true);
+	expect(killSwitchShown()).toEqual(['On', 'on']);
+
+	// While TPROXY is not up, the packet filter blocks what it would capture.
+	runtime.kill_switch = { ...runtime.kill_switch, blocking: true };
+	await vi.advanceTimersByTimeAsync(5_000);
+	flushSync();
+	expect(killSwitchShown()).toEqual(['Blocking', 'blocking']);
+
+	// One that cannot block says why, masking proxy credentials.
+	runtime.kill_switch = {
+		supported: true,
+		enabled: true,
+		error: 'start the packet filter: socks5://user:secret@host:1080 denied'
+	};
+	await vi.advanceTimersByTimeAsync(5_000);
+	flushSync();
+	expect(killSwitchShown()).toEqual(['Cannot block', 'failed']);
+	const why = compact(target.querySelector('aside [data-kill-switch-error]'));
+	expect(why).toContain('denied');
+	expect(why).not.toContain('secret');
+
+	click(killSwitchToggle());
+	await settle();
+	flushSync();
+	expect(writes().at(-1)).toEqual({
+		method: 'PUT',
+		url: '/apis/configs/kill-switch',
+		body: { enabled: false }
+	});
+	expect(killSwitchToggle().checked).toBe(false);
+	expect(target.querySelector('aside [data-kill-switch-error]')).toBeNull();
+});
+
+test('a kill switch JumpWay refuses to switch is told and springs back', async () => {
+	runtime.kill_switch = { supported: true, enabled: false };
+	fail.set('PUT /apis/configs/kill-switch', 'the kill switch is not offered here');
+	let release!: () => void;
+	delay.set(
+		'PUT /apis/configs/kill-switch',
+		new Promise<void>((resolve) => {
+			release = resolve;
+		})
+	);
+	await render();
+	click(killSwitchToggle());
+	// It waits on the stored setting while the switch is saved.
+	expect(killSwitchToggle().checked).toBe(false);
+	expect(killSwitchToggle().disabled).toBe(true);
+	expect(killSwitchToggle().getAttribute('aria-busy')).toBe('true');
+	release();
+	await settle();
+	flushSync();
+	expect(toastTexts('alert')).toEqual([
+		'Could not switch the kill switch: the kill switch is not offered here'
+	]);
+	expect(killSwitchToggle().checked).toBe(false);
+	expect(killSwitchToggle().disabled).toBe(false);
+});
+
+test('no kill switch where JumpWay does not offer it, nor from one that does not tell it', async () => {
+	runtime.kill_switch = { supported: false, enabled: false };
+	await render();
+	expect(killSwitchRow()).toBeNull();
+	unmount(app!);
+	app = null;
+	target.remove();
+
+	delete runtime.kill_switch;
+	await render();
+	expect(killSwitchRow()).toBeNull();
+});

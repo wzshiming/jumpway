@@ -17,6 +17,7 @@ import (
 //	System Proxy · alpha          ▸  Off, then each local HTTP proxy
 //	TUN · alpha (utun4)           ▸  Off, then each rule on this machine; the interface once it is up
 //	TPROXY · Off                  ▸  as TUN, with the packet filter backend once it is up
+//	✓ Kill Switch · Blocking         blocks the traffic of TUN or TPROXY while it is on but not up
 //	─────
 //	Rules                         ▸  a line per rule; clicking one copies its address
 //	Copy Proxy Command            ▸  the export commands of the local HTTP proxies
@@ -41,6 +42,7 @@ type menuItems struct {
 	tun         map[string]*systray.MenuItem
 	tproxyOff   *systray.MenuItem
 	tproxy      map[string]*systray.MenuItem
+	killSwitch  *systray.MenuItem
 	exports     map[string]*systray.MenuItem
 	noLocalRule *systray.MenuItem
 	// languages are the choices of the Language submenu by code, "" for the system's.
@@ -111,13 +113,16 @@ func (a *App) addSystemProxyMenu(menu *systray.Menu, items *menuItems, v menuVie
 	items.proxy = menu.AddSubmenu(v.proxy, proxies)
 }
 
-// addCaptureMenus adds the TUN and the TPROXY submenus this platform offers.
+// addCaptureMenus adds the TUN and the TPROXY submenus this platform offers, and the kill switch where it blocks with
+// the packet filter of TPROXY.
 func (a *App) addCaptureMenus(menu *systray.Menu, items *menuItems, v menuView) {
 	if tunSupported() {
 		items.tunMenu, items.tunOff = addCaptureMenu(menu, v.tunLabel, v.tun, v.captureRules, items.tun, a.engine.SelectTUN)
 	}
 	if tproxySupported() {
 		items.tproxyMenu, items.tproxyOff = addCaptureMenu(menu, v.tproxyLabel, v.tproxy, v.captureRules, items.tproxy, a.engine.SelectTPROXY)
+		// Saved in the config, as the web UI does; the reload rebuilds the menu with it.
+		items.killSwitch = menu.AddCheckbox(v.killSwitchLabel, v.killSwitch, func() { a.engine.SetKillSwitchAsync(!v.killSwitch) })
 	}
 }
 
@@ -218,6 +223,7 @@ func (a *App) updateStatus() {
 	setLabel(items.proxy, v.proxy)
 	setLabel(items.tunMenu, v.tunLabel)
 	setLabel(items.tproxyMenu, v.tproxyLabel)
+	setLabel(items.killSwitch, v.killSwitchLabel)
 	for _, rule := range v.rules {
 		setLabel(items.rules[rule.name], rule.status)
 		if rule.localProxy {

@@ -37,3 +37,20 @@ func (s *ConfigsService) UpdateLanguage(language *LanguageSelection) (err error)
 	defer s.mu.Unlock()
 	return s.runtime.SelectLanguage(language.Language)
 }
+
+// KillSwitchSelection turns the kill switch on or off.
+type KillSwitchSelection struct {
+	// Enabled turns the kill switch on: the traffic of the TUN or TPROXY entry is blocked while the entry is on but not up.
+	Enabled bool `json:"enabled"`
+}
+
+// UpdateKillSwitch turns the kill switch on or off, as the tray does, saving it in the config; the status tells whether it blocks
+// #route:"PUT /kill-switch"#
+func (s *ConfigsService) UpdateKillSwitch(killSwitch *KillSwitchSelection) (err error) {
+	if killSwitch == nil {
+		return errors.New("kill switch selection is nil")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runtime.SetKillSwitch(killSwitch.Enabled)
+}

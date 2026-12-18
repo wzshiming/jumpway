@@ -313,3 +313,18 @@ func TUNFailed() string {
 func TPROXYFailed() string {
 	return printer().Sprintf("TPROXY failed; retrying")
 }
+
+// KillSwitch labels the kill switch, which blocks the traffic of the TUN or TPROXY entry while the entry is on but not up.
+func KillSwitch() string {
+	return printer().Sprintf("Kill Switch")
+}
+
+// KillSwitchFailed tells that the kill switch could not block the traffic of the TUN or TPROXY entry.
+func KillSwitchFailed() string {
+	return printer().Sprintf("Kill switch cannot block the traffic")
+}
+
+// Blocking is the state of the kill switch while it blocks the traffic.
+func Blocking() string {
+	return printer().Sprintf("Blocking")
+}

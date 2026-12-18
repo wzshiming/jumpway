@@ -73,7 +73,10 @@ func (e *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 				log.Warn(warning, "rule", rule.Name)
 			}
 			hooks.up(dev.Interface)
+			// The block of the kill switch gives way to the TUN, and comes back once it is down.
+			e.killSwitch().setTUNUp(true)
 		}
+		defer e.killSwitch().setTUNUp(false)
 		return serveTUNDevice(ctx, opts)
 	})
 }

@@ -40,6 +40,11 @@ type ttTPROXY struct {
 	runs      int
 	dialed    []string
 	listens   int
+	// serving counts the captures being served, and fail, unless nil, ends one with the error it gets.
+	serving int
+	fail    chan error
+	// opened, unless nil, is called as a capture opens, with mu held.
+	opened func(cfg tproxy.Config)
 }
 
 func (fake *ttTPROXY) open(ctx context.Context, cfg tproxy.Config) (*tproxy.Capture, error) {
@@ -48,6 +53,9 @@ func (fake *ttTPROXY) open(ctx context.Context, cfg tproxy.Config) (*tproxy.Capt
 	fake.requests = append(fake.requests, cfg)
 	if fake.err != nil {
 		return nil, fake.err
+	}
+	if fake.opened != nil {
+		fake.opened(cfg)
 	}
 	return &tproxy.Capture{Backend: "tt-pf"}, nil
 }
@@ -63,8 +71,21 @@ func (fake *ttTPROXY) run(ctx context.Context, args []string, out io.Writer, _ t
 	return tproxyelevated.Relayer{
 		Open: fake.open,
 		Serve: func(ctx context.Context, _ *tproxy.Capture, _ netflow.Handler, _ tproxy.Options) error {
-			<-ctx.Done()
-			return ctx.Err()
+			fake.mu.Lock()
+			fake.serving++
+			fail := fake.fail
+			fake.mu.Unlock()
+			defer func() {
+				fake.mu.Lock()
+				fake.serving--
+				fake.mu.Unlock()
+			}()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case err := <-fail:
+				return err
+			}
 		},
 		Update: fake.update,
 		Dialer: &net.Dialer{Control: func(network, address string, _ syscall.RawConn) error {
