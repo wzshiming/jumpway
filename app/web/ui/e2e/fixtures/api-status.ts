@@ -50,3 +50,11 @@ export const tproxyStatusFixture: RuleStatus = {
 	running: true,
 	tproxy: 'iptables'
 };
+
+// The proxy modes as JumpWay offers them on a desktop: the system proxy runs from office, the
+// TPROXY entry from lab.
+export const modesFixture: NonNullable<Status['modes']> = {
+	system_proxy: { supported: true, rule: 'office', rules: ['office', 'lab'] },
+	tun: { supported: true, rules: ['office', 'mirror', 'lab'] },
+	tproxy: { supported: true, rule: 'lab', rules: ['office', 'mirror', 'lab'] }
+};

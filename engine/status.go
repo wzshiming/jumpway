@@ -4,14 +4,18 @@ import (
 	"errors"
 
 	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/i18n"
 )
 
-// Status is what the user interfaces show of the runtime: the web UI listener and every enabled rule.
+// Status is what the user interfaces show of the runtime: the web UI listener, the language, the proxy modes and
+// every enabled rule.
 func (e *Engine) Status() api.Status {
 	e.mu.Lock()
 	snapshot, listening := e.snapshot(), e.webListener != nil
 	e.mu.Unlock()
-	return snapshot.status(listening)
+	status := snapshot.status(listening)
+	status.Modes = snapshot.modes(!e.noSystemProxy)
+	return status
 }
 
 // Snapshot is the state a user interface shows, copied.
@@ -26,7 +30,8 @@ func (e *Engine) snapshot() Snapshot {
 	snapshot := Snapshot{
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
-		Rules: make([]Rule, 0, len(e.rules)),
+		Language: e.language,
+		Rules:    make([]Rule, 0, len(e.rules)),
 	}
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)
@@ -37,9 +42,10 @@ func (e *Engine) snapshot() Snapshot {
 // status is the api.Status of s, whose web UI has a listener when listening is true.
 func (s Snapshot) status(listening bool) api.Status {
 	status := api.Status{
-		Address: s.WebAddress,
-		Running: listening && s.WebErr == nil,
-		Rules:   make([]api.RuleStatus, 0, len(s.Rules)),
+		Address:  s.WebAddress,
+		Running:  listening && s.WebErr == nil,
+		Language: api.Language{Current: i18n.CurrentLanguage(), Setting: s.Language, System: i18n.SystemLanguage()},
+		Rules:    make([]api.RuleStatus, 0, len(s.Rules)),
 	}
 	if s.LastErr != nil {
 		status.Error = s.LastErr.Error()
@@ -63,6 +69,25 @@ func (s Snapshot) status(listening bool) api.Status {
 		status.Rules = append(status.Rules, state)
 	}
 	return status
+}
+
+// modes are the proxy modes of s, as the tray offers them; systemProxy tells whether the engine sets the system proxy.
+func (s Snapshot) modes(systemProxy bool) api.Modes {
+	modes := api.Modes{
+		SystemProxy: api.Mode{Supported: systemProxy, Rule: s.SystemProxyRule, Rules: []string{}},
+		TUN:         api.Mode{Supported: tunSupported, Rule: s.TUNRule, Rules: []string{}},
+		TPROXY:      api.Mode{Supported: tproxySupported, Rule: s.TPROXYRule, Rules: []string{}},
+	}
+	for _, rule := range s.Rules {
+		if rule.LocalProxy() {
+			modes.SystemProxy.Rules = append(modes.SystemProxy.Rules, rule.Name)
+		}
+		if rule.TUNCapable() {
+			modes.TUN.Rules = append(modes.TUN.Rules, rule.Name)
+			modes.TPROXY.Rules = append(modes.TPROXY.Rules, rule.Name)
+		}
+	}
+	return modes
 }
 
 // refresh tells the observer of a reload, after putting the system proxy back on the selected rule's address; an error

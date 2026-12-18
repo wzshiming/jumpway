@@ -26,6 +26,9 @@ type Config struct {
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
 	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
 	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
+	// Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system
+	// JumpWay runs on. Either of them changes it, and the other follows.
+	Language string `yaml:"language,omitempty" json:"language,omitempty"`
 	// Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture
 	// and the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no desktop, runs headless whatever it is.
 	Tray *bool `yaml:"tray,omitempty" json:"tray,omitempty"`

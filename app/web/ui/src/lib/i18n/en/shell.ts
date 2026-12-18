@@ -18,6 +18,8 @@ export const shell = {
 	language: 'Language',
 	english: 'English',
 	chinese: '中文',
+	languageSystem: 'Follow system ({language})',
+	languageSaveFailed: 'Could not save the language: {error}',
 	theme: 'Theme',
 	themeSystem: 'System',
 	themeLight: 'Light',

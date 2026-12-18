@@ -65,7 +65,10 @@ func (e *Engine) reload() error {
 		e.runtimes = make(map[string]*ruleRuntime)
 	}
 	e.lastErr = nil
+	e.language = conf.Language
 	e.mu.Unlock()
+	// Before the observer rebuilds the tray, which then reads in the language.
+	i18n.SetLanguage(conf.Language)
 
 	e.listenWebUI(conf.WebUI.String())
 	noProxy := conf.NoProxy.GetList(e.store.Dir())

@@ -382,6 +382,36 @@ describe('createPoller', () => {
 			unsubscribe();
 		});
 
+		test('with refreshOnFocus, the window getting the focus back loads at once, unless a load is open', async () => {
+			const fake = fakeLoader<number>();
+			const poller = createPoller({ load: fake.load, intervalMs: 5000, refreshOnFocus: true });
+			const unsubscribe = poller.subscribe();
+			expect(fake.load).toHaveBeenCalledTimes(1);
+			window.dispatchEvent(new Event('focus'));
+			expect(fake.load).toHaveBeenCalledTimes(1);
+			fake.pending[0].resolve(1);
+			await tick();
+			window.dispatchEvent(new Event('focus'));
+			expect(fake.load).toHaveBeenCalledTimes(2);
+			fake.pending[1].resolve(2);
+			await tick();
+			expect(poller.data).toBe(2);
+			unsubscribe();
+			window.dispatchEvent(new Event('focus'));
+			expect(fake.load).toHaveBeenCalledTimes(2);
+		});
+
+		test('without refreshOnFocus, the focus waits for the next tick', async () => {
+			const fake = fakeLoader<number>();
+			const poller = createPoller({ load: fake.load, intervalMs: 5000 });
+			const unsubscribe = poller.subscribe();
+			fake.pending[0].resolve(1);
+			await tick();
+			window.dispatchEvent(new Event('focus'));
+			expect(fake.load).toHaveBeenCalledTimes(1);
+			unsubscribe();
+		});
+
 		test('showing the document again restarts the backoff', async () => {
 			const fake = fakeLoader<number>();
 			const poller = createPoller({ load: fake.load, intervalMs: 1000, maxIntervalMs: 4000 });

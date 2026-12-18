@@ -53,6 +53,10 @@ export const help = {
 	'help.tun': 'TUN：虚拟网卡，把本机 TCP 和 UDP 流量经由规则的出口链路发出。',
 	'help.tproxy':
 		'TPROXY：由系统包过滤（pf、iptables 或 WinDivert，此处显示所用的一种）把本机 TCP、UDP 和 DNS 流量经由规则的出口链路发出。',
+	'help.systemProxy':
+		'系统代理：把本机的 HTTP 和 HTTPS 代理设置指向一条本机 HTTP 代理规则，供遵循该设置的程序使用。它不会保存：JumpWay 退出时会将其关闭。',
+	'help.modes':
+		'代理模式：本机自身的流量如何进入规则，与托盘菜单提供的相同。TUN 与 TPROXY 同时只能开启一个：开启其一会关闭另一个。在此处的更改会显示在托盘中，反之亦然。',
 	'help.endpoints': '端点：这台主机上不同的代理 URL（scheme://host:port），涵盖所有规则和节点。',
 	'help.path':
 		'路径：此连接实际经过的路线，从本机依次经过各代理 URL 到达目标；“复用连接”表示该节点通过已有的传输通道到达。'

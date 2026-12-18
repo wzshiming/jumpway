@@ -446,3 +446,55 @@ func TestStoreSaveCapture(t *testing.T) {
 		t.Fatalf("capture saved into an empty config = %+v", conf.Capture)
 	}
 }
+
+func TestStoreSaveLanguage(t *testing.T) {
+	store := NewStore(t.TempDir())
+	original := "# my proxies\nweb_ui: {host: 127.0.0.1, port: 1088} # the UI\nrules:\n  - name: home # at home\n    listen: {port: 1080}\n"
+	if err := store.SaveRaw([]byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	load := func() (*Config, string) {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := store.LoadRaw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conf, string(raw)
+	}
+	if err := store.SaveLanguage("zh"); err != nil {
+		t.Fatal(err)
+	}
+	conf, raw := load()
+	if conf.Language != "zh" || conf.WebUI.Port != 1088 || len(conf.Rules) != 1 {
+		t.Fatalf("config after choosing Chinese = %+v", conf)
+	}
+	for _, comment := range []string{"# my proxies", "# the UI", "# at home"} {
+		if !strings.Contains(raw, comment) {
+			t.Fatalf("choosing a language dropped the comment %q: %q", comment, raw)
+		}
+	}
+	if err := store.SaveLanguage("en"); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Language != "en" || strings.Count(raw, "language:") != 1 {
+		t.Fatalf("config after choosing English = %+v, %q", conf.Language, raw)
+	}
+	// A language JumpWay does not show is not written.
+	if err := store.SaveLanguage("fr"); err == nil || !strings.Contains(err.Error(), "language") {
+		t.Fatalf("saving an unknown language = %v, want an error naming the language", err)
+	}
+	if _, after := load(); after != raw {
+		t.Fatalf("a refused language changed the config: %q", after)
+	}
+	// The system's language removes the key.
+	if err := store.SaveLanguage(""); err != nil {
+		t.Fatal(err)
+	}
+	if conf, raw = load(); conf.Language != "" || strings.Contains(raw, "language") || !strings.Contains(raw, "# at home") {
+		t.Fatalf("config after following the system = %+v, %q", conf.Language, raw)
+	}
+}

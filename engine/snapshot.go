@@ -49,15 +49,25 @@ type Snapshot struct {
 	SystemProxyRule string
 	// TUNRule and TPROXYRule name the rules the capture entries run from; empty when off.
 	TUNRule, TPROXYRule string
-	Rules               []Rule
+	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
+	Language string
+	Rules    []Rule
+}
+
+// Rule is the rule called name, false when no enabled rule is.
+func (s Snapshot) Rule(name string) (Rule, bool) {
+	for _, rule := range s.Rules {
+		if rule.Name == name {
+			return rule, true
+		}
+	}
+	return Rule{}, false
 }
 
 // LocalProxyAddress is the address of the named rule when it is a local HTTP proxy, else empty.
 func (s Snapshot) LocalProxyAddress(name string) string {
-	for _, rule := range s.Rules {
-		if rule.Name == name && rule.LocalProxy() {
-			return rule.DisplayAddress()
-		}
+	if rule, ok := s.Rule(name); ok && rule.LocalProxy() {
+		return rule.DisplayAddress()
 	}
 	return ""
 }

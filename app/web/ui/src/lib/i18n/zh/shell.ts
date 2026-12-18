@@ -19,6 +19,8 @@ export const shell = {
 	language: '语言',
 	english: 'English',
 	chinese: '中文',
+	languageSystem: '跟随系统（{language}）',
+	languageSaveFailed: '无法保存语言：{error}',
 	theme: '主题',
 	themeSystem: '跟随系统',
 	themeLight: '浅色',

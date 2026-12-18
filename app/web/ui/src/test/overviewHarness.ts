@@ -6,7 +6,7 @@ import { snapshotFixture, summaryOf } from '../../e2e/fixtures/api';
 import { SAVED_PREFIX } from '../lib/api';
 import { sumStats } from '../lib/hosts';
 import { list } from '../lib/list';
-import type { Rule, Snapshot, Status } from '../lib/types';
+import type { ModeName, Rule, Snapshot, Status } from '../lib/types';
 
 export interface Call {
 	method: string;
@@ -59,6 +59,22 @@ export function stubOverviewApi(state: () => ApiState) {
 				if (url === '/apis/stats') return json(snapshot);
 				if (url === '/apis/stats/summary') return json(summaryOf(snapshot));
 				if (url === '/apis/configs/rules') return json(rules);
+				// The modes and the language change as JumpWay changes them, for the next status.
+				const mode = /^\/apis\/configs\/modes\/([^/]+)$/.exec(url);
+				if (mode && method === 'PUT') {
+					selectMode(runtime, mode[1] as ModeName, (body as { rule: string }).rule);
+					return answer();
+				}
+				if (url === '/apis/configs/language' && method === 'PUT') {
+					const setting = (body as { language: string }).language;
+					if (runtime.language)
+						runtime.language = {
+							...runtime.language,
+							setting: setting || undefined,
+							current: setting || runtime.language.system
+						};
+					return answer();
+				}
 				const match = /^\/apis\/configs\/rules\/([^/]+)$/.exec(url);
 				if (!match) return text(404, 'not found');
 				const name = decodeURIComponent(match[1]);
@@ -76,6 +92,16 @@ export function stubOverviewApi(state: () => ApiState) {
 			return response;
 		})
 	);
+}
+
+// Runs mode from rule in runtime, as JumpWay does: TUN and TPROXY turn each other off.
+export function selectMode(runtime: Status, mode: ModeName, rule: string) {
+	const modes = runtime.modes;
+	if (!modes) return;
+	const key = mode === 'system-proxy' ? 'system_proxy' : mode;
+	modes[key] = { ...modes[key], rule: rule || undefined };
+	const other = mode === 'tun' ? 'tproxy' : mode === 'tproxy' ? 'tun' : null;
+	if (other && rule) modes[other] = { ...modes[other], rule: undefined };
 }
 
 export const settle = () => vi.advanceTimersByTimeAsync(0);

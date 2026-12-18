@@ -4,12 +4,55 @@ package api
 
 import "github.com/wzshiming/jumpway/config"
 
-// Status is what the user interfaces show about the running app: the web UI listener and every enabled rule.
+// Status is what the user interfaces show about the running app: the web UI listener, the language, the proxy modes
+// and every enabled rule. The tray and the web UI show the same.
 type Status struct {
-	Address string       `json:"address"`
-	Running bool         `json:"running"`
-	Error   string       `json:"error,omitempty"`
-	Rules   []RuleStatus `json:"rules"`
+	Address string `json:"address"`
+	Running bool   `json:"running"`
+	Error   string `json:"error,omitempty"`
+	// Language is the language the tray and the web UI show.
+	Language Language `json:"language"`
+	// Modes are the proxy modes, as the tray offers them.
+	Modes Modes        `json:"modes"`
+	Rules []RuleStatus `json:"rules"`
+}
+
+// Language is the language the tray and the web UI show: the one the config sets, or that of the system JumpWay runs
+// on when it sets none.
+type Language struct {
+	// Current is the language they show, en or zh.
+	Current string `json:"current"`
+	// Setting is the language the config sets; empty follows the system's.
+	Setting string `json:"setting,omitempty"`
+	// System is the language of the system, en or zh, which an empty Setting follows.
+	System string `json:"system"`
+}
+
+// The proxy modes, as SelectMode names them.
+const (
+	ModeSystemProxy = "system-proxy"
+	ModeTUN         = "tun"
+	ModeTPROXY      = "tproxy"
+)
+
+// Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and
+// TPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.
+type Modes struct {
+	SystemProxy Mode `json:"system_proxy"`
+	TUN         Mode `json:"tun"`
+	TPROXY      Mode `json:"tproxy"`
+}
+
+// Mode is a proxy mode and the rule it runs from.
+type Mode struct {
+	// Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the TUN
+	// and TPROXY entries are not on every platform.
+	Supported bool `json:"supported"`
+	// Rule names the rule the mode runs from; empty while it is off.
+	Rule string `json:"rule,omitempty"`
+	// Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system
+	// proxy, the rules on this machine for the TUN and TPROXY entries.
+	Rules []string `json:"rules"`
 }
 
 // RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.
@@ -48,6 +91,13 @@ type Runtime interface {
 	ExplainTUN(settings config.TUN) (TUNExplanation, error)
 	// ExplainTPROXY tells how a TPROXY capture of the settings would split its traffic, see TPROXYExplanation.
 	ExplainTPROXY(settings config.TPROXY) (TPROXYExplanation, error)
+	// SelectMode makes the named rule the one the mode, ModeSystemProxy, ModeTUN or ModeTPROXY, runs from, or turns the
+	// mode off for an empty name, as the tray does, and returns once it applied. Selecting an entry turns the other
+	// off and is saved in the config; the system proxy is not.
+	SelectMode(mode, name string) error
+	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
+	// empty code, as the tray does, saving it in the config, and returns once it applied.
+	SelectLanguage(code string) error
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,

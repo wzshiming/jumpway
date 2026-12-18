@@ -410,6 +410,61 @@
     }
    }
   },
+  "/configs/language": {
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateLanguage makes the tray and the web UI show the language, en or zh, or that of the system for an empty one, saving it in the config; the status tells the language",
+    "description": "UpdateLanguage makes the tray and the web UI show the language, en or zh, or that of the system for an empty one, saving it in the config; the status tells the language\n\n\n#route:\"PUT /language\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/language_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/modes/{mode}": {
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateMode makes the named rule the one the proxy mode, system-proxy, tun or tproxy, runs from, or turns the mode off for an empty rule, as the tray does: selecting tun or tproxy turns the other off and is saved in the config, the system proxy is not; the status tells the modes",
+    "description": "UpdateMode makes the named rule the one the proxy mode, system-proxy, tun or tproxy, runs from, or turns the mode off for an empty rule, as the tray does: selecting tun or tproxy turns the other off and is saved in the config, the system proxy is not; the status tells the modes\n\n\n#route:\"PUT /modes/{mode}\"#",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/mode_path"
+     }
+    ],
+    "requestBody": {
+     "$ref": "#/components/requestBodies/selection_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/no-proxy": {
    "get": {
     "tags": [
@@ -1493,6 +1548,10 @@
       ],
       "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
      },
+     "language": {
+      "type": "string",
+      "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -1983,6 +2042,41 @@
     },
     "description": "Info is what is known of a public address.\n"
    },
+   "Language": {
+    "required": [
+     "current",
+     "system"
+    ],
+    "type": "object",
+    "properties": {
+     "current": {
+      "type": "string",
+      "description": "Current is the language they show, en or zh.\n"
+     },
+     "setting": {
+      "type": "string",
+      "description": "Setting is the language the config sets; empty follows the system's.\n"
+     },
+     "system": {
+      "type": "string",
+      "description": "System is the language of the system, en or zh, which an empty Setting follows.\n"
+     }
+    },
+    "description": "Language is the language the tray and the web UI show: the one the config sets, or that of the system JumpWay runs\non when it sets none.\n"
+   },
+   "LanguageSelection": {
+    "required": [
+     "language"
+    ],
+    "type": "object",
+    "properties": {
+     "language": {
+      "type": "string",
+      "description": "Language is en or zh; empty follows the system JumpWay runs on.\n"
+     }
+    },
+    "description": "LanguageSelection is the language the tray and the web UI show.\n"
+   },
    "Listen": {
     "required": [
      "host",
@@ -2084,6 +2178,79 @@
      }
     },
     "description": "Location is what is known of one address.\n"
+   },
+   "Mode": {
+    "required": [
+     "supported",
+     "rules"
+    ],
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string",
+      "description": "Rule names the rule the mode runs from; empty while it is off.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system\nproxy, the rules on this machine for the TUN and TPROXY entries.\n"
+     },
+     "supported": {
+      "type": "boolean",
+      "description": "Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the TUN\nand TPROXY entries are not on every platform.\n"
+     }
+    },
+    "description": "Mode is a proxy mode and the rule it runs from.\n"
+   },
+   "ModeSelection": {
+    "required": [
+     "rule"
+    ],
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string",
+      "description": "Rule names the rule; empty turns the mode off.\n"
+     }
+    },
+    "description": "ModeSelection is the rule a proxy mode runs from.\n"
+   },
+   "Modes": {
+    "required": [
+     "system_proxy",
+     "tun",
+     "tproxy"
+    ],
+    "type": "object",
+    "properties": {
+     "system_proxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Mode"
+       }
+      ],
+      "description": "Mode is a proxy mode and the rule it runs from.\n"
+     },
+     "tproxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Mode"
+       }
+      ],
+      "description": "Mode is a proxy mode and the rule it runs from.\n"
+     },
+     "tun": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Mode"
+       }
+      ],
+      "description": "Mode is a proxy mode and the rule it runs from.\n"
+     }
+    },
+    "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and\nTPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.\n"
    },
    "NoProxy": {
     "required": [
@@ -2953,6 +3120,8 @@
     "required": [
      "address",
      "running",
+     "language",
+     "modes",
      "rules"
     ],
     "type": "object",
@@ -2962,6 +3131,22 @@
      },
      "error": {
       "type": "string"
+     },
+     "language": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Language"
+       }
+      ],
+      "description": "Language is the language the tray and the web UI show: the one the config sets, or that of the system JumpWay runs\non when it sets none.\nLanguage is the language the tray and the web UI show.\n"
+     },
+     "modes": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Modes"
+       }
+      ],
+      "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and\nTPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.\nModes are the proxy modes, as the tray offers them.\n"
      },
      "rules": {
       "type": "array",
@@ -2973,7 +3158,7 @@
       "type": "boolean"
      }
     },
-    "description": "Status is what the user interfaces show about the running app: the web UI listener and every enabled rule.\n"
+    "description": "Status is what the user interfaces show about the running app: the web UI listener, the language, the proxy modes\nand every enabled rule. The tray and the web UI show the same.\n"
    },
    "Status.2": {
     "enum": [
@@ -3834,6 +4019,16 @@
      "type": "string"
     }
    },
+   "mode_path": {
+    "name": "mode",
+    "in": "path",
+    "description": "\n\n#name:\"mode\"#",
+    "required": true,
+    "explode": false,
+    "schema": {
+     "type": "string"
+    }
+   },
    "name_path": {
     "name": "name",
     "in": "path",
@@ -3900,6 +4095,15 @@
      }
     }
    },
+   "language_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/LanguageSelection"
+      }
+     }
+    }
+   },
    "noProxy_body": {
     "content": {
      "application/json": {
@@ -3932,6 +4136,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "selection_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ModeSelection"
       }
      }
     }

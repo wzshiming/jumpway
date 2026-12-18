@@ -57,6 +57,10 @@ export const help = {
 		"TUN: a virtual network interface that sends this machine's TCP and UDP traffic through the rule's exit chain.",
 	'help.tproxy':
 		"TPROXY: the system packet filter (pf, iptables or WinDivert, named here) sends this machine's TCP, UDP and DNS through the rule's exit chain.",
+	'help.systemProxy':
+		"System proxy: points this machine's HTTP and HTTPS proxy settings at a local HTTP proxy rule, for the programs that follow them. It is not saved: JumpWay turns it off when it quits.",
+	'help.modes':
+		"Proxy modes: how this machine's own traffic reaches a rule, as the tray offers them. Only one of TUN and TPROXY runs at a time: turning one on turns the other off. A change here shows in the tray, and the other way round.",
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':

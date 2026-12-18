@@ -12,6 +12,7 @@
 	import { status } from '../lib/status.svelte';
 	import { list } from '../lib/list';
 	import KpiStrip from './overview/KpiStrip.svelte';
+	import ModesPanel from './overview/ModesPanel.svelte';
 	import RuleCard from './overview/RuleCard.svelte';
 	import RuleCardSkeleton from './overview/RuleCardSkeleton.svelte';
 
@@ -61,6 +62,8 @@
 <PageHeader title={t('page.overview')} description={t('desc.page.overview')} />
 
 <KpiStrip {rules} />
+
+<ModesPanel />
 
 <!-- @container: the grid fills 18rem columns into the width beside the sidebar, not the viewport. -->
 <section class="@container pt-5" aria-label={t('rules')} aria-busy={ruleList.loading}>

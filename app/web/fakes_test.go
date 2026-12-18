@@ -12,13 +12,27 @@ import (
 	"github.com/wzshiming/jumpway/privileged"
 )
 
-// fakeRuntime stands in for the engine: it counts reloads and records what it was asked to explain.
+// fakeRuntime stands in for the engine: it counts reloads and records what it was asked to explain and select.
 type fakeRuntime struct {
 	reloads int
 	err     error
 	status  api.Status
 	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
 	explained []any
+	// selected are the selections SelectMode and SelectLanguage were asked for, as "mode=rule" and "language=code".
+	selected []string
+	// selectErr is what SelectMode and SelectLanguage return.
+	selectErr error
+}
+
+func (fake *fakeRuntime) SelectMode(mode, name string) error {
+	fake.selected = append(fake.selected, mode+"="+name)
+	return fake.selectErr
+}
+
+func (fake *fakeRuntime) SelectLanguage(code string) error {
+	fake.selected = append(fake.selected, "language="+code)
+	return fake.selectErr
 }
 
 func (fake *fakeRuntime) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {

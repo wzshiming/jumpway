@@ -12,7 +12,8 @@
 	import IconGithub from '~icons/simple-icons/github';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { placeBeside, type Placement } from '../../dom';
-	import { i18n, LANGUAGES, t, type Language } from '../../i18n.svelte';
+	import { LANGUAGES, t, type Language } from '../../i18n.svelte';
+	import { language as shared, type LanguageChoice } from '../../language.svelte';
 	import { SIDEBAR_ID } from '../../sidebar.svelte';
 	import { theme, type Theme } from '../../theme.svelte';
 	import IconButton from '../ui/IconButton.svelte';
@@ -30,6 +31,16 @@
 		en: { short: 'EN', full: 'english' },
 		zh: { short: '\u4e2d\u6587', full: 'chinese' }
 	};
+
+	// The language of the system JumpWay runs on comes first, once JumpWay tells it: it is what the
+	// tray follows unless one is chosen. Its icon and both languages share the 200px row with the
+	// three theme buttons, so the paddings stay tight.
+	const languageChoices = $derived<LanguageChoice[]>(
+		shared.shared && shared.system ? ['system', ...LANGUAGES] : [...LANGUAGES]
+	);
+	const systemLabel = $derived(
+		shared.system ? t('languageSystem', { language: t(LANGUAGE_LABELS[shared.system].full) }) : ''
+	);
 
 	const THEME_OPTIONS: { value: Theme; label: 'themeSystem' | 'themeLight' | 'themeDark' }[] = [
 		{ value: 'system', label: 'themeSystem' },
@@ -92,22 +103,35 @@
 	<div
 		role="group"
 		aria-label={t('language')}
-		class="inline-flex rounded-md border border-line p-0.5 text-xs font-medium"
+		class="inline-flex shrink-0 rounded-md border border-line p-0.5 text-xs font-medium whitespace-nowrap"
 	>
-		{#each LANGUAGES as language (language)}
-			<button
-				type="button"
-				class="rounded px-2 py-1 text-fg-muted transition-colors hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent"
-				aria-pressed={i18n.language === language}
-				aria-label={t(LANGUAGE_LABELS[language].full)}
-				lang={language === 'zh' ? 'zh-CN' : 'en'}
-				onclick={() => i18n.setLanguage(language)}
-			>
-				{LANGUAGE_LABELS[language].short}
-			</button>
+		{#each languageChoices as choice (choice)}
+			{#if choice === 'system'}
+				<button
+					type="button"
+					class="inline-flex items-center rounded px-1 py-1 text-fg-muted transition-colors hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent"
+					aria-pressed={shared.choice === 'system'}
+					aria-label={systemLabel}
+					use:tooltip={systemLabel}
+					onclick={() => void shared.choose('system')}
+				>
+					<IconMonitor class="size-3.5" aria-hidden="true" />
+				</button>
+			{:else}
+				<button
+					type="button"
+					class="rounded px-1.5 py-1 text-fg-muted transition-colors hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent"
+					aria-pressed={shared.choice === choice}
+					aria-label={t(LANGUAGE_LABELS[choice].full)}
+					lang={choice === 'zh' ? 'zh-CN' : 'en'}
+					onclick={() => void shared.choose(choice)}
+				>
+					{LANGUAGE_LABELS[choice].short}
+				</button>
+			{/if}
 		{/each}
 	</div>
-	<div role="group" aria-label={t('theme')} class="inline-flex gap-0.5">
+	<div role="group" aria-label={t('theme')} class="inline-flex shrink-0">
 		{#each THEME_OPTIONS as option (option.value)}
 			<IconButton
 				label={t(option.label)}

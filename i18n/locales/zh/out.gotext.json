@@ -110,6 +110,16 @@
             "translation": "设置"
         },
         {
+            "id": "Language",
+            "message": "Language",
+            "translation": "语言"
+        },
+        {
+            "id": "Follow System",
+            "message": "Follow System",
+            "translation": "跟随系统"
+        },
+        {
             "id": "Open Config Folder",
             "message": "Open Config Folder",
             "translation": "打开配置目录"

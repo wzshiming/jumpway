@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('status and stats stores', () => {
-	test('status polls /apis/configs/status every 10 s and derives runtime states', async () => {
+	test('status polls /apis/configs/status every 5 s and derives runtime states', async () => {
 		const fetchMock = vi.fn((url: string) =>
 			Promise.resolve(
 				new Response(
@@ -46,7 +46,7 @@ describe('status and stats stores', () => {
 		expect(fetchMock.mock.calls[0][0]).toBe('/apis/configs/status');
 		expect(runtimeState()).toBe('running');
 		expect(status.data?.rules?.map(ruleState)).toEqual(['running', 'retrying', 'stopped']);
-		await vi.advanceTimersByTimeAsync(9_999);
+		await vi.advanceTimersByTimeAsync(4_999);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -142,13 +142,13 @@ describe('status and stats stores', () => {
 		});
 	});
 
-	test('status and stats back off while unreachable: 10 → 20 s and 1 → 2 s', async () => {
+	test('status and stats back off while unreachable: 5 → 10 s and 1 → 2 s', async () => {
 		const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
 		vi.stubGlobal('fetch', fetchMock);
 		const unsubscribe = status.subscribe();
 		await tick();
 		expect(status.failures).toBe(1);
-		await vi.advanceTimersByTimeAsync(19_999);
+		await vi.advanceTimersByTimeAsync(9_999);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(fetchMock).toHaveBeenCalledTimes(2);

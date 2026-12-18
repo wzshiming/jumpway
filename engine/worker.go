@@ -1,5 +1,13 @@
 package engine
 
+import (
+	"fmt"
+	"slices"
+
+	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/i18n"
+)
+
 // startWorker starts the actions worker, once.
 func (e *Engine) startWorker() {
 	e.workerOnce.Do(func() {
@@ -71,10 +79,50 @@ func (e *Engine) SelectSystemProxy(name string) {
 
 // SelectTUN makes the named rule carry the TUN entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
 func (e *Engine) SelectTUN(name string) {
-	e.do(func() { e.selectTUN(name) })
+	e.do(func() { _ = e.selectTUN(name) })
 }
 
 // SelectTPROXY makes the named rule carry the TPROXY entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
 func (e *Engine) SelectTPROXY(name string) {
-	e.do(func() { e.selectTPROXY(name) })
+	e.do(func() { _ = e.selectTPROXY(name) })
+}
+
+// SelectLanguageAsync is SelectLanguage without waiting, for the tray: a failure is recorded as a reload's.
+func (e *Engine) SelectLanguageAsync(code string) {
+	e.do(func() { _ = e.selectLanguage(code) })
+}
+
+// SelectMode makes the named rule the one the mode runs from, or turns the mode off for an empty name, on the actions
+// worker, and waits; see api.Runtime. Unlike the tray, which offers no other, it refuses a rule the mode cannot run
+// from, and the system proxy of an engine that leaves it alone.
+func (e *Engine) SelectMode(mode, name string) error {
+	modes := e.Status().Modes
+	var selected api.Mode
+	var apply func() error
+	switch mode {
+	case api.ModeSystemProxy:
+		selected, apply = modes.SystemProxy, func() error { e.selectSystemProxy(name); return nil }
+	case api.ModeTUN:
+		selected, apply = modes.TUN, func() error { return e.selectTUN(name) }
+	case api.ModeTPROXY:
+		selected, apply = modes.TPROXY, func() error { return e.selectTPROXY(name) }
+	default:
+		return fmt.Errorf("mode %q is unknown", mode)
+	}
+	if !selected.Supported {
+		return fmt.Errorf("mode %q is not offered here", mode)
+	}
+	if name != "" && !slices.Contains(selected.Rules, name) {
+		return fmt.Errorf("mode %q cannot run from rule %q", mode, name)
+	}
+	return e.doSync(apply)
+}
+
+// SelectLanguage makes the tray and the web UI show the language of code, or that of the system for an empty code,
+// saving it in the config and reloading it, on the actions worker, and waits; see api.Runtime.
+func (e *Engine) SelectLanguage(code string) error {
+	if code != "" && !slices.Contains(i18n.Languages, code) {
+		return fmt.Errorf("language %q is unknown", code)
+	}
+	return e.doSync(func() error { return e.selectLanguage(code) })
 }

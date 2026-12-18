@@ -3,6 +3,7 @@ package tray
 import (
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/systray"
@@ -171,5 +172,54 @@ func ttAssertCaptureMenu(test *testing.T, label string, off *systray.MenuItem, i
 		if checked := items[name].IsChecked(); checked != (name == selected) {
 			test.Fatalf("%s item %q checked = %v with %q selected", label, name, checked, selected)
 		}
+	}
+}
+
+func TestBuildMenuLanguageItems(test *testing.T) {
+	state := &ttState{Snapshot: engine.Snapshot{}}
+	app := ttMenuApp(state)
+	for _, setting := range []string{"", i18n.Chinese, i18n.English} {
+		state.set(func(s *engine.Snapshot) { s.Language = setting })
+		app.buildMenu()
+		items := app.menuItems.languages
+		if got, want := slices.Sorted(maps.Keys(items)), []string{"", i18n.English, i18n.Chinese}; !slices.Equal(got, want) {
+			test.Fatalf("language items = %q, want %q", got, want)
+		}
+		for code, item := range items {
+			if checked := item.IsChecked(); checked != (code == setting) {
+				test.Fatalf("language %q checked = %v with %q set", code, checked, setting)
+			}
+		}
+	}
+}
+
+func TestMenuViewCaptureUp(test *testing.T) {
+	ttForceCaptureSupported(test)
+	state := &ttState{Snapshot: engine.Snapshot{
+		TUNRule: "alpha",
+		Rules: []engine.Rule{
+			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
+			{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
+		},
+	}}
+	app := ttMenuApp(state)
+	// Selected, but not up yet: the rule alone.
+	if label := app.view().tunLabel; label != i18n.TUN()+" \u00b7 alpha" {
+		test.Fatalf("TUN entry before it is up = %q", label)
+	}
+	state.set(func(s *engine.Snapshot) { s.Rules[0].Tun = "utun4" })
+	view := app.view()
+	if want := i18n.TUN() + " \u00b7 alpha (utun4)"; view.tunLabel != want {
+		test.Fatalf("TUN entry once up = %q, want %q", view.tunLabel, want)
+	}
+	if !strings.Contains(view.tooltip, i18n.TUN()+": alpha (utun4)") || !strings.Contains(view.tooltip, i18n.TPROXY()+": "+i18n.Off()) {
+		test.Fatalf("tooltip = %q", view.tooltip)
+	}
+	state.set(func(s *engine.Snapshot) {
+		s.Rules[0].Tun, s.TUNRule = "", ""
+		s.Rules[1].TProxy, s.TPROXYRule = "nftables", "beta"
+	})
+	if view = app.view(); view.tproxyLabel != i18n.TPROXY()+" \u00b7 beta (nftables)" || view.tunLabel != i18n.TUN()+" \u00b7 "+i18n.Off() {
+		test.Fatalf("entries = %q / %q", view.tunLabel, view.tproxyLabel)
 	}
 }

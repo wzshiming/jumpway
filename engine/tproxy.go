@@ -33,7 +33,7 @@ func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (e *Engine) selectTPROXY(name string) { e.selectCapture(tproxyKind, name) }
+func (e *Engine) selectTPROXY(name string) error { return e.selectCapture(tproxyKind, name) }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.

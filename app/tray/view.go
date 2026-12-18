@@ -22,6 +22,11 @@ type menuView struct {
 	rules                        []ruleEntry
 	// selected, tun and tproxy name the rules the modes run from, empty when off or when the menu does not list it.
 	selected, tun, tproxy string
+	// tunOn and tproxyOn are what the TUN and the TPROXY entries run on once they are up: the TUN's interface and the
+	// packet filter backend.
+	tunOn, tproxyOn string
+	// language is the language the config sets, empty when the tray follows the system's.
+	language string
 	// captureRules are the rules the TUN and the TPROXY entries offer.
 	captureRules []string
 	items        *menuItems
@@ -98,13 +103,20 @@ func (a *App) view() menuView {
 	}
 	v.tun = v.listed(state.TUNRule)
 	v.tproxy = v.listed(state.TPROXYRule)
+	if rule, ok := state.Rule(v.tun); ok {
+		v.tunOn = rule.Tun
+	}
+	if rule, ok := state.Rule(v.tproxy); ok {
+		v.tproxyOn = rule.TProxy
+	}
+	v.language = state.Language
 
 	summary := summaryLine(v.rules)
 	v.header = headerLine(summary, state.LastErr)
 	v.web, v.webReady = webLabel(state)
 	v.proxy = i18n.SystemProxy() + sep + orOff(v.selected)
-	v.tunLabel = i18n.TUN() + sep + orOff(v.tun)
-	v.tproxyLabel = i18n.TPROXY() + sep + orOff(v.tproxy)
+	v.tunLabel = i18n.TUN() + sep + captureLabel(v.tun, v.tunOn)
+	v.tproxyLabel = i18n.TPROXY() + sep + captureLabel(v.tproxy, v.tproxyOn)
 	v.tooltip = strings.Join(v.tooltipLines(summary, state), "\n")
 	return v
 }
@@ -156,10 +168,10 @@ func (v menuView) tooltipLines(summary string, state engine.Snapshot) []string {
 		lines = append(lines, i18n.SystemProxy()+": "+orOff(v.selected))
 	}
 	if tunSupported() {
-		lines = append(lines, i18n.TUN()+": "+orOff(v.tun))
+		lines = append(lines, i18n.TUN()+": "+captureLabel(v.tun, v.tunOn))
 	}
 	if tproxySupported() {
-		lines = append(lines, i18n.TPROXY()+": "+orOff(v.tproxy))
+		lines = append(lines, i18n.TPROXY()+": "+captureLabel(v.tproxy, v.tproxyOn))
 	}
 	return lines
 }
@@ -186,6 +198,18 @@ func (v menuView) listed(name string) string {
 		return name
 	}
 	return ""
+}
+
+// captureLabel tells the rule a capture entry runs from, with what it runs on once it is up, the TUN's interface or
+// the packet filter backend, as the web UI shows them; Off when it runs from none.
+func captureLabel(name, on string) string {
+	switch {
+	case name == "":
+		return i18n.Off()
+	case on == "":
+		return name
+	}
+	return name + " (" + on + ")"
 }
 
 // warning is the one-line label of an error.
