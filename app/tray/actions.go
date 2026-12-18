@@ -5,7 +5,6 @@ import (
 
 	"github.com/gogpu/systray"
 	"github.com/pkg/browser"
-	"github.com/wzshiming/jumpway/daemon"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 )
@@ -53,17 +52,14 @@ func (a *App) copyAddress(name string) {
 	}
 }
 
-func (a *App) itemDaemon(menu *systray.Menu) {
-	var item *systray.MenuItem
-	item = menu.AddCheckbox(i18n.LaunchAtStartup(), daemon.IsInstalled(), func() {
-		a.do(func() {
-			if daemon.IsInstalled() {
-				daemon.Remove()
-			} else {
-				daemon.Install()
-			}
-			item.SetChecked(daemon.IsInstalled())
-		})
+// itemStartup adds the Launch at Startup checkbox, where JumpWay can launch at startup: it installs or removes the OS
+// service, as the web UI does.
+func (a *App) itemStartup(menu *systray.Menu, items *menuItems, v menuView) {
+	if !v.startup.Supported {
+		return
+	}
+	items.startup = menu.AddCheckbox(i18n.LaunchAtStartup(), v.startup.Enabled, func() {
+		a.engine.SetStartupAsync(!a.snapshot().Startup.Enabled)
 	})
 }
 

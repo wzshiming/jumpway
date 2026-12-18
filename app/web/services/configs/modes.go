@@ -37,3 +37,20 @@ func (s *ConfigsService) UpdateLanguage(language *LanguageSelection) (err error)
 	defer s.mu.Unlock()
 	return s.runtime.SelectLanguage(language.Language)
 }
+
+// StartupSelection is whether JumpWay launches at startup.
+type StartupSelection struct {
+	// Enabled installs the OS service that launches JumpWay at startup; false removes it.
+	Enabled bool `json:"enabled"`
+}
+
+// UpdateStartup installs the OS service that launches JumpWay at startup, a login item on macOS and a system service on Linux and Windows, or removes it, as the tray does; the status tells whether it is installed
+// #route:"PUT /startup"#
+func (s *ConfigsService) UpdateStartup(startup *StartupSelection) (err error) {
+	if startup == nil {
+		return errors.New("startup selection is nil")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runtime.SetStartup(startup.Enabled)
+}

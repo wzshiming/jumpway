@@ -20,6 +20,8 @@ type fakeService struct {
 	calls              []string
 	program            service.Interface
 	keepAliveErr       error
+	// installErr and uninstallErr are what Install and Uninstall fail with, leaving the service as it is.
+	installErr, uninstallErr error
 }
 
 func (f *fakeService) Status() (service.Status, error) {
@@ -35,12 +37,18 @@ func (f *fakeService) Status() (service.Status, error) {
 
 func (f *fakeService) Install() error {
 	f.calls = append(f.calls, "install")
+	if f.installErr != nil {
+		return f.installErr
+	}
 	f.installed = true
 	return nil
 }
 
 func (f *fakeService) Uninstall() error {
 	f.calls = append(f.calls, "uninstall")
+	if f.uninstallErr != nil {
+		return f.uninstallErr
+	}
 	f.installed = false
 	return nil
 }
@@ -143,6 +151,10 @@ func TestIsInstalled(t *testing.T) {
 	}
 }
 
+// install and remove are Install and Remove for a table of actions, which have no result.
+func install() { _ = Install() }
+func remove()  { _ = Remove() }
+
 func TestManagerCalls(t *testing.T) {
 	for _, tt := range []struct {
 		name               string
@@ -150,18 +162,18 @@ func TestManagerCalls(t *testing.T) {
 		installed, running bool
 		want               []string
 	}{
-		{"install missing", Install, false, false, []string{"status", "install", "keepalive"}},
-		{"install stopped", Install, true, false, []string{"status", "keepalive"}},
-		{"install running", Install, true, true, []string{"status", "keepalive"}},
+		{"install missing", install, false, false, []string{"status", "install", "keepalive"}},
+		{"install stopped", install, true, false, []string{"status", "keepalive"}},
+		{"install running", install, true, true, []string{"status", "keepalive"}},
 
 		{"start stopped", startService, true, false, []string{"status", "start"}},
 		{"start running", startService, true, true, []string{"status"}},
 		{"stop missing", stopService, false, false, []string{"status"}},
 		{"stop stopped", stopService, true, false, []string{"status"}},
 		{"stop running", stopService, true, true, []string{"status", "stop"}},
-		{"remove missing", Remove, false, false, []string{"status"}},
-		{"remove stopped", Remove, true, false, []string{"status", "unkeep", "uninstall"}},
-		{"remove running", Remove, true, true, []string{"status", "unkeep", "uninstall"}},
+		{"remove missing", remove, false, false, []string{"status"}},
+		{"remove stopped", remove, true, false, []string{"status", "unkeep", "uninstall"}},
+		{"remove running", remove, true, true, []string{"status", "unkeep", "uninstall"}},
 		{"status missing", logStatus, false, false, []string{"status"}},
 		{"status running", logStatus, true, true, []string{"status"}},
 		{"run start missing", func() { Exec("start") }, false, false, []string{"status", "install", "keepalive", "status", "start"}},
@@ -208,6 +220,38 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
+func TestInstallAndRemoveReturnTheServiceManagersError(t *testing.T) {
+	fake := useFake(t, false, false)
+	fake.installErr = errors.New("permission denied")
+	if err := Install(); !errors.Is(err, fake.installErr) {
+		t.Fatalf("Install() = %v, want %v", err, fake.installErr)
+	}
+	fake = useFake(t, true, false)
+	fake.uninstallErr = errors.New("permission denied")
+	if err := Remove(); !errors.Is(err, fake.uninstallErr) {
+		t.Fatalf("Remove() = %v, want %v", err, fake.uninstallErr)
+	}
+	// Nothing to remove is no failure.
+	useFake(t, false, false)
+	if err := Remove(); err != nil {
+		t.Fatalf("Remove() of no service = %v", err)
+	}
+}
+
+func TestStartup(t *testing.T) {
+	fake := useFake(t, false, false)
+	var startup Startup
+	if !startup.Supported() || startup.Installed() {
+		t.Fatalf("Supported() = %v, Installed() = %v; want a service manager without the service", startup.Supported(), startup.Installed())
+	}
+	if err := startup.Install(); err != nil || !fake.installed || !startup.Installed() {
+		t.Fatalf("Install() = %v, installed = %v", err, fake.installed)
+	}
+	if err := startup.Remove(); err != nil || fake.installed || startup.Installed() {
+		t.Fatalf("Remove() = %v, installed = %v", err, fake.installed)
+	}
+}
+
 func TestInstallStillStartsWhenKeepAliveFails(t *testing.T) {
 	fake := useFake(t, false, false)
 	fake.keepAliveErr = errors.New("permission denied")
@@ -249,7 +293,12 @@ func TestNewDaemonOnDemand(t *testing.T) {
 func TestNoServiceSystem(t *testing.T) {
 	useSystems(t)
 	stopService()
-	Remove()
+	if err := Remove(); err != nil {
+		t.Fatalf("Remove() without a service manager = %v", err)
+	}
+	if Supported() {
+		t.Fatal("Supported() without a service manager")
+	}
 	if IsInstalled() {
 		t.Fatal("IsInstalled() without a service manager")
 	}

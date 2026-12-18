@@ -92,6 +92,11 @@ func (e *Engine) SelectLanguageAsync(code string) {
 	e.do(func() { _ = e.selectLanguage(code) })
 }
 
+// SetStartupAsync is SetStartup without waiting, for the tray: a failure is logged.
+func (e *Engine) SetStartupAsync(enabled bool) {
+	e.do(func() { _ = e.setStartup(enabled) })
+}
+
 // SelectMode makes the named rule the one the mode runs from, or turns the mode off for an empty name, on the actions
 // worker, and waits; see api.Runtime. Unlike the tray, which offers no other, it refuses a rule the mode cannot run
 // from, and the system proxy of an engine that leaves it alone.
@@ -125,4 +130,13 @@ func (e *Engine) SelectLanguage(code string) error {
 		return fmt.Errorf("language %q is unknown", code)
 	}
 	return e.doSync(func() error { return e.selectLanguage(code) })
+}
+
+// SetStartup installs the OS service that launches JumpWay at startup, or removes it, on the actions worker, and
+// waits; see api.Runtime. It refuses where JumpWay cannot launch at startup.
+func (e *Engine) SetStartup(enabled bool) error {
+	if !e.Snapshot().Startup.Supported {
+		return errNoStartup
+	}
+	return e.doSync(func() error { return e.setStartup(enabled) })
 }

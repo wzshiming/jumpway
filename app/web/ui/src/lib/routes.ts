@@ -24,6 +24,7 @@ export interface Route {
 export const SETTINGS_SECTIONS = [
 	'web-ui',
 	'language',
+	'startup',
 	'ip',
 	'no-proxy',
 	'udp',

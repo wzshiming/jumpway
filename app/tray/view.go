@@ -6,6 +6,7 @@ import (
 
 	"github.com/wzshiming/jumpway"
 	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
@@ -27,6 +28,8 @@ type menuView struct {
 	tunOn, tproxyOn string
 	// language is the language the config sets, empty when the tray follows the system's.
 	language string
+	// startup is whether JumpWay can launch at startup, and whether it does.
+	startup api.Startup
 	// captureRules are the rules the TUN and the TPROXY entries offer.
 	captureRules []string
 	items        *menuItems
@@ -110,6 +113,7 @@ func (a *App) view() menuView {
 		v.tproxyOn = rule.TProxy
 	}
 	v.language = state.Language
+	v.startup = state.Startup
 
 	summary := summaryLine(v.rules)
 	v.header = headerLine(summary, state.LastErr)

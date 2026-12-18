@@ -25,9 +25,9 @@ import (
 //	About
 //	Quit
 //
-// The web UI shows and changes the same: the modes, saved but for the system proxy, and the language, saved in the
-// config, whose reload rebuilds the menu in it. Rebuild builds it again after a reload; Update only relabels and
-// rechecks it.
+// The web UI shows and changes the same: the modes, saved but for the system proxy; the launch at startup, which is
+// the OS service; and the language, saved in the config, whose reload rebuilds the menu in it. Rebuild builds it again
+// after a reload; Update only relabels and rechecks it.
 type menuItems struct {
 	header      *systray.MenuItem
 	web         *systray.MenuItem
@@ -45,6 +45,8 @@ type menuItems struct {
 	noLocalRule *systray.MenuItem
 	// languages are the choices of the Language submenu by code, "" for the system's.
 	languages map[string]*systray.MenuItem
+	// startup is the Launch at Startup checkbox, nil where JumpWay cannot launch at startup.
+	startup *systray.MenuItem
 }
 
 // newMenuItems returns the items of a menu yet to be built.
@@ -159,7 +161,7 @@ func (a *App) addSettingsMenu(menu *systray.Menu, items *menuItems, v menuView) 
 	settings.AddSeparator()
 	a.itemLog(settings)
 	settings.AddSeparator()
-	a.itemDaemon(settings)
+	a.itemStartup(settings, items, v)
 	a.addLanguageMenu(settings, items, v)
 	menu.AddSubmenu(i18n.Settings(), settings)
 }
@@ -228,6 +230,9 @@ func (a *App) updateStatus() {
 	checkCapture(items.manual, items.proxies, v.selected)
 	checkCapture(items.tunOff, items.tun, v.tun)
 	checkCapture(items.tproxyOff, items.tproxy, v.tproxy)
+	if items.startup != nil {
+		items.startup.SetChecked(v.startup.Enabled)
+	}
 }
 
 // updateTooltip sets the tooltip of the tray icon when it changed.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gogpu/systray"
 	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
@@ -191,6 +192,29 @@ func TestBuildMenuLanguageItems(test *testing.T) {
 			if checked := item.IsChecked(); checked != (code == setting) {
 				test.Fatalf("language %q checked = %v with %q set", code, checked, setting)
 			}
+		}
+	}
+}
+
+func TestBuildMenuStartupItem(test *testing.T) {
+	state := &ttState{}
+	app := ttMenuApp(state)
+	app.buildMenu()
+	if app.menuItems.startup != nil {
+		test.Fatal("Launch at Startup is offered without a service manager")
+	}
+	for _, enabled := range []bool{false, true} {
+		state.set(func(s *engine.Snapshot) { s.Startup = api.Startup{Supported: true, Enabled: enabled} })
+		app.buildMenu()
+		item := app.menuItems.startup
+		if item == nil || item.IsChecked() != enabled {
+			test.Fatalf("Launch at Startup item = %v with the service installed = %v", item, enabled)
+		}
+		// A change from the web UI checks the item of the menu as it is.
+		state.set(func(s *engine.Snapshot) { s.Startup.Enabled = !enabled })
+		app.updateStatus()
+		if item.IsChecked() == enabled {
+			test.Fatalf("Launch at Startup checked = %v once the service installed = %v", item.IsChecked(), !enabled)
 		}
 	}
 }

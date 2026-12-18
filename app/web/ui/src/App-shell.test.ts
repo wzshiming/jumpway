@@ -91,6 +91,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/processes',
 		'#/settings/web-ui',
 		'#/settings/language',
+		'#/settings/startup',
 		'#/settings/ip',
 		'#/settings/no-proxy',
 		'#/settings/udp',
@@ -112,6 +113,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'Processes',
 		'Web UI',
 		'Language',
+		'Launch at startup',
 		'IP',
 		'No proxy',
 		'UDP',
@@ -125,7 +127,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(11);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(12);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {
@@ -276,6 +278,7 @@ test('?lang=zh renders Chinese; the language is chosen under Settings, not in th
 		'\u672c\u673a\u8fdb\u7a0b',
 		'Web UI',
 		'\u8bed\u8a00',
+		'\u5f00\u673a\u542f\u52a8',
 		'IP',
 		'\u4e0d\u8d70\u4ee3\u7406',
 		'UDP',

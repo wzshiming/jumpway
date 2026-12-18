@@ -126,6 +126,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 	expect(entries().map((link) => link.textContent?.trim())).toEqual([
 		'Web UI',
 		'Language',
+		'Launch at startup',
 		'IP',
 		'No proxy',
 		'UDP',

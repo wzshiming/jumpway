@@ -211,6 +211,9 @@ export const configsApi = {
 	// The language of the tray and the web UI; '' follows the system.
 	selectLanguage: (language: string, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/language', { method: 'PUT', body: { language }, signal }),
+	// Installs the OS service that launches JumpWay at startup, or removes it, as the tray does.
+	setStartup: (enabled: boolean, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/startup', { method: 'PUT', body: { enabled }, signal }),
 	listRules: (signal?: AbortSignal) => request<Rule[] | null>(CONFIGS + '/rules', { signal }),
 	createRule: (rule: Rule, signal?: AbortSignal) =>
 		request<null>(CONFIGS + '/rules', { method: 'POST', body: rule, signal }),

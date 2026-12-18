@@ -5,6 +5,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from './routes';
 export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 	'web-ui': 'settingsSection.webUI',
 	language: 'settingsSection.language',
+	startup: 'settingsSection.startup',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
 	udp: 'settingsSection.udp',
@@ -24,6 +25,8 @@ export function sectionHelp(section: SettingsSection, cacheDir = ''): string | n
 			return null;
 		case 'language':
 			return t('languageIntro');
+		case 'startup':
+			return t('startupIntro');
 		case 'ip':
 			return t('ipIntro');
 		case 'no-proxy':

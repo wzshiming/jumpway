@@ -282,6 +282,15 @@ export interface StatusLanguage {
 	system: string;
 }
 
+// Whether JumpWay launches at startup: whether the OS service that launches it, a login item on
+// macOS and a system service on Linux and Windows, is installed.
+export interface StatusStartup {
+	// This system has a service manager to install the service with.
+	supported: boolean;
+	// The service is installed.
+	enabled: boolean;
+}
+
 // The proxy modes the tray offers, as PUT /apis/configs/modes/{mode} names them.
 export type ModeName = 'system-proxy' | 'tun' | 'tproxy';
 
@@ -307,6 +316,7 @@ export interface Status {
 	error?: string;
 	// Absent from a backend that does not share them with the tray.
 	language?: StatusLanguage;
+	startup?: StatusStartup;
 	modes?: Modes;
 	rules: Nullable<RuleStatus[]>;
 }

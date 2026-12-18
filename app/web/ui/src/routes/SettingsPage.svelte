@@ -41,16 +41,18 @@
 	import LanguageSection from './settings/LanguageSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
 	import { shownSection, showSection } from './settings/save';
+	import StartupSection from './settings/StartupSection.svelte';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
 	import TUNSection from './settings/TUNSection.svelte';
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Eleven sections, each a form of its own with an address of its own: saving one never touches
+	// Twelve sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
 	// between them keeps their drafts. The IP, UDP, DNS, TUN and TPROXY forms show the defaults in
-	// unset fields and save only what differs. The language is the status's, as the tray changes
-	// it too: a change of it, from here or from the tray, starts its form again.
+	// unset fields and save only what differs. The language and the launch at startup are the
+	// status's, as the tray changes them too: a change of one, from here or from the tray, starts
+	// its form again.
 
 	interface Stored {
 		web: Address;
@@ -130,6 +132,7 @@
 
 	const section = $derived(shownSection());
 	const sharedLanguage = $derived(status.data?.language ?? null);
+	const sharedStartup = $derived(status.data?.startup ?? null);
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
 	const help = $derived(sectionHelp(section, stored?.sources.cache_dir));
@@ -178,6 +181,13 @@
 				stored={sharedLanguage}
 				shown={section === 'language'}
 				bind:dirty={dirtyBy.language}
+			/>
+		{/key}
+		{#key [sharedStartup?.supported, sharedStartup?.enabled].join()}
+			<StartupSection
+				stored={sharedStartup}
+				shown={section === 'startup'}
+				bind:dirty={dirtyBy.startup}
 			/>
 		{/key}
 		<IPSection

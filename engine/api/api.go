@@ -4,14 +4,16 @@ package api
 
 import "github.com/wzshiming/jumpway/config"
 
-// Status is what the user interfaces show about the running app: the web UI listener, the language, the proxy modes
-// and every enabled rule. The tray and the web UI show the same.
+// Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at
+// startup, the proxy modes and every enabled rule. The tray and the web UI show the same.
 type Status struct {
 	Address string `json:"address"`
 	Running bool   `json:"running"`
 	Error   string `json:"error,omitempty"`
 	// Language is the language the tray and the web UI show.
 	Language Language `json:"language"`
+	// Startup is whether JumpWay launches at startup.
+	Startup Startup `json:"startup"`
 	// Modes are the proxy modes, as the tray offers them.
 	Modes Modes        `json:"modes"`
 	Rules []RuleStatus `json:"rules"`
@@ -26,6 +28,15 @@ type Language struct {
 	Setting string `json:"setting,omitempty"`
 	// System is the language of the system, en or zh, which an empty Setting follows.
 	System string `json:"system"`
+}
+
+// Startup is whether JumpWay launches at startup: whether the OS service that launches it, a login item of the user on
+// macOS and a system service on Linux and Windows, is installed.
+type Startup struct {
+	// Supported tells that this system has a service manager to install the service with.
+	Supported bool `json:"supported"`
+	// Enabled tells that the service is installed.
+	Enabled bool `json:"enabled"`
 }
 
 // The proxy modes, as SelectMode names them.
@@ -98,6 +109,9 @@ type Runtime interface {
 	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
 	// empty code, as the tray does, saving it in the config, and returns once it applied.
 	SelectLanguage(code string) error
+	// SetStartup installs the OS service that launches JumpWay at startup, or removes it, as the tray does, and
+	// returns once it applied, with the error of the service manager.
+	SetStartup(enabled bool) error
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,
