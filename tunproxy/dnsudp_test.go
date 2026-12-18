@@ -238,3 +238,90 @@ func TestHandlerAsksEachUDPServerFromTheListenerOfItsPath(test *testing.T) {
 		})
 	}
 }
+
+// With DNS.UDP the queries are still answered, from the cache too, but the server each was sent to is asked over UDP:
+// a dialled conn of network udp to that server, or a socket of the listener of the way, rather than a TCP conn.
+func TestHandlerAsksTheAddressedServerOverUDP(test *testing.T) {
+	query, reply := testutil.DNSMessages(0x3579, dnsmessage.TypeA)
+	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { packet.Close() })
+	var datagrams atomic.Int32
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, from, err := packet.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			datagrams.Add(1)
+			answer := bytes.Clone(reply)
+			copy(answer, buf[:min(n, 2)])
+			packet.WriteTo(answer, from)
+		}
+	}()
+	server := packet.LocalAddr().(*net.UDPAddr)
+	for _, listen := range []bool{false, true} {
+		test.Run(map[bool]string{false: "dialled", true: "from a socket"}[listen], func(test *testing.T) {
+			datagrams.Store(0)
+			var mu sync.Mutex
+			var asked []string
+			// Every server dialled is the one listening here, the query sent to 192.0.2.1:53 as ttAsk sends it.
+			dialer := netflow.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+				mu.Lock()
+				asked = append(asked, "dial "+network+" "+address)
+				mu.Unlock()
+				var direct net.Dialer
+				return direct.DialContext(ctx, network, server.String())
+			})
+			opts := Options{Dialer: dialer, DNS: DNS{UDP: true}}
+			if listen {
+				opts.ListenConfig = netflow.ListenPacketFunc(func(ctx context.Context, network, address string) (net.PacketConn, error) {
+					mu.Lock()
+					asked = append(asked, "listen "+network+" "+address)
+					mu.Unlock()
+					socket, err := net.ListenPacket(network, address)
+					if err != nil {
+						return nil, err
+					}
+					return ttRedirectedPacketConn{PacketConn: socket, to: server}, nil
+				})
+			}
+			handler := Handler(opts)
+			for range 2 {
+				if got := ttAsk(test, handler, "udp", ttClientAddr, query); !bytes.Equal(got, reply) {
+					test.Fatalf("reply %x, want %x", got, reply)
+				}
+			}
+			if datagrams.Load() != 1 {
+				test.Fatalf("the server read %d datagrams, want the query once and its repeat answered from the cache", datagrams.Load())
+			}
+			want := []string{"dial udp 192.0.2.1:53"}
+			if listen {
+				want = []string{"listen udp4 :0"}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(asked, want) {
+				test.Fatalf("asked the server by %q, want %q", asked, want)
+			}
+		})
+	}
+}
+
+// ttRedirectedPacketConn sends every datagram to the address to, and reads those of to as from the addressed server.
+type ttRedirectedPacketConn struct {
+	net.PacketConn
+	to *net.UDPAddr
+}
+
+func (conn ttRedirectedPacketConn) WriteTo(b []byte, _ net.Addr) (int, error) {
+	return conn.PacketConn.WriteTo(b, conn.to)
+}
+
+func (conn ttRedirectedPacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, _, err := conn.PacketConn.ReadFrom(b)
+	return n, net.UDPAddrFromAddrPort(netip.MustParseAddrPort("192.0.2.1:53")), err
+}

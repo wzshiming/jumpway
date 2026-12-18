@@ -20,10 +20,16 @@ export const capture = {
 		'全锥形：所有目标共用一个套接字，接收任意来源的回复。对称型：每个目标一条连接。自动：全锥形，规则把部分目标直连时除外。',
 	udpIdle: 'UDP 空闲超时（秒）',
 	udpIdleHelp: '多少秒无数据报后关闭 UDP 会话。',
+	dnsMode: '模式',
+	'dnsMode.tcp': '应答，经 TCP 询问',
+	'dnsMode.udp': '应答，经 UDP 询问',
+	'dnsMode.pass': '放行（不处理 DNS）',
+	dnsModeHelp:
+		'JumpWay 如何处理 TUN 或 TPROXY 捕获的 DNS 查询。应答：JumpWay 应答每个查询，答案来自缓存或询问查询原本发往的服务器，经 TCP 或经 UDP（UDP 放不下的应答改经 TCP 重新询问）；若下方列出了 DNS 服务器，则改为询问它们，各按自己的协议。放行：JumpWay 不处理查询，查询按普通 UDP 和 TCP 发往原本的服务器，下方设置不再生效。默认：应答，经 TCP 询问。',
 	dnsServers: 'DNS 服务器',
-	dnsServersPlaceholder: '查询原本发往的服务器，经 TCP',
+	dnsServersPlaceholder: '查询原本发往的服务器',
 	dnsServersHelp:
-		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。udp://IP[:port] 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，二者默认端口 53；tls://host[:port] 为 DNS over TLS，默认端口 853（证书按主机名校验，可加 ?sni=名称 改用其他名称）。不带前缀的 IP[:port]（如 8.8.8.8）也是 DNS over UDP。留空则经 TCP 询问查询原本发往的服务器。',
+		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。udp://IP[:port] 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，二者默认端口 53；tls://host[:port] 为 DNS over TLS，默认端口 853（证书按主机名校验，可加 ?sni=名称 改用其他名称）。不带前缀的 IP[:port]（如 8.8.8.8）也是 DNS over UDP。留空则询问查询原本发往的服务器，经 TCP 还是 UDP 由模式决定。',
 	dnsVia: '查询方式',
 	dnsViaHelp:
 		'发往 DNS 服务器的查询走哪条路径。代理规则即使未启用也可经由其链路，流量计入该规则；经 UDP 的查询遵循 UDP 模式。捕获规则放行的局域网服务器始终直连询问。',
@@ -31,9 +37,6 @@ export const capture = {
 	dnsViaDirect: '直连（由本机发出）',
 	dnsIdle: 'DNS 超时（秒）',
 	dnsIdleHelp: '查询等待应答、DNS 会话等待查询的秒数，超时即结束。',
-	dnsLegacyUDP: 'JumpWay 不处理 DNS 查询',
-	dnsLegacyUDPHelp:
-		'配置文件设置了 dns.mode: udp，查询按普通 UDP 发往原本的服务器。在此保存任何设置后，将改由 JumpWay 应答。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',

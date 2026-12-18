@@ -52,25 +52,31 @@ type Options struct {
 	UDPIdle time.Duration
 	// DNS configures the flows to port 53, over UDP and TCP.
 	DNS DNS
-	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, over DNS over TCP or, with
-	// DNS.AsUDP, as the datagrams and TCP messages from port 53 they pass through, come without IPv4 addresses, and the
-	// flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	// NoIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, those JumpWay answers the
+	// queries with or, with DNS.Pass, the datagrams and TCP messages from port 53 they pass through in, come without
+	// IPv4 addresses, and the flows to IPv4 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
 	NoIPv4 bool
-	// NoIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, over DNS over TCP or, with
-	// DNS.AsUDP, as the datagrams and TCP messages from port 53 they pass through, come without IPv6 addresses, and the
-	// flows to IPv6 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
+	// NoIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, those JumpWay answers the
+	// queries with or, with DNS.Pass, the datagrams and TCP messages from port 53 they pass through in, come without
+	// IPv6 addresses, and the flows to IPv6 addresses but those to port 53 are refused at once, see relay.RefuseFamilies.
 	NoIPv6 bool
 	// WrapConn, unless nil, wraps the conn of every flow a handler accepts.
 	WrapConn func(net.Conn) net.Conn
-	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53, in either DNS
+	// DNSReply, unless nil, is called with every datagram a UDP flow's client receives from port 53, in every DNS
 	// mode.
 	DNSReply func(reply []byte)
 }
 
-// DNS configures the flows to port 53, over UDP and TCP; the zero value relays them as DNS over TCP through the Dialer.
+// DNS configures the flows to port 53, over UDP and TCP; the zero value answers their queries, asking the server each
+// was sent to over TCP through the Dialer.
 type DNS struct {
-	// AsUDP serves port 53 like any other port, over UDP and TCP, instead of relaying it as DNS over TCP.
-	AsUDP bool
+	// Pass serves port 53 like any other port, over UDP and TCP, instead of answering its queries; the other fields
+	// are then unused.
+	Pass bool
+	// UDP asks the server each query was sent to over UDP rather than TCP, and over TCP again for a reply it
+	// truncated, see dns.Handler: the server a query goes on to with Direct, the one it was sent to, as well; the
+	// Servers are asked over their own protocol.
+	UDP bool
 	// Servers, unless empty, are asked every query instead of the addressed server, in their order: a query goes on to
 	// the next when one cannot be reached, does not answer in time or answers SERVFAIL, see dns.Handler.Upstreams;
 	// a query sent to a server of Direct goes on to that server when they answer NXDOMAIN or fail, see directFallback.

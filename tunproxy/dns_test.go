@@ -162,6 +162,51 @@ func TestDirectFallbackAsksTheAddressedDirectServerAfterTheGlobalOne(test *testi
 	}
 }
 
+func TestAddressedOverUDPAsksTheAddressedServerOverUDP(test *testing.T) {
+	query, reply := testutil.DNSMessages(9, dnsmessage.TypeA)
+	nxdomain := bytes.Clone(reply)
+	nxdomain[3] = nxdomain[3]&0xf0 | byte(dnsmessage.RCodeNameError)
+	direct := func(server netip.AddrPort) bool { return server.Addr().IsPrivate() }
+	for _, scenario := range []struct {
+		name      string
+		server    string
+		upstreams []string
+		fallback  bool
+		wantAsks  []string
+	}{
+		{name: "the addressed server", server: "192.0.2.1:53", upstreams: []string{"192.0.2.1:53"}, wantAsks: []string{"udp://192.0.2.1:53"}},
+		{name: "an IPv6 addressed server", server: "[2001:db8::1]:53", upstreams: []string{"[2001:db8::1]:53"}, wantAsks: []string{"udp://[2001:db8::1]:53"}},
+		{name: "the servers given", server: "192.0.2.1:53", upstreams: []string{"tls://1.1.1.1:853", "8.8.8.8:53"}, wantAsks: []string{"tls://1.1.1.1:853", "8.8.8.8:53"}},
+		// The server a query goes on to with directFallback is the addressed one, asked over UDP as well.
+		{name: "the direct server after the servers given", server: "192.168.1.1:53", upstreams: []string{"8.8.8.8:53"}, fallback: true, wantAsks: []string{"8.8.8.8:53", "udp://192.168.1.1:53"}},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var asks []string
+			next := dns.ResolverFunc(func(_ context.Context, q *dns.Query) ([]byte, error) {
+				asks = append(asks, q.Upstreams...)
+				if q.Upstreams[0] == "8.8.8.8:53" {
+					return nxdomain, nil
+				}
+				return reply, nil
+			})
+			resolver := addressedOverUDP(next)
+			if scenario.fallback {
+				resolver = directFallback(direct)(resolver)
+			}
+			q := &dns.Query{Message: query, Server: scenario.server, Upstreams: scenario.upstreams}
+			if _, err := resolver.Resolve(context.Background(), q); err != nil {
+				test.Fatal(err)
+			}
+			if !reflect.DeepEqual(asks, scenario.wantAsks) {
+				test.Fatalf("asked %q, want %q", asks, scenario.wantAsks)
+			}
+			if !reflect.DeepEqual(q.Upstreams, scenario.upstreams) {
+				test.Fatalf("the query's Upstreams changed to %q", q.Upstreams)
+			}
+		})
+	}
+}
+
 func TestHandlerAsksTheDNSServersInTurnOverTLS(test *testing.T) {
 	query, reply := testutil.DNSMessages(0x2468, dnsmessage.TypeA)
 	certificate, roots := ttCertificate(test, "dns.test")

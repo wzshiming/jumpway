@@ -10,6 +10,12 @@ func TestValidateDNS(t *testing.T) {
 		{name: "dns_options", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53", Idle: 30}}},
 		{name: "dns_ipv6_server", conf: &Config{DNS: DNS{Server: "[2606:4700::1111]:65535"}}},
 		{name: "dns_udp_mode", conf: &Config{DNS: DNS{Mode: "udp"}}},
+		{name: "dns_pass_mode", conf: &Config{DNS: DNS{Mode: "pass"}}},
+		// In udp mode JumpWay answers the queries, so the settings of how it asks take effect: the servers keep their
+		// own protocol, and the server each query was sent to, asked over UDP, goes through dns.rule or from this machine.
+		{name: "dns_udp_mode_with_servers", conf: &Config{DNS: DNS{Mode: "udp", Servers: []string{"tcp://8.8.8.8", "1.1.1.1"}}}},
+		{name: "dns_udp_mode_with_rule_and_idle", conf: &Config{DNS: DNS{Mode: "udp", Rule: "p", Idle: 5}, Rules: []Rule{{Name: "p"}}}},
+		{name: "dns_udp_mode_direct", conf: &Config{DNS: DNS{Mode: "udp", Direct: true}}},
 		{name: "dns_named_server", conf: &Config{DNS: DNS{Server: "dns.example:1"}}},
 		{name: "dns_servers", conf: &Config{DNS: DNS{Servers: []string{"1.1.1.1:53", "udp://[2606:4700::1111]", "tcp://8.8.8.8", "tcp://dns.example", "tls://dns.google", "tls://[2606:4700::1111]:853?sni=one.one.one.one"}}}},
 		{name: "dns_rule", conf: &Config{DNS: DNS{Servers: []string{"tls://dns.google"}, Rule: "p"}, Rules: []Rule{{Name: "p", Disabled: true}}}},
@@ -26,9 +32,9 @@ func TestValidateDNS(t *testing.T) {
 			wantError: `dns.server and dns.servers cannot both be set, list the server in dns.servers`,
 		},
 		{
-			name:      "dns_servers_in_udp_mode",
-			conf:      &Config{DNS: DNS{Mode: "udp", Servers: []string{"8.8.8.8:53"}}},
-			wantError: `dns.mode udp leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+			name:      "dns_servers_in_pass_mode",
+			conf:      &Config{DNS: DNS{Mode: "pass", Servers: []string{"8.8.8.8:53"}}},
+			wantError: `dns.mode pass leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
 		},
 		{
 			name:      "dns_servers_repeated",
@@ -100,19 +106,30 @@ func TestValidateDNS(t *testing.T) {
 			conf: &Config{DNS: DNS{Server: "[::1]:53"}},
 		},
 		{
+			name:      "dns_server_in_pass_mode",
+			conf:      &Config{DNS: DNS{Mode: "pass", Server: "1.1.1.1:53"}},
+			wantError: `dns.mode pass leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+		},
+		{
+			name:      "dns_idle_in_pass_mode",
+			conf:      &Config{DNS: DNS{Mode: "pass", Idle: 5}},
+			wantError: `dns.mode pass leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+		},
+		{
+			name:      "dns_direct_in_pass_mode",
+			conf:      &Config{DNS: DNS{Mode: "pass", Direct: true}},
+			wantError: `dns.mode pass leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+		},
+		{
+			name:      "dns_rule_in_pass_mode",
+			conf:      &Config{DNS: DNS{Mode: "pass", Rule: "p"}, Rules: []Rule{{Name: "p"}}},
+			wantError: `dns.mode pass leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+		},
+		{
+			// The one server of earlier configurations is asked over TCP: mode udp would not change that.
 			name:      "dns_server_in_udp_mode",
 			conf:      &Config{DNS: DNS{Mode: "udp", Server: "1.1.1.1:53"}},
-			wantError: `dns.mode udp leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
-		},
-		{
-			name:      "dns_idle_in_udp_mode",
-			conf:      &Config{DNS: DNS{Mode: "udp", Idle: 5}},
-			wantError: `dns.mode udp leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
-		},
-		{
-			name:      "dns_rule_in_udp_mode",
-			conf:      &Config{DNS: DNS{Mode: "udp", Direct: true}},
-			wantError: `dns.mode udp leaves the queries alone and takes no other dns setting: remove it to have JumpWay answer them`,
+			wantError: `dns.server is asked over TCP whatever dns.mode says: list it in dns.servers as udp://1.1.1.1:53 to ask it over UDP`,
 		},
 		{
 			name:      "dns_rule_and_direct",

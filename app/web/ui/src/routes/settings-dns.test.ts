@@ -42,7 +42,7 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 	dns = { servers: ['1.1.1.1:53', 'tls://dns.google'], rule: 'office', idle: 30 };
 	await render('#/settings');
 	const via = target.querySelector<HTMLSelectElement>('#dns-via')!;
-	expect(target.querySelector('#dns-mode')).toBeNull();
+	expect(field('dns-mode').value).toBe('');
 	expect(field('dns-servers').value).toBe('1.1.1.1:53\ntls://dns.google');
 	expect(via.value).toBe('rule:office');
 	// The proxy rules, after the rule carrying the capture and this machine.
@@ -84,13 +84,34 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 	expect(unloadArmed()).toBe(false);
 });
 
-test('DNS: the mode udp of an earlier configuration is explained and kept until a setting changes', async () => {
-	dns = { mode: 'udp' };
+test('DNS: the mode udp keeps the other settings, and pass disables them and saves alone', async () => {
+	dns = { mode: 'udp', servers: ['tcp://1.1.1.1'], idle: 30 };
 	await render('#/settings');
-	expect(dnsForm().textContent).toContain('JumpWay leaves the DNS queries alone');
-	type('dns-servers', '8.8.8.8:53');
-	expect(dnsForm().textContent).not.toContain('JumpWay leaves the DNS queries alone');
-	(document.activeElement as HTMLElement | null)?.blur();
-	await shortcut();
-	expect(dns).toEqual({ servers: ['8.8.8.8:53'] });
+	const mode = target.querySelector<HTMLSelectElement>('#dns-mode')!;
+	const answer = dnsForm().querySelector<HTMLFieldSetElement>('[data-dns-answer]')!;
+	expect(mode.value).toBe('udp');
+	expect([...mode.options].map((option) => option.value)).toEqual(['', 'udp', 'pass']);
+	expect(answer.disabled).toBe(false);
+	expect(field('dns-servers').value).toBe('tcp://1.1.1.1');
+
+	mode.value = 'pass';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(answer.disabled).toBe(true);
+	expect(badge(dnsForm())).toBe('Unsaved changes');
+	click(button('Save & Apply', dnsForm()));
+	await settle();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/dns', body: { mode: 'pass' } }]);
+	expect(dns).toEqual({ mode: 'pass' });
+	expect(badge(dnsForm())).toBeNull();
+
+	// The fields kept their drafts, and come back with another mode.
+	mode.value = 'udp';
+	mode.dispatchEvent(new Event('change', { bubbles: true }));
+	flushSync();
+	expect(answer.disabled).toBe(false);
+	expect(field('dns-servers').value).toBe('tcp://1.1.1.1');
+	click(button('Save & Apply', dnsForm()));
+	await settle();
+	expect(dns).toEqual({ mode: 'udp', servers: ['tcp://1.1.1.1'], idle: 30 });
 });

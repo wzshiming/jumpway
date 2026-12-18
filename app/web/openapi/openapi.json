@@ -1530,7 +1530,7 @@
         "$ref": "#/components/schemas/DNS.1"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry. Mode udp asks that server over UDP instead, and mode pass has JumpWay\nleave the queries alone.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
      },
      "ip": {
       "allOf": [
@@ -1743,7 +1743,7 @@
      },
      "mode": {
       "type": "string",
-      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
+      "description": "Mode is how JumpWay serves the queries: tcp, or empty, answers them, asking the server each was sent to over\nTCP; udp answers them, asking that server over UDP, and over TCP again for a reply it truncated; pass leaves them\nalone, port 53 being handled like any other port, and every other field is unset. The servers of Servers and\nServer are asked over their own protocol in either answering mode.\n"
      },
      "rule": {
       "type": "string",
@@ -1761,7 +1761,7 @@
       "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry. Mode udp asks that server over UDP instead, and mode pass has JumpWay\nleave the queries alone.\n"
    },
    "DNS.1": {
     "type": "object",
@@ -1777,7 +1777,7 @@
      },
      "mode": {
       "type": "string",
-      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
+      "description": "Mode is how JumpWay serves the queries: tcp, or empty, answers them, asking the server each was sent to over\nTCP; udp answers them, asking that server over UDP, and over TCP again for a reply it truncated; pass leaves them\nalone, port 53 being handled like any other port, and every other field is unset. The servers of Servers and\nServer are asked over their own protocol in either answering mode.\n"
      },
      "rule": {
       "type": "string",
@@ -1795,7 +1795,7 @@
       "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry. Mode udp asks that server over UDP instead, and mode pass has JumpWay\nleave the queries alone.\n"
    },
    "DatabaseStatus": {
     "required": [
@@ -1834,7 +1834,7 @@
         "$ref": "#/components/schemas/DNS"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry. Mode udp asks that server over UDP instead, and mode pass has JumpWay\nleave the queries alone.\n"
      },
      "ip": {
       "allOf": [
@@ -1932,11 +1932,11 @@
     "properties": {
      "disable_ipv4": {
       "type": "boolean",
-      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in either dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in every dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
      },
      "disable_ipv6": {
       "type": "boolean",
-      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in either dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in every dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
     "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
@@ -1946,11 +1946,11 @@
     "properties": {
      "disable_ipv4": {
       "type": "boolean",
-      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in either dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in every dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
      },
      "disable_ipv6": {
       "type": "boolean",
-      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in either dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in every dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
     "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"

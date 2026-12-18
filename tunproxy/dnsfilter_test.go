@@ -121,7 +121,7 @@ func (conn *ttUDPDNSConn) Close() error {
 	return nil
 }
 
-func TestHandlerDNSAsUDPKeepsBackTheDisabledFamily(test *testing.T) {
+func TestHandlerPassedDNSKeepsBackTheDisabledFamily(test *testing.T) {
 	reply := ttDualReply(0)
 	for _, scenario := range []struct {
 		name    string
@@ -137,7 +137,7 @@ func TestHandlerDNSAsUDPKeepsBackTheDisabledFamily(test *testing.T) {
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			opts := scenario.opts
-			opts.DNS.AsUDP = true
+			opts.DNS.Pass = true
 			var replies [][]byte
 			opts.DNSReply = func(reply []byte) { replies = append(replies, bytes.Clone(reply)) }
 			if scenario.network == "udp" {
