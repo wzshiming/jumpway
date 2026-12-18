@@ -618,8 +618,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateRule replaces one rule (renames it when the body name differs)",
-    "description": "UpdateRule replaces one rule (renames it when the body name differs)\n\n\n#route:\"PUT /rules/{name}\"#",
+    "summary": "UpdateRule replaces one rule (renames it when the body name differs, and the fields that name it with it)",
+    "description": "UpdateRule replaces one rule (renames it when the body name differs, and the fields that name it with it)\n\n\n#route:\"PUT /rules/{name}\"#",
     "parameters": [
      {
       "$ref": "#/components/parameters/name_path"

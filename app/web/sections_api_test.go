@@ -287,6 +287,31 @@ func TestTUNAndTPROXYExplainTheDraftWithoutSavingIt(t *testing.T) {
 	}
 }
 
+// TestExplainRefusesWhatSaveRefuses checks that a draft is explained in the stored config, as saving it would check it: with
+// the compatibility options it turns on and the IP families it uses.
+func TestExplainRefusesWhatSaveRefuses(t *testing.T) {
+	for _, test := range []struct {
+		name, setup, section, body string
+		want                       int
+	}{
+		{name: "tun_names_a_compatibility_set", setup: "compatibility: {tailscale: true}\n", section: "tun", body: `{"rules":["pass->@tailscale","tcp","udp"]}`, want: http.StatusOK},
+		{name: "tproxy_names_a_compatibility_set", setup: "compatibility: {tailscale: true}\n", section: "tproxy", body: `{"backend":"pf","rules":["pass->@tailscale","tcp","udp"]}`, want: http.StatusOK},
+		{name: "tun_address_of_a_disabled_family", setup: "ip: {disable_ipv4: true}\n", section: "tun", body: `{"addresses":["198.18.0.1/30"]}`, want: http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler, _, store, _ := setupConfigAPI(t)
+			if err := store.SaveRaw([]byte(testConfigYAML + test.setup)); err != nil {
+				t.Fatal(err)
+			}
+			explained := requestAPI(t, handler, http.MethodPost, "/apis/configs/"+test.section+"/explain", test.body, test.want)
+			saved := requestAPI(t, handler, http.MethodPut, "/apis/configs/"+test.section, test.body, test.want)
+			if test.want != http.StatusOK && explained.Body.String() != saved.Body.String() {
+				t.Fatalf("explain refused with %q, save with %q, want the same error", explained.Body.String(), saved.Body.String())
+			}
+		})
+	}
+}
+
 func TestCompatibility(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	list := func() []configs.CompatibilityOption {

@@ -36,14 +36,16 @@ func (s *ConfigsService) reload() error {
 func (s *ConfigsService) modify(fn func(conf *config.Config) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	conf, err := s.store.Load()
+	err := s.store.Update(func(conf *config.Config) error {
+		if err := fn(conf); err != nil {
+			return err
+		}
+		return config.Validate(conf)
+	})
 	if err != nil {
 		return err
 	}
-	if err := fn(conf); err != nil {
-		return err
-	}
-	return s.saveLocked(conf)
+	return s.reload()
 }
 
 // saveLocked validates, saves and reloads conf; s.mu must be held.

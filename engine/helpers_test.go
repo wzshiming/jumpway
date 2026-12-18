@@ -101,6 +101,17 @@ func newTestApp(test *testing.T, conf *config.Config) *Engine {
 	return app
 }
 
+// webPort is the port the web UI is bound to.
+func (e *Engine) webPort(test *testing.T) int {
+	test.Helper()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.webListener == nil {
+		test.Fatal("the web UI does not listen")
+	}
+	return e.webListener.Addr().(*net.TCPAddr).Port
+}
+
 func occupyPort(test *testing.T) net.Listener {
 	test.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

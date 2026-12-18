@@ -56,21 +56,17 @@ test('placeBeside goes to the right of the anchor, level with its top, inside th
 
 describe('showInTopLayer', () => {
 	afterEach(() => {
-		delete (HTMLElement.prototype as { showPopover?: unknown }).showPopover;
+		vi.restoreAllMocks();
 	});
 
 	const stub = (showPopover: () => void) =>
-		Object.defineProperty(HTMLElement.prototype, 'showPopover', {
-			configurable: true,
-			value: showPopover
-		});
+		vi.spyOn(HTMLElement.prototype, 'showPopover').mockImplementation(showPopover);
 
 	test('shows the popover, and says so', () => {
-		const showPopover = vi.fn();
-		stub(showPopover);
+		const showPopover = stub(() => {});
 		const element = document.createElement('div');
 		expect(showInTopLayer(element)).toBe(true);
-		expect(showPopover.mock.instances[0]).toBe(element);
+		expect(showPopover.mock.contexts[0]).toBe(element);
 	});
 
 	test('reports a busy top layer, and lets any other error through', () => {

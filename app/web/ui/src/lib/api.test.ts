@@ -5,6 +5,7 @@ import {
 	SAVED_PREFIX,
 	configsApi as configs,
 	errorMessage,
+	privilegedApi,
 	request,
 	statsApi as stats
 } from './api';
@@ -130,6 +131,17 @@ describe('request', () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(await settled).toMatchObject({ kind: 'timeout', unreachable: true });
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	test('the privileged service change waits past the server giving up, for its answer', async () => {
+		vi.useFakeTimers();
+		stubHanging();
+		const settled = privilegedApi.update(true).catch((e) => e);
+		// The server gives up on the administrator prompt after 5 minutes (authorization.changeTimeout).
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		expect(vi.getTimerCount()).toBe(1);
+		await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+		expect(await settled).toMatchObject({ kind: 'timeout' });
 	});
 
 	test("a caller's abort is reported as aborted, not unreachable, and its listener is removed", async () => {

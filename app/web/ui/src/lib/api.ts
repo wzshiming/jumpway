@@ -36,8 +36,9 @@ const PROCESSES = '/apis/processes';
 const GEO = '/apis/geo';
 const PRIVILEGED = '/apis/privileged';
 
-// Installing or removing the privileged service may wait for the administrator prompt.
-const PRIVILEGED_TIMEOUT_MS = 5 * 60_000;
+// Installing or removing the privileged service may wait for the administrator prompt, which the server gives up on
+// after 5 minutes (authorization.changeTimeout): this waits longer, for the server's answer.
+const PRIVILEGED_TIMEOUT_MS = 5 * 60_000 + REQUEST_TIMEOUT_MS;
 
 type ApiErrorKind = 'http' | 'invalid' | 'network' | 'timeout' | 'aborted';
 

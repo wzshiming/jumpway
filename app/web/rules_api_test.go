@@ -314,6 +314,45 @@ func TestUpdateRule(t *testing.T) {
 	}
 }
 
+// TestRenameRuleCarriesItsReferences checks that a rename also renames the rule where the config names it: the capture's
+// rule, which would otherwise stop the TUN or TPROXY entry, the DNS rule and the IP location's download rule, which would
+// otherwise refuse the rename.
+func TestRenameRuleCarriesItsReferences(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf.Rules = append(conf.Rules, config.Rule{Name: "other", Listen: config.Listen{Port: 1089}})
+	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "a"}
+	conf.DNS.Rule = "a"
+	conf.IPLocation.DownloadRule = "a"
+	if err := store.Save(conf); err != nil {
+		t.Fatal(err)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/a", `{"name":"b","listen":{"port":1087},"forward":{"way":[{"lb":["socks5://127.0.0.1:1080"]}]}}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err = store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	}
+
+	// Renaming another rule leaves them alone.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/rules/other", `{"name":"other2","listen":{"port":1089}}`, http.StatusOK)
+	conf, err = store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	}
+}
+
 func TestRenameRuleConflict(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	conf, err := store.Load()
@@ -431,5 +470,52 @@ func TestCreateRulesConcurrent(t *testing.T) {
 	}
 	if fake.reloads != count {
 		t.Fatalf("reloads = %d, want %d", fake.reloads, count)
+	}
+}
+
+// TestConfigWritersDoNotUndoEachOther checks that the rule saves and the privileged service setting, each changing
+// the config as it loaded it, take turns: neither saves over what the other saved meanwhile.
+func TestConfigWritersDoNotUndoEachOther(t *testing.T) {
+	handler, _, store, _ := setupConfigAPI(t)
+	const count = 40
+	serve := func(method, target, body string) int {
+		recorder := httptest.NewRecorder()
+		request := newRequest(method, target, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		handler.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+	codes := make(chan int, 2*count)
+	var writers sync.WaitGroup
+	writers.Add(2)
+	go func() {
+		defer writers.Done()
+		for index := range count {
+			codes <- serve(http.MethodPost, "/apis/configs/rules", fmt.Sprintf(`{"name":"rule-%d","listen":{"port":%d}}`, index, 20000+index))
+		}
+	}()
+	go func() {
+		defer writers.Done()
+		for index := range count {
+			codes <- serve(http.MethodPut, "/apis/privileged", fmt.Sprintf(`{"keep":%v}`, index%2 == 1))
+		}
+	}()
+	writers.Wait()
+	close(codes)
+	for code := range codes {
+		if code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", code)
+		}
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conf.Rules) != count+1 {
+		t.Fatalf("rules saved = %d, want %d", len(conf.Rules), count+1)
+	}
+	// The last setting saved is keep: true, absent.
+	if conf.PrivilegedService != nil {
+		t.Fatalf("privileged_service = %v, want absent", *conf.PrivilegedService)
 	}
 }

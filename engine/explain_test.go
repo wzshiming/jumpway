@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -86,6 +87,26 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 		if pass := got.Rules[2]; pass.Action != "pass" || !slices.Contains(pass.Narrow, "203.0.113.0/24") {
 			test.Errorf("%s: the pass rule %+v, want no_proxy among its narrow destinations", backend, pass)
 		}
+	}
+}
+
+// TestExplainTPROXYWithNoSetsSendsAnEmptyList checks that rules naming no set give sets as an empty list, not null, which
+// the web UI iterates.
+func TestExplainTPROXYWithNoSetsSendsAnEmptyList(test *testing.T) {
+	got, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "tcp", "udp"}})
+	if err != nil {
+		test.Fatal(err)
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		test.Fatal(err)
+	}
+	if sets := string(fields["sets"]); sets != "[]" {
+		test.Errorf("sets = %s, want []", sets)
 	}
 }
 

@@ -191,12 +191,7 @@ test('the tooltip host follows the hovered control and stays inside the viewport
 });
 
 test('the tooltip is a manual popover so it paints above a modal drawer', async () => {
-	// jsdom has no Popover API; the host must promote itself whenever the browser offers it.
-	const showPopover = vi.fn();
-	Object.defineProperty(HTMLElement.prototype, 'showPopover', {
-		configurable: true,
-		value: showPopover
-	});
+	const showPopover = vi.spyOn(HTMLElement.prototype, 'showPopover');
 	try {
 		render();
 		const owner = target.querySelector<HTMLButtonElement>('[aria-label="Dark"]')!;
@@ -205,7 +200,7 @@ test('the tooltip is a manual popover so it paints above a modal drawer', async 
 		const tip = document.getElementById('tooltip')!;
 		expect(tip.getAttribute('popover')).toBe('manual');
 		expect(showPopover).toHaveBeenCalledTimes(1);
-		expect(showPopover.mock.instances[0]).toBe(tip);
+		expect(showPopover.mock.contexts[0]).toBe(tip);
 		// Re-anchoring keeps the same open popover; a fresh element opens again.
 		const other = target.querySelector<HTMLButtonElement>('[aria-label="Light"]')!;
 		other.dispatchEvent(new Event('pointerenter'));
@@ -219,6 +214,6 @@ test('the tooltip is a manual popover so it paints above a modal drawer', async 
 		flushSync();
 		expect(showPopover).toHaveBeenCalledTimes(2);
 	} finally {
-		delete (HTMLElement.prototype as { showPopover?: unknown }).showPopover;
+		showPopover.mockRestore();
 	}
 });

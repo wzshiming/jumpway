@@ -48,6 +48,8 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'jsdom',
+		// Stands in for the Popover API jsdom lacks.
+		setupFiles: ['src/test/setup.ts'],
 		// The jsdom route suites mount the whole app; under a loaded runner the 5 s default is too tight.
 		testTimeout: 20000,
 		include: ['src/**/*.test.ts', 'vite.config.test.ts']

@@ -84,7 +84,7 @@ func (s *ConfigsService) GetRule(name string /* #name:"name"# */) (rule *config.
 	return &conf.Rules[index], nil
 }
 
-// UpdateRule replaces one rule (renames it when the body name differs)
+// UpdateRule replaces one rule (renames it when the body name differs, and the fields that name it with it)
 // #route:"PUT /rules/{name}"#
 func (s *ConfigsService) UpdateRule(name string /* #name:"name"# */, r *config.Rule) (err error) {
 	if r == nil {
@@ -106,6 +106,8 @@ func (s *ConfigsService) UpdateRule(name string /* #name:"name"# */, r *config.R
 			if err := checkRuleNameFree(conf, replacement.Name); err != nil {
 				return err
 			}
+			// What names the rule follows it: the capture would otherwise stop, and the DNS and download rules refuse.
+			conf.RenameRuleReferences(name, replacement.Name)
 		}
 		conf.Rules[index] = replacement
 		return nil

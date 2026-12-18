@@ -194,9 +194,9 @@ func (s *namedSets) networks(set string) []netip.Prefix {
 	return s.sets[set]
 }
 
-// tproxySets are the sets named, with their networks by family; nil when none is.
+// tproxySets are the sets named, with their networks by family; empty, not nil, when none is: the web UI lists them.
 func tproxySets(sets *namedSets) []api.TPROXYSet {
-	var out []api.TPROXYSet
+	out := []api.TPROXYSet{}
 	for _, set := range sets.names {
 		named := api.TPROXYSet{Name: set, IPv4: []string{}, IPv6: []string{}}
 		for _, network := range sets.networks(set) {

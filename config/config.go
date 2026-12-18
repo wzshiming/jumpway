@@ -76,3 +76,16 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 	}
 	return Rule{}, false
 }
+
+// RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the DNS rule and the IP
+// location's download rule, name to instead; the rule itself is renamed by the caller.
+func (c *Config) RenameRuleReferences(from, to string) {
+	if from == "" {
+		return
+	}
+	for _, field := range []*string{&c.Capture.Rule, &c.DNS.Rule, &c.IPLocation.DownloadRule} {
+		if *field == from {
+			*field = to
+		}
+	}
+}
