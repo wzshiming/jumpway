@@ -33,21 +33,9 @@ func dropInPath(name string) string {
 	return filepath.Join(systemdUnitDir, name+".service.d", systemdDropInName)
 }
 
-// Apply has the installed service name restart its program after a failure or crash, and end it when it no longer
-// tells systemd that it is alive, as package watchdog does, and reports whether it changed the service's drop-in.
-// systemd uses it from then on, for the running service too.
-func Apply(name string, _ bool) (bool, error) { return applyDropIn(name, systemdDropIn) }
-
-// ApplyWithoutWatchdog is Apply for a program that does not run package watchdog: systemd restarts it after a failure
-// or crash, and does not wait to be told that it is alive, which would end it every WatchdogSec. It replaces the
-// drop-in of Apply, of a service installed by an earlier JumpWay.
-func ApplyWithoutWatchdog(name string, _ bool) (bool, error) {
-	return applyDropIn(name, systemdRestartDropIn)
-}
-
-// applyDropIn writes content as the drop-in of the installed service name unless it is already, and reports whether
-// it did.
-func applyDropIn(name, content string) (bool, error) {
+// Apply has the installed service name restart its program after a failure or crash, and reports whether it changed
+// the service's drop-in. systemd uses it from then on, for the running service too.
+func Apply(name string, _ bool) (bool, error) {
 	if !isSystemd() {
 		return false, nil
 	}
@@ -55,13 +43,13 @@ func applyDropIn(name, content string) (bool, error) {
 		return false, err
 	}
 	path := dropInPath(name)
-	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, []byte(content)) {
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, []byte(systemdDropIn)) {
 		return false, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(systemdDropIn), 0o644); err != nil {
 		return false, err
 	}
 	return true, daemonReload()
