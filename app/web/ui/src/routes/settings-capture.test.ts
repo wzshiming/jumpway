@@ -179,7 +179,7 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 });
 
 test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offers it', async () => {
-	tproxy = { fuse: true };
+	tproxy = { fuse: { block: true } };
 	await render('#/settings');
 	const fuse = (id: string) => target.querySelector<HTMLSelectElement>('#' + id);
 	const choose = (id: string, value: string) => {
@@ -188,9 +188,9 @@ test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offe
 		flushSync();
 	};
 	expect(fuse('tun-fuse')!.value).toBe('');
-	expect(fuse('tproxy-fuse')!.value).toBe('on');
+	expect(fuse('tproxy-fuse')!.value).toBe('block');
 	expect(Array.from(fuse('tun-fuse')!.options).map((option) => option.textContent?.trim())).toEqual(
-		['Off', 'Block while not up']
+		['Off', 'Block traffic']
 	);
 	expect(
 		target.querySelector('label[for="tun-fuse"]')?.textContent?.trim().startsWith('Fuse')
@@ -199,13 +199,15 @@ test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offe
 	expect(resetButtons(tproxyForm())).toEqual(['Reset Fuse to its default']);
 	expect(resetButtons(tunForm())).toEqual([]);
 
-	choose('tun-fuse', 'on');
+	choose('tun-fuse', 'block');
 	expect(badge(tunForm())).toBe('Unsaved changes');
 	expect(badge(tproxyForm())).toBeNull();
 	click(button('Save & Apply', tunForm()));
 	await settle();
-	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tun', body: { fuse: true } }]);
-	expect(tun).toEqual({ fuse: true });
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/tun', body: { fuse: { block: true } } }
+	]);
+	expect(tun).toEqual({ fuse: { block: true } });
 
 	choose('tproxy-fuse', '');
 	click(button('Save & Apply', tproxyForm()));
@@ -215,8 +217,8 @@ test('TUN and TPROXY: each turns its own fuse on in its form, where JumpWay offe
 });
 
 test('TUN and TPROXY: no fuse where JumpWay does not offer it, and a stored one is kept', async () => {
-	settings.fuse = { supported: false };
-	tun = { fuse: true, mtu: 1400 };
+	settings.fuse = { block: { supported: false } };
+	tun = { fuse: { block: true }, mtu: 1400 };
 	await render('#/settings');
 	expect(target.querySelector('#tun-fuse')).toBeNull();
 	expect(target.querySelector('#tproxy-fuse')).toBeNull();
@@ -224,7 +226,7 @@ test('TUN and TPROXY: no fuse where JumpWay does not offer it, and a stored one 
 	click(button('Save & Apply', tunForm()));
 	await settle();
 	expect(writes()).toEqual([
-		{ method: 'PUT', url: '/apis/configs/tun', body: { mtu: 1420, fuse: true } }
+		{ method: 'PUT', url: '/apis/configs/tun', body: { mtu: 1420, fuse: { block: true } } }
 	]);
 });
 

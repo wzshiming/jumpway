@@ -1,54 +1,64 @@
 import { afterEach, expect, test } from 'vitest';
 import { i18n } from './i18n.svelte';
-import { activeFuse, fuseError, fuseLabel, fuseOffered, fuseState } from './fuse';
-import type { Fuse, Mode, Status } from './types';
+import {
+	activeFuseBlock,
+	fuseBlockError,
+	fuseBlockLabel,
+	fuseBlockState,
+	fuseOffered
+} from './fuse';
+import type { FuseBlock, Mode, Status } from './types';
 
-// How the fuse of the TUN or TPROXY entry that is on reads.
+// How the block of the fuse of the TUN or TPROXY entry that is on reads.
 
 afterEach(() => i18n.dispose());
 
-test('the fuse stands by, blocks, or cannot block with why', () => {
-	expect(fuseState({ supported: true })).toBe('on');
-	expect(fuseState({ supported: true, blocking: true })).toBe('blocking');
-	expect(fuseState({ supported: true, error: 'denied' })).toBe('failed');
+test('the block stands by, blocks, or cannot block with why', () => {
+	expect(fuseBlockState({ supported: true })).toBe('on');
+	expect(fuseBlockState({ supported: true, blocking: true })).toBe('blocking');
+	expect(fuseBlockState({ supported: true, error: 'denied' })).toBe('failed');
 
-	expect(fuseLabel({ supported: true })).toBe('On');
-	expect(fuseLabel({ supported: true, blocking: true })).toBe('Blocking');
-	expect(fuseLabel({ supported: true, error: 'denied' })).toBe('Cannot block');
+	expect(fuseBlockLabel({ supported: true })).toBe('On');
+	expect(fuseBlockLabel({ supported: true, blocking: true })).toBe('Blocking');
+	expect(fuseBlockLabel({ supported: true, error: 'denied' })).toBe('Cannot block');
 
 	// Why it cannot block, its proxy credentials masked; nothing while it can.
 	const failed = { supported: true, error: 'http://u:secret@proxy:8080 denied' };
-	expect(fuseError(failed)).toContain('denied');
-	expect(fuseError(failed)).not.toContain('secret');
-	expect(fuseError({ supported: true, blocking: true })).toBe('');
+	expect(fuseBlockError(failed)).toContain('denied');
+	expect(fuseBlockError(failed)).not.toContain('secret');
+	expect(fuseBlockError({ supported: true, blocking: true })).toBe('');
 	i18n.setLanguage('zh');
-	expect(fuseLabel({ supported: true, blocking: true })).toBe('\u6b63\u5728\u963b\u65ad');
+	expect(fuseBlockLabel({ supported: true, blocking: true })).toBe('\u6b63\u5728\u963b\u65ad');
 });
 
-test('the fuse shows for the entry that is on, while its settings turn it on', () => {
-	const mode = (rule: string, blown = false): Mode => ({
+test('the block shows for the entry that is on, while its fuse blocks', () => {
+	const mode = (rule: string, block = false): Mode => ({
 		supported: true,
 		rule: rule || undefined,
 		rules: ['office'],
-		fuse: blown || undefined
+		fuse: block ? { block: true } : undefined
 	});
-	const status = (tun: Mode, tproxy: Mode, blown: Fuse | undefined): Status => ({
+	const status = (tun: Mode, tproxy: Mode, block: FuseBlock | undefined): Status => ({
 		address: '',
 		running: true,
 		rules: [],
 		modes: { system_proxy: mode(''), tun, tproxy },
-		fuse: blown
+		fuse: block && { block }
 	});
-	const blown = { supported: true, blocking: true };
-	expect(activeFuse(status(mode(''), mode('office', true), blown))).toEqual(blown);
-	expect(activeFuse(status(mode('office', true), mode(''), blown))).toEqual(blown);
-	// That of the entry that is off does nothing.
-	expect(activeFuse(status(mode('office'), mode('', true), blown))).toBeNull();
-	expect(activeFuse(status(mode(''), mode('', true), blown))).toBeNull();
+	const blocking = { supported: true, blocking: true };
+	expect(activeFuseBlock(status(mode(''), mode('office', true), blocking))).toEqual(blocking);
+	expect(activeFuseBlock(status(mode('office', true), mode(''), blocking))).toEqual(blocking);
+	// That of the entry that is off does nothing, nor a fuse that does not block.
+	expect(activeFuseBlock(status(mode('office'), mode('', true), blocking))).toBeNull();
+	expect(activeFuseBlock(status(mode(''), mode('', true), blocking))).toBeNull();
+	const empty = { ...mode('office'), fuse: {} };
+	expect(activeFuseBlock(status(mode(''), empty, blocking))).toBeNull();
 	// Nor where JumpWay does not offer it, or does not tell it.
-	expect(activeFuse(status(mode('', true), mode('office', true), { supported: false }))).toBeNull();
-	expect(activeFuse(status(mode(''), mode('office', true), undefined))).toBeNull();
-	expect(activeFuse(null)).toBeNull();
+	expect(
+		activeFuseBlock(status(mode('', true), mode('office', true), { supported: false }))
+	).toBeNull();
+	expect(activeFuseBlock(status(mode(''), mode('office', true), undefined))).toBeNull();
+	expect(activeFuseBlock(null)).toBeNull();
 
 	expect(fuseOffered(status(mode(''), mode(''), { supported: true }))).toBe(true);
 	expect(fuseOffered(status(mode(''), mode(''), { supported: false }))).toBe(false);

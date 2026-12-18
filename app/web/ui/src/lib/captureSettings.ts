@@ -3,7 +3,7 @@ import { readLines } from './fields';
 import { text } from './format';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import type { Nullable, TPROXY, TUN } from './types';
+import type { FuseSettings, Nullable, TPROXY, TUN } from './types';
 
 // The global TUN and TPROXY settings as the Settings page edits them, unset fields filled with their
 // defaults. Lists are edited one entry per line; the server checks the addresses, IPs, CIDRs and rules.
@@ -19,8 +19,8 @@ export interface TUNDraft {
 	strictRoutes: '' | 'on';
 	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
-	// 'on' blocks what the TUN would capture while it is on but not up.
-	fuse: '' | 'on';
+	// What the TUN does while it is on but not up: block, block what it would capture; '' nothing.
+	fuse: FuseDraft;
 }
 
 export interface TPROXYDraft {
@@ -29,9 +29,17 @@ export interface TPROXYDraft {
 	rules: string;
 	// One set per line: its name, =, then its IPs and CIDRs separated by commas or spaces.
 	sets: string;
-	// 'on' blocks what TPROXY would capture while it is on but not up.
-	fuse: '' | 'on';
+	// What TPROXY does while it is on but not up: block, block what it would capture; '' nothing.
+	fuse: FuseDraft;
 }
+
+// The behavior of the fuse the form offers: '' none, or block.
+export type FuseDraft = '' | 'block';
+
+const fuseDraft = (fuse: FuseSettings | undefined): FuseDraft => (fuse?.block ? 'block' : '');
+
+const fuseSettings = (draft: FuseDraft): FuseSettings | undefined =>
+	draft === 'block' ? { block: true } : undefined;
 
 export interface TUNErrors {
 	tunMTU?: MessageKey;
@@ -66,7 +74,7 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
 	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
 	stack: tun?.stack ?? defaults.stack ?? 'gvisor',
-	fuse: (tun?.fuse ?? defaults.fuse) ? 'on' : ''
+	fuse: fuseDraft(tun?.fuse ?? defaults.fuse)
 });
 
 export const tproxyDraftFrom = (
@@ -76,7 +84,7 @@ export const tproxyDraftFrom = (
 	backend: tproxy?.backend ?? defaults.backend ?? '',
 	rules: lines(stored(tproxy?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tproxy?.sets ?? {}).length ? tproxy?.sets : defaults.sets),
-	fuse: (tproxy?.fuse ?? defaults.fuse) ? 'on' : ''
+	fuse: fuseDraft(tproxy?.fuse ?? defaults.fuse)
 });
 
 // '' is 0, the default; anything else must be a whole number from 1280 to 65535.
@@ -122,7 +130,7 @@ const tunNormal = (draft: TUNDraft, defaults: TUN) => {
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
 		strictRoutes: draft.strictRoutes === 'on',
 		stack: draft.stack,
-		fuse: draft.fuse === 'on'
+		fuse: draft.fuse
 	};
 };
 
@@ -132,7 +140,7 @@ const tproxyNormal = (draft: TPROXYDraft, defaults: TPROXY) => {
 		backend: draft.backend || text(defaults.backend),
 		rules: orDefault(readLines(draft.rules), defaults.rules),
 		sets: sets ? sortedSets(sets) : readLines(draft.sets),
-		fuse: draft.fuse === 'on'
+		fuse: draft.fuse
 	};
 };
 
@@ -167,7 +175,8 @@ export function readTUN(draft: TUNDraft, defaults: TUN = {}): TUNReadResult {
 	if (Object.keys(sets).length) tun.sets = sets;
 	if (normal.strictRoutes) tun.strict_routes = true;
 	if (changed.stack) tun.stack = draft.stack;
-	if (normal.fuse) tun.fuse = true;
+	const fuse = fuseSettings(draft.fuse);
+	if (fuse) tun.fuse = fuse;
 	return { ok: true, tun };
 }
 
@@ -180,7 +189,8 @@ export function readTPROXY(draft: TPROXYDraft, defaults: TPROXY = {}): TPROXYRea
 	if (changed.backend && draft.backend) tproxy.backend = draft.backend;
 	if (changed.rules && normal.rules.length) tproxy.rules = normal.rules;
 	if (Object.keys(sets).length) tproxy.sets = sets;
-	if (normal.fuse) tproxy.fuse = true;
+	const fuse = fuseSettings(draft.fuse);
+	if (fuse) tproxy.fuse = fuse;
 	return { ok: true, tproxy };
 }
 

@@ -86,9 +86,9 @@ export const capture = {
 	tunStackHelp:
 		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, often faster for bulk transfers, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
 	'fuse.off': 'Off',
-	'fuse.on': 'Block while not up',
+	'fuse.block': 'Block traffic',
 	tunFuseHelp:
-		"While the TUN is on but not up \u2014 starting, restarting after a change of these settings, or failed until it is back \u2014 TPROXY's packet filter blocks what the TUN would capture instead of letting it out directly; JumpWay's own connections still go out. Needs the administrator privileges of TPROXY. Default: off.",
+		"What the TUN does while it is on but not up \u2014 starting, restarting after a change of these settings, or failed until it is back. Block traffic: TPROXY's packet filter blocks what the TUN would capture instead of letting it out directly; JumpWay's own connections still go out. Needs the administrator privileges of TPROXY. Default: off.",
 	tunRules: 'Rules',
 	tunRulesHelp:
 		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass reserved, overlay networks such as Tailscale among them, local and no_proxy, as TPROXY does, capture all other TCP and UDP. The options turned on under Compatibility put their rules first: tailscale passes its overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48, the set @tailscale, whatever these rules say.',
@@ -158,7 +158,7 @@ export const capture = {
 	'tproxyBackend.windivert': 'WinDivert (Windows)',
 	tproxyBackendHelp: 'Packet filter that redirects the traffic. Default: the one of this system.',
 	tproxyFuseHelp:
-		"While TPROXY is on but not up \u2014 starting, restarting after a change of these settings, or failed until it is back \u2014 the packet filter blocks what it would capture instead of letting it out directly; JumpWay's own connections still go out. Default: off.",
+		"What TPROXY does while it is on but not up \u2014 starting, restarting after a change of these settings, or failed until it is back. Block traffic: the packet filter blocks what it would capture instead of letting it out directly; JumpWay's own connections still go out. Default: off.",
 	tproxyRules: 'Rules',
 	tproxyRulesHelp:
 		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those below. Default: capture DNS to every server, pass reserved, local and no_proxy, capture all other TCP and UDP. The options turned on under Compatibility add their sets, such as @tailscale, the overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48 of the option tailscale.',

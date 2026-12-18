@@ -14,15 +14,21 @@ type Status struct {
 	Language Language `json:"language"`
 	// Modes are the proxy modes, as the tray offers them.
 	Modes Modes `json:"modes"`
-	// Fuse is what the fuse of the TUN or TPROXY entry that is on does.
+	// Fuse is what the behaviors of the fuse of the TUN or TPROXY entry that is on do.
 	Fuse  Fuse         `json:"fuse"`
 	Rules []RuleStatus `json:"rules"`
 }
 
-// Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine
-// directly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse
-// tells whether the config turns it on for an entry.
+// Fuse is what the behaviors of the fuse do, which act while the TUN or TPROXY entry is on but not up, see config.Fuse;
+// Mode.Fuse tells which behaviors the config turns on for an entry.
 type Fuse struct {
+	// Block is what the behavior block does.
+	Block FuseBlock `json:"block"`
+}
+
+// FuseBlock is what the behavior block of the fuse does, which keeps the traffic of the TUN or TPROXY entry from
+// leaving this machine directly while the entry is on but not up, see config.Fuse.Block.
+type FuseBlock struct {
 	// Supported tells that JumpWay offers it: it blocks with the packet filter of the TPROXY entry, which is not on
 	// every platform.
 	Supported bool `json:"supported"`
@@ -69,9 +75,9 @@ type Mode struct {
 	// Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system
 	// proxy, the rules on this machine for the TUN and TPROXY entries.
 	Rules []string `json:"rules"`
-	// Fuse tells that the config turns on the fuse of the TUN or TPROXY entry, see
-	// config.TUN.Fuse; Fuse of Status tells what it does.
-	Fuse bool `json:"fuse,omitempty"`
+	// Fuse is the fuse the config sets for the TUN or TPROXY entry, see config.Fuse; Fuse of Status tells what its
+	// behaviors do.
+	Fuse config.Fuse `json:"fuse,omitzero"`
 }
 
 // RuleStatus is one rule's listener state; Attempt counts consecutive failed listen attempts.

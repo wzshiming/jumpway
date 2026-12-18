@@ -264,22 +264,22 @@ test('TUN and TPROXY: each turns its own fuse on in its settings; the sidebar te
 }) => {
 	// TPROXY runs from office and is not up yet.
 	api.status.modes = structuredClone(modesFixture);
-	api.status.fuse = { supported: true, blocking: true };
+	api.status.fuse = { block: { supported: true, blocking: true } };
 	await page.goto('/#/settings');
 	await showSection(page, 'tproxy');
 	const form = tproxyForm(page);
 	const fuse = form.getByLabel('Fuse', { exact: true });
 	await expect(fuse).toHaveValue('');
 	await expect(page.locator('aside [data-fuse]')).toHaveCount(0);
-	await fuse.selectOption('on');
+	await fuse.selectOption('block');
 	await expect(unsaved(form)).toHaveCount(1);
 	await form.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(writes(api)).toEqual(['PUT /apis/configs/tproxy']);
-	expect(api.tproxy).toEqual({ fuse: true });
+	expect(api.tproxy).toEqual({ fuse: { block: true } });
 
 	// The status of the reload tells it on for TPROXY, which blocks while it is not up.
-	api.status.modes!.tproxy.fuse = true;
+	api.status.modes!.tproxy.fuse = { block: true };
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	await expect(page.locator('aside [data-fuse] [data-state]')).toHaveText('Blocking');
 

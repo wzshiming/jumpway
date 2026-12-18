@@ -193,8 +193,8 @@ func TestTUNAndTPROXY(t *testing.T) {
 		t.Fatalf("tproxy = %#v, want the seeded backend", tproxySettings)
 	}
 
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]},"fuse":true}`, http.StatusOK)
-	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]},"fuse":true}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"name":"utun9","addresses":["10.99.0.1/24"],"rules":["pass->@office","tcp"],"sets":{"office":["10.0.0.0/8"]},"fuse":{"block":true}}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"rules":["tcp->192.168.1.1","tcp"],"sets":{"office":["10.0.0.0/8"]},"fuse":{"block":true}}`, http.StatusOK)
 	if fake.reloads != 2 {
 		t.Fatalf("reloads = %d, want 2", fake.reloads)
 	}
@@ -202,17 +202,17 @@ func TestTUNAndTPROXY(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}, Fuse: true}); !reflect.DeepEqual(conf.TUN, want) {
+	if want := (config.TUN{Name: "utun9", Addresses: []string{"10.99.0.1/24"}, Rules: []string{"pass->@office", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}, Fuse: config.Fuse{Block: true}}); !reflect.DeepEqual(conf.TUN, want) {
 		t.Fatalf("saved tun = %#v, want %#v", conf.TUN, want)
 	}
-	if want := (config.TPROXY{Rules: []string{"tcp->192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}, Fuse: true}); !reflect.DeepEqual(conf.TPROXY, want) {
+	if want := (config.TPROXY{Rules: []string{"tcp->192.168.1.1", "tcp"}, Sets: map[string][]string{"office": {"10.0.0.0/8"}}, Fuse: config.Fuse{Block: true}}); !reflect.DeepEqual(conf.TPROXY, want) {
 		t.Fatalf("saved tproxy = %#v, want %#v", conf.TPROXY, want)
 	}
 	if len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
 		t.Fatalf("saved config = %#v, want unchanged rules and web UI", conf)
 	}
-	if raw, err := store.LoadRaw(); err != nil || strings.Count(string(raw), "fuse: true") != 2 {
-		t.Fatalf("config.yaml with the fuses on = %q, %v, want one under tun and one under tproxy", raw, err)
+	if raw, err := store.LoadRaw(); err != nil || strings.Count(string(raw), "fuse:") != 2 || strings.Count(string(raw), "block: true") != 2 {
+		t.Fatalf("config.yaml with the fuses blocking = %q, %v, want fuse.block under tun and under tproxy", raw, err)
 	}
 
 	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"mtu":100}`, http.StatusBadRequest)

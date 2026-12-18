@@ -5,7 +5,7 @@
 	import { redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { sidebar } from '../../sidebar.svelte';
-	import { activeFuse, fuseError, fuseLabel, fuseState } from '../../fuse';
+	import { activeFuseBlock, fuseBlockError, fuseBlockLabel, fuseBlockState } from '../../fuse';
 	import { modeLabel, offeredModes, runtimeRules } from '../../modes.svelte';
 	import { runtimeState, status } from '../../status.svelte';
 
@@ -42,11 +42,11 @@
 			value: modeLabel(entry.name, entry.mode, runtimeRules(status.data))
 		}))
 	);
-	// The fuse of the TUN or TPROXY entry that is on, while its settings turn it on.
-	const active = $derived(activeFuse(status.data));
-	const fuseNow = $derived(active ? fuseState(active) : 'on');
-	const fuseText = $derived(active ? fuseLabel(active) : '');
-	const fuseWhy = $derived(active ? fuseError(active) : '');
+	// The block of the fuse of the TUN or TPROXY entry that is on, while its settings turn it on.
+	const active = $derived(activeFuseBlock(status.data));
+	const fuseNow = $derived(active ? fuseBlockState(active) : 'on');
+	const fuseText = $derived(active ? fuseBlockLabel(active) : '');
+	const fuseWhy = $derived(active ? fuseBlockError(active) : '');
 	const fuseDetail = $derived(
 		active ? `${t('fuse')}: ${fuseText}` + (fuseWhy ? ` \u00b7 ${fuseWhy}` : '') : ''
 	);

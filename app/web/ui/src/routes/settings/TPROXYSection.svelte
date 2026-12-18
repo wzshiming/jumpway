@@ -103,7 +103,7 @@
 						aria-describedby={describedBy}
 					>
 						<option value="">{t('fuse.off')}</option>
-						<option value="on">{t('fuse.on')}</option>
+						<option value="block">{t('fuse.block')}</option>
 					</select>
 				{/snippet}
 			</Field>

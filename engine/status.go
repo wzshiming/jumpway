@@ -15,9 +15,9 @@ func (e *Engine) Status() api.Status {
 	e.mu.Unlock()
 	status := snapshot.status(listening)
 	status.Modes = snapshot.modes(!e.noSystemProxy)
-	status.Fuse = api.Fuse{Supported: tproxySupported, Blocking: snapshot.FuseBlocking}
+	status.Fuse.Block = api.FuseBlock{Supported: tproxySupported, Blocking: snapshot.FuseBlocking}
 	if snapshot.FuseErr != nil {
-		status.Fuse.Error = snapshot.FuseErr.Error()
+		status.Fuse.Block.Error = snapshot.FuseErr.Error()
 	}
 	return status
 }

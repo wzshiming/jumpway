@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/systray"
+	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 )
@@ -229,7 +230,7 @@ func TestMenuViewCaptureUp(test *testing.T) {
 
 func TestMenuViewFuse(test *testing.T) {
 	ttForceCaptureSupported(test)
-	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", TUNFuse: true, Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
+	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", TUNFuse: config.Fuse{Block: true}, Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
 	app := ttMenuApp(state)
 	// The tray has no switch of it: the TUN and TPROXY settings of the web UI and the config set it.
 	if view := app.view(); strings.Contains(view.tooltip, i18n.Fuse()) {

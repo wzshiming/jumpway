@@ -37,7 +37,7 @@ describe('global TUN settings', () => {
 				sets: { office: ['203.0.113.0/24', '192.0.2.1'] },
 				strict_routes: true,
 				stack: 'mixed',
-				fuse: true
+				fuse: { block: true }
 			}
 		] as TUN[]) {
 			expect(savedTUN(tun), JSON.stringify(tun)).toEqual(tun);
@@ -103,7 +103,7 @@ describe('global TPROXY settings', () => {
 				sets: { lab: ['198.51.100.0/24'], office: ['10.8.0.0/16', '192.0.2.10'] }
 			},
 			{ backend: 'windivert', rules: ['tcp->443'] },
-			{ fuse: true }
+			{ fuse: { block: true } }
 		] as TPROXY[]) {
 			expect(savedTPROXY(tproxy), JSON.stringify(tproxy)).toEqual(tproxy);
 		}
@@ -181,22 +181,24 @@ describe('defaults', () => {
 		);
 	});
 
-	test('the fuse of either entry is off by default, and saved only when on', () => {
+	test('the fuse of either entry does nothing by default, and is saved only when it blocks', () => {
 		const tun = tunDraftFrom({}, tunDefaults);
-		expect(tunChanged({ ...tun, fuse: 'on' }, tunDefaults).fuse).toBe(true);
-		expect(readTUN({ ...tun, fuse: 'on' }, tunDefaults)).toEqual({
+		expect(tunChanged({ ...tun, fuse: 'block' }, tunDefaults).fuse).toBe(true);
+		expect(readTUN({ ...tun, fuse: 'block' }, tunDefaults)).toEqual({
 			ok: true,
-			tun: { fuse: true }
+			tun: { fuse: { block: true } }
 		});
-		expect(tunDraftFrom({ fuse: true }, tunDefaults).fuse).toBe('on');
-		expect(tunSnapshot({ ...tun, fuse: 'on' }, tunDefaults)).not.toBe(
+		expect(tunDraftFrom({ fuse: { block: true } }, tunDefaults).fuse).toBe('block');
+		// A fuse with no behavior is one that does nothing.
+		expect(tunDraftFrom({ fuse: {} }, tunDefaults).fuse).toBe('');
+		expect(tunSnapshot({ ...tun, fuse: 'block' }, tunDefaults)).not.toBe(
 			tunSnapshot(tun, tunDefaults)
 		);
 		const tproxy = tproxyDraftFrom({});
-		expect(tproxyChanged({ ...tproxy, fuse: 'on' }).fuse).toBe(true);
-		expect(readTPROXY({ ...tproxy, fuse: 'on' })).toEqual({
+		expect(tproxyChanged({ ...tproxy, fuse: 'block' }).fuse).toBe(true);
+		expect(readTPROXY({ ...tproxy, fuse: 'block' })).toEqual({
 			ok: true,
-			tproxy: { fuse: true }
+			tproxy: { fuse: { block: true } }
 		});
 		expect(readTPROXY({ ...tproxy, fuse: '' })).toEqual({ ok: true, tproxy: {} });
 	});

@@ -33,12 +33,8 @@ type TUN struct {
 	// Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the
 	// system's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.
 	Stack string `yaml:"stack,omitempty" json:"stack,omitempty"`
-	// Fuse keeps the traffic the TUN would capture from leaving this machine directly while the TUN is on but not
-	// up: before it first comes up, while a change of the config restarts it, and after it fails until it is back. The
-	// packet filter of the TPROXY entry then refuses what the Rules would capture, lets through what they let through,
-	// and lets JumpWay's own connections out. The block goes once the TUN is up, when it or its rule is turned off, and
-	// when JumpWay quits. It needs the packet filter of the TPROXY entry, and does nothing where there is none.
-	Fuse bool `yaml:"fuse,omitempty" json:"fuse,omitempty"`
+	// Fuse is what the TUN does while it is on but not up, see Fuse.
+	Fuse Fuse `yaml:"fuse,omitempty" json:"fuse,omitempty,omitzero"`
 }
 
 // TUN stacks.
@@ -75,12 +71,19 @@ type TPROXY struct {
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
 	// Sets name sets of IPs and CIDRs the Rules match by name.
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
-	// Fuse keeps the traffic the TPROXY entry would capture from leaving this machine directly while the entry is
-	// on but not up: before it first comes up, while a change of the config restarts it, and after it fails until it is
-	// back. The packet filter then refuses what the Rules would capture, lets through what they let through, and lets
-	// JumpWay's own connections out. The block goes once the entry is up, when it or its rule is turned off, and when
-	// JumpWay quits.
-	Fuse bool `yaml:"fuse,omitempty" json:"fuse,omitempty"`
+	// Fuse is what the TPROXY entry does while it is on but not up, see Fuse.
+	Fuse Fuse `yaml:"fuse,omitempty" json:"fuse,omitempty,omitzero"`
+}
+
+// Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the
+// config restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the
+// entry is up, when it or its rule is turned off, and when JumpWay quits.
+type Fuse struct {
+	// Block keeps the traffic the entry would capture from leaving this machine directly: the packet filter of the
+	// TPROXY entry refuses what the rules of the entry would capture, lets through what they let through, and lets
+	// JumpWay's own connections out. It needs the packet filter of the TPROXY entry, for the TUN too, and does nothing
+	// where there is none.
+	Block bool `yaml:"block,omitempty" json:"block,omitempty"`
 }
 
 // Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual

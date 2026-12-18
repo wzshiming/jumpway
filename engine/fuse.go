@@ -23,13 +23,13 @@ import (
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 )
 
-// The fuse of the TUN or TPROXY entry, which the config turns on for each (config.TUN.Fuse and
-// config.TPROXY.Fuse), keeps the traffic of the entry from leaving this machine directly while the entry is on
-// but not up: before it first comes up, while a reload restarts it, and after it fails until it is back. Its block is a
-// capture of the packet filter of the TPROXY entry, in the same helper with administrator privileges, whose rules are
-// those of the entry with every capture rule a reject rule: the packet filter refuses what the entry would capture and
-// lets through what the entry lets through, and JumpWay's own sockets leave through the helper, out of the block, see
-// blockEscape.
+// The fuse of the TUN or TPROXY entry is what the entry does while it is on but not up: before it first comes up, while a
+// reload restarts it, and after it fails until it is back, as the config sets it for each (config.TUN.Fuse and
+// config.TPROXY.Fuse). Its behavior block, the one there is, keeps the traffic of the entry from leaving this machine
+// directly then. The block is a capture of the packet filter of the TPROXY entry, in the same helper with administrator
+// privileges, whose rules are those of the entry with every capture rule a reject rule: the packet filter refuses what
+// the entry would capture and lets through what the entry lets through, and JumpWay's own sockets leave through the
+// helper, out of the block, see blockEscape.
 //
 // The TPROXY entry and the block are one helper: the entry takes the helper of the block as it starts, its rules changed
 // to the entry's in place, and gives it back as it stops, its rules changed to the block's, so that the traffic is never
@@ -605,13 +605,13 @@ func (l escapeListener) ListenPacket(ctx context.Context, network, address strin
 	return l.next.ListenPacket(ctx, network, address)
 }
 
-// applyFuse has the block of the fuse follow conf, whose capture the reload selected: it holds while the
-// fuse of that entry is on and the entry its rule carries is not up, with the rules of plan, that of the entry.
+// applyFuse has the block of the fuse follow conf, whose capture the reload selected: it holds while the fuse of that
+// entry blocks (config.Fuse.Block) and the entry its rule carries is not up, with the rules of plan, that of the entry.
 func (e *Engine) applyFuse(conf *config.Config, capture reloadCapture, plan capturePlan) {
 	e.mu.Lock()
 	e.tunFuse, e.tproxyFuse = conf.TUN.Fuse, conf.TPROXY.Fuse
 	e.mu.Unlock()
-	on := capture.rule != "" && tproxySupported && fuseOf(capture.kind, conf)
+	on := capture.rule != "" && tproxySupported && fuseOf(capture.kind, conf).Block
 	var block tproxy.Config
 	if on {
 		block, on = fuseBlock(capture.kind, plan, conf.TPROXY.Backend)
@@ -619,8 +619,8 @@ func (e *Engine) applyFuse(conf *config.Config, capture reloadCapture, plan capt
 	e.fuse().set(on, block, e.runTPROXY, &e.wg)
 }
 
-// fuseOf tells that conf turns on the fuse of the entry of kind.
-func fuseOf(kind captureKind, conf *config.Config) bool {
+// fuseOf is the fuse conf sets for the entry of kind.
+func fuseOf(kind captureKind, conf *config.Config) config.Fuse {
 	if kind.mode == tproxyKind.mode {
 		return conf.TPROXY.Fuse
 	}

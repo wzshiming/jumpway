@@ -1,5 +1,7 @@
 package engine
 
+import "github.com/wzshiming/jumpway/config"
+
 // Rule is what the engine knows of an enabled rule, running or not, and what a user interface shows of it. The
 // engine's own, which a rule's runtime updates, are guarded by Engine.mu; Snapshot hands out copies.
 type Rule struct {
@@ -52,10 +54,9 @@ type Snapshot struct {
 	TUNRule, TPROXYRule string
 	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
 	Language string
-	// TUNFuse and TPROXYFuse tell that the config turns on the fuse of the TUN and of the TPROXY
-	// entry; FuseBlocking that the fuse of the entry that is on blocks now, and FuseErr why it does
-	// not while it would.
-	TUNFuse, TPROXYFuse bool
+	// TUNFuse and TPROXYFuse are the fuses the config sets for the TUN and for the TPROXY entry; FuseBlocking tells
+	// that the block of the fuse of the entry that is on holds now, and FuseErr why it does not while it would.
+	TUNFuse, TPROXYFuse config.Fuse
 	FuseBlocking        bool
 	FuseErr             error
 	Rules               []Rule

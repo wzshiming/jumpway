@@ -297,7 +297,7 @@ export function stubApi() {
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
 	settings.language = undefined;
-	settings.fuse = { supported: true };
+	settings.fuse = { block: { supported: true } };
 	settings.rawAfterSave = null;
 	settings.fail = new Map();
 	settings.down = new Set();

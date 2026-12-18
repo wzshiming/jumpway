@@ -51,7 +51,7 @@ func TestFuseBlockRejectsWhatTheEntryCaptures(test *testing.T) {
 // and whose packet filter, that of the block, runs through fake.
 func ttFuseTUNApp(test *testing.T, opener *ttTUNOpener, fake *ttTPROXY, gate <-chan struct{}) *Engine {
 	test.Helper()
-	app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: config.TUN{Fuse: true}}, fake)
+	app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: config.TUN{Fuse: config.Fuse{Block: true}}}, fake)
 	app.openTUN = func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
 		select {
 		case <-gate:
@@ -124,7 +124,7 @@ func TestFuseBlocksUntilTheTUNIsUp(test *testing.T) {
 	gate := make(chan struct{})
 	app := ttFuseTUNApp(test, opener, fake, gate)
 	status := ttStart(test, app)
-	if !status.Fuse.Supported || !status.Modes.TUN.Fuse || status.Modes.TPROXY.Fuse || status.Fuse.Blocking {
+	if !status.Fuse.Block.Supported || !status.Modes.TUN.Fuse.Block || status.Modes.TPROXY.Fuse.Block || status.Fuse.Block.Blocking {
 		test.Fatalf("fuse with no entry on = %+v, modes %+v, want that of TUN on and blocking nothing", status.Fuse, status.Modes)
 	}
 	if runs, _, _ := fake.counts(); runs != 0 {
@@ -135,7 +135,7 @@ func TestFuseBlocksUntilTheTUNIsUp(test *testing.T) {
 	if err := app.selectTUN("alpha"); err != nil {
 		test.Fatal(err)
 	}
-	status = ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Blocking && status.Rules[0].Running })
+	status = ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Block.Blocking && status.Rules[0].Running })
 	want := ttTPROXYRules(test, "pass->@reserved,@local", "reject:tcp", "reject:udp")
 	if got := fake.request(0); !reflect.DeepEqual(got.Rules, want) {
 		test.Fatalf("block rules = %v, want %v", got.Rules, want)
@@ -150,7 +150,7 @@ func TestFuseBlocksUntilTheTUNIsUp(test *testing.T) {
 	// Once the TUN is up the block gives way, and the sockets leave through the bypass of the TUN.
 	close(gate)
 	status = ttWaitStatus(test, app, func(status api.Status) bool {
-		return status.Rules[0].Tun == "utun9" && !status.Fuse.Blocking
+		return status.Rules[0].Tun == "utun9" && !status.Fuse.Block.Blocking
 	})
 	ttWaitUntil(test, "the block to be released", func() bool { return fake.servingNow() == 0 })
 	second := ttTarget(test)
@@ -185,7 +185,7 @@ func TestFuseBlocksUntilTheTUNIsUp(test *testing.T) {
 	if closed {
 		test.Fatal("the TUN stopped before the block held")
 	}
-	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" && !status.Fuse.Blocking })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Rules[0].Tun == "utun9" && !status.Fuse.Block.Blocking })
 	ttWaitUntil(test, "the block to be released again", func() bool { return fake.servingNow() == 0 })
 }
 
@@ -197,35 +197,35 @@ func TestFuseOffBlocksNothing(test *testing.T) {
 	if err := app.selectTUN("alpha"); err != nil {
 		test.Fatal(err)
 	}
-	ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Blocking })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Block.Blocking })
 
 	// Turning it off releases the block, though the TUN is still not up; that of the TPROXY entry, the entry that is
 	// not on, blocks nothing.
 	ttSetFuses(test, app, false, true)
-	status := ttWaitStatus(test, app, func(status api.Status) bool { return !status.Modes.TUN.Fuse && !status.Fuse.Blocking })
+	status := ttWaitStatus(test, app, func(status api.Status) bool { return !status.Modes.TUN.Fuse.Block && !status.Fuse.Block.Blocking })
 	ttWaitUntil(test, "the block to be released", func() bool { return fake.servingNow() == 0 })
-	if !status.Modes.TPROXY.Fuse || status.Rules[0].Tun != "" {
+	if !status.Modes.TPROXY.Fuse.Block || status.Rules[0].Tun != "" {
 		test.Fatalf("modes %+v, TUN %q, want the fuse of TPROXY on and the TUN still not up", status.Modes, status.Rules[0].Tun)
 	}
 
 	// Back on, it holds again; with the entry off, it lets go.
 	ttSetFuses(test, app, true, false)
-	ttWaitStatus(test, app, func(status api.Status) bool { return status.Modes.TUN.Fuse && status.Fuse.Blocking })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Modes.TUN.Fuse.Block && status.Fuse.Block.Blocking })
 	if err := app.selectTUN(""); err != nil {
 		test.Fatal(err)
 	}
-	ttWaitStatus(test, app, func(status api.Status) bool { return status.Modes.TUN.Fuse && !status.Fuse.Blocking })
+	ttWaitStatus(test, app, func(status api.Status) bool { return status.Modes.TUN.Fuse.Block && !status.Fuse.Block.Blocking })
 	ttWaitUntil(test, "the block to be released", func() bool { return fake.servingNow() == 0 })
 }
 
-// ttSetFuses saves the fuses of the TUN and of the TPROXY entry in the config of app, and reloads it.
+// ttSetFuses saves whether the fuses of the TUN and of the TPROXY entry block in the config of app, and reloads it.
 func ttSetFuses(test *testing.T, app *Engine, tun, tproxy bool) {
 	test.Helper()
 	conf, err := app.store.Load()
 	if err != nil {
 		test.Fatal(err)
 	}
-	conf.TUN.Fuse, conf.TPROXY.Fuse = tun, tproxy
+	conf.TUN.Fuse.Block, conf.TPROXY.Fuse.Block = tun, tproxy
 	if err := app.store.Save(conf); err != nil {
 		test.Fatal(err)
 	}
@@ -242,8 +242,8 @@ func TestFuseThatIsDeniedTellsWhy(test *testing.T) {
 	if err := app.selectTUN("alpha"); err != nil {
 		test.Fatal(err)
 	}
-	status := ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Error != "" })
-	if status.Fuse.Blocking || !strings.Contains(status.Fuse.Error, "denied") {
+	status := ttWaitStatus(test, app, func(status api.Status) bool { return status.Fuse.Block.Error != "" })
+	if status.Fuse.Block.Blocking || !strings.Contains(status.Fuse.Block.Error, "denied") {
 		test.Fatalf("fuse whose privileges were denied = %+v, want why it does not block", status.Fuse)
 	}
 	// It does not ask again by itself.
@@ -256,13 +256,13 @@ func TestFuseThatIsDeniedTellsWhy(test *testing.T) {
 func TestFuseKeepsTheTPROXYRulesInPlace(test *testing.T) {
 	ttFastRetries(test)
 	fake := &ttTPROXY{fail: make(chan error, 1)}
-	app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TPROXY: config.TPROXY{Fuse: true}}, fake)
+	app := ttNewTPROXYApp(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TPROXY: config.TPROXY{Fuse: config.Fuse{Block: true}}}, fake)
 	ttStart(test, app)
 	if err := app.selectTPROXY("alpha"); err != nil {
 		test.Fatal(err)
 	}
 	ttWaitStatus(test, app, func(status api.Status) bool {
-		return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" && !status.Fuse.Blocking
+		return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" && !status.Fuse.Block.Blocking
 	})
 	captures := func(cfg tproxy.Config) bool {
 		return slices.ContainsFunc(cfg.Rules, func(r rule.Rule) bool { return r.Action == rule.Capture })
@@ -274,7 +274,7 @@ func TestFuseKeepsTheTPROXYRulesInPlace(test *testing.T) {
 	// Its fuse turned off and on leaves the entry that is up as it is: no restart, and its rules unchanged.
 	before := len(fake.updated())
 	ttSetFuses(test, app, false, false)
-	if status := app.Status(); status.Modes.TPROXY.Fuse || !status.Rules[0].Running || status.Rules[0].TProxy != "tt-pf" {
+	if status := app.Status(); status.Modes.TPROXY.Fuse.Block || !status.Rules[0].Running || status.Rules[0].TProxy != "tt-pf" {
 		test.Fatalf("status with the fuse off = %+v, want the entry still up", status)
 	}
 	ttSetFuses(test, app, false, true)
@@ -313,7 +313,7 @@ func TestFuseKeepsTheTPROXYRulesInPlace(test *testing.T) {
 		test.Fatalf("the packet filter opened again with %+v, want the block", block)
 	}
 	ttWaitStatus(test, app, func(status api.Status) bool {
-		return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" && !status.Fuse.Blocking
+		return status.Rules[0].Running && status.Rules[0].TProxy == "tt-pf" && !status.Fuse.Block.Blocking
 	})
 	if got := fake.updated(); !captures(got[len(got)-1]) {
 		test.Fatalf("the entry took the block with %+v, want its capture", got[len(got)-1])
@@ -324,7 +324,7 @@ func TestFuseKeepsTheTPROXYRulesInPlace(test *testing.T) {
 		test.Fatal(err)
 	}
 	ttWaitUntil(test, "the helper to close", func() bool { return fake.servingNow() == 0 })
-	if status := app.Status(); status.Fuse.Blocking {
+	if status := app.Status(); status.Fuse.Block.Blocking {
 		test.Fatalf("fuse with the entry off = %+v, want it blocking nothing", status.Fuse)
 	}
 }

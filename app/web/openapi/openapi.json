@@ -1980,6 +1980,43 @@
     "description": "Forward is the exit: connections are dialed through Way (empty = from this machine) to Host:Port, to the in-process channel Virtual, or to the proxy client's own target when both are empty.\n"
    },
    "Fuse": {
+    "type": "object",
+    "properties": {
+     "block": {
+      "type": "boolean",
+      "description": "Block keeps the traffic the entry would capture from leaving this machine directly: the packet filter of the\nTPROXY entry refuses what the rules of the entry would capture, lets through what they let through, and lets\nJumpWay's own connections out. It needs the packet filter of the TPROXY entry, for the TUN too, and does nothing\nwhere there is none.\n"
+     }
+    },
+    "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\n"
+   },
+   "Fuse.1": {
+    "type": "object",
+    "properties": {
+     "block": {
+      "type": "boolean",
+      "description": "Block keeps the traffic the entry would capture from leaving this machine directly: the packet filter of the\nTPROXY entry refuses what the rules of the entry would capture, lets through what they let through, and lets\nJumpWay's own connections out. It needs the packet filter of the TPROXY entry, for the TUN too, and does nothing\nwhere there is none.\n"
+     }
+    },
+    "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\n"
+   },
+   "Fuse.2": {
+    "required": [
+     "block"
+    ],
+    "type": "object",
+    "properties": {
+     "block": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/FuseBlock"
+       }
+      ],
+      "description": "FuseBlock is what the behavior block of the fuse does, which keeps the traffic of the TUN or TPROXY entry from\nleaving this machine directly while the entry is on but not up, see config.Fuse.Block.\nBlock is what the behavior block does.\n"
+     }
+    },
+    "description": "Fuse is what the behaviors of the fuse do, which act while the TUN or TPROXY entry is on but not up, see config.Fuse;\nMode.Fuse tells which behaviors the config turns on for an entry.\n"
+   },
+   "FuseBlock": {
     "required": [
      "supported"
     ],
@@ -1998,7 +2035,7 @@
       "description": "Supported tells that JumpWay offers it: it blocks with the packet filter of the TPROXY entry, which is not on\nevery platform.\n"
      }
     },
-    "description": "Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine\ndirectly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse\ntells whether the config turns it on for an entry.\n"
+    "description": "FuseBlock is what the behavior block of the fuse does, which keeps the traffic of the TUN or TPROXY entry from\nleaving this machine directly while the entry is on but not up, see config.Fuse.Block.\n"
    },
    "Hop": {
     "required": [
@@ -2315,13 +2352,18 @@
    "Mode": {
     "required": [
      "supported",
-     "rules"
+     "rules",
+     "fuse"
     ],
     "type": "object",
     "properties": {
      "fuse": {
-      "type": "boolean",
-      "description": "Fuse tells that the config turns on the fuse of the TUN or TPROXY entry, see\nconfig.TUN.Fuse; Fuse of Status tells what it does.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Fuse.1"
+       }
+      ],
+      "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\nFuse is the fuse the config sets for the TUN or TPROXY entry, see config.Fuse; Fuse of Status tells what its\nbehaviors do.\n"
      },
      "rule": {
       "type": "string",
@@ -3273,10 +3315,10 @@
      "fuse": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Fuse"
+        "$ref": "#/components/schemas/Fuse.2"
        }
       ],
-      "description": "Fuse is what the fuse does, which keeps the traffic of the TUN or TPROXY entry from leaving this machine\ndirectly while the entry is on but not up, see config.TUN.Fuse and config.TPROXY.Fuse; Mode.Fuse\ntells whether the config turns it on for an entry.\nFuse is what the fuse of the TUN or TPROXY entry that is on does.\n"
+      "description": "Fuse is what the behaviors of the fuse do, which act while the TUN or TPROXY entry is on but not up, see config.Fuse;\nMode.Fuse tells which behaviors the config turns on for an entry.\nFuse is what the behaviors of the fuse of the TUN or TPROXY entry that is on do.\n"
      },
      "language": {
       "allOf": [
@@ -3375,8 +3417,12 @@
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
      },
      "fuse": {
-      "type": "boolean",
-      "description": "Fuse keeps the traffic the TPROXY entry would capture from leaving this machine directly while the entry is\non but not up: before it first comes up, while a change of the config restarts it, and after it fails until it is\nback. The packet filter then refuses what the Rules would capture, lets through what they let through, and lets\nJumpWay's own connections out. The block goes once the entry is up, when it or its rule is turned off, and when\nJumpWay quits.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Fuse"
+       }
+      ],
+      "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\nFuse is what the TPROXY entry does while it is on but not up, see Fuse.\n"
      },
      "rules": {
       "type": "array",
@@ -3406,8 +3452,12 @@
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
      },
      "fuse": {
-      "type": "boolean",
-      "description": "Fuse keeps the traffic the TPROXY entry would capture from leaving this machine directly while the entry is\non but not up: before it first comes up, while a change of the config restarts it, and after it fails until it is\nback. The packet filter then refuses what the Rules would capture, lets through what they let through, and lets\nJumpWay's own connections out. The block goes once the entry is up, when it or its rule is turned off, and when\nJumpWay quits.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Fuse"
+       }
+      ],
+      "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\nFuse is what the TPROXY entry does while it is on but not up, see Fuse.\n"
      },
      "rules": {
       "type": "array",
@@ -3668,8 +3718,12 @@
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
      },
      "fuse": {
-      "type": "boolean",
-      "description": "Fuse keeps the traffic the TUN would capture from leaving this machine directly while the TUN is on but not\nup: before it first comes up, while a change of the config restarts it, and after it fails until it is back. The\npacket filter of the TPROXY entry then refuses what the Rules would capture, lets through what they let through,\nand lets JumpWay's own connections out. The block goes once the TUN is up, when it or its rule is turned off, and\nwhen JumpWay quits. It needs the packet filter of the TPROXY entry, and does nothing where there is none.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Fuse"
+       }
+      ],
+      "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\nFuse is what the TUN does while it is on but not up, see Fuse.\n"
      },
      "mtu": {
       "type": "integer",
@@ -3719,8 +3773,12 @@
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
      },
      "fuse": {
-      "type": "boolean",
-      "description": "Fuse keeps the traffic the TUN would capture from leaving this machine directly while the TUN is on but not\nup: before it first comes up, while a change of the config restarts it, and after it fails until it is back. The\npacket filter of the TPROXY entry then refuses what the Rules would capture, lets through what they let through,\nand lets JumpWay's own connections out. The block goes once the TUN is up, when it or its rule is turned off, and\nwhen JumpWay quits. It needs the packet filter of the TPROXY entry, and does nothing where there is none.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Fuse"
+       }
+      ],
+      "description": "Fuse is what the TUN or TPROXY entry does while it is on but not up: before it first comes up, while a change of the\nconfig restarts it, and after it fails until it is back. Each of its behaviors is off unless set; they end once the\nentry is up, when it or its rule is turned off, and when JumpWay quits.\nFuse is what the TUN does while it is on but not up, see Fuse.\n"
      },
      "mtu": {
       "type": "integer",

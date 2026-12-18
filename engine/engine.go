@@ -119,7 +119,7 @@ type Engine struct {
 	language string
 	// tunFuse and tproxyFuse are the fuses of the TUN and the TPROXY entries the config sets, which
 	// the last reload applied.
-	tunFuse, tproxyFuse bool
+	tunFuse, tproxyFuse config.Fuse
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
