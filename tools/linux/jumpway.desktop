@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JumpWay
+Comment=A cross-platform proxy GUI client
+Exec=jumpway
+Icon=jumpway
+Terminal=false
+Categories=Network;

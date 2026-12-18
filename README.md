@@ -19,6 +19,7 @@ A cross-platform proxy GUI client
 - Traffic statistics per rule, with Prometheus metrics at `/metrics`
 - IP location of peers and targets ([IP Location](https://github.com/wzshiming/iplocation))
 - Headless mode (`tray: false`) and OS service (`jumpway install`, `jumpway start`)
+- AppImage for Linux (`JumpWay_linux_amd64.AppImage`, `JumpWay_linux_arm64.AppImage`), from which the administrator prompt of TUN and TPROXY and the OS service work too
 
 ## License
 

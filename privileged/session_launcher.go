@@ -10,6 +10,7 @@ import (
 	"github.com/wzshiming/elevate/helper"
 
 	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/appimage"
 )
 
 // sessionLauncher starts helpers through a session with administrator privileges that it starts, behind the prompt,
@@ -33,9 +34,14 @@ type sessionStart struct {
 // defaultSession is the sessionLauncher: one per JumpWay, behind the prompt of elevate.Prompt.
 var defaultSession = &sessionLauncher{start: startSession}
 
-// startSession launches this executable as SessionCommand behind the administrator prompt and returns its connection.
+// startSession launches this executable as SessionCommand behind the administrator prompt and returns its connection:
+// the AppImage it runs from, if any, which root can run where it cannot read this process's mount of it.
 func startSession(ctx context.Context) (net.Conn, error) {
-	l := helper.Launcher{Launch: elevate.Prompt(elevate.WithPrompt(jumpway.AppName + " needs administrator privileges for the TUN and TPROXY entries; it asks once until it quits."))}
+	l := helper.Launcher{
+		Launch: elevate.Prompt(elevate.WithPrompt(jumpway.AppName + " needs administrator privileges for the TUN and TPROXY entries; it asks once until it quits.")),
+		// Empty, outside an AppImage, is this process's own executable.
+		Executable: appimage.File(),
+	}
 	h, err := l.Start(ctx, SessionCommand, nil)
 	if err != nil {
 		return nil, err
@@ -47,6 +53,8 @@ func startSession(ctx context.Context) (net.Conn, error) {
 // nothing after. It returns elevate.ErrDenied when the prompt was declined, and the errors of elevate.Launch when the
 // session could not be started.
 func (l *sessionLauncher) Launch(ctx context.Context, exe string, args []string) (elevate.Proc, error) {
+	// The session names this executable by the AppImage it runs from, if any, as it cannot read this process's mount.
+	exe = elevatable(exe)
 	// A session that ends between getting it and asking it is started again, once.
 	for retried := false; ; retried = true {
 		s, err := l.session(ctx)

@@ -8,6 +8,7 @@ import (
 	"github.com/kardianos/service"
 
 	"github.com/wzshiming/jumpway"
+	"github.com/wzshiming/jumpway/appimage"
 	"github.com/wzshiming/jumpway/config"
 )
 
@@ -35,7 +36,8 @@ func defaultLogDirectory() string {
 	return filepath.Join(dir, "logs")
 }
 
-// serviceConfig is the OS service that runs JumpWay, writing its output to logDir unless it is empty.
+// serviceConfig is the OS service that runs JumpWay, writing its output to logDir unless it is empty: this executable,
+// or the AppImage it runs from.
 func serviceConfig(logDir string) *service.Config {
 	option := service.KeyValue{
 		"UserService": userService,
@@ -51,7 +53,10 @@ func serviceConfig(logDir string) *service.Config {
 		Name:        jumpway.AppName,
 		DisplayName: jumpway.AppName,
 		Description: jumpway.AppDescription,
-		Option:      option,
+		// The AppImage JumpWay runs from, as its mount goes away with this process; empty, outside an AppImage, is
+		// this executable.
+		Executable: appimage.File(),
+		Option:     option,
 	}
 }
 

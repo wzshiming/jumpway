@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/wzshiming/jumpway/appimage"
 )
 
 // executableName is the file name of the service's copy of jumpway, with the extension Windows runs it by.
@@ -23,6 +25,31 @@ func selfExecutable() (string, error) {
 		return "", err
 	}
 	return filepath.EvalSymlinks(exe)
+}
+
+// elevatable is the path by which a process with administrator privileges runs exe: for this process's own executable,
+// when it runs from an AppImage, the AppImage, as root cannot read this process's mount of it, and runs the executable
+// once the AppImage mounted itself again; exe otherwise.
+func elevatable(exe string) string {
+	image := appimage.File()
+	if image == "" {
+		return exe
+	}
+	self, err := selfExecutable()
+	if err != nil || !sameFile(exe, self) {
+		return exe
+	}
+	return image
+}
+
+// sameFile reports whether a and b name the same file.
+func sameFile(a, b string) bool {
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	return err == nil && os.SameFile(ai, bi)
 }
 
 // copyExecutable copies src to dst, readable and executable by everyone and writable by its owner alone, replacing dst
