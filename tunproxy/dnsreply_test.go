@@ -28,23 +28,19 @@ func (p *ttPacket) WriteToAddrPort(b []byte, addr netip.AddrPort) (int, error) {
 	return len(b), nil
 }
 
-func TestDNSWrappersKeepTheAddrPortMethods(t *testing.T) {
+func TestDNSReplyConnKeepsTheAddrPortMethods(t *testing.T) {
 	type addrPortConn interface {
 		ReadFromAddrPort([]byte) (int, netip.AddrPort, error)
 		WriteToAddrPort([]byte, netip.AddrPort) (int, error)
 	}
 	packet := &ttPacket{}
-	for _, conn := range []net.PacketConn{
-		dnsReplyConn{Conn: packet, packet: packet},
-		dnsFilterPacketConn{Conn: packet, packet: packet},
-	} {
-		if _, ok := conn.(addrPortConn); !ok {
-			t.Errorf("%T has not the AddrPort methods netflow's relay reads and writes datagrams with", conn)
-		}
+	var conn net.PacketConn = dnsReplyConn{Conn: packet, packet: packet}
+	if _, ok := conn.(addrPortConn); !ok {
+		t.Errorf("%T has not the AddrPort methods netflow's relay reads and writes datagrams with", conn)
 	}
 }
 
-func TestDNSWrappersSeeOnlyPort53(t *testing.T) {
+func TestDNSReplyConnSeesOnlyPort53(t *testing.T) {
 	for _, tc := range []struct {
 		from netip.AddrPort
 		dns  bool
@@ -58,22 +54,17 @@ func TestDNSWrappersSeeOnlyPort53(t *testing.T) {
 		packet := &ttPacket{}
 		var replies int
 		reply := dnsReplyConn{Conn: packet, packet: packet, reply: func([]byte) { replies++ }}
-		filter := dnsFilterPacketConn{Conn: reply, packet: reply, filter: func([]byte) []byte { return []byte("filtered") }}
 
 		for _, write := range []func() (int, error){
-			func() (int, error) { return addrport.WriteTo(filter, []byte("reply"), tc.from) },
-			func() (int, error) { return filter.WriteTo([]byte("reply"), net.UDPAddrFromAddrPort(tc.from)) },
+			func() (int, error) { return addrport.WriteTo(reply, []byte("reply"), tc.from) },
+			func() (int, error) { return reply.WriteTo([]byte("reply"), net.UDPAddrFromAddrPort(tc.from)) },
 		} {
 			replies = 0
 			if n, err := write(); err != nil || n != len("reply") {
 				t.Fatalf("%v: write = %d, %v", tc.from, n, err)
 			}
-			want := "reply"
-			if tc.dns {
-				want = "filtered"
-			}
-			if string(packet.written) != want || addrport.Unmap(packet.to) != addrport.Unmap(tc.from) {
-				t.Errorf("%v: wrote %q to %v, want %q", tc.from, packet.written, packet.to, want)
+			if string(packet.written) != "reply" || addrport.Unmap(packet.to) != addrport.Unmap(tc.from) {
+				t.Errorf("%v: wrote %q to %v, want the reply as it is", tc.from, packet.written, packet.to)
 			}
 			if wantReplies := map[bool]int{true: 1}[tc.dns]; replies != wantReplies {
 				t.Errorf("%v: DNSReply saw %d replies, want %d", tc.from, replies, wantReplies)
@@ -82,15 +73,14 @@ func TestDNSWrappersSeeOnlyPort53(t *testing.T) {
 	}
 }
 
-func BenchmarkDNSWrappersWrite(b *testing.B) {
+func BenchmarkDNSReplyConnWrite(b *testing.B) {
 	packet := &ttPacket{}
-	reply := dnsReplyConn{Conn: packet, packet: packet, reply: func([]byte) {}}
 	// As the relay holds it: in an interface, once.
-	var filter net.PacketConn = dnsFilterPacketConn{Conn: reply, packet: reply, filter: func(p []byte) []byte { return p }}
+	var reply net.PacketConn = dnsReplyConn{Conn: packet, packet: packet, reply: func([]byte) {}}
 	payload := make([]byte, 1200)
 	to := netip.MustParseAddrPort("203.0.113.7:443")
 	b.ReportAllocs()
 	for b.Loop() {
-		_, _ = addrport.WriteTo(filter, payload, to)
+		_, _ = addrport.WriteTo(reply, payload, to)
 	}
 }

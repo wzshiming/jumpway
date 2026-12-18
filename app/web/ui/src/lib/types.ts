@@ -49,7 +49,7 @@ export interface UDP {
 export interface DNS {
 	// Asked in turn, the next when one fails: host:port or udp://host[:port] for DNS over UDP to an IP,
 	// tcp://host[:port] for DNS over TCP, tls://host[:port][?sni=name] for DNS over TLS. None asks the
-	// server each query was sent to, over TCP, or over UDP in mode udp.
+	// server each query was sent to, over TCP.
 	servers?: string[];
 	// The proxy rule whose way carries the queries; absent means the rule carrying the capture.
 	rule?: string;
@@ -59,13 +59,10 @@ export interface DNS {
 	idle?: number;
 	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
 	server?: string;
-	// How JumpWay serves the queries: tcp, or absent, answers them, asking the server each was sent to over
-	// TCP; udp answers them, asking that server over UDP; pass leaves them alone and is set with no other field.
-	mode?: 'tcp' | 'udp' | 'pass';
 }
 
 // The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are
-// refused at once and the DNS answers, in every DNS mode, lose its records. Never both set.
+// refused at once and, with DNS over TCP, the answers lose its records. Never both set.
 export interface IP {
 	disable_ipv4?: boolean;
 	disable_ipv6?: boolean;

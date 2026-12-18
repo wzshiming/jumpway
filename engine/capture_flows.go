@@ -35,7 +35,6 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		TunnelUDP:    tunnels,
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
 		DNS: tunproxy.DNS{
-			Pass: dns.Mode == config.DNSModePass, UDP: dns.Mode == config.DNSModeUDP,
 			Servers: dnsServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
 			Dialer: dnsDialer, ListenConfig: dnsListen,
 			Direct: direct, DirectDialer: directDialer, DirectListenConfig: policy.directUDP(),

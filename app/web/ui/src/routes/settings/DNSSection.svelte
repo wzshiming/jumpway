@@ -44,8 +44,6 @@
 		ondirty: (value) => (dirty = value)
 	});
 	const mods = $derived(dnsChanged(form.draft, defaults));
-	// In pass mode JumpWay leaves the queries alone, and no other setting applies.
-	const pass = $derived(form.draft.mode === 'pass');
 	// A rule the config names that is no longer a proxy rule stays selectable, so it is not silently replaced.
 	const rules = $derived.by(() => {
 		const current = ruleOfVia(form.draft.via);
@@ -55,7 +53,8 @@
 	});
 
 	// Reset puts a field's default back and clears the errors of the form.
-	const reset = (key: keyof DNSDraft) => form.reset(key, dnsDraftFrom(null, defaults)[key]);
+	const reset = (key: 'servers' | 'via' | 'idle') =>
+		form.reset(key, dnsDraftFrom(null, defaults)[key]);
 </script>
 
 <SettingsForm
@@ -69,96 +68,71 @@
 	onsave={() => void form.save()}
 	bind:form={form.element}
 >
-	<div class="grid items-start gap-4 sm:grid-cols-2">
+	<Field
+		id="dns-servers"
+		changed={mods.servers}
+		onreset={() => reset('servers')}
+		label={t('dnsServers')}
+		help={t('dnsServersHelp')}
+		error={form.errors.dnsServers ? t(form.errors.dnsServers) : null}
+	>
+		{#snippet children({ describedBy, invalid })}
+			<textarea
+				id="dns-servers"
+				class="textarea font-mono text-[13px]"
+				rows="4"
+				placeholder={t('dnsServersPlaceholder')}
+				bind:value={form.draft.servers}
+				oninput={() => (form.errors.dnsServers = undefined)}
+				aria-invalid={invalid || undefined}
+				aria-describedby={describedBy}
+				autocapitalize="off"
+				spellcheck="false"></textarea>
+		{/snippet}
+	</Field>
+	<div class="mt-4 grid items-start gap-4 sm:grid-cols-2">
 		<Field
-			id="dns-mode"
-			changed={mods.mode}
-			onreset={() => reset('mode')}
-			label={t('dnsMode')}
-			help={t('dnsModeHelp')}
+			id="dns-via"
+			changed={mods.via}
+			onreset={() => reset('via')}
+			label={t('dnsVia')}
+			help={t('dnsViaHelp')}
 		>
 			{#snippet children({ describedBy })}
 				<select
-					id="dns-mode"
+					id="dns-via"
 					class="input"
-					bind:value={form.draft.mode}
+					bind:value={form.draft.via}
 					aria-describedby={describedBy}
 				>
-					<option value="">{t('dnsMode.tcp')}</option>
-					<option value="udp">{t('dnsMode.udp')}</option>
-					<option value="pass">{t('dnsMode.pass')}</option>
+					<option value={VIA_CAPTURE}>{t('dnsViaCapture')}</option>
+					<option value={VIA_DIRECT}>{t('dnsViaDirect')}</option>
+					{#each rules as name (name)}
+						<option value={viaRule(name)}>{t('downloadViaRule', { rule: name })}</option>
+					{/each}
 				</select>
 			{/snippet}
 		</Field>
-	</div>
-	<!-- The settings of how JumpWay asks, which pass mode, leaving the queries alone, takes none of. -->
-	<fieldset class="mt-4" disabled={pass} data-dns-answer>
 		<Field
-			id="dns-servers"
-			changed={mods.servers}
-			onreset={() => reset('servers')}
-			label={t('dnsServers')}
-			help={t('dnsServersHelp')}
-			error={form.errors.dnsServers ? t(form.errors.dnsServers) : null}
+			id="dns-idle"
+			changed={mods.idle}
+			onreset={() => reset('idle')}
+			label={t('dnsIdle')}
+			help={t('dnsIdleHelp')}
+			error={form.errors.dnsIdle ? t(form.errors.dnsIdle) : null}
 		>
 			{#snippet children({ describedBy, invalid })}
-				<textarea
-					id="dns-servers"
-					class="textarea font-mono text-[13px]"
-					rows="4"
-					placeholder={t('dnsServersPlaceholder')}
-					bind:value={form.draft.servers}
-					oninput={() => (form.errors.dnsServers = undefined)}
+				<input
+					id="dns-idle"
+					class="input font-mono text-[13px]"
+					type="text"
+					inputmode="numeric"
+					bind:value={form.draft.idle}
+					oninput={() => (form.errors.dnsIdle = undefined)}
 					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
-					autocapitalize="off"
-					spellcheck="false"></textarea>
+				/>
 			{/snippet}
 		</Field>
-		<div class="mt-4 grid items-start gap-4 sm:grid-cols-2">
-			<Field
-				id="dns-via"
-				changed={mods.via}
-				onreset={() => reset('via')}
-				label={t('dnsVia')}
-				help={t('dnsViaHelp')}
-			>
-				{#snippet children({ describedBy })}
-					<select
-						id="dns-via"
-						class="input"
-						bind:value={form.draft.via}
-						aria-describedby={describedBy}
-					>
-						<option value={VIA_CAPTURE}>{t('dnsViaCapture')}</option>
-						<option value={VIA_DIRECT}>{t('dnsViaDirect')}</option>
-						{#each rules as name (name)}
-							<option value={viaRule(name)}>{t('downloadViaRule', { rule: name })}</option>
-						{/each}
-					</select>
-				{/snippet}
-			</Field>
-			<Field
-				id="dns-idle"
-				changed={mods.idle}
-				onreset={() => reset('idle')}
-				label={t('dnsIdle')}
-				help={t('dnsIdleHelp')}
-				error={form.errors.dnsIdle ? t(form.errors.dnsIdle) : null}
-			>
-				{#snippet children({ describedBy, invalid })}
-					<input
-						id="dns-idle"
-						class="input font-mono text-[13px]"
-						type="text"
-						inputmode="numeric"
-						bind:value={form.draft.idle}
-						oninput={() => (form.errors.dnsIdle = undefined)}
-						aria-invalid={invalid || undefined}
-						aria-describedby={describedBy}
-					/>
-				{/snippet}
-			</Field>
-		</div>
-	</fieldset>
+	</div>
 </SettingsForm>

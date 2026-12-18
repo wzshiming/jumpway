@@ -29,13 +29,11 @@ func Handler(opts Options) netflow.Handler {
 	}
 	m := netflow.NewServeMux()
 	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
-	if !opts.DNS.Pass {
-		handler := newDNSHandler(opts)
-		// Over TCP as well: a client that gets no answer over UDP, or a truncated one, asks again over TCP, which
-		// would otherwise reach the server unfiltered.
-		m.Handle("udp", ":53", handler)
-		m.Handle("tcp", ":53", handler)
-	}
+	dnsHandler := newDNSHandler(opts)
+	// Over TCP as well: a client that gets no answer over UDP, or a truncated one, asks again over TCP, which would
+	// otherwise reach the server unfiltered.
+	m.Handle("udp", ":53", dnsHandler)
+	m.Handle("tcp", ":53", dnsHandler)
 	handler := &udp.Handler{DialContext: dial, IdleTimeout: opts.UDPIdle}
 	if listen := udpListen(opts); listen != nil {
 		handler.ListenPacket = listen.ListenPacket
@@ -48,7 +46,7 @@ func Handler(opts Options) netflow.Handler {
 	return served
 }
 
-// newDNSHandler is the handler that answers the queries of the flows to port 53, unless DNS.Pass.
+// newDNSHandler is the handler that answers the queries of the flows to port 53.
 func newDNSHandler(opts Options) *dns.Handler {
 	upstreams := newDNSDialer(opts)
 	handler := &dns.Handler{DialContext: upstreams.DialContext, ListenPacket: upstreams.ListenPacket, IdleTimeout: opts.DNS.Idle, TLSConfig: opts.DNS.TLS}
@@ -57,12 +55,8 @@ func newDNSHandler(opts Options) *dns.Handler {
 	}
 	handler.Middleware = append(handler.Middleware, familyMiddleware(opts.NoIPv4, opts.NoIPv6)...)
 	if len(opts.DNS.Servers) != 0 && opts.DNS.Direct != nil {
-		// Inside the filters, so that they see the reply it settles on.
+		// Innermost, so that the filters see the reply it settles on.
 		handler.Middleware = append(handler.Middleware, directFallback(opts.DNS.Direct))
-	}
-	if opts.DNS.UDP {
-		// Innermost, so that the server a query goes on to with directFallback is asked over UDP as well.
-		handler.Middleware = append(handler.Middleware, addressedOverUDP)
 	}
 	return handler
 }
@@ -80,16 +74,10 @@ func udpListen(opts Options) netflow.PacketListener {
 	return opts.ListenConfig
 }
 
-// wrapConns wraps the conn of every flow m accepts with WrapConn, DNSReply and, with DNS.Pass, the family filter of
-// the DNS replies, or returns m as it is when there is nothing to wrap.
+// wrapConns wraps the conn of every flow m accepts with WrapConn and DNSReply, or returns m as it is when there is
+// nothing to wrap.
 func wrapConns(opts Options, m netflow.Handler) netflow.Handler {
-	// With DNS.Pass the DNS replies pass through as any other datagram or stream, so the addresses of a family left
-	// out are taken out of them on their way to the client, as the dns.Handler that answers the queries does.
-	var filter func([]byte) []byte
-	if opts.DNS.Pass {
-		filter = familyFilter(opts.NoIPv4, opts.NoIPv6)
-	}
-	if opts.WrapConn == nil && opts.DNSReply == nil && filter == nil {
+	if opts.WrapConn == nil && opts.DNSReply == nil {
 		return m
 	}
 	return netflow.WrapConnHandler(m, func(f netflow.Flow, conn net.Conn) net.Conn {
@@ -100,10 +88,6 @@ func wrapConns(opts Options, m netflow.Handler) netflow.Handler {
 			if packet, ok := conn.(net.PacketConn); ok {
 				conn = dnsReplyConn{Conn: conn, packet: packet, reply: opts.DNSReply}
 			}
-		}
-		// Outermost, so that DNSReply sees the replies as the client gets them.
-		if filter != nil {
-			conn = filterDNSReplies(f, conn, filter)
 		}
 		return conn
 	})

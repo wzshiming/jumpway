@@ -12,16 +12,9 @@ export const viaRule = (name: string) => 'rule:' + name;
 export const ruleOfVia = (via: string): string | null =>
 	via.startsWith('rule:') ? via.slice('rule:'.length) : null;
 
-// How JumpWay serves the queries, as the "Mode" select gives it: '' answers them, asking the server each was sent to
-// over TCP, the default that a stored tcp is too; udp answers them, asking that server over UDP; pass leaves them
-// alone, and takes no other setting.
-export type DNSMode = '' | 'udp' | 'pass';
-
 // The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers are
-// edited one per line. In pass mode the other fields keep their drafts, for a change of mode to bring them back, but
-// are not saved.
+// edited one per line.
 export interface DNSDraft {
-	mode: DNSMode;
 	servers: string;
 	via: string;
 	idle: string;
@@ -41,13 +34,9 @@ const storedServers = (dns: DNS | null | undefined): string[] =>
 const storedVia = (dns: DNS | null | undefined): string =>
 	dns?.direct ? VIA_DIRECT : dns?.rule ? viaRule(dns.rule) : VIA_CAPTURE;
 
-const storedMode = (dns: DNS | null | undefined): DNSMode =>
-	dns?.mode === 'udp' || dns?.mode === 'pass' ? dns.mode : '';
-
 export const dnsDraftFrom = (dns: DNS | null | undefined, defaults: DNS = {}): DNSDraft => {
 	const servers = storedServers(dns);
 	return {
-		mode: storedMode(dns),
 		servers: (servers.length ? servers : storedServers(defaults)).join('\n'),
 		via: storedVia(dns),
 		idle: idleText(dns?.idle || defaults.idle)
@@ -94,7 +83,6 @@ export function isDNSServer(value: string): boolean {
 const normal = (draft: DNSDraft, defaults: DNS) => {
 	const idle = parseIdle(draft.idle);
 	return {
-		mode: draft.mode,
 		servers: readLines(draft.servers).join('\n'),
 		via: draft.via,
 		idle: idle === null ? draft.idle.trim() : idle || (defaults.idle ?? 0)
@@ -105,7 +93,6 @@ export const dnsChanged = (draft: DNSDraft, defaults: DNS = {}): Changed<DNSDraf
 	changedFields(normal(draft, defaults), normal(dnsDraftFrom(null, defaults), defaults));
 
 export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
-	if (draft.mode === 'pass') return { ok: true, dns: { mode: 'pass' } };
 	const errors: DNSErrors = {};
 	const servers = readLines(draft.servers);
 	if (!servers.every(isDNSServer)) errors.dnsServers = 'dnsServersInvalid';
@@ -115,7 +102,6 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 	if (Object.keys(errors).length) return { ok: false, errors };
 	const changed = dnsChanged(draft, defaults);
 	const dns: DNS = {};
-	if (draft.mode) dns.mode = draft.mode;
 	if (changed.servers && servers.length) dns.servers = servers;
 	const rule = ruleOfVia(draft.via);
 	if (rule) dns.rule = rule;
@@ -124,6 +110,5 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 	return { ok: true, dns };
 }
 
-// In pass mode the other fields are not saved, so they make no difference.
 export const dnsSnapshot = (draft: DNSDraft, defaults: DNS = {}): string =>
-	JSON.stringify(draft.mode === 'pass' ? { mode: draft.mode } : normal(draft, defaults));
+	JSON.stringify(normal(draft, defaults));

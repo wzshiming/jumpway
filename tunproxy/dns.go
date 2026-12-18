@@ -40,20 +40,6 @@ func directFallback(direct func(netip.AddrPort) bool) dns.Middleware {
 	}
 }
 
-// addressedOverUDP has a query asked of the server it was sent to, which a dns.Handler asks over TCP, asked of that
-// server over UDP: the Upstreams of a query to the addressed server are that server alone, as a dns.Handler without
-// Upstreams gives them, and as directFallback sets them.
-func addressedOverUDP(next dns.Resolver) dns.Resolver {
-	return dns.ResolverFunc(func(ctx context.Context, q *dns.Query) ([]byte, error) {
-		if slices.Equal(q.Upstreams, []string{q.Server}) {
-			overUDP := *q
-			overUDP.Upstreams = []string{dns.Upstream{Network: "udp", Address: q.Server}.String()}
-			return next.Resolve(ctx, &overUDP)
-		}
-		return next.Resolve(ctx, q)
-	})
-}
-
 // nxdomain reports whether reply is a DNS reply of NXDOMAIN.
 func nxdomain(reply []byte) bool {
 	var p dnsmessage.Parser

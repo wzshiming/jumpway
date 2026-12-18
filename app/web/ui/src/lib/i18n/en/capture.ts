@@ -19,16 +19,10 @@ export const capture = {
 		'Full cone: one socket for all destinations, accepting replies from any source. Symmetric: one connection per destination. Automatic: full cone, unless the rule sends some destinations directly.',
 	udpIdle: 'UDP idle timeout (s)',
 	udpIdleHelp: 'Seconds without datagrams before a UDP session closes.',
-	dnsMode: 'Mode',
-	'dnsMode.tcp': 'Answer, asking over TCP',
-	'dnsMode.udp': 'Answer, asking over UDP',
-	'dnsMode.pass': 'Pass (leave DNS alone)',
-	dnsModeHelp:
-		'How JumpWay serves the DNS queries the TUN or TPROXY entry captures. Answer: JumpWay answers each query, from its cache or by asking the server the query was sent to, over TCP or over UDP (a reply too long for UDP is asked again over TCP); the DNS servers below, when listed, are asked instead, each over its own protocol. Pass: JumpWay leaves the queries alone, and they go as ordinary UDP and TCP to the server they were sent to; the settings below then do not apply. Default: answer, asking over TCP.',
 	dnsServers: 'DNS servers',
-	dnsServersPlaceholder: 'Server the query was sent to',
+	dnsServersPlaceholder: 'Server the query was sent to, over TCP',
 	dnsServersHelp:
-		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. udp://IP[:port] for DNS over UDP (an IP) and tcp://host[:port] for DNS over TCP, both on port 53 by default, and tls://host[:port] for DNS over TLS, on port 853 by default (add ?sni=name to verify the certificate for a name other than the host). A plain IP[:port], such as 8.8.8.8, is DNS over UDP too. Empty asks the server each query was sent to, over TCP or UDP as the mode says.',
+		'JumpWay answers the DNS queries the TUN or TPROXY entry captures, asking these servers instead of the one each query was sent to, one per line, in order: the next is tried when one fails. udp://IP[:port] for DNS over UDP (an IP) and tcp://host[:port] for DNS over TCP, both on port 53 by default, and tls://host[:port] for DNS over TLS, on port 853 by default (add ?sni=name to verify the certificate for a name other than the host). A plain IP[:port], such as 8.8.8.8, is DNS over UDP too. Empty asks the server each query was sent to, over TCP.',
 	dnsVia: 'Ask through',
 	dnsViaHelp:
 		"Which way the queries to the DNS servers take. A proxy rule's way carries them even when the rule is stopped, and its traffic counts towards it; queries over UDP follow the UDP mode. Servers on the local network the capture rules let through are always asked directly.",

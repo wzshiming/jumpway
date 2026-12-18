@@ -8,10 +8,7 @@ import (
 func TestValidateIP(t *testing.T) {
 	runValidateCases(t, []validateCase{
 		{name: "ip_disable_ipv4", conf: &Config{IP: IP{DisableIPv4: true}}},
-		{name: "ip_disable_ipv6_with_dns_in_tcp_mode", conf: &Config{DNS: DNS{Mode: "tcp", Server: "1.1.1.1:53"}, IP: IP{DisableIPv6: true}}},
-		{name: "ip_disable_ipv6_with_dns_in_udp_mode", conf: &Config{DNS: DNS{Mode: "udp", Servers: []string{"1.1.1.1"}}, IP: IP{DisableIPv6: true}}},
-		// The DNS replies pass through in pass mode, the addresses of the other family taken out of them on their way.
-		{name: "ip_disable_ipv6_with_dns_in_pass_mode", conf: &Config{DNS: DNS{Mode: "pass"}, IP: IP{DisableIPv6: true}}},
+		{name: "ip_disable_ipv6_with_a_dns_server", conf: &Config{DNS: DNS{Server: "1.1.1.1:53"}, IP: IP{DisableIPv6: true}}},
 		{
 			name:      "ip_disable_both_families",
 			conf:      &Config{IP: IP{DisableIPv4: true, DisableIPv6: true}},

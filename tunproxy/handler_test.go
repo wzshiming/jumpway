@@ -27,12 +27,7 @@ func TestHandlerServesEachFlowItsWay(test *testing.T) {
 		{name: "udp per destination", network: "udp", target: "192.0.2.1:443", want: ttDial{network: "udp", address: "192.0.2.1:443"}},
 		{name: "udp full cone", network: "udp", target: "192.0.2.1:443", listen: true, want: ttDial{network: "udp4", address: ":0"}},
 		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
-		{name: "dns over udp per destination", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{UDP: true}}, want: ttDial{network: "udp", address: "192.0.2.1:53"}},
-		{name: "dns over udp full cone", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{UDP: true}}, listen: true, want: ttDial{network: "udp4", address: ":0"}},
-		{name: "dns over udp of a server over tcp", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{UDP: true, Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
-		{name: "dns passed per destination", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Pass: true}}, want: ttDial{network: "udp", address: "192.0.2.1:53"}},
-		{name: "dns passed full cone", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Pass: true}}, listen: true, want: ttDial{network: "udp4", address: ":0"}},
-		{name: "dns over tcp passed", network: "tcp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Pass: true}}, want: ttDial{network: "tcp", address: "192.0.2.1:53"}},
+		{name: "dns over tcp full cone", network: "udp", target: "192.0.2.1:53", listen: true, want: ttDial{network: "tcp", address: "192.0.2.1:53"}},
 		{name: "udp idle", network: "udp", target: "192.0.2.1:443", opts: Options{UDPIdle: 10 * time.Millisecond}, want: ttDial{network: "udp", address: "192.0.2.1:443"}, idles: true},
 		{name: "dns idle", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Idle: 10 * time.Millisecond}}, want: ttDial{network: "tcp", address: "192.0.2.1:53"}, idles: true},
 	} {
@@ -147,10 +142,6 @@ func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
 		{"IPv4-mapped TCP without IPv4", Options{NoIPv4: true}, "tcp", "[::ffff:192.0.2.1]:443", true},
 		{"IPv6 TCP without IPv4", Options{NoIPv4: true}, "tcp", "[2001::1]:443", false},
 		{"IPv6 TCP with both", Options{}, "tcp", "[2001::1]:443", false},
-		// The family is refused whatever the DNS mode, but the flows to port 53, which DNS in pass mode serves as any
-		// other port.
-		{"IPv6 TCP without IPv6, DNS passed", Options{NoIPv6: true, DNS: DNS{Pass: true}}, "tcp", "[2001::1]:443", true},
-		{"IPv6 TCP to port 53 without IPv6, DNS passed", Options{NoIPv6: true, DNS: DNS{Pass: true}}, "tcp", "[2001::1]:53", false},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			var dials atomic.Int32

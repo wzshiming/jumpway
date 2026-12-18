@@ -12,8 +12,7 @@ import (
 
 // DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty
 // field means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through
-// the way of the rule that carries the entry. Mode udp asks that server over UDP instead, and mode pass has JumpWay
-// leave the queries alone.
+// the way of the rule that carries the entry.
 type DNS struct {
 	// Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]
 	// or host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over
@@ -29,11 +28,6 @@ type DNS struct {
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
 	// Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
-	// Mode is how JumpWay serves the queries: tcp, or empty, answers them, asking the server each was sent to over
-	// TCP; udp answers them, asking that server over UDP, and over TCP again for a reply it truncated; pass leaves them
-	// alone, port 53 being handled like any other port, and every other field is unset. The servers of Servers and
-	// Server are asked over their own protocol in either answering mode.
-	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
 }
 
 // DNSServers are the servers of dns, those of Servers or else Server, which Validate checked.
@@ -190,13 +184,6 @@ func dnsAddress(hostPort, defaultPort string) (string, error) {
 	}
 	return net.JoinHostPort(host, port), nil
 }
-
-// DNS modes, the values of DNS.Mode.
-const (
-	DNSModeTCP  = "tcp"
-	DNSModeUDP  = "udp"
-	DNSModePass = "pass"
-)
 
 // DefaultDNSIdle is the seconds an absent or 0 DNS.Idle stands for.
 const DefaultDNSIdle = 10

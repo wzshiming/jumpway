@@ -526,10 +526,5 @@ func TestValidateRules(t *testing.T) {
 			conf:      &Config{UDP: UDP{NAT: "cone"}},
 			wantError: `udp.nat "cone" is unknown`,
 		},
-		{
-			name:      "unknown_dns_mode",
-			conf:      &Config{DNS: DNS{Mode: "doh"}},
-			wantError: `dns.mode "doh" is unknown`,
-		},
 	})
 }
