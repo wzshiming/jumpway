@@ -1,9 +1,11 @@
 <script lang="ts">
 	import Address from '../inspect/Address.svelte';
+	import HelpTip from '../ui/HelpTip.svelte';
 	import { tooltip } from '../../actions/tooltip.svelte';
 	import { redactCredentials } from '../../format';
 	import { t } from '../../i18n.svelte';
 	import { sidebar } from '../../sidebar.svelte';
+	import { activeFuseBlock, fuseBlockError, fuseBlockLabel, fuseBlockState } from '../../fuse';
 	import { modeLabel, offeredModes, runtimeRules } from '../../modes.svelte';
 	import { runtimeState, status } from '../../status.svelte';
 
@@ -21,6 +23,12 @@
 
 	const DETAILS_ID = 'runtime-details';
 
+	const FUSE_TEXT = {
+		on: 'text-fg-muted',
+		blocking: 'text-warning',
+		failed: 'text-danger'
+	} as const;
+
 	const runtime = $derived(runtimeState());
 	const label = $derived(t(runtime === 'unknown' ? 'checking' : runtime));
 	const address = $derived(status.data?.address ?? '');
@@ -34,8 +42,16 @@
 			value: modeLabel(entry.name, entry.mode, runtimeRules(status.data))
 		}))
 	);
+	// The block of the fuse of the TUN or TPROXY entry that is on, while its settings turn it on.
+	const active = $derived(activeFuseBlock(status.data));
+	const fuseNow = $derived(active ? fuseBlockState(active) : 'on');
+	const fuseText = $derived(active ? fuseBlockLabel(active) : '');
+	const fuseWhy = $derived(active ? fuseBlockError(active) : '');
+	const fuseDetail = $derived(
+		active ? `${t('fuse')}: ${fuseText}` + (fuseWhy ? ` \u00b7 ${fuseWhy}` : '') : ''
+	);
 	const details = $derived(
-		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), error]
+		[address, ...modes.map((mode) => `${mode.label}: ${mode.value}`), fuseDetail, error]
 			.filter(Boolean)
 			.join('\n')
 	);
@@ -86,6 +102,24 @@
 					</div>
 				{/each}
 			</dl>
+		{/if}
+		{#if active}
+			<div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs" data-fuse>
+				<span class="shrink-0 text-fg-subtle">{t('fuse')}</span>
+				<span class="min-w-0 truncate {FUSE_TEXT[fuseNow]}" data-state={fuseNow}>
+					{fuseText}
+				</span>
+				<HelpTip concept={t('fuse')} text={t('help.fuse')} />
+			</div>
+			{#if fuseWhy}
+				<p
+					class="mt-0.5 line-clamp-2 text-xs break-words text-danger"
+					data-fuse-error
+					use:tooltip={fuseWhy}
+				>
+					{fuseWhy}
+				</p>
+			{/if}
 		{/if}
 		{#if error}
 			<button

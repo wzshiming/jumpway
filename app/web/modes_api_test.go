@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine/api"
 )
 
@@ -79,4 +80,33 @@ func TestStatusModesAndLanguage(t *testing.T) {
 	if !reflect.DeepEqual(status.Modes, want) {
 		t.Fatalf("modes = %#v, want %#v", status.Modes, want)
 	}
+}
+
+func TestStatusFuse(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	fake.status = api.Status{
+		Modes: api.Modes{
+			TUN:    api.Mode{Supported: true, Rules: []string{"a"}},
+			TPROXY: api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}, Fuse: config.Fuse{Block: true}},
+		},
+		Fuse:  api.Fuse{Block: api.FuseBlock{Supported: true, Blocking: true}},
+		Rules: []api.RuleStatus{},
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/status", "", http.StatusOK)
+	var status struct {
+		Modes map[string]map[string]any `json:"modes"`
+		Fuse  map[string]any            `json:"fuse"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"block": map[string]any{"supported": true, "blocking": true}}; !reflect.DeepEqual(status.Fuse, want) {
+		t.Fatalf("fuse = %#v, want %#v", status.Fuse, want)
+	}
+	// Each entry's own, as its settings set it.
+	if tun, tproxy := status.Modes["tun"]["fuse"], status.Modes["tproxy"]["fuse"]; tun != nil || !reflect.DeepEqual(tproxy, map[string]any{"block": true}) {
+		t.Fatalf("fuses of the modes = %v, %v, want none for TUN and block for TPROXY", tun, tproxy)
+	}
+	// The fuse is set with the rest of the TUN and TPROXY settings, and no other way.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/fuse", `{"enabled":true}`, http.StatusNotFound)
 }

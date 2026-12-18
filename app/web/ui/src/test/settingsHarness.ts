@@ -29,6 +29,7 @@ import type {
 	DNS,
 	IP,
 	IPLocation,
+	Fuse,
 	NoProxy,
 	CompatibilityOption,
 	PrivilegedStatus,
@@ -70,6 +71,8 @@ export interface SettingsState {
 	statusRunning: boolean;
 	// The language the status tells, which PUT /language changes; undefined as from an older JumpWay.
 	language: StatusLanguage | undefined;
+	// The fuse the status tells: offered, as on a desktop, unless a test says otherwise.
+	fuse: Fuse | undefined;
 	// What GET /raw answers after a PUT; null echoes the written text.
 	rawAfterSave: string | null;
 	// `${method} ${url}` → 400 text. A "saved, but " text still applies the write first.
@@ -115,7 +118,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 				...statusFixture,
 				address: settings.statusAddress,
 				running: settings.statusRunning,
-				language: settings.language
+				language: settings.language,
+				fuse: settings.fuse
 			});
 		case '/apis/configs/language': {
 			if (injected !== undefined) return text(400, injected);
@@ -293,6 +297,7 @@ export function stubApi() {
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
 	settings.language = undefined;
+	settings.fuse = { block: { supported: true } };
 	settings.rawAfterSave = null;
 	settings.fail = new Map();
 	settings.down = new Set();

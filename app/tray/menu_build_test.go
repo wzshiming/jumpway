@@ -1,12 +1,14 @@
 package tray
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gogpu/systray"
+	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/i18n"
 )
@@ -223,5 +225,23 @@ func TestMenuViewCaptureUp(test *testing.T) {
 	})
 	if view = app.view(); view.tproxyLabel != i18n.TPROXY()+" \u00b7 beta (nftables)" || view.tunLabel != i18n.TUN()+" \u00b7 "+i18n.Off() {
 		test.Fatalf("entries = %q / %q", view.tunLabel, view.tproxyLabel)
+	}
+}
+
+func TestMenuViewFuse(test *testing.T) {
+	ttForceCaptureSupported(test)
+	state := &ttState{Snapshot: engine.Snapshot{TUNRule: "alpha", TUNFuse: config.Fuse{Block: true}, Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true}}}}
+	app := ttMenuApp(state)
+	// The tray has no switch of it: the TUN and TPROXY settings of the web UI and the config set it.
+	if view := app.view(); strings.Contains(view.tooltip, i18n.Fuse()) {
+		test.Fatalf("tooltip of a fuse that does not block = %q", view.tooltip)
+	}
+	state.set(func(s *engine.Snapshot) { s.FuseBlocking = true })
+	if view, want := app.view(), i18n.Fuse()+" \u00b7 "+i18n.Blocking(); !strings.Contains(view.tooltip, want) {
+		test.Fatalf("tooltip of a fuse that blocks = %q, want %q in it", view.tooltip, want)
+	}
+	state.set(func(s *engine.Snapshot) { s.FuseBlocking, s.FuseErr = false, errors.New("tt denied") })
+	if view, want := app.view(), i18n.Fuse()+" \u00b7 \u26a0 tt denied"; !strings.Contains(view.tooltip, want) {
+		test.Fatalf("tooltip of a fuse that cannot block = %q, want %q in it", view.tooltip, want)
 	}
 }

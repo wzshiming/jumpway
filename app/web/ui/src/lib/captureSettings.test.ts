@@ -36,7 +36,8 @@ describe('global TUN settings', () => {
 				rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
 				sets: { office: ['203.0.113.0/24', '192.0.2.1'] },
 				strict_routes: true,
-				stack: 'mixed'
+				stack: 'mixed',
+				fuse: { block: true }
 			}
 		] as TUN[]) {
 			expect(savedTUN(tun), JSON.stringify(tun)).toEqual(tun);
@@ -53,7 +54,8 @@ describe('global TUN settings', () => {
 				rules: '',
 				sets: '',
 				strictRoutes: '',
-				stack: 'gvisor'
+				stack: 'gvisor',
+				fuse: { block: false }
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
 		}
@@ -100,7 +102,8 @@ describe('global TPROXY settings', () => {
 				rules: ['udp->53', 'pass->@reserved,@local,@office', 'tcp'],
 				sets: { lab: ['198.51.100.0/24'], office: ['10.8.0.0/16', '192.0.2.10'] }
 			},
-			{ backend: 'windivert', rules: ['tcp->443'] }
+			{ backend: 'windivert', rules: ['tcp->443'] },
+			{ fuse: { block: true } }
 		] as TPROXY[]) {
 			expect(savedTPROXY(tproxy), JSON.stringify(tproxy)).toEqual(tproxy);
 		}
@@ -108,7 +111,7 @@ describe('global TPROXY settings', () => {
 
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		const draft = tproxyDraftFrom(null);
-		expect(draft).toEqual({ backend: '', rules: '', sets: '' });
+		expect(draft).toEqual({ backend: '', rules: '', sets: '', fuse: { block: false } });
 		expect(readTPROXY(draft)).toEqual({ ok: true, tproxy: {} });
 	});
 
@@ -149,7 +152,8 @@ describe('defaults', () => {
 			rules: 'pass->@reserved,@local,@no_proxy\ntcp\nudp',
 			sets: '',
 			strictRoutes: '',
-			stack: 'gvisor'
+			stack: 'gvisor',
+			fuse: { block: false }
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: {} });
@@ -164,7 +168,8 @@ describe('defaults', () => {
 			rules: false,
 			sets: false,
 			strictRoutes: false,
-			stack: false
+			stack: false,
+			fuse: false
 		});
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: { name: 'jw', mtu: 1400 } });
 		for (const mtu of ['1500', ' 1500 ', '']) {
@@ -174,6 +179,29 @@ describe('defaults', () => {
 		expect(tunSnapshot({ ...draft, mtu: '' }, tunDefaults)).toBe(
 			tunSnapshot({ ...draft, mtu: '1500' }, tunDefaults)
 		);
+	});
+
+	test('the fuse of either entry has no behavior checked by default, and is saved only with one', () => {
+		const tun = tunDraftFrom({}, tunDefaults);
+		expect(tunChanged({ ...tun, fuse: { block: true } }, tunDefaults).fuse).toBe(true);
+		expect(readTUN({ ...tun, fuse: { block: true } }, tunDefaults)).toEqual({
+			ok: true,
+			tun: { fuse: { block: true } }
+		});
+		expect(tunDraftFrom({ fuse: { block: true } }, tunDefaults).fuse).toEqual({ block: true });
+		// A fuse with no behavior is one that does nothing.
+		expect(tunDraftFrom({ fuse: {} }, tunDefaults).fuse).toEqual({ block: false });
+		expect(readTUN({ ...tun, fuse: { block: false } }, tunDefaults)).toEqual({ ok: true, tun: {} });
+		expect(tunSnapshot({ ...tun, fuse: { block: true } }, tunDefaults)).not.toBe(
+			tunSnapshot(tun, tunDefaults)
+		);
+		const tproxy = tproxyDraftFrom({});
+		expect(tproxyChanged({ ...tproxy, fuse: { block: true } }).fuse).toBe(true);
+		expect(readTPROXY({ ...tproxy, fuse: { block: true } })).toEqual({
+			ok: true,
+			tproxy: { fuse: { block: true } }
+		});
+		expect(readTPROXY({ ...tproxy, fuse: { block: false } })).toEqual({ ok: true, tproxy: {} });
 	});
 
 	test('the stack is saved only when it differs from the default', () => {
@@ -221,7 +249,12 @@ describe('defaults', () => {
 	test('the TPROXY rules show the defaults and are saved only when they differ', () => {
 		const defaults: TPROXY = { backend: 'iptables', rules: ['udp->53', 'tcp', 'udp'] };
 		const draft = tproxyDraftFrom({}, defaults);
-		expect(draft).toEqual({ backend: 'iptables', rules: 'udp->53\ntcp\nudp', sets: '' });
+		expect(draft).toEqual({
+			backend: 'iptables',
+			rules: 'udp->53\ntcp\nudp',
+			sets: '',
+			fuse: { block: false }
+		});
 		expect(readTPROXY({ ...draft, rules: '' }, defaults)).toEqual({ ok: true, tproxy: {} });
 		const rules = 'udp->53\npass->@office\ntcp\nudp';
 		expect(tproxyChanged({ ...draft, rules }, defaults).rules).toBe(true);

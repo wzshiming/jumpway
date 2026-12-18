@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/tproxy"
 	"github.com/wzshiming/tproxy/elevated"
 )
@@ -23,16 +24,23 @@ type TProxyOptions struct {
 	Log func(line string)
 	// Flows handle the captured flows as for a TUN; the fields only Serve reads are unused, see Handler.
 	Flows Options
+	// Handler, unless nil, serves the captured flows in place of Handler(Flows), as one that hands them to the
+	// handler of whoever holds the capture at the time.
+	Handler netflow.Handler
 }
 
 // StartTProxy runs the packet filter capture with Run until it is open, see elevated.Start: it returns the capture,
-// which serves its flows with Handler(opts.Flows) until ctx ends, the capture stops or it is closed, and whose Update
+// which serves its flows with opts.Handler, or Handler(opts.Flows) without one, until ctx ends, the capture stops or it is closed, and whose Update
 // changes its rules and sets meanwhile. The flows are served here whether the capture runs in a child with
 // administrator privileges or in this process. A machine that cannot tell where a datagram was sent, as a Linux kernel
 // without nf_conntrack_netlink, still captures TCP and the UDP of single ports, DNS among them. The program dispatches
 // elevated.Command to elevated.Helper with elevated.RunRelay.
 func StartTProxy(ctx context.Context, opts TProxyOptions) (*elevated.Capture, error) {
-	return elevated.Start(ctx, opts.Config, Handler(opts.Flows), opts.elevatedOptions())
+	handler := opts.Handler
+	if handler == nil {
+		handler = Handler(opts.Flows)
+	}
+	return elevated.Start(ctx, opts.Config, handler, opts.elevatedOptions())
 }
 
 // elevatedOptions are the options of package elevated that opts describe.

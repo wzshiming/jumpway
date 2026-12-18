@@ -11,6 +11,7 @@ import {
 	render,
 	requested,
 	resetButtons,
+	settings,
 	settle,
 	shortcut,
 	tproxyForm,
@@ -175,6 +176,73 @@ test('TPROXY: stored settings load into their own form, which validates the sets
 	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: saved }]);
 	expect(tproxy).toEqual(saved);
 	expect(badge(tproxyForm())).toBeNull();
+});
+
+test('TUN and TPROXY: each checks the behaviors of its own fuse in its form, where JumpWay offers it', async () => {
+	tproxy = { fuse: { block: true } };
+	await render('#/settings/tproxy');
+	const group = (id: string) => target.querySelector<HTMLElement>('#' + id)!;
+	// Each checkbox of the group as [its label, checked].
+	const behaviors = (id: string) =>
+		Array.from(group(id).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).map(
+			(box) => [box.closest('label')!.textContent!.trim(), box.checked]
+		);
+	const toggle = (id: string) => click(target.querySelector('#' + id));
+	// A group named Fuse, with a checkbox per behavior.
+	for (const id of ['tun-fuse', 'tproxy-fuse']) {
+		expect(group(id).getAttribute('role')).toBe('group');
+		const name = document.getElementById(group(id).getAttribute('aria-labelledby')!);
+		expect(name?.textContent?.trim()).toBe('Fuse');
+	}
+	expect(behaviors('tun-fuse')).toEqual([['Block traffic', false]]);
+	expect(behaviors('tproxy-fuse')).toEqual([['Block traffic', true]]);
+	// None checked is the default: TPROXY's can be reset to it.
+	expect(resetButtons(tproxyForm())).toEqual(['Reset Fuse to its default']);
+	expect(resetButtons(tunForm())).toEqual([]);
+
+	// The reset unchecks every behavior, and the focus moves to the first.
+	click(button('Reset Fuse to its default', tproxyForm()));
+	await settle();
+	expect(behaviors('tproxy-fuse')).toEqual([['Block traffic', false]]);
+	expect(document.activeElement).toBe(target.querySelector('#tproxy-fuse-block'));
+	click(button('Save & Apply', tproxyForm()));
+	await settle();
+	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/configs/tproxy', body: {} }]);
+	expect(tproxy).toEqual({});
+
+	toggle('tun-fuse-block');
+	expect(behaviors('tun-fuse')).toEqual([['Block traffic', true]]);
+	expect(badge(tunForm())).toBe('Unsaved changes');
+	expect(badge(tproxyForm())).toBeNull();
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes().at(-1)).toEqual({
+		method: 'PUT',
+		url: '/apis/configs/tun',
+		body: { fuse: { block: true } }
+	});
+	expect(tun).toEqual({ fuse: { block: true } });
+
+	// Unchecked again, it saves none.
+	toggle('tun-fuse-block');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/configs/tun', body: {} });
+	expect(tun).toEqual({});
+});
+
+test('TUN and TPROXY: no fuse where JumpWay does not offer it, and a stored one is kept', async () => {
+	settings.fuse = { block: { supported: false } };
+	tun = { fuse: { block: true }, mtu: 1400 };
+	await render('#/settings');
+	expect(target.querySelector('#tun-fuse')).toBeNull();
+	expect(target.querySelector('#tproxy-fuse')).toBeNull();
+	type('tun-mtu', '1420');
+	click(button('Save & Apply', tunForm()));
+	await settle();
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/configs/tun', body: { mtu: 1420, fuse: { block: true } } }
+	]);
 });
 
 test('TUN and TPROXY: the generated routes and system rules of the draft are explained without saving it, and marked stale once it changes', async () => {

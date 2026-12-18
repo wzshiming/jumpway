@@ -45,6 +45,8 @@ export const help = {
 		'State: whether the rule\u2019s listener is running. Retrying: it could not be started yet; the count is the consecutive failed attempts.',
 	'help.mode':
 		'Mode: a proxy rule serves HTTP, SOCKS4, SOCKS5 and SSH clients that pick their own destination; a port-forward rule pipes every connection to one target.',
+	'help.fuse':
+		'Fuse: what TUN or TPROXY does while it is on but not up \u2014 starting, restarting after a config change, or failed until it is back. Block traffic: the packet filter blocks what it would capture instead of letting it out directly; JumpWay\u2019s own connections still go out, and it does not block once JumpWay quits. The TUN and TPROXY settings turn it on for each.',
 	'help.route.entry':
 		'Entry: where clients connect. On this machine, on the side of the first listen hop (which binds the port and carries connections back here), or on a virtual channel another rule forwards into.',
 	'help.route.listenChain':

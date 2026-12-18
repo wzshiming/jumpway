@@ -30,5 +30,8 @@ export const overview = {
 	modeTurnOn: 'Turn on {mode} through this rule',
 	modeTurnOnInstead: 'Turn on {mode} through this rule, turning {other} off',
 	modeTurnOff: '{mode}: {state}. Click to turn it off.',
-	modeSwitchFailed: 'Could not switch {mode}: {error}'
+	modeSwitchFailed: 'Could not switch {mode}: {error}',
+	fuse: 'Fuse',
+	fuseBlocking: 'Blocking',
+	fuseFailed: 'Cannot block'
 };

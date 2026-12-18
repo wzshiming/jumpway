@@ -282,6 +282,21 @@
             "id": "TPROXY failed; retrying",
             "message": "TPROXY failed; retrying",
             "translation": "TPROXY failed; retrying"
+        },
+        {
+            "id": "Fuse",
+            "message": "Fuse",
+            "translation": "Fuse"
+        },
+        {
+            "id": "Fuse cannot block the traffic",
+            "message": "Fuse cannot block the traffic",
+            "translation": "Fuse cannot block the traffic"
+        },
+        {
+            "id": "Blocking",
+            "message": "Blocking",
+            "translation": "Blocking"
         }
     ]
 }

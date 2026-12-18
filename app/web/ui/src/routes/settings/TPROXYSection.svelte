@@ -11,10 +11,13 @@
 	} from '../../lib/captureSettings';
 	import Explain from '../../lib/components/ui/Explain.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
+	import { fuseOffered } from '../../lib/fuse';
 	import TPROXYExplanation from '../../lib/components/ui/TPROXYExplanation.svelte';
 	import { t } from '../../lib/i18n.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
+	import { status } from '../../lib/status.svelte';
 	import type { TPROXY } from '../../lib/types';
+	import FuseField from './FuseField.svelte';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -85,6 +88,15 @@
 				</select>
 			{/snippet}
 		</Field>
+		{#if fuseOffered(status.data)}
+			<FuseField
+				id="tproxy-fuse"
+				help={t('tproxyFuseHelp')}
+				bind:fuse={form.draft.fuse}
+				changed={mods.fuse}
+				onreset={() => reset('fuse')}
+			/>
+		{/if}
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
 		<Field

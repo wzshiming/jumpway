@@ -73,7 +73,10 @@ func (e *Engine) serveTUN(ctx context.Context, open func(context.Context, tun.Co
 				log.Warn(warning, "rule", rule.Name)
 			}
 			hooks.up(dev.Interface)
+			// The block of the fuse gives way to the TUN, and comes back once it is down.
+			e.fuse().setTUNUp(true)
 		}
+		defer e.fuse().setTUNUp(false)
 		return serveTUNDevice(ctx, opts)
 	})
 }

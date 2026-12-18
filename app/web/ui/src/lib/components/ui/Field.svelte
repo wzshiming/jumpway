@@ -9,9 +9,12 @@
 	// `hint` and `help` show behind a circled question mark beside the label rather than as text
 	// below the control; the hint still describes the control for assistive technology;
 	// `onreset`, while `changed`, offers a button at the label's end that puts the default back.
+	// `group` labels a group of controls, such as checkboxes, rather than one: `id` is then the
+	// group's, which carries the label and hint, and a reset focuses its first control.
 	interface Props {
 		id: string;
 		label: string;
+		group?: boolean;
 		hint?: string | null;
 		help?: string | null;
 		error?: string | null;
@@ -24,6 +27,7 @@
 	let {
 		id,
 		label,
+		group = false,
 		hint = null,
 		help = null,
 		error = null,
@@ -40,9 +44,11 @@
 	async function reset() {
 		onreset?.();
 		await tick();
-		document.getElementById(id)?.focus();
+		const target = document.getElementById(id);
+		(group ? target?.querySelector<HTMLElement>('input, select, textarea') : target)?.focus();
 	}
 
+	const labelId = $derived(id + '-label');
 	const hintId = $derived(id + '-hint');
 	const errorId = $derived(id + '-error');
 	const describedBy = $derived(
@@ -53,7 +59,11 @@
 <div class="min-w-0">
 	<!-- The optional marker sits beside the label so the control's accessible name stays clean. -->
 	<div class="field-label flex items-baseline gap-1">
-		<label for={id}>{label}</label>
+		{#if group}
+			<span id={labelId}>{label}</span>
+		{:else}
+			<label for={id}>{label}</label>
+		{/if}
 		{#if tip}
 			<HelpTip concept={label} text={tip} />
 		{/if}
@@ -73,7 +83,13 @@
 			</button>
 		{/if}
 	</div>
-	{@render children({ describedBy, invalid: error !== null })}
+	{#if group}
+		<div {id} role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
+			{@render children({ describedBy: undefined, invalid: error !== null })}
+		</div>
+	{:else}
+		{@render children({ describedBy, invalid: error !== null })}
+	{/if}
 	{#if error}
 		<p id={errorId} class="mt-1 text-xs text-danger">{error}</p>
 	{/if}

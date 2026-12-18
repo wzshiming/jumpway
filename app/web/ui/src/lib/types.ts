@@ -117,6 +117,8 @@ export interface TUN {
 	// What terminates the captured flows: gvisor, a gVisor netstack for all of them, or mixed, the system's TCP
 	// with UDP and ICMP in gVisor; absent means gvisor.
 	stack?: 'gvisor' | 'mixed';
+	// What the TUN does while it is on but not up.
+	fuse?: FuseSettings;
 }
 
 // The packet filter capture the TPROXY entry installs; every field is optional and absent when unset.
@@ -126,6 +128,15 @@ export interface TPROXY {
 	rules?: Nullable<string[]>;
 	// Named sets of IPs and CIDRs the rules match by name.
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
+	// What the entry does while it is on but not up.
+	fuse?: FuseSettings;
+}
+
+// What the TUN or TPROXY entry does while it is on but not up: starting, restarting after a change
+// of its settings, or failed until it is back. Each behavior is off unless set.
+export interface FuseSettings {
+	// The packet filter of TPROXY blocks what the entry would capture instead of letting it out directly.
+	block?: boolean;
 }
 
 // How a TUN of some settings splits its traffic: the routes its rules generate, which take traffic into
@@ -293,12 +304,31 @@ export interface Mode {
 	rule?: string;
 	// The rules it can run from, in the order of the config.
 	rules: Nullable<string[]>;
+	// TUN and TPROXY: the behaviors of the fuse their settings turn on; Status.fuse tells what they do.
+	fuse?: FuseSettings;
 }
 
 export interface Modes {
 	system_proxy: Mode;
 	tun: Mode;
 	tproxy: Mode;
+}
+
+// What the behaviors of the fuse of the TUN or TPROXY entry that is on do; each entry's settings
+// turn them on, see Mode.fuse.
+export interface Fuse {
+	block: FuseBlock;
+}
+
+// The block of the fuse: while the entry is on but not up, the packet filter blocks what the entry
+// would capture instead of letting it out directly.
+export interface FuseBlock {
+	// It blocks with the packet filter of the TPROXY entry, which not every platform has.
+	supported: boolean;
+	// It blocks now: the entry is on but not up.
+	blocking?: boolean;
+	// Why it does not block while it would.
+	error?: string;
 }
 
 export interface Status {
@@ -308,6 +338,7 @@ export interface Status {
 	// Absent from a backend that does not share them with the tray.
 	language?: StatusLanguage;
 	modes?: Modes;
+	fuse?: Fuse;
 	rules: Nullable<RuleStatus[]>;
 }
 

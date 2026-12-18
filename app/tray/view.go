@@ -173,6 +173,13 @@ func (v menuView) tooltipLines(summary string, state engine.Snapshot) []string {
 	if tproxySupported() {
 		lines = append(lines, i18n.TPROXY()+": "+captureLabel(v.tproxy, v.tproxyOn))
 	}
+	// The fuse of the TUN or TPROXY entry, set in their settings, while it blocks or cannot.
+	switch {
+	case state.FuseBlocking:
+		lines = append(lines, i18n.Fuse()+sep+i18n.Blocking())
+	case state.FuseErr != nil:
+		lines = append(lines, i18n.Fuse()+sep+warning(state.FuseErr))
+	}
 	return lines
 }
 

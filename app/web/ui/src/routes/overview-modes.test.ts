@@ -233,3 +233,74 @@ test('the modes JumpWay does not offer here are left out, and none without modes
 	expect(target.querySelector('main [data-rule-modes]')).toBeNull();
 	expect(target.querySelector('aside [data-runtime-modes]')).toBeNull();
 });
+
+// The fuse of the entry that is on, read-only in the sidebar beside the modes.
+const fuseRow = () => target.querySelector<HTMLElement>('aside [data-fuse]');
+// [label, state] as it shows.
+const fuseShown = () => {
+	const state = fuseRow()!.querySelector<HTMLElement>('[data-state]')!;
+	return [compact(state), state.dataset.state];
+};
+const pollStatus = async () => {
+	await vi.advanceTimersByTimeAsync(5_000);
+	flushSync();
+};
+
+test('the sidebar tells what the fuse of the entry that is on does', async () => {
+	runtime.fuse = { block: { supported: true } };
+	runtime.modes!.tproxy.fuse = { block: true };
+	await render();
+	expect(compact(fuseRow()!.querySelector('span'))).toBe('Fuse');
+	expect(fuseShown()).toEqual(['On', 'on']);
+	// No switch here: the TUN and TPROXY settings turn it on.
+	expect(fuseRow()!.querySelector('input, select')).toBeNull();
+
+	// While TPROXY is not up, its fuse blocks what it would capture.
+	runtime.fuse = { block: { supported: true, blocking: true } };
+	await pollStatus();
+	expect(fuseShown()).toEqual(['Blocking', 'blocking']);
+
+	// One that cannot block says why, masking proxy credentials.
+	runtime.fuse = {
+		block: {
+			supported: true,
+			error: 'start the packet filter: socks5://user:secret@host:1080 denied'
+		}
+	};
+	await pollStatus();
+	expect(fuseShown()).toEqual(['Cannot block', 'failed']);
+	const why = compact(target.querySelector('aside [data-fuse-error]'));
+	expect(why).toContain('denied');
+	expect(why).not.toContain('secret');
+
+	// With TPROXY off, its fuse does nothing; that of TUN, which is off, neither.
+	runtime.modes!.tproxy = { ...runtime.modes!.tproxy, rule: undefined };
+	runtime.modes!.tun.fuse = { block: true };
+	runtime.fuse = { block: { supported: true } };
+	await pollStatus();
+	expect(fuseRow()).toBeNull();
+	expect(target.querySelector('aside [data-fuse-error]')).toBeNull();
+	expect(writes()).toEqual([]);
+});
+
+test('no fuse in the sidebar while the entry that is on leaves it off, nor where JumpWay does not offer it', async () => {
+	runtime.fuse = { block: { supported: true } };
+	runtime.modes!.tun.fuse = { block: true };
+	await render();
+	expect(fuseRow()).toBeNull();
+	unmount(app!);
+	app = null;
+	target.remove();
+
+	runtime.modes!.tproxy.fuse = { block: true };
+	runtime.fuse = { block: { supported: false } };
+	await render();
+	expect(fuseRow()).toBeNull();
+	unmount(app!);
+	app = null;
+	target.remove();
+
+	delete runtime.fuse;
+	await render();
+	expect(fuseRow()).toBeNull();
+});
