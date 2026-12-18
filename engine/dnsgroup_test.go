@@ -231,8 +231,8 @@ func TestRoutesComeBeforeTheDNSGroupOfARule(test *testing.T) {
 	app := newTestApp(test, &config.Config{
 		DNS: config.DNS{Groups: []config.DNSGroup{{Name: "local", Servers: []string{"tcp://" + server.TCP.String()}}}},
 		Rules: []config.Rule{{Name: "routed", Listen: config.Listen{Host: "127.0.0.1"}, Forward: config.Forward{DNS: "local", Routes: []config.Route{
-			{Match: map[string]config.Values{"domain": {"refused.jumpway.test"}}, Action: config.RouteReject},
-			{Match: map[string]config.Values{"domain": {"localhost"}}, Action: config.RouteDirect},
+			{Match: config.Match{Kinds: map[string]config.Values{"domain": {"refused.jumpway.test"}}}, Action: config.RouteReject},
+			{Match: config.Match{Kinds: map[string]config.Values{"domain": {"localhost"}}}, Action: config.RouteDirect},
 		}}}},
 	})
 	if err := app.Reload(); err != nil {

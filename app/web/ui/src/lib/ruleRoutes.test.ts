@@ -6,18 +6,21 @@ import {
 	branchHops,
 	choicesOf,
 	chosenValues,
+	conditionPieces,
 	countRoutes,
 	DEFAULT_ROUTING,
 	eachRoute,
 	findPicked,
 	firstInvalid,
 	forkAt,
+	groupFrom,
 	hasValue,
 	HERE,
 	hopInvalid,
 	legOf,
 	legsOf,
 	newCondition,
+	newGroup,
 	newRest,
 	newRoute,
 	outlineDrafts,
@@ -40,7 +43,7 @@ import {
 	type RouteDraft,
 	type RouteErrors
 } from './ruleRoutes';
-import type { Route } from './types';
+import type { Match, Route } from './types';
 import { hopsFrom, newHop, readWay, type HopDraft } from './wayDraft';
 
 interface Shape {
@@ -60,6 +63,7 @@ const shape = (drafts: RouteDraft[]): Shape[] =>
 
 const draft = (target: string, conditions = [newCondition('port', '443')]): RouteDraft => ({
 	id: 0,
+	any: false,
 	conditions,
 	target,
 	way: [],
@@ -667,5 +671,140 @@ describe('the legs of a way and what is picked of them', () => {
 		const kept: RouteErrors = {};
 		readRoutes(routes, kept);
 		expect(firstInvalid([], routes, kept)).toBeNull();
+	});
+});
+
+describe('conditions put together by not, and and or', () => {
+	// What conditions read as on a line: kinds with their values, and the words between them.
+	const reads = (match: Match): string =>
+		conditionPieces(groupFrom(match))
+			.map((piece) =>
+				'op' in piece
+					? { open: '(', close: ')', not: 'not', and: 'and', or: 'or' }[piece.op]
+					: `${piece.kind}=${piece.values.join(',')}`
+			)
+			.join(' ');
+	const saved = (match: Match): Match | undefined => {
+		const errors: RouteErrors = {};
+		const [route] = readRoutes(routesDraftFrom([{ match, action: 'direct' }]), errors);
+		expect(errors).toEqual({});
+		return route.match as Match | undefined;
+	};
+
+	test('a match is read into conditions, groups and negations, and saved as it was', () => {
+		const match: Match = {
+			network: ['tcp'],
+			not: [{ geoip: ['cn', 'private'] }],
+			or: [{ list: ['work'] }, { domain: ['*.example.com'], port: ['443'] }]
+		};
+		const group = groupFrom(match);
+		expect(group.any).toBe(false);
+		expect(group.conditions.map((condition) => [condition.kind, condition.not])).toEqual([
+			['network', false],
+			['geoip', true],
+			['', false]
+		]);
+		const either = group.conditions[2].group!;
+		expect(either.any).toBe(true);
+		expect(either.conditions.map((condition) => condition.kind)).toEqual(['list', '']);
+		expect(either.conditions[1].group!.any).toBe(false);
+		expect(reads(match)).toBe(
+			'network=tcp not geoip=cn,private ( list=work or ( domain=*.example.com and port=443 ) )'
+		);
+		expect(saved(match)).toEqual(match);
+	});
+
+	test('a match that is only alternatives is a route any of whose conditions will do', () => {
+		const match: Match = { or: [{ domain: ['a.example'] }, { not: [{ port: ['22'] }] }] };
+		const group = groupFrom(match);
+		expect(group.any).toBe(true);
+		expect(group.conditions.map((condition) => [condition.kind, condition.not])).toEqual([
+			['domain', false],
+			['port', true]
+		]);
+		expect(reads(match)).toBe('domain=a.example or not port=22');
+		expect(saved(match)).toEqual(match);
+	});
+
+	test('a single match is read where a list of them is, and nested as deep as it is written', () => {
+		expect(reads({ not: { or: [{ ip: '10.0.0.0/8' }, { ip: '172.16.0.0/12' }] } })).toBe(
+			'not ( ip=10.0.0.0/8 or ip=172.16.0.0/12 )'
+		);
+		expect(saved({ not: { or: [{ ip: '10.0.0.0/8' }, { ip: '172.16.0.0/12' }] } })).toEqual({
+			not: [{ or: [{ ip: ['10.0.0.0/8'] }, { ip: ['172.16.0.0/12'] }] }]
+		});
+		// What is not, not: a group of the one negation, negated.
+		expect(saved({ not: [{ not: [{ port: ['22'] }] }] })).toEqual({
+			not: [{ not: [{ port: ['22'] }] }]
+		});
+		// Two sets of alternatives: the second has to be met as well.
+		const twice: Match = {
+			and: [
+				{ or: [{ port: ['80'] }, { port: ['443'] }] },
+				{ or: [{ network: ['tcp'] }, { asn: ['13335'] }] }
+			]
+		};
+		expect(saved(twice)).toEqual({
+			or: [{ port: ['80'] }, { port: ['443'] }],
+			and: [{ or: [{ network: ['tcp'] }, { asn: ['13335'] }] }]
+		});
+	});
+
+	test('conditions as they are edited save as the match they are, and what is empty is marked', () => {
+		const route = newRoute(routeKinds(null));
+		route.target = HERE;
+		const [domain] = route.conditions;
+		domain.value = 'example.com';
+		const port = { ...newCondition('port', '22'), not: true };
+		const blank = newCondition('ip');
+		route.conditions.push(
+			port,
+			newGroup({ any: true, conditions: [newCondition('list', 'work'), blank] })
+		);
+		const errors: RouteErrors = {};
+		expect(readRoutes([route], errors)).toEqual([
+			{
+				match: {
+					domain: ['example.com'],
+					not: [{ port: ['22'] }],
+					or: [{ list: ['work'] }, { ip: [] }]
+				}
+			}
+		]);
+		expect(errors.routeValues).toEqual({ [blank.id]: 'routeValueRequired' });
+		expect(routeInvalid(route, errors)).toBe(true);
+		expect(firstInvalid([], [route], errors)).toEqual({ kind: 'route', id: route.id });
+		// Any of them, at the top.
+		route.any = true;
+		blank.value = '10.0.0.0/8';
+		expect(readRoutes([route], {})).toEqual([
+			{
+				match: {
+					or: [
+						{ domain: ['example.com'] },
+						{ not: [{ port: ['22'] }] },
+						{ or: [{ list: ['work'] }, { ip: ['10.0.0.0/8'] }] }
+					]
+				}
+			}
+		]);
+		// A kind is named once among the conditions put together in one place.
+		expect(unusedKind({ any: false, conditions: [newCondition('domain')] }, routeKinds(null))).toBe(
+			'list'
+		);
+	});
+
+	test('the outline of a route reads its conditions the same way', () => {
+		const [outline, rest] = outlineRoutes([
+			{ match: { or: [{ geoip: 'cn' }, { not: { network: 'udp' } }] }, action: 'direct' },
+			{}
+		]);
+		expect(outline.conditions).toEqual([
+			{ kind: 'geoip', values: ['cn'] },
+			{ op: 'or' },
+			{ op: 'not' },
+			{ kind: 'network', values: ['udp'] }
+		]);
+		expect(rest.conditions).toEqual([]);
 	});
 });

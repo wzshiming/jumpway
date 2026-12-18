@@ -207,12 +207,24 @@ export interface Forward {
 	dns?: string;
 }
 
+// What a route matches: the values of each kind it names, every kind by one of its values, and
+// beside them matches put together: none of not, every one of and, one of or at least.
+export interface Match {
+	not?: Match | Match[];
+	and?: Match | Match[];
+	or?: Match | Match[];
+	[kind: string]: string | string[] | Match | Match[] | undefined;
+}
+
+// The names that put matches together where a match is written, which no kind takes.
+export const MATCH_OPS = ['not', 'and', 'or'] as const;
+
 // A branch of a fork of the forward way: the connections that match, every kind of match by one of its
 // values, go on through way, the hops after those before the fork, and then by routes, which fork it
 // again; without either they leave where the fork is. action ends the path instead: from this machine
 // or with a refusal.
 export interface Route {
-	match?: Nullable<Record<string, string | string[]>>;
+	match?: Nullable<Match>;
 	way?: Nullable<WayNode[]>;
 	routes?: Nullable<Route[]>;
 	// direct or reject; a string, as the server may offer more.

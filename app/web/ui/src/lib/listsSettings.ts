@@ -1,7 +1,7 @@
 import { readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import { eachRoute } from './ruleRoutes';
+import { eachMatch, eachRoute } from './ruleRoutes';
 import type { List, ListFormat, Lists, ListStatus, Routing, Rule } from './types';
 
 // The lists the routes match by name, as the Settings page edits them: each has the rules typed by
@@ -176,11 +176,14 @@ export function listUsers(rules: readonly Rule[]): Record<string, string[]> {
 	const users: Record<string, string[]> = {};
 	for (const rule of rules) {
 		eachRoute(rule.forward.routes, (route) => {
-			const named = route.match?.list;
-			for (const name of Array.isArray(named) ? named : named ? [named] : []) {
-				const rulesOf = (users[name] ??= []);
-				if (!rulesOf.includes(rule.name)) rulesOf.push(rule.name);
-			}
+			eachMatch(route.match, (match) => {
+				const named = match.list;
+				for (const name of Array.isArray(named) ? named : named ? [named] : []) {
+					if (typeof name !== 'string') continue;
+					const rulesOf = (users[name] ??= []);
+					if (!rulesOf.includes(rule.name)) rulesOf.push(rule.name);
+				}
+			});
 		});
 	}
 	return users;

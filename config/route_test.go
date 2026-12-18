@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,14 +69,14 @@ lists:
 `
 	hop := func(urls ...string) bridgeconfig.Node { return bridgeconfig.Node{LB: urls} }
 	want := []Route{
-		{Match: map[string]Values{"list": {"ads"}}, Action: RouteReject},
-		{Match: map[string]Values{"geoip": {"cn", "private"}, "port": {"80", "8000-8999"}}, Action: RouteDirect},
-		{Match: map[string]Values{"domain": {"*.corp.example"}}},
+		{Match: Match{Kinds: map[string]Values{"list": {"ads"}}}, Action: RouteReject},
+		{Match: Match{Kinds: map[string]Values{"geoip": {"cn", "private"}, "port": {"80", "8000-8999"}}}, Action: RouteDirect},
+		{Match: Match{Kinds: map[string]Values{"domain": {"*.corp.example"}}}},
 		{
-			Match: map[string]Values{"domain": {"*.jp"}, "network": {"tcp"}, "port": {"443"}},
+			Match: Match{Kinds: map[string]Values{"domain": {"*.jp"}, "network": {"tcp"}, "port": {"443"}}},
 			Way:   []bridgeconfig.Node{hop("socks5://tokyo.example:1080"), hop("socks5://a.example:1080", "socks5://b.example:1080")},
 			Routes: []Route{
-				{Match: map[string]Values{"protocol": {"quic"}}, Action: RouteReject},
+				{Match: Match{Kinds: map[string]Values{"protocol": {"quic"}}}, Action: RouteReject},
 				{Way: []bridgeconfig.Node{hop("socks5://osaka.example:1080")}},
 			},
 		},
@@ -130,7 +131,7 @@ lists:
 	if err := json.Unmarshal([]byte(`{"match": {"port": 443, "domain": "example.com"}, "action": "direct"}`), &single); err != nil {
 		t.Fatal(err)
 	}
-	if want := (Route{Match: map[string]Values{"port": {"443"}, "domain": {"example.com"}}, Action: RouteDirect}); !reflect.DeepEqual(single, want) {
+	if want := (Route{Match: Match{Kinds: map[string]Values{"port": {"443"}, "domain": {"example.com"}}}, Action: RouteDirect}); !reflect.DeepEqual(single, want) {
 		t.Fatalf("a route of single values read from JSON = %+v, want %+v", single, want)
 	}
 	for _, bad := range []string{`{"match": {"port": [[443]]}}`, `{"match": {"domain": {"a": "b"}}}`, `{"match": {"port": true}}`} {
@@ -203,11 +204,11 @@ func TestValidateRoutes(t *testing.T) {
 		{
 			name: "every_target",
 			conf: routed(map[string]List{"ads": {Entries: []string{"ads.example"}}},
-				Route{Match: map[string]Values{"list": {"ads"}}, Action: RouteReject},
-				Route{Match: map[string]Values{"geoip": {"CN"}, "asn": {"AS4134"}}, Action: RouteDirect},
-				Route{Match: map[string]Values{"protocol": {"quic"}, "network": {"udp"}, "source": {"192.168.0.0/16"}}, Way: way},
-				Route{Match: map[string]Values{"ip": {"192.0.2.1"}, "domain": {"*.example.com"}, "port": {"1-1023"}}},
-				Route{Way: way, Routes: []Route{{Match: map[string]Values{"list": {"ads"}}, Action: RouteReject}, {Way: way}}},
+				Route{Match: Match{Kinds: map[string]Values{"list": {"ads"}}}, Action: RouteReject},
+				Route{Match: Match{Kinds: map[string]Values{"geoip": {"CN"}, "asn": {"AS4134"}}}, Action: RouteDirect},
+				Route{Match: Match{Kinds: map[string]Values{"protocol": {"quic"}, "network": {"udp"}, "source": {"192.168.0.0/16"}}}, Way: way},
+				Route{Match: Match{Kinds: map[string]Values{"ip": {"192.0.2.1"}, "domain": {"*.example.com"}, "port": {"1-1023"}}}},
+				Route{Way: way, Routes: []Route{{Match: Match{Kinds: map[string]Values{"list": {"ads"}}}, Action: RouteReject}, {Way: way}}},
 			),
 		},
 		{
@@ -232,12 +233,12 @@ func TestValidateRoutes(t *testing.T) {
 		},
 		{
 			name:      "routes_of_a_route",
-			conf:      routed(nil, Route{Way: way, Routes: []Route{{Way: way}, {Match: map[string]Values{"geoip": {"china"}}}}}),
+			conf:      routed(nil, Route{Way: way, Routes: []Route{{Way: way}, {Match: Match{Kinds: map[string]Values{"geoip": {"china"}}}}}}),
 			wantError: `rules[0].forward.routes[0].routes[1].match.geoip: "china" is no country code of two letters, as cn, nor "private"`,
 		},
 		{
 			name:      "list_of_a_route_of_a_route",
-			conf:      routed(nil, Route{Routes: []Route{{Routes: []Route{{Match: map[string]Values{"list": {"cn"}}}}}}}),
+			conf:      routed(nil, Route{Routes: []Route{{Routes: []Route{{Match: Match{Kinds: map[string]Values{"list": {"cn"}}}}}}}}),
 			wantError: `rules[0].forward.routes[0].routes[0].routes[0].match.list "cn" is not a list of lists`,
 		},
 		{
@@ -248,22 +249,22 @@ func TestValidateRoutes(t *testing.T) {
 		},
 		{
 			name:      "unknown_kind",
-			conf:      routed(nil, Route{Action: RouteDirect}, Route{Match: map[string]Values{"colour": {"red"}}, Action: RouteDirect}),
+			conf:      routed(nil, Route{Action: RouteDirect}, Route{Match: Match{Kinds: map[string]Values{"colour": {"red"}}}, Action: RouteDirect}),
 			wantError: "rules[0].forward.routes[1].match.colour is not a kind of condition, which are [asn domain geoip ip list network port protocol source]",
 		},
 		{
 			name:      "bad_value",
-			conf:      routed(nil, Route{Match: map[string]Values{"geoip": {"china"}}, Action: RouteDirect}),
+			conf:      routed(nil, Route{Match: Match{Kinds: map[string]Values{"geoip": {"china"}}}, Action: RouteDirect}),
 			wantError: `rules[0].forward.routes[0].match.geoip: "china" is no country code of two letters, as cn, nor "private"`,
 		},
 		{
 			name:      "kind_without_values",
-			conf:      routed(nil, Route{Match: map[string]Values{"port": {}}, Action: RouteDirect}),
+			conf:      routed(nil, Route{Match: Match{Kinds: map[string]Values{"port": {}}}, Action: RouteDirect}),
 			wantError: "rules[0].forward.routes[0].match.port has no values",
 		},
 		{
 			name:      "list_not_defined",
-			conf:      routed(map[string]List{"ads": {Entries: []string{"ads.example"}}}, Route{Match: map[string]Values{"list": {"ads", "cn"}}, Action: RouteDirect}),
+			conf:      routed(map[string]List{"ads": {Entries: []string{"ads.example"}}}, Route{Match: Match{Kinds: map[string]Values{"list": {"ads", "cn"}}}, Action: RouteDirect}),
 			wantError: `rules[0].forward.routes[0].match.list "cn" is not a list of lists`,
 		},
 		{
@@ -388,5 +389,85 @@ func TestListSources(t *testing.T) {
 	}
 	if got, want := ListCacheDir(dir), filepath.Join(dir, "cache", "lists"); got != want {
 		t.Fatalf("ListCacheDir = %q, want %q", got, want)
+	}
+}
+
+// TestMatchBooleans checks that not, and and or are read beside the kinds from YAML and JSON, a single match without
+// a list, are written back the same, and are checked to any depth.
+func TestMatchBooleans(t *testing.T) {
+	kinds := func(kind string, values ...string) Match { return Match{Kinds: map[string]Values{kind: values}} }
+	const text = `
+match:
+  network: tcp
+  not: {geoip: [cn, private]}
+  and:
+  - not: [{port: 22}, {port: 23}]
+  or:
+  - {list: work}
+  - {domain: "*.example.com", port: 443}
+action: direct
+`
+	want := Route{Action: RouteDirect, Match: Match{
+		Kinds: map[string]Values{"network": {"tcp"}},
+		Not:   Matches{kinds("geoip", "cn", "private")},
+		And:   Matches{{Not: Matches{kinds("port", "22"), kinds("port", "23")}}},
+		Or:    Matches{kinds("list", "work"), {Kinds: map[string]Values{"domain": {"*.example.com"}, "port": {"443"}}}},
+	}}
+	var fromYAML Route
+	if err := yaml.Unmarshal([]byte(text), &fromYAML); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fromYAML, want) {
+		t.Fatalf("read from YAML = %+v, want %+v", fromYAML, want)
+	}
+	written, err := yaml.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again Route
+	if err := yaml.Unmarshal(written, &again); err != nil || !reflect.DeepEqual(again, want) {
+		t.Fatalf("written to YAML as\n%s\nand read back = %+v, %v", written, again, err)
+	}
+	data, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantJSON = `{"match":{"and":[{"not":[{"port":["22"]},{"port":["23"]}]}],"network":["tcp"],"not":[{"geoip":["cn","private"]}],"or":[{"list":["work"]},{"domain":["*.example.com"],"port":["443"]}]},"action":"direct"}`
+	if string(data) != wantJSON {
+		t.Fatalf("written to JSON = %s, want %s", data, wantJSON)
+	}
+	var fromJSON Route
+	if err := json.Unmarshal([]byte(`{"action":"direct","match":{"network":"tcp","not":{"geoip":["cn","private"]},"and":[{"not":[{"port":22},{"port":23}]}],"or":[{"list":"work"},{"domain":"*.example.com","port":443}]}}`), &fromJSON); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fromJSON, want) {
+		t.Fatalf("read from JSON = %+v, want %+v", fromJSON, want)
+	}
+	for _, bad := range []string{`{"match": {"not": "cn"}}`, `{"match": {"or": [{"port": true}]}}`, `{"match": {"and": {"not": [1]}}}`} {
+		if err := json.Unmarshal([]byte(bad), &fromJSON); err == nil {
+			t.Errorf("JSON %s was read as a route", bad)
+		}
+	}
+
+	routed := func(r Route) *Config {
+		return &Config{
+			Lists: map[string]List{"work": {Entries: []string{"work.example"}}},
+			Rules: []Rule{{Name: "auto", Forward: Forward{Routes: []Route{r}}}},
+		}
+	}
+	if err := Validate(routed(want)); err != nil {
+		t.Fatalf("validating = %v", err)
+	}
+	for _, tt := range []struct {
+		match Match
+		want  string
+	}{
+		{Match{Or: Matches{kinds("port", "80"), {Not: Matches{kinds("list", "home")}}}}, `rules[0].forward.routes[0].match.list "home" is not a list of lists`},
+		{Match{Not: Matches{{}}}, "rules[0].forward.routes[0].match.not[0] has no conditions"},
+		{Match{And: Matches{{Or: Matches{kinds("geoip", "china")}}}}, `rules[0].forward.routes[0].match.and[0].or[0].geoip: "china" is no country code`},
+	} {
+		if err := Validate(routed(Route{Match: tt.match})); err == nil || !strings.HasPrefix(err.Error(), tt.want) {
+			t.Errorf("Validate(%+v) = %v, want an error starting with %q", tt.match, err, tt.want)
+		}
 	}
 }

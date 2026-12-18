@@ -94,11 +94,17 @@
 			{:else if kind === 'rest'}
 				<span>{t('routing.others')}</span>
 			{:else if entry.conditions.length}
-				{#each entry.conditions as condition (condition.kind)}
-					<span class="min-w-0 [overflow-wrap:anywhere]">
-						{tOr('routing.kind.' + condition.kind, condition.kind)}
-						<span class="font-mono text-fg">{valuesOf(condition.values)}</span>
-					</span>
+				{#each entry.conditions as piece, at (at)}
+					{#if 'op' in piece}
+						<span class="text-fg-subtle" data-condition-op={piece.op}>
+							{piece.op === 'open' ? '(' : piece.op === 'close' ? ')' : t(`routing.op.${piece.op}`)}
+						</span>
+					{:else}
+						<span class="min-w-0 [overflow-wrap:anywhere]">
+							{tOr('routing.kind.' + piece.kind, piece.kind)}
+							<span class="font-mono text-fg">{valuesOf(piece.values)}</span>
+						</span>
+					{/if}
 				{/each}
 			{:else}
 				<span>{t('routing.allConnections')}</span>

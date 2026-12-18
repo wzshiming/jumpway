@@ -2666,6 +2666,53 @@
     },
     "description": "Location is what is known of one address.\n"
    },
+   "Match": {
+    "required": [
+     "Kinds"
+    ],
+    "type": "object",
+    "properties": {
+     "Kinds": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Kinds are the values of each kind the match names, written beside not, and and or.\n"
+     },
+     "and": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nAnd are matches of which the connection matches every one.\n"
+     },
+     "not": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nNot are matches of which the connection matches none; a single one may be given without a list.\n"
+     },
+     "or": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nOr are matches of which the connection matches one at least.\n"
+     }
+    },
+    "description": "Match is the conditions of a route. It names kinds, each with its values: a connection matches when every kind\nhas a value that matches it. A kind with one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\nBeside the kinds, not, and and or put matches together, to any depth: a connection matches when it also matches\nnone of not, every one of and, and one of or at least.\n\tmatch:\n\t  network: tcp                          \n\t  not: {geoip: [cn, private]}           \n\t  or:                                   \n\t  - {list: work}                        \n\t  - {domain: \"*.example.com\", port: 443} \nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. The connections the TUN and TPROXY entries capture are sniffed for a route\nthat matches by protocol or by domain; those of a proxy listener are not: they have the domain their client\nnames, and no protocol.\n"
+   },
+   "Matches": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Match"
+    },
+    "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\n"
+   },
    "Mode": {
     "required": [
      "supported",
@@ -3159,6 +3206,9 @@
     "description": "Result maps each queried address, as given, to its location. Host names are left out\nwhile resolving them is turned off, as are addresses that are neither.\n"
    },
    "Route": {
+    "required": [
+     "match"
+    ],
     "type": "object",
     "properties": {
      "action": {
@@ -3166,11 +3216,12 @@
       "description": "Action ends the path instead of Way and Routes: direct dials the connections from this machine, whatever hops\ncome before the fork, and reject refuses them.\n"
      },
      "match": {
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/components/schemas/Values"
-      },
-      "description": "Match is the conditions of the route, the values of each kind it names: a connection matches when every kind has\na value that matches it; without any, every connection matches, as the last route may to catch the rest. A kind\nwith one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. The connections the TUN and TPROXY entries capture are sniffed for a route\nthat matches by protocol or by domain; those of a proxy listener are not: they have the domain their client\nnames, and no protocol.\n"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Match"
+       }
+      ],
+      "description": "Match is the conditions of a route. It names kinds, each with its values: a connection matches when every kind\nhas a value that matches it. A kind with one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\nBeside the kinds, not, and and or put matches together, to any depth: a connection matches when it also matches\nnone of not, every one of and, and one of or at least.\n\tmatch:\n\t  network: tcp                          \n\t  not: {geoip: [cn, private]}           \n\t  or:                                   \n\t  - {list: work}                        \n\t  - {domain: \"*.example.com\", port: 443} \nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. The connections the TUN and TPROXY entries capture are sniffed for a route\nthat matches by protocol or by domain; those of a proxy listener are not: they have the domain their client\nnames, and no protocol.\nMatch is the conditions of the route, see Match; without any, every connection matches, as the last route may\nto catch the rest.\n"
      },
      "routes": {
       "type": "array",

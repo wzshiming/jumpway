@@ -363,10 +363,10 @@ func TestRulesKeepTheirRoutes(t *testing.T) {
 	requestAPI(t, handler, http.MethodPost, "/apis/configs/rules", `{"name":"auto","listen":{"port":1089},"forward":{"way":["socks5://gate.example:1080"],"routes":`+routes+`}}`, http.StatusOK)
 	hop := func(urls ...string) []bridgeconfig.Node { return []bridgeconfig.Node{{LB: urls}} }
 	want := []config.Route{
-		{Match: map[string]config.Values{"domain": {"ads.example", "*.ads.example"}, "port": {"443"}}, Action: config.RouteReject},
-		{Match: map[string]config.Values{"geoip": {"private"}}, Action: config.RouteDirect},
-		{Match: map[string]config.Values{"list": {"mine"}}, Way: hop("socks5://jp.example:1080"), Routes: []config.Route{
-			{Match: map[string]config.Values{"protocol": {"quic"}}, Action: config.RouteReject},
+		{Match: config.Match{Kinds: map[string]config.Values{"domain": {"ads.example", "*.ads.example"}, "port": {"443"}}}, Action: config.RouteReject},
+		{Match: config.Match{Kinds: map[string]config.Values{"geoip": {"private"}}}, Action: config.RouteDirect},
+		{Match: config.Match{Kinds: map[string]config.Values{"list": {"mine"}}}, Way: hop("socks5://jp.example:1080"), Routes: []config.Route{
+			{Match: config.Match{Kinds: map[string]config.Values{"protocol": {"quic"}}}, Action: config.RouteReject},
 			{Way: hop("socks5://a.example:1080", "socks5://b.example:1080")},
 		}},
 		{},

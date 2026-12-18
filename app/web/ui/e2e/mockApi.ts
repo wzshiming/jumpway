@@ -294,7 +294,7 @@ export async function installMockApi(
 			for (const [position, route] of (routes ?? []).entries()) {
 				const named = route.match?.list;
 				for (const name of Array.isArray(named) ? named : named ? [named] : []) {
-					if (!(name in lists))
+					if (typeof name === 'string' && !(name in lists))
 						return `${field}[${position}].match.list ${JSON.stringify(name)} is not a list of lists`;
 				}
 				const after = missing(route.routes, `${field}[${position}].routes`);

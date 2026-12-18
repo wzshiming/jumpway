@@ -1,6 +1,14 @@
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
-import type { Forward, Route, RouteKind, Routing, WayHop } from './types';
+import {
+	MATCH_OPS,
+	type Forward,
+	type Match,
+	type Route,
+	type RouteKind,
+	type Routing,
+	type WayHop
+} from './types';
 import { normalizeWay } from './way';
 import { hopsFrom, newHop, readWay, type HopDraft, type WayErrors } from './wayDraft';
 
@@ -10,15 +18,29 @@ import { hopsFrom, newHop, readWay, type HopDraft, type WayErrors } from './wayD
 
 // One kind of condition and its values as typed, separated by commas or spaces. The kinds whose
 // values are chosen, not typed, keep them the same way.
+// A condition is negated by not. One that is a group holds conditions of its own instead of a
+// kind and values, to any depth.
 export interface ConditionDraft {
 	id: number;
 	kind: string;
 	value: string;
+	// The connection must not match it.
+	not: boolean;
+	// The conditions it puts together, instead of a kind and its values.
+	group: GroupDraft | null;
+}
+
+// Conditions put together: a connection has to match every one of them, or with any, one at least.
+export interface GroupDraft {
+	any: boolean;
+	conditions: ConditionDraft[];
 }
 
 export interface RouteDraft {
 	// Rows are keyed by id, never by their content: editing a route must not remount it.
 	id: number;
+	// Whether one of the conditions is enough, instead of all of them.
+	any: boolean;
 	conditions: ConditionDraft[];
 	// How the connections go on: HERE, WAY or actionTarget(action).
 	target: string;
@@ -143,13 +165,35 @@ let sequence = 0;
 export const newCondition = (kind: string, value = ''): ConditionDraft => ({
 	id: ++sequence,
 	kind,
-	value
+	value,
+	not: false,
+	group: null
 });
 
-// The first kind a route does not match by yet; a kind names its values once per route.
-export const unusedKind = (route: RouteDraft, kinds: readonly RouteKind[]): string | null =>
-	kinds.find((kind) => !route.conditions.some((condition) => condition.kind === kind.name))?.name ??
-	null;
+// A condition that puts conditions of its own together.
+export const newGroup = (group: GroupDraft): ConditionDraft => ({
+	id: ++sequence,
+	kind: '',
+	value: '',
+	not: false,
+	group
+});
+
+// The first kind the conditions put together there do not match by yet; a kind names its values
+// once among them.
+export const unusedKind = (group: GroupDraft, kinds: readonly RouteKind[]): string | null =>
+	kinds.find(
+		(kind) =>
+			!group.conditions.some((condition) => !condition.group && condition.kind === kind.name)
+	)?.name ?? null;
+
+// Calls visit with every condition of a group, those of its groups after them, as they read.
+export function eachCondition(group: GroupDraft, visit: (condition: ConditionDraft) => void) {
+	for (const condition of group.conditions) {
+		visit(condition);
+		if (condition.group) eachCondition(condition.group, visit);
+	}
+}
 
 // A route as it is most often written: the lists the rule selects once the configuration has some,
 // and some domains until then, going on through a hop of its own, which is there to fill in: what
@@ -159,6 +203,7 @@ export function newRoute(kinds: readonly RouteKind[], lists: readonly string[] =
 		lists.length && kinds.some((kind) => kind.name === LIST_KIND) ? LIST_KIND : kinds[0]?.name;
 	return {
 		id: ++sequence,
+		any: false,
 		conditions: first === undefined ? [] : [newCondition(first)],
 		target: WAY,
 		way: [newHop()],
@@ -176,6 +221,7 @@ export const restOf = (routes: readonly RouteDraft[]): RouteDraft | null => {
 // Such a route, going on as target says: through a hop to fill in, with WAY.
 export const newRest = (target: string): RouteDraft => ({
 	id: ++sequence,
+	any: false,
 	conditions: [],
 	target,
 	way: target === WAY ? [newHop()] : [],
@@ -215,6 +261,7 @@ export function splitWay(
 ): RouteDraft {
 	const rest: RouteDraft = {
 		id: ++sequence,
+		any: false,
 		conditions: [],
 		target: WAY,
 		way: way.splice(0, index + 1),
@@ -348,8 +395,13 @@ export function forkAt(
 export const hopInvalid = (hop: HopDraft, errors: RouteErrors): boolean =>
 	hop.urls.some((url) => errors.urls?.[url.id] !== undefined);
 
-export const routeInvalid = (route: RouteDraft, errors: RouteErrors): boolean =>
-	route.conditions.some((condition) => errors.routeValues?.[condition.id] !== undefined);
+export function routeInvalid(route: RouteDraft, errors: RouteErrors): boolean {
+	let invalid = false;
+	eachCondition(route, (condition) => {
+		invalid ||= errors.routeValues?.[condition.id] !== undefined;
+	});
+	return invalid;
+}
 
 // The first of the tree that errors marks, as the tree reads: the hops of a way as connections pass
 // them, then each route of its fork with its own way after it. Null when nothing is marked.
@@ -369,8 +421,44 @@ export function firstInvalid(
 	return null;
 }
 
-const valuesText = (values: string | string[] | undefined | null): string =>
-	Array.isArray(values) ? values.join(', ') : (values ?? '');
+const valuesText = (values: unknown): string =>
+	Array.isArray(values) ? values.join(', ') : String(values ?? '');
+
+const matchesOf = (matches: Match | Match[] | undefined): Match[] =>
+	Array.isArray(matches) ? matches : matches ? [matches] : [];
+
+const isOp = (name: string): boolean => (MATCH_OPS as readonly string[]).includes(name);
+
+// The conditions of a match as they are edited: its kinds, then what it must not match, what it
+// must as well, and the matches one of which will do, as a group. A match that is only such
+// matches is the group of them.
+export function groupFrom(match: Match | null | undefined): GroupDraft {
+	const conditions = Object.entries(match ?? {})
+		.filter(([kind]) => !isOp(kind))
+		.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+		.map(([kind, values]) => newCondition(kind, valuesText(values)));
+	for (const sub of matchesOf(match?.not)) conditions.push(negated(conditionFrom(sub)));
+	for (const sub of matchesOf(match?.and)) conditions.push(conditionFrom(sub));
+	const either = matchesOf(match?.or);
+	if (either.length) {
+		const group = { any: true, conditions: either.map(conditionFrom) };
+		if (!conditions.length) return group;
+		conditions.push(newGroup(group));
+	}
+	return { any: false, conditions };
+}
+
+// A match as one condition: the one it is made of, or the group of those it is.
+function conditionFrom(match: Match): ConditionDraft {
+	const group = groupFrom(match);
+	return group.conditions.length === 1 ? group.conditions[0] : newGroup(group);
+}
+
+function negated(condition: ConditionDraft): ConditionDraft {
+	if (condition.not) return { ...newGroup({ any: false, conditions: [condition] }), not: true };
+	condition.not = true;
+	return condition;
+}
 
 export const routesDraftFrom = (routes: Route[] | null | undefined): RouteDraft[] =>
 	list(routes).map((route) => {
@@ -378,9 +466,7 @@ export const routesDraftFrom = (routes: Route[] | null | undefined): RouteDraft[
 		const after = routesDraftFrom(route.routes);
 		return {
 			id: ++sequence,
-			conditions: Object.entries(route.match ?? {})
-				.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-				.map(([kind, values]) => newCondition(kind, valuesText(values))),
+			...groupFrom(route.match),
 			target: route.action ? actionTarget(route.action) : way.length || after.length ? WAY : HERE,
 			way,
 			routes: after
@@ -405,15 +491,8 @@ export function readRoutes(drafts: readonly RouteDraft[], errors: RouteErrors): 
 
 function readEach(drafts: readonly RouteDraft[], errors: RouteErrors): Route[] {
 	return drafts.map((draft) => {
-		const match: Record<string, string[]> = {};
-		for (const condition of draft.conditions) {
-			const values = splitRouteValues(condition.value);
-			if (!values.length) (errors.routeValues ??= {})[condition.id] = 'routeValueRequired';
-			const held = (match[condition.kind] ??= []);
-			for (const value of values) if (!held.includes(value)) held.push(value);
-		}
 		const route: Route = {};
-		if (draft.conditions.length) route.match = match;
+		if (draft.conditions.length) route.match = readGroup(draft, errors);
 		if (draft.target === WAY) {
 			const way = readWay(draft.way, errors);
 			if (way.length) route.way = way;
@@ -424,6 +503,75 @@ function readEach(drafts: readonly RouteDraft[], errors: RouteErrors): Route[] {
 		}
 		return route;
 	});
+}
+
+// A condition as a match, without its negation: its kind with its values, or what its group reads as.
+function readCondition(condition: ConditionDraft, errors: RouteErrors): Match {
+	if (condition.group) {
+		if (!condition.group.conditions.length)
+			(errors.routeValues ??= {})[condition.id] = 'routeValueRequired';
+		return readGroup(condition.group, errors);
+	}
+	const values = splitRouteValues(condition.value);
+	if (!values.length) (errors.routeValues ??= {})[condition.id] = 'routeValueRequired';
+	return { [condition.kind]: [...new Set(values)] };
+}
+
+// Conditions as the match the server takes. All of them: the kinds beside each other, a kind named
+// twice with the values of both, the negated under not, a group of which any will do as or, and
+// any other group under and. Any of them: each a match under or.
+function readGroup(group: GroupDraft, errors: RouteErrors): Match {
+	if (group.any) {
+		const either = group.conditions.map((condition): Match => {
+			const match = readCondition(condition, errors);
+			return condition.not ? { not: [match] } : match;
+		});
+		return either.length === 1 ? either[0] : { or: either };
+	}
+	const match: Match = {};
+	const not: Match[] = [];
+	const and: Match[] = [];
+	let or: Match[] | null = null;
+	for (const condition of group.conditions) {
+		const read = readCondition(condition, errors);
+		if (condition.not) not.push(read);
+		else if (!condition.group) {
+			const held = ((match[condition.kind] as string[] | undefined) ??= []);
+			for (const value of read[condition.kind] as string[])
+				if (!held.includes(value)) held.push(value);
+		} else if (Array.isArray(read.or) && Object.keys(read).length === 1 && !or) or = read.or;
+		else and.push(read);
+	}
+	if (not.length) match.not = not;
+	if (and.length) match.and = and;
+	if (or) match.or = or;
+	return match;
+}
+
+// What conditions read as, piece by piece: a kind with its values, or a word that puts them
+// together. Those all of which a route asks for follow each other without a word.
+export type ConditionPiece =
+	{ kind: string; values: string[] } | { op: 'not' | 'and' | 'or' | 'open' | 'close' };
+
+export function conditionPieces(group: GroupDraft, top = true): ConditionPiece[] {
+	const pieces: ConditionPiece[] = [];
+	group.conditions.forEach((condition, index) => {
+		if (index && (group.any || !top)) pieces.push({ op: group.any ? 'or' : 'and' });
+		if (condition.not) pieces.push({ op: 'not' });
+		if (!condition.group)
+			pieces.push({ kind: condition.kind, values: splitRouteValues(condition.value) });
+		else if (condition.group.conditions.length === 1 && !condition.group.conditions[0].group)
+			pieces.push(...conditionPieces(condition.group, false));
+		else pieces.push({ op: 'open' }, ...conditionPieces(condition.group, false), { op: 'close' });
+	});
+	return pieces;
+}
+
+// Calls visit with every match of a match, those it puts together after it.
+export function eachMatch(match: Match | null | undefined, visit: (match: Match) => void) {
+	if (!match) return;
+	visit(match);
+	for (const op of MATCH_OPS) for (const sub of matchesOf(match[op])) eachMatch(sub, visit);
 }
 
 // Calls visit with every route of routes, and of the routes after their ways, in their order.
@@ -445,7 +593,8 @@ export function countRoutes(routes: Route[] | null | undefined): number {
 export interface RouteOutline {
 	// Its number among the routes of the rule: "2", and "2.1" for the first after the way of the second.
 	number: string;
-	conditions: { kind: string; values: string[] }[];
+	// What it matches, as it reads; nothing for the route of the connections no other matches.
+	conditions: ConditionPiece[];
 	// HERE, WAY or actionTarget(action), as RouteDraft.target.
 	target: string;
 	// The hops it goes on through, hop 1 the nearest the destination, and the routes after them.
@@ -460,12 +609,7 @@ export const outlineRoutes = (routes: Route[] | null | undefined, prefix = ''): 
 		const after = outlineRoutes(route.routes, number + '.');
 		return {
 			number,
-			conditions: Object.entries(route.match ?? {})
-				.sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
-				.map(([kind, values]) => ({
-					kind,
-					values: Array.isArray(values) ? values : values ? [values] : []
-				})),
+			conditions: conditionPieces(groupFrom(route.match)),
 			target: route.action ? actionTarget(route.action) : way.length || after.length ? WAY : HERE,
 			way,
 			routes: after

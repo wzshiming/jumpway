@@ -223,7 +223,7 @@ test('the exit chain is drawn as the tree it is, each route picked on it and edi
 	// The third moves before it with its way, and is still the one edited.
 	await head(page, '3').click();
 	await expect(panel.getByRole('button', { name: 'Down' })).toBeDisabled();
-	await panel.getByRole('button', { name: 'Up' }).click();
+	await panel.getByRole('button', { name: 'Up', exact: true }).click();
 	await expect(title(page)).toHaveText('Route 2');
 	await expect(head(page, '2')).toHaveAttribute('aria-current', 'true');
 	await expect(head(page, '2')).toContainText('List gfw');
@@ -479,13 +479,13 @@ test('the chain forks after any place of it: the hops from there on go on as the
 	await expect(title(page)).toHaveText('Route 2.1');
 	await expect(kind(page, 1)).toBeFocused();
 	// What no route of the rule matches goes on through the hop before that fork: a row that says
-	// so, and the rows of the fork after it on the same level, the rest of them the last of all.
+	// so, and the rows of the fork after it a level in, under it.
 	await expect(rest(page)).toHaveAttribute('data-route-through', '');
 	await expect(restHead(page)).toHaveText(/Everything else\s*2\s*Then through/);
 	await expect(hopsOf(rest(page))).toHaveText([/hop-a\.example\s*socks5/]);
 	await expect(rest(page, '2')).toHaveAttribute('data-route-rest', '2.2');
 	await expect(hopsOf(rest(page, '2'))).toHaveText([/tokyo\.example\s*http/]);
-	await expect(wayMap(page).locator('[data-routes]')).toHaveCount(1);
+	await expect(rest(page).locator('> [data-routes="2"]')).toHaveCount(1);
 
 	// What the lists select leaves directly at the first fork, and SSH where the second is.
 	await head(page, '1').click();
@@ -517,7 +517,7 @@ test('the chain forks after any place of it: the hops from there on go on as the
 	});
 });
 
-test('what no route matches reads down as one line: where it goes on through hops and forks again, the rows of that fork follow on the same level, and the rest is the last row, once', async ({
+test('what no route matches goes on: where it goes on through hops and forks again, the rows of that fork are a level in under it, as those of the fork of any route', async ({
 	page,
 	api
 }) => {
@@ -546,8 +546,7 @@ test('what no route matches reads down as one line: where it goes on through hop
 	await page.goto('/#/rules/deep');
 	await expect(heading(page)).toHaveText('deep');
 	const panel = exitPanel(page);
-	// Read down, the rows are in the order connections are tried against them: nothing is under
-	// the rows of what goes on, and Everything else is said once, by the last.
+	// Read down, the rows are in the order connections are tried against them.
 	const drawn = [
 		'hop-a.example socks5 Fork',
 		'1 Country (GeoIP) cn direct Target',
@@ -559,7 +558,9 @@ test('what no route matches reads down as one line: where it goes on through hop
 	];
 	expect(await mapLines(page)).toEqual(drawn);
 	expect(await forksOf(page)).toEqual([null, '', '', '2', '2', '2.2', '2.2']);
-	await expect(wayMap(page).locator('[data-routes]')).toHaveCount(1);
+	// Each fork is a level in under the row it forks.
+	await expect(rest(page).locator('> [data-routes="2"]')).toHaveCount(1);
+	await expect(rest(page, '2').locator('> [data-routes="2.2"]')).toHaveCount(1);
 	// The row of what goes on is the rest of its fork all the same: picked, it is edited as that.
 	await expect(rest(page)).toHaveAttribute('data-route-through', '');
 	await restHead(page).click();
@@ -988,4 +989,78 @@ test('the statistics of a rule whose way forks keep the hops of its routes apart
 	await expect(branches.nth(1).locator('p').first()).toHaveText(/Hop 3\s*·\s*Route 3\.1/);
 	await expect(branches.nth(1).locator('[data-parent]')).toHaveText('via Hop 2');
 	await expect(branches.nth(1).locator('[data-endpoint]')).toContainText('osaka.example:22');
+});
+
+test('conditions are put together by all or any of them, a group counts as one, and Not turns one around', async ({
+	page,
+	api
+}) => {
+	await page.goto('/#/rules/home');
+	await expect(heading(page)).toHaveText('home');
+	const panel = exitPanel(page);
+	const combine = panel.getByRole('combobox', { name: 'How these conditions combine' });
+	await head(page, '1').click();
+	// One condition has nothing to be put together with.
+	await expect(combine).toHaveCount(0);
+	// Not the domains, and a group of which any will do: port 443, or anything but UDP.
+	await panel.getByRole('button', { name: 'Not condition 1', exact: true }).click();
+	await expect(panel.getByRole('button', { name: 'Not condition 1', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await panel.getByRole('button', { name: 'Add group', exact: true }).click();
+	const group = panel.getByRole('group', { name: 'Group of conditions' });
+	await expect(combine).toHaveCount(2);
+	await expect(combine.first()).toHaveValue('and');
+	await expect(group.getByRole('combobox', { name: 'How these conditions combine' })).toHaveValue(
+		'or'
+	);
+	await expect(kind(page, 2)).toBeFocused();
+	await kind(page, 2).selectOption('port');
+	await values(page, 2).fill('443');
+	await group.getByRole('button', { name: 'Add condition', exact: true }).click();
+	await kind(page, 3).selectOption('network');
+	await choices(page, 3).getByLabel('udp').check();
+	await panel.getByRole('button', { name: 'Not condition 3', exact: true }).click();
+	// The map reads them with the words between them.
+	expect((await mapLines(page))[1]).toBe(
+		'1 not Domain ads.example, *.tracker.example ( Destination port 443 or not Network udp ) reject'
+	);
+	await page.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(page)).toHaveCount(0);
+	const saved = {
+		match: {
+			not: [{ domain: ['ads.example', '*.tracker.example'] }],
+			or: [{ port: ['443'] }, { not: [{ network: ['udp'] }] }]
+		},
+		action: 'reject'
+	};
+	expect(api.rules.find((rule) => rule.name === 'home')?.forward.routes?.[0]).toEqual(saved);
+	// Read again, it is the same conditions; any of them at the top is one or.
+	await page.reload();
+	await head(page, '1').click();
+	await expect(combine).toHaveCount(2);
+	await combine.first().selectOption('or');
+	expect((await mapLines(page))[1]).toBe(
+		'1 not Domain ads.example, *.tracker.example or ( Destination port 443 or not Network udp ) reject'
+	);
+	// Without the group, and not negated, the route is as it was.
+	await panel.getByRole('button', { name: 'Remove group', exact: true }).click();
+	await expect(group).toHaveCount(0);
+	await panel.getByRole('button', { name: 'Not condition 1', exact: true }).click();
+	await page.getByRole('button', { name: 'Save & Apply' }).click();
+	await expect(unsaved(page)).toHaveCount(0);
+	expect(api.rules.find((rule) => rule.name === 'home')?.forward.routes?.[0]).toEqual({
+		match: { domain: ['ads.example', '*.tracker.example'] },
+		action: 'reject'
+	});
+	// The card of the rule reads the conditions the same way.
+	api.rules.find((rule) => rule.name === 'home')!.forward.routes![0] = saved;
+	await page.goto('/#/');
+	const card = cards(page).filter({ hasText: 'home' });
+	await expect
+		.poll(async () => (await linesOf(card.locator('[data-way-map]')))[1])
+		.toBe(
+			'1 not Domain ads.example, *.tracker.example ( Destination port 443 or not Network udp ) reject'
+		);
 });

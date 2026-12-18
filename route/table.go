@@ -50,6 +50,38 @@ func Any(conditions ...Condition) Condition {
 	})
 }
 
+// All is the Condition that matches what every one of conditions does: No as soon as one does not, without asking
+// the ones after it, or else Sniff when one may not once the Request is sniffed. Without conditions it matches
+// everything.
+func All(conditions ...Condition) Condition {
+	return ConditionFunc(func(ctx context.Context, env *Env, r *Request) Result {
+		result := Yes
+		for _, condition := range conditions {
+			switch condition.Match(ctx, env, r) {
+			case No:
+				return No
+			case Sniff:
+				result = Sniff
+			}
+		}
+		return result
+	})
+}
+
+// Not is the Condition that matches what condition does not; what condition tells once the Request is sniffed, it
+// tells then too.
+func Not(condition Condition) Condition {
+	return ConditionFunc(func(ctx context.Context, env *Env, r *Request) Result {
+		switch condition.Match(ctx, env, r) {
+		case Yes:
+			return No
+		case No:
+			return Yes
+		}
+		return Sniff
+	})
+}
+
 // Kind is a kind of condition, which the routes name by Name.
 type Kind struct {
 	// Name is the key of the kind in the match of a route, made of lower-case letters, digits and "_".
@@ -88,6 +120,9 @@ func Register(k Kind) {
 	if k.Name == "" || k.Compile == nil {
 		panic("route: Register of a kind without a name or a Compile")
 	}
+	if k.Name == OpNot || k.Name == OpAnd || k.Name == OpOr {
+		panic(fmt.Sprintf("route: Register of a kind as %q, which puts conditions together", k.Name))
+	}
 	kindsMu.Lock()
 	defer kindsMu.Unlock()
 	if _, ok := kinds[k.Name]; ok {
@@ -114,14 +149,53 @@ func kindOf(name string) (Kind, bool) {
 	return k, ok
 }
 
-// Match is the conditions of a route as it is written: the values of each kind it names. A route without any matches
-// every connection.
+// Match is the conditions of a route by kind, as it is written: the values of each kind it names. A route without any
+// matches every connection.
 type Match map[string][]string
 
-// route is a compiled Match: its conditions in the order they are asked.
+// Expr is the conditions of a route with what puts them together: the connection is one of the values of every kind
+// of Kinds, is matched by none of Not, by every one of And and, when Or is not empty, by one of Or at least. An Expr
+// without any of them matches every connection.
+type Expr struct {
+	Kinds Match
+	Not   []Expr
+	And   []Expr
+	Or    []Expr
+}
+
+// The names that put conditions together where a match is written, which no kind takes.
+const (
+	OpNot = "not"
+	OpAnd = "and"
+	OpOr  = "or"
+)
+
+// Empty reports whether e has no conditions, and so matches every connection.
+func (e Expr) Empty() bool {
+	return len(e.Kinds) == 0 && len(e.Not) == 0 && len(e.And) == 0 && len(e.Or) == 0
+}
+
+// Walk calls visit with e and every Expr under it.
+func (e Expr) Walk(visit func(Expr)) {
+	visit(e)
+	for _, group := range [][]Expr{e.Not, e.And, e.Or} {
+		for _, sub := range group {
+			sub.Walk(visit)
+		}
+	}
+}
+
+// term is a compiled condition with what orders it among the others of its Expr.
+type term struct {
+	Condition
+	cost   int
+	sniffs bool
+}
+
+// route is a compiled Expr.
 type route struct {
-	conditions []Condition
-	sniffs     bool
+	condition Condition
+	sniffs    bool
 }
 
 // Table is the routes of a rule, compiled. It is only read once made, and may match many requests at once.
@@ -133,52 +207,113 @@ type Table struct {
 // Compile returns the Table of matches, in their order. It fails on a kind that is not registered, on a kind without
 // values and on values its kind refuses; the error names the index of the route and the kind.
 func Compile(matches []Match) (*Table, error) {
-	t := &Table{routes: make([]route, len(matches))}
+	exprs := make([]Expr, len(matches))
 	for i, match := range matches {
-		compiled, err := compile(match)
+		exprs[i] = Expr{Kinds: match}
+	}
+	return CompileExprs(exprs)
+}
+
+// CompileExprs returns the Table of exprs, in their order. It fails as Compile does, and on an Expr under another
+// that has no conditions; the error names the index of the route and the way to what is at fault, as
+// [2].match.or[0].not[1].domain.
+func CompileExprs(exprs []Expr) (*Table, error) {
+	t := &Table{routes: make([]route, len(exprs))}
+	for i, expr := range exprs {
+		compiled, err := compile(expr)
 		if err != nil {
 			return nil, fmt.Errorf("[%d].match.%w", i, err)
 		}
-		t.routes[i] = compiled
+		t.routes[i] = route{condition: compiled, sniffs: compiled.sniffs}
 		t.sniffs = t.sniffs || compiled.sniffs
 	}
 	return t, nil
 }
 
-// compile returns the route of match; its error starts with the kind at fault.
-func compile(match Match) (route, error) {
-	type condition struct {
-		Kind
-		Condition
-	}
-	conditions := make([]condition, 0, len(match))
-	for _, name := range slices.Sorted(maps.Keys(match)) {
+// compile returns the term of expr; its error starts with what is at fault.
+func compile(expr Expr) (term, error) {
+	terms := make([]term, 0, len(expr.Kinds)+len(expr.Not)+len(expr.And)+1)
+	for _, name := range slices.Sorted(maps.Keys(expr.Kinds)) {
 		kind, ok := kindOf(name)
 		if !ok {
-			return route{}, fmt.Errorf("%s is not a kind of condition, which are %v", name, Kinds())
+			return term{}, fmt.Errorf("%s is not a kind of condition, which are %v", name, Kinds())
 		}
-		values := match[name]
+		values := expr.Kinds[name]
 		if len(values) == 0 {
-			return route{}, fmt.Errorf("%s has no values", name)
+			return term{}, fmt.Errorf("%s has no values", name)
 		}
 		c, err := kind.Compile(values)
 		if err != nil {
-			return route{}, fmt.Errorf("%s: %w", name, err)
+			return term{}, fmt.Errorf("%s: %w", name, err)
 		}
-		conditions = append(conditions, condition{kind, c})
+		terms = append(terms, term{c, kind.Cost, kind.Sniffs})
 	}
-	sort.SliceStable(conditions, func(i, j int) bool { return conditions[i].Cost < conditions[j].Cost })
-	var compiled route
-	for _, c := range conditions {
-		compiled.conditions = append(compiled.conditions, c.Condition)
-		compiled.sniffs = compiled.sniffs || c.Sniffs
+	for i, sub := range expr.Not {
+		c, err := compileSub(OpNot, i, sub)
+		if err != nil {
+			return term{}, err
+		}
+		c.Condition = Not(c.Condition)
+		terms = append(terms, c)
 	}
-	return compiled, nil
+	for i, sub := range expr.And {
+		c, err := compileSub(OpAnd, i, sub)
+		if err != nil {
+			return term{}, err
+		}
+		terms = append(terms, c)
+	}
+	if len(expr.Or) != 0 {
+		subs := make([]term, len(expr.Or))
+		for i, sub := range expr.Or {
+			c, err := compileSub(OpOr, i, sub)
+			if err != nil {
+				return term{}, err
+			}
+			subs[i] = c
+		}
+		terms = append(terms, join(subs, Any))
+	}
+	return join(terms, All), nil
+}
+
+// compileSub compiles the Expr at index of those op puts together, which has conditions.
+func compileSub(op string, index int, sub Expr) (term, error) {
+	if sub.Empty() {
+		return term{}, fmt.Errorf("%s[%d] has no conditions", op, index)
+	}
+	c, err := compile(sub)
+	if err != nil {
+		return term{}, fmt.Errorf("%s[%d].%w", op, index, err)
+	}
+	return c, nil
+}
+
+// join puts terms together by with, the cheaper asked first: it costs what the dearest does.
+func join(terms []term, with func(...Condition) Condition) term {
+	if len(terms) == 1 {
+		return terms[0]
+	}
+	sort.SliceStable(terms, func(i, j int) bool { return terms[i].cost < terms[j].cost })
+	joined := term{}
+	conditions := make([]Condition, len(terms))
+	for i, t := range terms {
+		conditions[i] = t.Condition
+		joined.cost = max(joined.cost, t.cost)
+		joined.sniffs = joined.sniffs || t.sniffs
+	}
+	joined.Condition = with(conditions...)
+	return joined
 }
 
 // Check reports why match is not the conditions of a route, as Compile does.
 func Check(match Match) error {
-	_, err := compile(match)
+	return CheckExpr(Expr{Kinds: match})
+}
+
+// CheckExpr reports why expr is not the conditions of a route, as CompileExprs does.
+func CheckExpr(expr Expr) error {
+	_, err := compile(expr)
 	return err
 }
 
@@ -212,21 +347,11 @@ func (t *Table) Match(ctx context.Context, env *Env, r *Request) (int, Result) {
 	return -1, No
 }
 
-// match tells whether every condition of rt matches r: No as soon as one does not, without asking the ones after it,
-// else Sniff if one depends on sniffing.
+// match tells whether rt matches r. A route that depends on what sniffing finds does not match an r that was sniffed.
 func (rt *route) match(ctx context.Context, env *Env, r *Request) Result {
-	result := Yes
-	for _, c := range rt.conditions {
-		switch c.Match(ctx, env, r) {
-		case No:
-			return No
-		case Sniff:
-			if !r.Sniffed {
-				result = Sniff
-				continue
-			}
-			return No
-		}
+	result := rt.condition.Match(ctx, env, r)
+	if result == Sniff && r.Sniffed {
+		return No
 	}
 	return result
 }

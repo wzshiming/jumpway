@@ -35,8 +35,8 @@ import (
 // routeRules are a proxy rule whose forward way forks every way a way can: its routes end the path, leave after the
 // hop before the fork, and go on through ways of their own, one of which forks again.
 func routeRules() []config.Rule {
-	match := func(kind string, values ...string) map[string]config.Values {
-		return map[string]config.Values{kind: values}
+	match := func(kind string, values ...string) config.Match {
+		return config.Match{Kinds: map[string]config.Values{kind: values}}
 	}
 	way := func(urls ...string) []bridgeconfig.Node {
 		nodes := make([]bridgeconfig.Node, len(urls))
@@ -273,8 +273,8 @@ func TestSniffsFlow(test *testing.T) {
 		test.Error("a flow that was sniffed is sniffed again")
 	}
 	// Routes by addresses and ports alone need none, and neither does a rule without routes.
-	match := func(kind string, values ...string) map[string]config.Values {
-		return map[string]config.Values{kind: values}
+	match := func(kind string, values ...string) config.Match {
+		return config.Match{Kinds: map[string]config.Values{kind: values}}
 	}
 	plain := config.Rule{Name: "plain", Forward: config.Forward{Routes: []config.Route{
 		{Match: match("ip", "10.0.0.0/8"), Routes: []config.Route{{Match: match("port", "22"), Action: config.RouteReject}}},
@@ -383,9 +383,9 @@ func TestRoutesThroughARunningEngine(test *testing.T) {
 				Name:   "auto",
 				Listen: config.Listen{Host: "127.0.0.1"},
 				Forward: config.Forward{Routes: []config.Route{
-					{Match: map[string]config.Values{"list": {"blocked"}}, Action: config.RouteReject},
-					{Match: map[string]config.Values{"domain": {"via.example"}}, Way: hop},
-					{Match: map[string]config.Values{"ip": {"127.0.0.1"}, "port": {targetURL.Port()}}, Way: hop},
+					{Match: config.Match{Kinds: map[string]config.Values{"list": {"blocked"}}}, Action: config.RouteReject},
+					{Match: config.Match{Kinds: map[string]config.Values{"domain": {"via.example"}}}, Way: hop},
+					{Match: config.Match{Kinds: map[string]config.Values{"ip": {"127.0.0.1"}, "port": {targetURL.Port()}}}, Way: hop},
 				}},
 			},
 			{Name: "exit", Listen: config.Listen{Host: "127.0.0.1", Port: uint32(exitPort)}},
@@ -444,7 +444,7 @@ func TestRoutesDecideEachDestinationOfAUDPSession(test *testing.T) {
 	envShuntSetenv(test, "", "")
 	allowed, refused := ttUDPEcho(test), ttUDPEcho(test)
 	rule := config.Rule{Name: "auto", Forward: config.Forward{Routes: []config.Route{
-		{Match: map[string]config.Values{"network": {"udp"}, "port": {strconv.Itoa(refused.Port)}}, Action: config.RouteReject},
+		{Match: config.Match{Kinds: map[string]config.Values{"network": {"udp"}, "port": {strconv.Itoa(refused.Port)}}}, Action: config.RouteReject},
 	}}}
 	e := routeEngine(test, []config.Rule{rule})
 	base := &ttControlDialer{}
@@ -491,7 +491,7 @@ func TestRoutesDecideEachDestinationOfAUDPSession(test *testing.T) {
 func TestRoutesByAListOfRules(test *testing.T) {
 	envShuntSetenv(test, "", "")
 	rule := config.Rule{Name: "auto", Forward: config.Forward{Routes: []config.Route{
-		{Match: map[string]config.Values{"list": {"gfw"}}, Action: config.RouteReject},
+		{Match: config.Match{Kinds: map[string]config.Values{"list": {"gfw"}}}, Action: config.RouteReject},
 	}}}
 	e := routeEngine(test, []config.Rule{rule})
 	dir := test.TempDir()

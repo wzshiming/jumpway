@@ -50,13 +50,19 @@ func (c *Config) validateFork(prefix string, routes []Route) error {
 		if err := validateWay(field+".way", r.Way); err != nil {
 			return err
 		}
-		for _, name := range r.Match[route.KindList] {
-			if _, ok := c.Lists[name]; !ok && route.CheckListName(name) == nil {
-				return fmt.Errorf("%s.match.list %q is not a list of lists", field, name)
+		var missing string
+		r.Match.Expr().Walk(func(expr route.Expr) {
+			for _, name := range expr.Kinds[route.KindList] {
+				if _, ok := c.Lists[name]; !ok && missing == "" && route.CheckListName(name) == nil {
+					missing = name
+				}
 			}
+		})
+		if missing != "" {
+			return fmt.Errorf("%s.match.list %q is not a list of lists", field, missing)
 		}
 	}
-	if _, err := route.Compile(Matches(routes)); err != nil {
+	if _, err := route.CompileExprs(RouteExprs(routes)); err != nil {
 		return fmt.Errorf("%s%w", prefix, err)
 	}
 	for index, r := range routes {

@@ -21,7 +21,7 @@
 		restOf,
 		routeInvalid,
 		routeNumber,
-		splitRouteValues,
+		conditionPieces,
 		WAY,
 		type Found,
 		type Leg,
@@ -41,7 +41,7 @@
 	// edited beside the map, one at a time; nothing is edited in it. A plus before a row adds
 	// there: a hop, or a fork. The rows of a fork are in the order connections are tried against
 	// them: where the connections no route matches go on through hops and fork again, those hops
-	// and the routes after them follow on the same level, so that the rest is the last row, once.
+	// are a row, and the routes after them are under it, a level in.
 	// A map that is `readonly` is the same drawing with nothing to pick or add: what a rule shows
 	// of its ways where it is not edited.
 	interface Props {
@@ -157,8 +157,7 @@
 
 	// As many values of a condition as read at a glance; the others are counted.
 	const SHOWN_VALUES = 4;
-	const valuesOf = (value: string): string => {
-		const values = splitRouteValues(value);
+	const valuesOf = (values: readonly string[]): string => {
 		return (
 			values.slice(0, SHOWN_VALUES).join(', ') +
 			(values.length > SHOWN_VALUES
@@ -405,7 +404,7 @@
 	{/if}
 {/snippet}
 
-<!-- The rows of the fork of a leg, in the order connections are tried against them: a line a route, and the connections none of them matches last. Where those go on through hops that fork again, their hops are a row, and the rows of that fork follow on the same level: what matches nothing reads down to one last row. -->
+<!-- The rows of the fork of a leg, in the order connections are tried against them: a line a route, and the connections none of them matches last. Where those go on through hops that fork again, their hops are a row, and the rows of that fork are under it, a level in. -->
 {#snippet rowsOf(leg: Leg)}
 	{@const rest = restOf(leg.routes)}
 	{@const matching = rest ? leg.routes.slice(0, -1) : leg.routes}
@@ -423,11 +422,21 @@
 					<span class="sr-only">{t('routing.routeTitle', { number })}</span>
 					<span class="font-mono text-fg-subtle" aria-hidden="true">{number}</span>
 					<!-- Each ends in a blank, which shows nowhere and keeps them apart where they are read out. -->
-					{#each route.conditions as condition (condition.id)}
-						<span class="min-w-0 [overflow-wrap:anywhere] text-fg-muted">
-							{tOr('routing.kind.' + condition.kind, condition.kind)}
-							<span class="font-mono text-fg">{valuesOf(condition.value) || '…'}</span>{' '}
-						</span>
+					{#each conditionPieces(route) as piece, at (at)}
+						{#if 'op' in piece}
+							<span class="text-fg-subtle" data-condition-op={piece.op}>
+								{piece.op === 'open'
+									? '('
+									: piece.op === 'close'
+										? ')'
+										: t(`routing.op.${piece.op}`)}{' '}
+							</span>
+						{:else}
+							<span class="min-w-0 [overflow-wrap:anywhere] text-fg-muted">
+								{tOr('routing.kind.' + piece.kind, piece.kind)}
+								<span class="font-mono text-fg">{valuesOf(piece.values) || '…'}</span>{' '}
+							</span>
+						{/if}
 					{:else}
 						<span>{t('routing.allConnections')}</span>
 					{/each}
@@ -459,7 +468,7 @@
 	{@render adder(leg, matching.length, addId(leg), t('routing.addBeforeRest'))}
 	{#if rest && rest.target === WAY && rest.routes.length}
 		{@const onto = legOf(leg, last)}
-		<!-- The connections no route matches go on: through these hops, to the fork whose rows come next. -->
+		<!-- The connections no route matches go on: through these hops, to the fork under them, a level in as the fork of any route is. -->
 		<li data-route-rest={onto.number} data-route-through data-fork={leg.number}>
 			<div class="way-line">
 				{#snippet goesOn()}
@@ -477,8 +486,8 @@
 				)}
 				{@render chain(onto, pickRestTarget, addRoute)}
 			</div>
+			{@render branches(onto, 'ml-3')}
 		</li>
-		{@render rowsOf(onto)}
 	{:else}
 		<!-- The branch of the connections no route matches: always the last, and a route only once it does not just leave. -->
 		<li data-route-rest={rest ? routeNumber(leg, last) : ''} data-fork={leg.number}>

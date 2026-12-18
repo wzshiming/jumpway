@@ -27,6 +27,16 @@ func compileOne(t *testing.T, match Match) *Table {
 	return table
 }
 
+// compileOneExpr compiles one route of expr.
+func compileOneExpr(t *testing.T, expr Expr) *Table {
+	t.Helper()
+	table, err := CompileExprs([]Expr{expr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return table
+}
+
 func TestNewRequest(t *testing.T) {
 	for _, tt := range []struct {
 		network, address string
@@ -499,5 +509,87 @@ func TestListsAreConditions(t *testing.T) {
 		if got := Any(conditions...).Match(context.Background(), env, &unsniffed); got != tt.want {
 			t.Errorf("Any of %v = %v, want %v", tt.names, got, tt.want)
 		}
+	}
+}
+
+// TestExprs checks that not, and and or put conditions together, to any depth, and that what sniffing may still tell
+// is asked for through them.
+func TestExprs(t *testing.T) {
+	kinds := func(kind string, values ...string) Expr { return Expr{Kinds: Match{kind: values}} }
+	table, err := CompileExprs([]Expr{
+		// Not port 22, and either under example.com or to 192.0.2.0/24.
+		{Not: []Expr{kinds("port", "22")}, Or: []Expr{kinds("domain", "*.example.com"), kinds("ip", "192.0.2.0/24")}},
+		// Port 22 of anything but the two hosts.
+		{Kinds: Match{"port": {"22"}}, Not: []Expr{kinds("domain", "a.example.org"), kinds("domain", "b.example.org")}},
+		// Both of two matches, one of which is neither of two.
+		{And: []Expr{kinds("port", "8000-8999"), {Not: []Expr{{Or: []Expr{kinds("ip", "10.0.0.0/8"), kinds("ip", "172.16.0.0/12")}}}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !table.Sniffs() {
+		t.Fatal("Sniffs() = false for routes that match by domain under not and or")
+	}
+	for address, want := range map[string]int{
+		"www.example.com:443": 0,
+		"192.0.2.7:443":       0,
+		"www.example.com:22":  1,
+		"a.example.org:22":    -1,
+		"b.example.org:22":    -1,
+		"c.example.org:22":    1,
+		"203.0.113.1:8080":    2,
+		"10.1.2.3:8080":       -1,
+		"172.16.9.9:8999":     -1,
+		"203.0.113.1:9000":    -1,
+	} {
+		if index, _ := table.Match(context.Background(), nil, request(address)); index != want {
+			t.Errorf("%s: got route %d, want %d", address, index, want)
+		}
+	}
+	unsniffed := func(address string) *Request {
+		r := NewRequest("tcp", address)
+		return &r
+	}
+	for _, tt := range []struct {
+		name   string
+		table  *Table
+		r      *Request
+		index  int
+		result Result
+	}{
+		{"or decides by what is known without sniffing", table, unsniffed("192.0.2.7:443"), 0, Yes},
+		{"or waits for the domain sniffing may find", table, unsniffed("203.0.113.1:443"), -1, Sniff},
+		{"not waits for the domain sniffing may find", table, unsniffed("203.0.113.1:22"), -1, Sniff},
+		{"and is none as soon as one is not, whatever sniffing finds", compileOne(t, Match{"port": {"80"}, "domain": {"*.example.com"}}), unsniffed("203.0.113.1:9000"), -1, No},
+		{"or of what sniffing cannot tell is none", compileOneExpr(t, Expr{Or: []Expr{kinds("port", "80"), kinds("ip", "10.0.0.0/8")}}), unsniffed("203.0.113.1:9000"), -1, No},
+	} {
+		if index, result := tt.table.Match(context.Background(), nil, tt.r); index != tt.index || result != tt.result {
+			t.Errorf("%s: got route %d, %v, want %d, %v", tt.name, index, result, tt.index, tt.result)
+		}
+	}
+	for _, tt := range []struct {
+		expr Expr
+		want string
+	}{
+		{Expr{Not: []Expr{{}}}, "[0].match.not[0] has no conditions"},
+		{Expr{Or: []Expr{kinds("port", "80"), {And: []Expr{kinds("colour", "red")}}}}, "[0].match.or[1].and[0].colour is not a kind of condition"},
+		{Expr{And: []Expr{{Not: []Expr{kinds("port", "0")}}}}, `[0].match.and[0].not[0].port: "0" is no port`},
+	} {
+		if _, err := CompileExprs([]Expr{tt.expr}); err == nil || !strings.HasPrefix(err.Error(), tt.want) {
+			t.Errorf("CompileExprs(%+v) = %v, want an error starting with %q", tt.expr, err, tt.want)
+		}
+		if err := CheckExpr(tt.expr); err == nil {
+			t.Errorf("CheckExpr(%+v) = nil, want an error", tt.expr)
+		}
+	}
+	for _, name := range []string{OpNot, OpAnd, OpOr} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("Register took %q as a kind", name)
+				}
+			}()
+			Register(Kind{Name: name, Compile: compilePort})
+		}()
 	}
 }

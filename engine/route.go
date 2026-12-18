@@ -54,7 +54,7 @@ func forkOf(routes []config.Route) (*branch, error) {
 	if len(routes) == 0 {
 		return b, nil
 	}
-	table, err := route.Compile(config.Matches(routes))
+	table, err := route.CompileExprs(config.RouteExprs(routes))
 	if err != nil {
 		return nil, fmt.Errorf("routes%w", err)
 	}

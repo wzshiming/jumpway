@@ -2,7 +2,8 @@
 // network, its destination, as a domain, an address or both, its port, its source and the protocol its client speaks.
 //
 // A route is a set of conditions, one per kind, each with the values it matches any of: a route matches a connection
-// that every one of its conditions matches, and a Table, the routes of a rule in their order, gives a connection to the
+// that every one of its conditions matches. An Expr puts such sets together, to any depth: the connections none of
+// some match, those every one of them matches, and those one of them does. A Table, the routes of a rule in their order, gives a connection to the
 // first route that matches it. The package does not know where a route leads: a Table tells the index of the route, and
 // its caller, the engine, dials the connection there.
 //
