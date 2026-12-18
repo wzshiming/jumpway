@@ -39,6 +39,13 @@ func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
 			out:  "dns:\n    idle: 5\n",
 		},
 		{
+			// The mode of earlier configurations, removed, is left out: the file still loads, and is not written back.
+			name: "dns_with_the_removed_mode",
+			in:   "dns: {mode: udp, idle: 5}\n",
+			want: Config{DNS: DNS{Idle: 5}},
+			out:  "dns:\n    idle: 5\n",
+		},
+		{
 			name: "ip",
 			in:   "ip:\n  disable_ipv4: true\n  disable_ipv6: false\n",
 			want: Config{IP: IP{DisableIPv4: true}},
@@ -158,9 +165,10 @@ func TestJSONTags(t *testing.T) {
 			omitted: []string{"mode", "server", "idle"},
 		},
 		{
-			name:  "dns",
-			value: DNS{Mode: DNSModeTCP, Server: "1.1.1.1:53", Idle: 30},
-			keys:  []string{"mode", "server", "idle"},
+			name:    "dns",
+			value:   DNS{Server: "1.1.1.1:53", Idle: 30},
+			keys:    []string{"server", "idle"},
+			omitted: []string{"mode"},
 		},
 		{
 			name:    "chained_proxy_forward",

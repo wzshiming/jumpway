@@ -31,9 +31,6 @@ export const capture = {
 	dnsViaDirect: '直连（由本机发出）',
 	dnsIdle: 'DNS 超时（秒）',
 	dnsIdleHelp: '查询等待应答、DNS 会话等待查询的秒数，超时即结束。',
-	dnsLegacyUDP: 'JumpWay 不处理 DNS 查询',
-	dnsLegacyUDPHelp:
-		'配置文件设置了 dns.mode: udp，查询按普通 UDP 发往原本的服务器。在此保存任何设置后，将改由 JumpWay 应答。',
 	ipFamily: 'IP 协议',
 	'ipFamily.both': 'IPv4 和 IPv6',
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',

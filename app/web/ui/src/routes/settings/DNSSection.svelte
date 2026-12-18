@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { configsApi } from '../../lib/api';
-	import Banner from '../../lib/components/ui/Banner.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import {
 		dnsChanged,
 		dnsDraftFrom,
 		dnsSnapshot,
-		keepsLegacyUDP,
 		readDNS,
 		ruleOfVia,
 		VIA_CAPTURE,
@@ -43,14 +41,9 @@
 			return result.ok ? { ok: true, body: result.dns } : result;
 		},
 		put: (body) => configsApi.updateDNS(body),
-		ondirty: (value) => (dirty = value),
-		saved: (body, draft) => {
-			draft.legacyUDP = body.mode === 'udp';
-		}
+		ondirty: (value) => (dirty = value)
 	});
 	const mods = $derived(dnsChanged(form.draft, defaults));
-	// The dns.mode udp of an earlier configuration leaves the queries alone until a setting here changes.
-	const legacy = $derived(keepsLegacyUDP(form.draft, defaults));
 	// A rule the config names that is no longer a proxy rule stays selectable, so it is not silently replaced.
 	const rules = $derived.by(() => {
 		const current = ruleOfVia(form.draft.via);
@@ -75,9 +68,6 @@
 	onsave={() => void form.save()}
 	bind:form={form.element}
 >
-	{#if legacy}
-		<Banner kind="info" title={t('dnsLegacyUDP')} message={t('dnsLegacyUDPHelp')} />
-	{/if}
 	<Field
 		id="dns-servers"
 		changed={mods.servers}

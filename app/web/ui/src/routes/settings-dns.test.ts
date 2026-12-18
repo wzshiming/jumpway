@@ -83,14 +83,3 @@ test('DNS: stored settings load into their own form, which validates, saves alon
 	expect(badge(dnsForm())).toBeNull();
 	expect(unloadArmed()).toBe(false);
 });
-
-test('DNS: the mode udp of an earlier configuration is explained and kept until a setting changes', async () => {
-	dns = { mode: 'udp' };
-	await render('#/settings');
-	expect(dnsForm().textContent).toContain('JumpWay leaves the DNS queries alone');
-	type('dns-servers', '8.8.8.8:53');
-	expect(dnsForm().textContent).not.toContain('JumpWay leaves the DNS queries alone');
-	(document.activeElement as HTMLElement | null)?.blur();
-	await shortcut();
-	expect(dns).toEqual({ servers: ['8.8.8.8:53'] });
-});

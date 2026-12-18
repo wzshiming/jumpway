@@ -13,12 +13,11 @@ export const ruleOfVia = (via: string): string | null =>
 	via.startsWith('rule:') ? via.slice('rule:'.length) : null;
 
 // The global DNS settings as the Settings page edits them, unset fields filled with their defaults; the servers are
-// edited one per line. legacyUDP is the dns.mode udp of an earlier configuration, which saving any setting replaces.
+// edited one per line.
 export interface DNSDraft {
 	servers: string;
 	via: string;
 	idle: string;
-	legacyUDP: boolean;
 }
 
 export interface DNSErrors {
@@ -40,8 +39,7 @@ export const dnsDraftFrom = (dns: DNS | null | undefined, defaults: DNS = {}): D
 	return {
 		servers: (servers.length ? servers : storedServers(defaults)).join('\n'),
 		via: storedVia(dns),
-		idle: idleText(dns?.idle || defaults.idle),
-		legacyUDP: dns?.mode === 'udp'
+		idle: idleText(dns?.idle || defaults.idle)
 	};
 };
 
@@ -91,19 +89,10 @@ const normal = (draft: DNSDraft, defaults: DNS) => {
 	};
 };
 
-export const dnsChanged = (
-	draft: DNSDraft,
-	defaults: DNS = {}
-): Changed<Omit<DNSDraft, 'legacyUDP'>> =>
+export const dnsChanged = (draft: DNSDraft, defaults: DNS = {}): Changed<DNSDraft> =>
 	changedFields(normal(draft, defaults), normal(dnsDraftFrom(null, defaults), defaults));
 
-// keepsLegacyUDP reports whether draft still leaves the queries alone, as the dns.mode udp it was stored with does:
-// every setting is at its default.
-export const keepsLegacyUDP = (draft: DNSDraft, defaults: DNS = {}): boolean =>
-	draft.legacyUDP && !Object.values(dnsChanged(draft, defaults)).some(Boolean);
-
 export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
-	if (keepsLegacyUDP(draft, defaults)) return { ok: true, dns: { mode: 'udp' } };
 	const errors: DNSErrors = {};
 	const servers = readLines(draft.servers);
 	if (!servers.every(isDNSServer)) errors.dnsServers = 'dnsServersInvalid';
@@ -122,4 +111,4 @@ export function readDNS(draft: DNSDraft, defaults: DNS = {}): DNSReadResult {
 }
 
 export const dnsSnapshot = (draft: DNSDraft, defaults: DNS = {}): string =>
-	JSON.stringify({ ...normal(draft, defaults), legacyUDP: keepsLegacyUDP(draft, defaults) });
+	JSON.stringify(normal(draft, defaults));

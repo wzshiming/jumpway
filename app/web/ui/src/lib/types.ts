@@ -59,8 +59,6 @@ export interface DNS {
 	idle?: number;
 	// The one server of an earlier configuration, asked over TCP; the Settings page saves servers instead.
 	server?: string;
-	// udp, of an earlier configuration, leaves the queries alone; the Settings page keeps it only while nothing else is set.
-	mode?: 'tcp' | 'udp';
 }
 
 // The IP families JumpWay leaves out, for every rule: captured connections of a disabled family are

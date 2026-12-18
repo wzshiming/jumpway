@@ -43,7 +43,7 @@ describe('global DNS settings', () => {
 	test('nothing stored drafts empty fields and saves an empty object', () => {
 		for (const stored of [null, undefined, {}]) {
 			const draft = dnsDraftFrom(stored);
-			expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '', legacyUDP: false });
+			expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '' });
 			expect(saved(draft)).toEqual({});
 		}
 	});
@@ -56,22 +56,6 @@ describe('global DNS settings', () => {
 		expect(dnsDraftFrom({ server: 'ignored:53', servers: ['a:53', 'b:53'] }).servers).toBe(
 			'a:53\nb:53'
 		);
-	});
-
-	test('the mode udp of an earlier configuration is kept until a setting changes', () => {
-		const draft = dnsDraftFrom({ mode: 'udp' });
-		expect(draft.legacyUDP).toBe(true);
-		expect(saved(draft)).toEqual({ mode: 'udp' });
-		const before = dnsSnapshot(draft);
-		draft.via = VIA_DIRECT;
-		expect(dnsSnapshot(draft)).not.toBe(before);
-		expect(saved(draft)).toEqual({ direct: true });
-		draft.via = VIA_CAPTURE;
-		draft.servers = '8.8.8.8:53';
-		expect(saved(draft)).toEqual({ servers: ['8.8.8.8:53'] });
-		draft.servers = '';
-		expect(saved(draft)).toEqual({ mode: 'udp' });
-		expect(dnsSnapshot(draft)).toBe(before);
 	});
 
 	test('the way of the queries is the rule carrying the capture, this machine or a proxy rule', () => {
@@ -194,7 +178,7 @@ describe('DNS defaults', () => {
 	test('the unset idle shows its default, unchanged and not saved', () => {
 		const defaults: DNS = { idle: 10 };
 		const draft = dnsDraftFrom({}, defaults);
-		expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '10', legacyUDP: false });
+		expect(draft).toEqual({ servers: '', via: VIA_CAPTURE, idle: '10' });
 		expect(Object.values(dnsChanged(draft, defaults)).some(Boolean)).toBe(false);
 		expect(readDNS(draft, defaults)).toEqual({ ok: true, dns: {} });
 		expect(dnsChanged({ ...draft, idle: '30' }, defaults).idle).toBe(true);

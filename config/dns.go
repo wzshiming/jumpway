@@ -28,9 +28,6 @@ type DNS struct {
 	Idle uint32 `yaml:"idle,omitempty" json:"idle,omitempty"`
 	// Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.
 	Server string `yaml:"server,omitempty" json:"server,omitempty"`
-	// Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP
-	// port, and every other field is unset. Empty or tcp means the default.
-	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
 }
 
 // DNSServers are the servers of dns, those of Servers or else Server, which Validate checked.
@@ -187,12 +184,6 @@ func dnsAddress(hostPort, defaultPort string) (string, error) {
 	}
 	return net.JoinHostPort(host, port), nil
 }
-
-// DNS modes, the values of DNS.Mode.
-const (
-	DNSModeTCP = "tcp"
-	DNSModeUDP = "udp"
-)
 
 // DefaultDNSIdle is the seconds an absent or 0 DNS.Idle stands for.
 const DefaultDNSIdle = 10

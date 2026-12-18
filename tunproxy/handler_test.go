@@ -27,8 +27,7 @@ func TestHandlerServesEachFlowItsWay(test *testing.T) {
 		{name: "udp per destination", network: "udp", target: "192.0.2.1:443", want: ttDial{network: "udp", address: "192.0.2.1:443"}},
 		{name: "udp full cone", network: "udp", target: "192.0.2.1:443", listen: true, want: ttDial{network: "udp4", address: ":0"}},
 		{name: "dns server", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Servers: []dns.Upstream{{Network: "tcp", Address: "192.0.2.53:5353"}}}}, want: ttDial{network: "tcp", address: "192.0.2.53:5353"}},
-		{name: "dns as udp per destination", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, want: ttDial{network: "udp", address: "192.0.2.1:53"}},
-		{name: "dns as udp full cone", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{AsUDP: true}}, listen: true, want: ttDial{network: "udp4", address: ":0"}},
+		{name: "dns over tcp full cone", network: "udp", target: "192.0.2.1:53", listen: true, want: ttDial{network: "tcp", address: "192.0.2.1:53"}},
 		{name: "udp idle", network: "udp", target: "192.0.2.1:443", opts: Options{UDPIdle: 10 * time.Millisecond}, want: ttDial{network: "udp", address: "192.0.2.1:443"}, idles: true},
 		{name: "dns idle", network: "udp", target: "192.0.2.1:53", opts: Options{DNS: DNS{Idle: 10 * time.Millisecond}}, want: ttDial{network: "tcp", address: "192.0.2.1:53"}, idles: true},
 	} {
@@ -143,10 +142,6 @@ func TestHandlerRefusesTheFlowsOfTheDisabledFamilyAtOnce(test *testing.T) {
 		{"IPv4-mapped TCP without IPv4", Options{NoIPv4: true}, "tcp", "[::ffff:192.0.2.1]:443", true},
 		{"IPv6 TCP without IPv4", Options{NoIPv4: true}, "tcp", "[2001::1]:443", false},
 		{"IPv6 TCP with both", Options{}, "tcp", "[2001::1]:443", false},
-		// The family is refused whatever the DNS mode, but the flows to port 53, which DNS in udp mode serves as any
-		// other port.
-		{"IPv6 TCP without IPv6, DNS as UDP", Options{NoIPv6: true, DNS: DNS{AsUDP: true}}, "tcp", "[2001::1]:443", true},
-		{"IPv6 TCP to port 53 without IPv6, DNS as UDP", Options{NoIPv6: true, DNS: DNS{AsUDP: true}}, "tcp", "[2001::1]:53", false},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			var dials atomic.Int32

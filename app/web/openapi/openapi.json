@@ -1741,10 +1741,6 @@
       "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
       "format": "uint32"
      },
-     "mode": {
-      "type": "string",
-      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
-     },
      "rule": {
       "type": "string",
       "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.\n"
@@ -1774,10 +1770,6 @@
       "type": "integer",
       "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
       "format": "uint32"
-     },
-     "mode": {
-      "type": "string",
-      "description": "Mode udp, of earlier configurations, has JumpWay leave the queries alone: port 53 is handled like any other UDP\nport, and every other field is unset. Empty or tcp means the default.\n"
      },
      "rule": {
       "type": "string",
@@ -1932,11 +1924,11 @@
     "properties": {
      "disable_ipv4": {
       "type": "boolean",
-      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in either dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies come without IPv4\naddresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
      },
      "disable_ipv6": {
       "type": "boolean",
-      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in either dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies come without IPv6\naddresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
     "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"
@@ -1946,11 +1938,11 @@
     "properties": {
      "disable_ipv4": {
       "type": "boolean",
-      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies, in either dns mode, come\nwithout IPv4 addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies come without IPv4\naddresses (A queries get no records, A records and ipv4hint leave other replies), and the captured\nconnections and datagrams to IPv4 addresses, but those to port 53, are refused at once.\n"
      },
      "disable_ipv6": {
       "type": "boolean",
-      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies, in either dns mode, come\nwithout IPv6 addresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
+      "description": "DisableIPv6 keeps IPv6 out, so that clients connect over IPv4 alone: the DNS replies come without IPv6\naddresses (AAAA queries get no records, AAAA records and ipv6hint leave other replies), and the\ncaptured connections and datagrams to IPv6 addresses, but those to port 53, are refused at once.\n"
      }
     },
     "description": "IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.\n"

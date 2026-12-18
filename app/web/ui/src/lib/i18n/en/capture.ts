@@ -31,9 +31,6 @@ export const capture = {
 	dnsIdle: 'DNS timeout (s)',
 	dnsIdleHelp:
 		'Seconds a query waits for its answer, and a DNS session for queries, before it ends.',
-	dnsLegacyUDP: 'JumpWay leaves the DNS queries alone',
-	dnsLegacyUDPHelp:
-		'The config file sets dns.mode: udp, so the queries go as ordinary UDP to the server they were sent to. Saving any setting here has JumpWay answer them instead.',
 	ipFamily: 'IP families',
 	'ipFamily.both': 'IPv4 and IPv6',
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
