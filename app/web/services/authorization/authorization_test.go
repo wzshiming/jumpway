@@ -25,7 +25,7 @@ func (f *fakeManager) Install(context.Context) error {
 	if f.err != nil {
 		return f.err
 	}
-	f.state.Installed, f.state.Listening = true, true
+	f.state.Installed, f.state.Ready = true, true
 	return nil
 }
 
@@ -34,7 +34,7 @@ func (f *fakeManager) Remove(context.Context) error {
 	if f.err != nil {
 		return f.err
 	}
-	f.state.Installed, f.state.Listening = false, false
+	f.state.Installed, f.state.Ready = false, false
 	return nil
 }
 
@@ -48,7 +48,7 @@ func newService(t *testing.T, manager *fakeManager) (*PrivilegedService, *config
 }
 
 func TestGetReportsTheServiceAndTheSetting(t *testing.T) {
-	m := &fakeManager{state: privileged.State{Supported: true, Installed: true, Listening: true}}
+	m := &fakeManager{state: privileged.State{Supported: true, Installed: true, Ready: true}}
 	s, _ := newService(t, m)
 	st, err := s.Get()
 	if err != nil {
@@ -60,7 +60,7 @@ func TestGetReportsTheServiceAndTheSetting(t *testing.T) {
 }
 
 func TestUpdateOffRemovesTheServiceAndSavesTheSetting(t *testing.T) {
-	m := &fakeManager{state: privileged.State{Supported: true, Installed: true, Listening: true}}
+	m := &fakeManager{state: privileged.State{Supported: true, Installed: true, Ready: true}}
 	s, store := newService(t, m)
 	st, err := s.Update(&Setting{Keep: false})
 	if err != nil {

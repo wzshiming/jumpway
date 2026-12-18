@@ -58,6 +58,42 @@ jobs:
         git add --intent-to-add .
         git diff --exit-code || { echo "::error::run make -C app/web generate and commit the result"; exit 1; }
 
+    - name: Build privileged service e2e
+      id: service-e2e
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: go test -c -tags e2e -o "$RUNNER_TEMP/privileged-e2e.test$EXE" ./privileged
+
+    # Installs the privileged service as JumpWay does, with administrator privileges, starts helpers through it as the
+    # user it was installed for, who is the runner's on Unix, and checks that no process of it is left once they exit;
+    # then removes it, whatever failed before.
+    - name: Privileged service on demand
+      if: ${{ !cancelled() && steps.service-e2e.outcome == 'success' }}
+      shell: bash
+      run: |
+        bin="$RUNNER_TEMP/privileged-e2e.test$EXE"
+        log="$RUNNER_TEMP/service-e2e.log"
+        failed=0
+        $SUDO env JUMPWAY_SERVICE_E2E=1 "$bin" -test.v -test.timeout 3m -test.run '^TestE2EServiceInstall$' 2>&1 | tee -a "$log" || failed=1
+        if [ "$failed" = 0 ]; then
+          env JUMPWAY_SERVICE_E2E=1 "$bin" -test.v -test.timeout 3m -test.run '^TestE2EServiceUse$' 2>&1 | tee -a "$log" || failed=1
+        fi
+        $SUDO env JUMPWAY_SERVICE_E2E=1 "$bin" -test.v -test.timeout 3m -test.run '^TestE2EServiceRemove$' 2>&1 | tee -a "$log" || failed=1
+        for test in TestE2EServiceInstall TestE2EServiceUse TestE2EServiceRemove; do
+          grep -qF -- "--- PASS: $test (" "$log" || { echo "::error::$test did not pass"; failed=1; }
+        done
+        exit "$failed"
+
+    - name: Privileged service logs
+      if: ${{ failure() && steps.service-e2e.outcome == 'success' }}
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+        Linux) sudo journalctl --no-pager -u JumpWayHelper.service -u JumpWayHelper.socket | tail -n 200 ;;
+        macOS) sudo tail -n 200 /var/log/JumpWayHelper.out.log /var/log/JumpWayHelper.err.log || true ;;
+        Windows) sc qc JumpWayHelper || true; sc sdshow JumpWayHelper || true ;;
+        esac
+
     - name: Build tray e2e
       id: e2e
       if: ${{ !cancelled() }}

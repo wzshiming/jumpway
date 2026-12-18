@@ -1,11 +1,22 @@
 package privileged
 
+import "path/filepath"
+
 // installDir is the directory, only root can write to, of the service's copy of jumpway.
 func installDir() (string, error) { return "/Library/PrivilegedHelperTools/JumpWayHelper", nil }
 
-// socketPath is where the service listens: in a directory of its own, which it makes, as the broker listens only in a
-// directory that nobody but root can write to, and /var/run, /private/var/run, is writable by the daemon group too.
-func socketPath() (string, error) { return "/var/run/jumpway-helper/helper.sock", nil }
+// socketPath is where launchd listens for the service: in its install directory, which lasts across boots, unlike
+// /var/run, and which nobody but root can write to.
+func socketPath() (string, error) {
+	dir, err := installDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "helper.sock"), nil
+}
+
+// legacySocketDir is the directory of the socket of the service of earlier builds, which listened itself.
+const legacySocketDir = "/var/run/jumpway-helper"
 
 // logDirectory is where launchd writes the service's output.
 func logDirectory() string { return "/var/log" }

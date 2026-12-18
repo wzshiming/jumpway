@@ -33,13 +33,13 @@ export const settings = {
 	filesHint: 'One file path or URL per line; each source lists one bypass entry per line.',
 	yamlSource: 'Configuration YAML',
 	authorizationIntro:
-		'Unless JumpWay runs with administrator privileges, the TUN and TPROXY entries need them for their helpers. JumpWay asks for them once per run, and installs the privileged service, which starts the helpers without asking, across restarts of JumpWay and of the machine.',
+		'Unless JumpWay runs with administrator privileges, the TUN and TPROXY entries need them for their helpers. JumpWay asks for them once per run, and installs the privileged service, which starts the helpers without asking, across restarts of JumpWay and of the machine. The service runs only while a helper does: no process of it is left once JumpWay quits.',
 	privilegedService: 'Privileged service',
 	privilegedKeep: 'Keep the privileged service installed',
 	privilegedKeepHint:
 		'On, JumpWay installs the service the first time it is authorized, and the TUN and TPROXY entries then open without the prompt. Off uninstalls it, and JumpWay asks once per run. Either may ask for administrator authorization now.',
-	privilegedListening: 'Installed and running',
-	privilegedNotListening: 'Installed, not running',
+	privilegedListening: 'Installed, runs when needed',
+	privilegedNotListening: 'Installed, not ready',
 	privilegedNotInstalled: 'Not installed',
 	privilegedUnsupported: 'This system has no privileged service.',
 	privilegedElevated:

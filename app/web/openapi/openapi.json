@@ -3219,7 +3219,7 @@
      },
      "listening": {
       "type": "boolean",
-      "description": "Listening tells whether the service runs and answers.\n"
+      "description": "Listening tells whether the service starts helpers when asked: it answers, or, as it runs only while a helper\ndoes, the service manager or JumpWay can start it.\n"
      },
      "supported": {
       "type": "boolean",
