@@ -8,6 +8,7 @@ export const settings = {
 	'settingsSection.noProxy': 'No proxy',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
+	'settingsSection.fakeIP': 'Fake IP',
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP location',
@@ -22,6 +23,19 @@ export const settings = {
 	startupEnabledHint:
 		'On installs the service that launches JumpWay; off removes it. Saving applies it at once.',
 	startupUnsupported: 'This system has no service manager to launch JumpWay at startup with.',
+	dnsGroupsEmpty:
+		'No DNS yet: TUN and TPROXY ask the server each query was sent to, and the rules leave their domains to their proxies.',
+	dnsGroupName: 'Name',
+	dnsGroupDefault: 'Default',
+	dnsGroupServersPlaceholder: 'The server each captured query was sent to',
+	dnsGroupUnnamed: 'unnamed',
+	dnsGroupServersHelp:
+		'Asked in order, one per line, the next when one fails: IP[:port] or udp://IP[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, tls://host[:port] for DNS over TLS (add ?sni=name to verify the certificate for another name). The host of a server named by a name is resolved by the way the queries take. Empty asks the server each captured query was sent to, over TCP; no rule can resolve by such a DNS.',
+	dnsGroupViaHelp:
+		'Which way the queries to the servers take: the exit chain of the rule that uses the group, this machine, or the exit chain of a proxy rule, whose traffic it counts towards. A server over UDP through a chain needs one that carries UDP.',
+	dnsGroupIdleHelp: 'Seconds a lookup waits for the servers before it fails; empty means 10.',
+	dnsGroupAdd: 'Add DNS',
+	dnsGroupRemove: 'Remove DNS {name}',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

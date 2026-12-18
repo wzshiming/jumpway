@@ -250,15 +250,15 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetDNS returns how the TUN and TPROXY entries serve DNS",
-    "description": "GetDNS returns how the TUN and TPROXY entries serve DNS\n\n\n#route:\"GET /dns\"#",
+    "summary": "GetDNS returns the DNS by name, one of which may be the default, by which the TUN and TPROXY entries serve DNS",
+    "description": "GetDNS returns the DNS by name, one of which may be the default, by which the TUN and TPROXY entries serve DNS\n\n\n#route:\"GET /dns\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DNS"
+         "$ref": "#/components/schemas/DNS.1"
         }
        }
       }
@@ -280,10 +280,65 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS",
-    "description": "UpdateDNS replaces how the TUN and TPROXY entries serve DNS\n\n\n#route:\"PUT /dns\"#",
+    "summary": "UpdateDNS replaces the DNS (the rules that name a DNS it renames follow it)",
+    "description": "UpdateDNS replaces the DNS (the rules that name a DNS it renames follow it)\n\n\n#route:\"PUT /dns\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/dns_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/fake-ip": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetFakeIP returns the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with",
+    "description": "GetFakeIP returns the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with\n\n\n#route:\"GET /fake-ip\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FakeIP"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateFakeIP replaces the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with",
+    "description": "UpdateFakeIP replaces the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with\n\n\n#route:\"PUT /fake-ip\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/fakeIP_body"
     },
     "responses": {
      "400": {
@@ -785,8 +840,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not",
-    "description": "GetSystemHosts reads the hosts file of the system as dns.system_hosts answers by it, whether it is on or not\n\n\n#route:\"GET /system-hosts\"#",
+    "summary": "GetSystemHosts reads the hosts file of the system as the system_hosts of a DNS answers by it, whether any is on or not",
+    "description": "GetSystemHosts reads the hosts file of the system as the system_hosts of a DNS answers by it, whether any is on or not\n\n\n#route:\"GET /system-hosts\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -1584,10 +1639,18 @@
      "dns": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/DNS.1"
+        "$ref": "#/components/schemas/DNS"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\nDNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.\n"
+      "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\nDNS are the DNS by name, one of them the default, by which the TUN and TPROXY entries serve the DNS queries they\ncapture, whichever rule carries them, and the rules may resolve the domains they dial.\n"
+     },
+     "fake_ip": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/FakeIP.1"
+       }
+      ],
+      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with fake addresses, whose\nconnections go through the way to their domain, whichever DNS they answer by.\n"
      },
      "ip": {
       "allOf": [
@@ -1789,100 +1852,100 @@
    "DNS": {
     "type": "object",
     "properties": {
-     "direct": {
-      "type": "boolean",
-      "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
-     },
-     "fake_ip": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/FakeIP"
-       }
-      ],
-      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
-     },
-     "hosts": {
-      "type": "object",
-      "additionalProperties": {
-       "$ref": "#/components/schemas/HostAddresses"
-      },
-      "description": "Hosts maps domains to their addresses, as a hosts file does: the A and AAAA queries of such a domain are answered\nat once with its addresses of their family, or with no record when it has none, and before fake IP, and the PTR\nquery of such an address with the first domain, in order, it is an address of; see package hosts. A domain may\nbe a pattern, in the syntax of the domains of the rules, as *.example.com for those under example.com, with \"*\"\nfor any characters, dots included: it maps the domains no domain of Hosts is, the pattern with the most\ncharacters other than \"*\" first. A change takes effect at once, without restarting the entry.\n"
-     },
-     "idle": {
-      "type": "integer",
-      "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
-      "format": "uint32"
-     },
-     "rule": {
-      "type": "string",
-      "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.\n"
-     },
-     "server": {
-      "type": "string",
-      "description": "Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.\n"
-     },
-     "servers": {
+     "groups": {
       "type": "array",
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/DNSGroup"
       },
-      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
-     },
-     "system_hosts": {
-      "type": "boolean",
-      "description": "SystemHosts answers the queries by the hosts file of the system as well, after Hosts: /etc/hosts, or\ndrivers\\etc\\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
+      "description": "Groups are the DNS, each with a name of its own, which the entries and the rules name it by, see DNSGroup; at\nmost one is the default.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+    "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\n"
    },
    "DNS.1": {
     "type": "object",
     "properties": {
+     "groups": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DNSGroup"
+      },
+      "description": "Groups are the DNS, each with a name of its own, which the entries and the rules name it by, see DNSGroup; at\nmost one is the default.\n"
+     }
+    },
+    "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\n"
+   },
+   "DNSChange": {
+    "type": "object",
+    "allOf": [
+     {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/DNS"
+       }
+      ],
+      "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\n"
+     }
+    ],
+    "properties": {
+     "renamed": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Renamed maps the name of each group renamed, as the config has it, to its name among the Groups of DNS: the rules\nwhose forward.dns names the group by the first name it by the second.\n"
+     }
+    },
+    "description": "DNSChange replaces the DNS of a config, see Apply: the web API takes it in place of DNS, which it holds whole.\n"
+   },
+   "DNSGroup": {
+    "required": [
+     "name",
+     "servers"
+    ],
+    "type": "object",
+    "properties": {
+     "default": {
+      "type": "boolean",
+      "description": "Default makes the DNS the one the TUN and TPROXY entries answer by when their dns names none; at most one is.\n"
+     },
      "direct": {
       "type": "boolean",
       "description": "Direct sends the queries to the servers from this machine rather than through a way; it is not set with Rule.\n"
-     },
-     "fake_ip": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/FakeIP"
-       }
-      ],
-      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\nFakeIP answers the A and AAAA queries with fake addresses, whose connections go through the way to their domain.\n"
      },
      "hosts": {
       "type": "object",
       "additionalProperties": {
        "$ref": "#/components/schemas/HostAddresses"
       },
-      "description": "Hosts maps domains to their addresses, as a hosts file does: the A and AAAA queries of such a domain are answered\nat once with its addresses of their family, or with no record when it has none, and before fake IP, and the PTR\nquery of such an address with the first domain, in order, it is an address of; see package hosts. A domain may\nbe a pattern, in the syntax of the domains of the rules, as *.example.com for those under example.com, with \"*\"\nfor any characters, dots included: it maps the domains no domain of Hosts is, the pattern with the most\ncharacters other than \"*\" first. A change takes effect at once, without restarting the entry.\n"
+      "description": "Hosts maps domains to their addresses, as a hosts file does, answered before the servers: the A and AAAA queries\nof such a domain are answered at once with its addresses of their family, or with no record when it has none,\nand before fake IP, and the PTR query of such an address with the first domain, in order, it is an address of;\nsee package hosts. A domain may be a pattern, in the syntax of the domains of the rules, as *.example.com for\nthose under example.com, with \"*\" for any characters, dots included: it maps the domains no domain of Hosts is,\nthe pattern with the most characters other than \"*\" first. A change takes effect at once, without restarting\nwhat answers by the DNS.\n"
      },
      "idle": {
       "type": "integer",
-      "description": "Idle is the seconds a query waits for its answer, and a DNS session for queries, before it ends; 0 means 10.\n",
+      "description": "Idle is the seconds a query waits for its answer, and a DNS session of an entry for queries, before it ends; 0\nmeans 10.\n",
       "format": "uint32"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name names the DNS in tun.dns, tproxy.dns and forward.dns.\n"
      },
      "rule": {
       "type": "string",
-      "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the rule that carries the entry.\n"
-     },
-     "server": {
-      "type": "string",
-      "description": "Server is the one server of earlier configurations, a host:port asked over TCP; it is not set with Servers.\n"
+      "description": "Rule names the proxy rule whose way carries the queries to the servers; empty means the way of the rule that\nuses the DNS, the rule carrying the entry or the rule that resolves by it. A server asked over UDP through a way\nneeds one that carries UDP.\n"
      },
      "servers": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Servers are the DNS servers every query is sent to instead of the server it was sent to, each udp://host[:port]\nor host[:port] for DNS over UDP, tcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over\nTLS, its certificate verified for the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a\nUDP server is an IP. A query goes to the first and on to the next when one cannot be reached, does not answer in\ntime or answers SERVFAIL, and a server that failed is asked after the others for 30 seconds.\n"
+      "description": "Servers are the DNS servers every query is sent to, each udp://host[:port] or host[:port] for DNS over UDP,\ntcp://host[:port] for DNS over TCP, or tls://host[:port][?sni=name] for DNS over TLS, its certificate verified\nfor the sni name or else the host; the port is 853 for TLS and 53 otherwise, and a UDP server is an IP. A query\ngoes to the first and on to the next when one cannot be reached, does not answer in time or answers SERVFAIL,\nand a server that failed is asked after the others for 30 seconds. None has a captured query asked of the server\nit was sent to, over TCP, which no rule's dial has: no rule resolves by such a DNS.\n"
      },
      "system_hosts": {
       "type": "boolean",
-      "description": "SystemHosts answers the queries by the hosts file of the system as well, after Hosts: /etc/hosts, or\ndrivers\\etc\\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
+      "description": "SystemHosts answers by the hosts file of the system as well, after Hosts: /etc/hosts, or drivers\\etc\\hosts under\nthe System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
      }
     },
-    "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+    "description": "DNSGroup is a DNS of its own, by name: a group of DNS servers, with the hosts that answer before them. The TUN or\nTPROXY entry whose dns names it, or every entry whose dns names none if it is the default, answers the queries it\ncaptures by it; a rule whose forward.dns names it asks it the addresses of the domain of every target it dials\nthrough its way, or from this machine without one, and dials them in its place, so that no domain reaches the way.\n"
    },
    "DatabaseStatus": {
     "required": [
@@ -1908,20 +1971,20 @@
    "Defaults": {
     "required": [
      "udp",
-     "dns",
      "ip",
      "tun",
-     "tproxy"
+     "tproxy",
+     "fake_ip"
     ],
     "type": "object",
     "properties": {
-     "dns": {
+     "fake_ip": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/DNS"
+        "$ref": "#/components/schemas/FakeIP"
        }
       ],
-      "description": "DNS is how the TUN and TPROXY entries serve the DNS queries they capture, over UDP and TCP to port 53; every empty\nfield means the default behaviour: JumpWay answers the queries, asking the server each was sent to over TCP through\nthe way of the rule that carries the entry.\n"
+      "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
      },
      "ip": {
       "allOf": [
@@ -1982,9 +2045,37 @@
     },
     "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
    },
+   "FakeIP.1": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "description": "Enabled answers the queries with fake addresses; without it the other fields are kept, and unused.\n"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means DefaultFakeIPFilter.\n"
+     },
+     "ranges": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nDefaultFakeIPRanges. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
+     }
+    },
+    "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
+   },
    "Forward": {
     "type": "object",
     "properties": {
+     "dns": {
+      "type": "string",
+      "description": "DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through\nWay, or from this machine without one, to the addresses then dialled in its place, see DNSGroup; a target\nno_proxy lets through is dialled as it is. Empty leaves the domains to the way. It is not set with Virtual.\n"
+     },
      "host": {
       "type": "string"
      },
@@ -3396,7 +3487,7 @@
       "format": "int64"
      }
     },
-    "description": "SystemHosts is the hosts file of the system, by which dns.system_hosts has the TUN and TPROXY entries answer the\nDNS queries they capture, as JumpWay reads it.\n"
+    "description": "SystemHosts is the hosts file of the system, by which a DNS with system_hosts answers before its servers, as JumpWay\nreads it.\n"
    },
    "TPROXY": {
     "type": "object",
@@ -3404,6 +3495,10 @@
      "backend": {
       "type": "string",
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "dns": {
+      "type": "string",
+      "description": "DNS names the DNS the TPROXY entry answers the queries it captures by, as TUN.DNS does for the TUN.\n"
      },
      "rules": {
       "type": "array",
@@ -3431,6 +3526,10 @@
      "backend": {
       "type": "string",
       "description": "Backend is pf (macOS), iptables or nftables (Linux) or windivert (Windows); empty is the platform's.\n"
+     },
+     "dns": {
+      "type": "string",
+      "description": "DNS names the DNS the TPROXY entry answers the queries it captures by, as TUN.DNS does for the TUN.\n"
      },
      "rules": {
       "type": "array",
@@ -3690,6 +3789,10 @@
       },
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
      },
+     "dns": {
+      "type": "string",
+      "description": "DNS names the DNS of dns.groups the TUN answers the queries it captures by, whose servers, way, idle and hosts it\ntakes; empty means the default DNS, see CaptureDNS. A DNS of no rule and not direct goes through the way of the\nrule that carries the TUN.\n"
+     },
      "mtu": {
       "type": "integer",
       "description": "MTU is the device's MTU, 1280 to 65535; 0 means 1500.\n",
@@ -3736,6 +3839,10 @@
        "type": "string"
       },
       "description": "Addresses are the device's own addresses with their subnets, at most one per family; empty means 198.18.0.1/30 and fd00:6a77:7761::1/64.\n"
+     },
+     "dns": {
+      "type": "string",
+      "description": "DNS names the DNS of dns.groups the TUN answers the queries it captures by, whose servers, way, idle and hosts it\ntakes; empty means the default DNS, see CaptureDNS. A DNS of no rule and not direct goes through the way of the\nrule that carries the TUN.\n"
      },
      "mtu": {
       "type": "integer",
@@ -3939,7 +4046,7 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/DNS"
+       "$ref": "#/components/schemas/DNS.1"
       }
      }
     }
@@ -4015,6 +4122,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/TPROXYExplanation"
+      }
+     }
+    }
+   },
+   "fakeIP_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/FakeIP"
       }
      }
     }
@@ -4290,7 +4407,16 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/DNS"
+       "$ref": "#/components/schemas/DNSChange"
+      }
+     }
+    }
+   },
+   "fakeIP_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/FakeIP"
       }
      }
     }

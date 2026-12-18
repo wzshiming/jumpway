@@ -62,13 +62,13 @@ func (a *HostAddresses) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// HostEntries are the entries of dns.Hosts, which Validate checked, by domain in order, as package hosts maps them:
-// an address that does not parse is left out.
-func (dns DNS) HostEntries() []hosts.Entry {
-	entries := make([]hosts.Entry, 0, len(dns.Hosts))
-	for _, domain := range slices.Sorted(maps.Keys(dns.Hosts)) {
+// HostEntries are the entries of the Hosts of the DNS, which Validate checked, by domain in order, as package hosts maps
+// them: an address that does not parse is left out.
+func (group DNSGroup) HostEntries() []hosts.Entry {
+	entries := make([]hosts.Entry, 0, len(group.Hosts))
+	for _, domain := range slices.Sorted(maps.Keys(group.Hosts)) {
 		entry := hosts.Entry{Domain: domain}
-		for _, text := range dns.Hosts[domain] {
+		for _, text := range group.Hosts[domain] {
 			if addr, err := netip.ParseAddr(text); err == nil {
 				entry.Addresses = append(entry.Addresses, addr)
 			}

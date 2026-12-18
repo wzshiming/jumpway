@@ -9,6 +9,7 @@ export const settings = {
 	'settingsSection.noProxy': '不走代理',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
+	'settingsSection.fakeIP': 'Fake IP',
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
@@ -22,6 +23,18 @@ export const settings = {
 	startupEnabled: '开机启动 JumpWay',
 	startupEnabledHint: '打开时安装启动 JumpWay 的服务，关闭时移除它。保存后立即生效。',
 	startupUnsupported: '此系统没有可用来开机启动 JumpWay 的服务管理器。',
+	dnsGroupsEmpty: '尚无 DNS：TUN 和 TPROXY 询问查询原本发往的服务器，规则把域名交给其代理解析。',
+	dnsGroupName: '名称',
+	dnsGroupDefault: '默认',
+	dnsGroupServersPlaceholder: '被捕获查询原本发往的服务器',
+	dnsGroupUnnamed: '未命名',
+	dnsGroupServersHelp:
+		'每行一个，按顺序询问，一个失败时尝试下一个：IP[:port] 或 udp://IP[:port] 为 DNS over UDP，tcp://host[:port] 为 DNS over TCP，tls://host[:port] 为 DNS over TLS（可加 ?sni=名称 按其他名称校验证书）。以名称给出的服务器主机，由查询所走的路径解析。留空则经 TCP 询问被捕获查询原本发往的服务器；规则不能选择这样的 DNS。',
+	dnsGroupViaHelp:
+		'发往服务器的查询走哪条路径：使用该组的规则的出口链路、本机，或某条代理规则的出口链路（流量计入该规则）。经链路询问 UDP 服务器时，链路须能承载 UDP。',
+	dnsGroupIdleHelp: '一次解析等待服务器的秒数，超时即失败；留空为 10。',
+	dnsGroupAdd: '添加 DNS',
+	dnsGroupRemove: '删除 DNS {name}',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',

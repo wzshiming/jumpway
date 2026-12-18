@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { configsApi } from '../../lib/api';
 	import { busy } from '../../lib/busy.svelte';
 	import {
+		followDNS,
 		readTUN,
 		tunChanged,
 		tunDraftFrom,
@@ -16,6 +18,7 @@
 	import type { IPDraft } from '../../lib/ipSettings';
 	import type { TUN } from '../../lib/types';
 	import { createSectionForm, type SectionRead } from './sectionForm.svelte';
+	import CaptureDNSField from './CaptureDNSField.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
 	// The virtual interface that captures traffic routed into it; the draft can be explained
@@ -23,12 +26,26 @@
 	interface Props {
 		stored: TUN;
 		defaults: TUN;
+		// The names of the DNS, which the entry can answer its queries by, and that of the default one, null for none.
+		dnsNames: readonly string[];
+		dnsDefault: string | null;
+		// The DNS the last save of the DNS renamed, from their old names to their new ones, which the entry follows.
+		dnsRenamed: Record<string, string>;
 		family: IPDraft['family'];
 		shown: boolean;
 		dirty?: boolean;
 	}
 
-	let { stored, defaults, family, shown, dirty = $bindable(false) }: Props = $props();
+	let {
+		stored,
+		defaults,
+		dnsNames,
+		dnsDefault,
+		dnsRenamed,
+		family,
+		shown,
+		dirty = $bindable(false)
+	}: Props = $props();
 
 	const form = createSectionForm({
 		section: 'tun',
@@ -42,6 +59,12 @@
 		ondirty: (value) => (dirty = value)
 	});
 	const mods = $derived(tunChanged(form.draft, defaults));
+
+	// The server has the entry follow a DNS a save of the DNS renamed, and so does the form, saved draft and all.
+	$effect(() => {
+		const renamed = dnsRenamed;
+		untrack(() => form.follow((draft) => followDNS(draft, renamed)));
+	});
 
 	// Reset puts a field's default back and clears the errors of the form.
 	const reset = (key: keyof TUNDraft) => form.reset(key, tunDraftFrom(null, defaults)[key]);
@@ -142,6 +165,14 @@
 				</select>
 			{/snippet}
 		</Field>
+		<CaptureDNSField
+			id="tun-dns"
+			bind:value={form.draft.dns}
+			names={dnsNames}
+			defaultName={dnsDefault}
+			changed={mods.dns}
+			onreset={() => reset('dns')}
+		/>
 	</div>
 	<div class="mt-4 grid items-start gap-4 md:grid-cols-2">
 		<Field

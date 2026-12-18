@@ -16,8 +16,12 @@ type Config struct {
 	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
 	// mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.
 	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`
-	// DNS is how the TUN and TPROXY entries serve the DNS queries they capture, whichever rule carries them.
+	// DNS are the DNS by name, one of them the default, by which the TUN and TPROXY entries serve the DNS queries they
+	// capture, whichever rule carries them, and the rules may resolve the domains they dial.
 	DNS DNS `yaml:"dns,omitempty" json:"dns,omitempty,omitzero"`
+	// FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with fake addresses, whose
+	// connections go through the way to their domain, whichever DNS they answer by.
+	FakeIP FakeIP `yaml:"fake_ip,omitempty" json:"fake_ip,omitempty,omitzero"`
 	// IP is the IP families the traffic of the TUN and TPROXY entries uses, whichever rule carries them.
 	IP IP `yaml:"ip,omitempty" json:"ip,omitempty,omitzero"`
 	// TUN is the device the TUN entry opens and what it captures.
@@ -80,13 +84,17 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 	return Rule{}, false
 }
 
-// RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the DNS rule and the IP
-// location's download rule, name to instead; the rule itself is renamed by the caller.
+// RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS and
+// the IP location's download rule, name to instead; the rule itself is renamed by the caller.
 func (c *Config) RenameRuleReferences(from, to string) {
 	if from == "" {
 		return
 	}
-	for _, field := range []*string{&c.Capture.Rule, &c.DNS.Rule, &c.IPLocation.DownloadRule} {
+	fields := []*string{&c.Capture.Rule, &c.IPLocation.DownloadRule}
+	for i := range c.DNS.Groups {
+		fields = append(fields, &c.DNS.Groups[i].Rule)
+	}
+	for _, field := range fields {
 		if *field == from {
 			*field = to
 		}

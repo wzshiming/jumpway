@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { LEGACY, row } from '../test/libHarness';
-import { emptyDraft, newHop, readRule, type RuleDraft } from './ruleEditor';
+import { draftFrom, emptyDraft, newHop, readRule, type RuleDraft } from './ruleEditor';
 import type { Rule } from './types';
 
 describe('readRule', () => {
@@ -155,5 +155,30 @@ describe('readRule', () => {
 		proxy.name = 'r';
 		proxy.target.port = 'junk';
 		expect(readRule(proxy).ok).toBe(true);
+	});
+	test('the DNS group the rule names goes with its forward, but for a virtual target, which dials no domain', () => {
+		const stored: Rule = {
+			name: 'r',
+			listen: { host: '127.0.0.1', port: 0, protocols: LEGACY },
+			forward: { dns: 'remote' }
+		};
+		const draft = draftFrom(stored);
+		expect(draft.forward.dns).toBe('remote');
+		expect(readRule(draft)).toEqual({ ok: true, rule: stored });
+		const forwarded = valid((draft) => {
+			draft.forward.dns = 'remote';
+			draft.mode = 'forward';
+			draft.target.host = 'db.example';
+			draft.target.port = '5432';
+		});
+		expect(forwarded.forward).toEqual({ host: 'db.example', port: 5432, dns: 'remote' });
+		const virtual = valid((draft) => {
+			draft.forward.dns = 'remote';
+			draft.mode = 'forward';
+			draft.target.kind = 'virtual';
+			draft.target.virtual = 'chan';
+		});
+		expect(virtual.forward).toEqual({ virtual: 'chan' });
+		expect(valid(() => {}).forward).toEqual({});
 	});
 });

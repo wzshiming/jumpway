@@ -31,7 +31,7 @@ func TestSelectTUNServesFakeIP(test *testing.T) {
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			own := config.TUN{Rules: []string{"tcp", "udp"}}
-			app, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: own, DNS: config.DNS{FakeIP: scenario.fake}})
+			app, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: own, FakeIP: scenario.fake})
 			if scenario.ranges == nil {
 				if opts.FakeIP.Pool != nil || app.fakeIP.Load() != nil {
 					test.Fatalf("TUN served with the fake addresses %v, want none", opts.FakeIP.Pool.Ranges())

@@ -113,7 +113,7 @@ func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) er
 	}
 	return e.geoDownload.use(key, func(ctx context.Context) (bridge.Dialer, error) {
 		log.Info("IP location databases download through a rule", "rule", rule.Name)
-		return e.buildDialer(ctx, rule, rs, policy)
+		return e.buildDialer(ctx, rule, rs, policy, nil)
 	})
 }
 

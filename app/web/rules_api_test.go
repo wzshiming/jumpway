@@ -325,7 +325,7 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	}
 	conf.Rules = append(conf.Rules, config.Rule{Name: "other", Listen: config.Listen{Port: 1089}})
 	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "a"}
-	conf.DNS.Rule = "a"
+	conf.DNS.Groups = []config.DNSGroup{{Name: "d", Servers: []string{"1.1.1.1"}, Rule: "a"}}
 	conf.IPLocation.DownloadRule = "a"
 	if err := store.Save(conf); err != nil {
 		t.Fatal(err)
@@ -338,8 +338,8 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
-		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule)
 	}
 
 	// Renaming another rule leaves them alone.
@@ -348,8 +348,8 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conf.Capture.Rule != "b" || conf.DNS.Rule != "b" || conf.IPLocation.DownloadRule != "b" {
-		t.Fatalf("capture.rule %q, dns.rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Rule, conf.IPLocation.DownloadRule)
+	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule)
 	}
 }
 

@@ -92,15 +92,17 @@ func TestTopLevelSections(t *testing.T) {
 		saved                                            func(config.Config) any
 	}{
 		{
-			key: "dns", seed: "server: 1.1.1.1:53", get: `{"server":"1.1.1.1:53"}`, put: `{"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}`,
-			invalid: `{"rule":"a","direct":true}`, invalidError: "dns.rule and dns.direct cannot both be set",
+			// The DNS of an earlier config reads as a DNS of its own, the default.
+			key: "dns", seed: "server: 1.1.1.1:53", get: `{"groups":[{"name":"default","default":true,"servers":["tcp://1.1.1.1:53"]}]}`,
+			put:     `{"groups":[{"name":"remote","default":true,"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}]}`,
+			invalid: `{"groups":[{"name":"a","rule":"a","direct":true}]}`, invalidError: "dns.groups[0].rule and dns.groups[0].direct cannot both be set",
 			saved: func(conf config.Config) any { return conf.DNS },
 		},
 		{
 			// One address alone in the file reads as a list of it.
-			name: "dns hosts", key: "dns", seed: "hosts: {nas.lan: 192.168.1.2}", get: `{"hosts":{"nas.lan":["192.168.1.2"]}}`,
-			put:     `{"hosts":{"*.dev.example":["127.0.0.1"],"nas.lan":["192.168.1.2","fd00::2"]},"system_hosts":true}`,
-			invalid: `{"hosts":{"nas.lan":["192.168.1"]}}`, invalidError: `dns.hosts["nas.lan"][0] "192.168.1" must be an IP address`,
+			name: "dns hosts", key: "dns", seed: "groups: [{name: lan, hosts: {nas.lan: 192.168.1.2}}]", get: `{"groups":[{"name":"lan","servers":null,"hosts":{"nas.lan":["192.168.1.2"]}}]}`,
+			put:     `{"groups":[{"name":"lan","servers":["1.1.1.1"],"hosts":{"*.dev.example":["127.0.0.1"],"nas.lan":["192.168.1.2","fd00::2"]},"system_hosts":true}]}`,
+			invalid: `{"groups":[{"name":"lan","hosts":{"nas.lan":["192.168.1"]}}]}`, invalidError: `dns.groups[0].hosts["nas.lan"][0] "192.168.1" must be an IP address`,
 			saved: func(conf config.Config) any { return conf.DNS },
 		},
 		{
@@ -162,7 +164,7 @@ func TestTopLevelSections(t *testing.T) {
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)
-	want := `{"udp":{"idle":60},"dns":{"idle":10},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"}}`
+	want := `{"udp":{"idle":60},"ip":{},"tun":{"name":"jumpway","addresses":["198.18.0.1/30"],"mtu":1500},"tproxy":{"backend":"iptables"},"fake_ip":{"ranges":["198.19.0.0/16","fd00:6a77:7761:1::/64"]}}`
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("defaults = %s, want %s", got, want)
 	}
@@ -229,6 +231,51 @@ func TestTUNAndTPROXY(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "tun") || strings.Contains(string(raw), "tproxy") {
 		t.Fatalf("config.yaml after clearing = %q, want no tun nor tproxy key", raw)
+	}
+}
+
+// TestFakeIP has the fake IP a setting of its own: that of an earlier config, under dns, shows as it and stays so once
+// the DNS is saved, and it is checked against the addresses of the TUN.
+func TestFakeIP(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "dns:\n  fake_ip: {enabled: true}\n")); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/fake-ip", "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != `{"enabled":true}` {
+		t.Fatalf("fake-ip = %s, want the fake IP of the earlier dns", got)
+	}
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/dns", "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != `{}` {
+		t.Fatalf("dns = %s, want no fake IP", got)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", `{"groups":[{"name":"main","default":true,"servers":["1.1.1.1"]}]}`, http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !conf.FakeIP.Enabled {
+		t.Fatalf("saved fake_ip %+v, want it kept by a save of the DNS", conf.FakeIP)
+	}
+
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/fake-ip", `{"ranges":["10.10.0.0/16"],"filter":["*.corp"]}`, http.StatusOK)
+	if conf, err = store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if want := (config.FakeIP{Ranges: []string{"10.10.0.0/16"}, Filter: []string{"*.corp"}}); !reflect.DeepEqual(conf.FakeIP, want) {
+		t.Fatalf("saved fake_ip %+v, want %+v", conf.FakeIP, want)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/fake-ip", `{"enabled":true,"ranges":["198.18.0.0/15"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `fake_ip.ranges 198.18.0.0/15 overlaps the subnet of the TUN address 198.18.0.1/30`) || fake.reloads != 2 {
+		t.Fatalf("a fake range over the TUN = %s with %d reloads, want it refused and no reload", response.Body.String(), fake.reloads)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/fake-ip", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "fake_ip") {
+		t.Fatalf("config.yaml after clearing = %q, want no fake_ip key", raw)
 	}
 }
 
@@ -386,5 +433,39 @@ func TestSystemHostsAPI(t *testing.T) {
 	}
 	if systemHosts.Path != hosts.SystemPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
 		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), hosts.SystemPath())
+	}
+}
+
+// A PUT of the DNS that renames a group takes the rules that name it along, when it tells so; one that does not leaves
+// a rule naming no DNS, which is refused.
+func TestDNSRenamesGroupsForTheRules(t *testing.T) {
+	handler, _, store, _ := setupConfigAPI(t)
+	seeded := strings.Replace(testConfigYAML, "    forward:\n", "    forward:\n      dns: remote\n", 1) +
+		"dns:\n  groups:\n    - {name: main, default: true, servers: [1.1.1.1]}\n    - {name: remote, servers: [tls://dns.google]}\n"
+	if err := store.SaveRaw([]byte(seeded)); err != nil {
+		t.Fatal(err)
+	}
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/dns", "", http.StatusOK)
+	if want := `{"groups":[{"name":"main","default":true,"servers":["1.1.1.1"]},{"name":"remote","servers":["tls://dns.google"]}]}`; strings.TrimSpace(response.Body.String()) != want {
+		t.Fatalf("dns = %s, want %s", response.Body.String(), want)
+	}
+	renamed := `{"groups":[{"name":"main","default":true,"servers":["1.1.1.1"]},{"name":"google","servers":["tls://dns.google"]}]`
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", renamed+`}`, http.StatusBadRequest)
+	if want := `rules[0].forward.dns "remote" is not the name of a DNS of dns.groups`; !strings.Contains(response.Body.String(), want) {
+		t.Fatalf("body = %q, want %q", response.Body.String(), want)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/tun", `{"dns":"remote"}`, http.StatusOK)
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/dns", renamed+`,"renamed":{"remote":"google"}}`, http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The TUN, which names the group as a rule does, follows it too.
+	if conf.Rules[0].Forward.DNS != "google" || len(conf.DNS.Groups) != 2 || conf.DNS.Groups[1].Name != "google" || conf.TUN.DNS != "google" {
+		t.Fatalf("saved rule dns %q, groups %+v and tun.dns %q, want all google", conf.Rules[0].Forward.DNS, conf.DNS.Groups, conf.TUN.DNS)
+	}
+	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/tproxy", `{"dns":"remote"}`, http.StatusBadRequest)
+	if want := `tproxy.dns "remote" is not the name of a DNS of dns.groups`; !strings.Contains(response.Body.String(), want) {
+		t.Fatalf("body = %q, want %q", response.Body.String(), want)
 	}
 }

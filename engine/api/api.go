@@ -87,10 +87,10 @@ type RuleStatus struct {
 // set: both families are on unless the options turn one off, which its zero value already says.
 type Defaults struct {
 	UDP    config.UDP    `json:"udp"`
-	DNS    config.DNS    `json:"dns"`
 	IP     config.IP     `json:"ip"`
 	TUN    config.TUN    `json:"tun"`
 	TPROXY config.TPROXY `json:"tproxy"`
+	FakeIP config.FakeIP `json:"fake_ip"`
 }
 
 // Runtime is the running proxy the service reloads and inspects.

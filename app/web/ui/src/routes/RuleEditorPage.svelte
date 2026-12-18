@@ -145,7 +145,9 @@
 		{#if !editor.targetVirtual}
 			<ExitStep
 				bind:way={editor.draft.forward.way}
+				bind:dns={editor.draft.forward.dns}
 				bind:errors={editor.errors}
+				dnsChoices={editor.dnsChoices}
 				summary={chainSummary(editor.forwardWay.length, editor.targetLabel)}
 				build={openBuilder}
 			/>

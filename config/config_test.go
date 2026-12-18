@@ -33,17 +33,40 @@ func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
 			out:  "udp:\n    mode: direct\n    nat: symmetric\n    idle: 120\n",
 		},
 		{
+			// The DNS of earlier configurations is a group of its own, the default.
 			name: "dns",
 			in:   "dns: {idle: 5}\n",
-			want: Config{DNS: DNS{Idle: 5}},
-			out:  "dns:\n    idle: 5\n",
+			want: Config{DNS: DNS{Groups: []DNSGroup{{Name: "default", Default: true, Idle: 5}}}},
+			out:  "dns:\n    groups:\n        - name: default\n          default: true\n          idle: 5\n",
 		},
 		{
 			// The mode of earlier configurations, removed, is left out: the file still loads, and is not written back.
 			name: "dns_with_the_removed_mode",
-			in:   "dns: {mode: udp, idle: 5}\n",
-			want: Config{DNS: DNS{Idle: 5}},
-			out:  "dns:\n    idle: 5\n",
+			in:   "dns: {mode: udp, groups: [{name: d}]}\n",
+			want: Config{DNS: dnsOf(DNSGroup{Name: "d"})},
+			out:  "dns:\n    groups:\n        - name: d\n",
+		},
+		{
+			// The fake IP of earlier configurations, under dns, is a setting of its own.
+			name: "dns_fake_ip",
+			in:   "dns: {fake_ip: {enabled: true, filter: [a.lan]}}\n",
+			want: Config{FakeIP: FakeIP{Enabled: true, Filter: []string{"a.lan"}}},
+			out:  "fake_ip:\n    enabled: true\n    filter:\n        - a.lan\n",
+		},
+		{
+			name: "fake_ip",
+			in:   "fake_ip: {enabled: true}\n",
+			want: Config{FakeIP: FakeIP{Enabled: true}},
+			out:  "fake_ip:\n    enabled: true\n",
+		},
+		{
+			name: "dns_groups",
+			in:   "dns:\n  groups:\n    - name: remote\n      default: true\n      servers: [tls://dns.google]\n      rule: home\n    - {name: local, servers: [192.168.1.1], direct: true, idle: 3, hosts: {nas.lan: 192.168.1.2}, system_hosts: true}\n",
+			want: Config{DNS: DNS{Groups: []DNSGroup{
+				{Name: "remote", Default: true, Servers: []string{"tls://dns.google"}, Rule: "home"},
+				{Name: "local", Servers: []string{"192.168.1.1"}, Direct: true, Idle: 3, Hosts: map[string]HostAddresses{"nas.lan": {"192.168.1.2"}}, SystemHosts: true},
+			}}},
+			out: "dns:\n    groups:\n        - name: remote\n          default: true\n          servers:\n            - tls://dns.google\n          rule: home\n        - name: local\n          servers:\n            - 192.168.1.1\n          direct: true\n          idle: 3\n          hosts:\n            nas.lan: 192.168.1.2\n          system_hosts: true\n",
 		},
 		{
 			name: "ip",
@@ -82,6 +105,10 @@ func TestConfigSectionsSerialiseAtTopLevel(t *testing.T) {
 			}
 		})
 	}
+	var named Rule
+	if err := yaml.Unmarshal([]byte("name: a\nforward: {way: [{lb: [socks5://hop:1080]}], dns: remote}\n"), &named); err != nil || named.Forward.DNS != "remote" {
+		t.Fatalf("rule = %#v, %v; want the forward with dns remote", named.Forward, err)
+	}
 	// A rule's forward.udp from an older config is ignored rather than refused.
 	var old Rule
 	if err := yaml.Unmarshal([]byte("name: a\nforward: {port: 5432, udp: {mode: block}}\n"), &old); err != nil || !reflect.DeepEqual(old.Forward, Forward{Port: 5432}) {
@@ -100,12 +127,34 @@ func TestJSONTags(t *testing.T) {
 			name:    "config",
 			value:   Config{},
 			keys:    []string{"web_ui", "rules", "no_proxy"},
-			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy", "dns", "DNS"},
+			omitted: []string{"current_context", "contexts", "proxy", "WebUI", "Rules", "NoProxy", "dns", "DNS", "dns_groups"},
 		},
 		{
 			name:  "config_with_dns",
-			value: Config{DNS: DNS{Server: "1.1.1.1:53"}},
+			value: Config{DNS: defaultDNS("1.1.1.1:53")},
 			keys:  []string{"web_ui", "rules", "no_proxy", "dns"},
+		},
+		{
+			name:    "dns_with_groups",
+			value:   DNS{Groups: []DNSGroup{{Name: "g", Servers: []string{"1.1.1.1"}}}},
+			keys:    []string{"groups"},
+			omitted: []string{"servers", "renamed", "fake_ip"},
+		},
+		{
+			name:  "dns_change",
+			value: DNSChange{DNS: defaultDNS("1.1.1.1"), Renamed: map[string]string{"a": "b"}},
+			keys:  []string{"groups", "renamed"},
+		},
+		{
+			name:    "dns_group",
+			value:   DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}},
+			keys:    []string{"name", "servers"},
+			omitted: []string{"default", "rule", "direct", "idle", "hosts", "system_hosts"},
+		},
+		{
+			name:  "forward_with_dns",
+			value: Forward{DNS: "g"},
+			keys:  []string{"dns"},
 		},
 		{
 			name:  "config_with_udp",
@@ -162,13 +211,7 @@ func TestJSONTags(t *testing.T) {
 		{
 			name:    "empty_dns",
 			value:   DNS{},
-			omitted: []string{"mode", "server", "idle"},
-		},
-		{
-			name:    "dns",
-			value:   DNS{Server: "1.1.1.1:53", Idle: 30},
-			keys:    []string{"server", "idle"},
-			omitted: []string{"mode"},
+			omitted: []string{"mode", "server", "servers", "idle", "groups", "fake_ip"},
 		},
 		{
 			name:    "chained_proxy_forward",

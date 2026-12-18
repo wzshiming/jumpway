@@ -20,7 +20,7 @@ export interface Route {
 }
 
 // The settings sections in sidebar order, one form each; #/settings alone opens the first. IP
-// comes early: UDP, DNS, TUN and TPROXY follow the IP families it keeps.
+// comes early: UDP, DNS, fake IP, TUN and TPROXY follow the IP families it keeps.
 export const SETTINGS_SECTIONS = [
 	'web-ui',
 	'language',
@@ -29,6 +29,7 @@ export const SETTINGS_SECTIONS = [
 	'no-proxy',
 	'udp',
 	'dns',
+	'fake-ip',
 	'tun',
 	'tproxy',
 	'compatibility',

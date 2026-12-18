@@ -3,6 +3,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	DNSChange,
 	GeoDatabaseStatus,
 	GeoLocation,
 	IP,
@@ -21,7 +22,8 @@ import type {
 	SystemHosts,
 	TPROXY,
 	TUN,
-	UDP
+	UDP,
+	FakeIP
 } from '../src/lib/types.ts';
 import {
 	defaultsFixture,
@@ -45,6 +47,7 @@ import {
 	tunExplanationFixture,
 	tunFixture,
 	udpFixture,
+	fakeIPFixture,
 	webUIFixture
 } from './fixtures/api.ts';
 
@@ -70,6 +73,7 @@ export interface MockApi {
 	ipLocation: IPLocation;
 	udp: UDP;
 	dns: DNS;
+	fakeIP: FakeIP;
 	// GET /apis/configs/system-hosts.
 	systemHosts: SystemHosts;
 	ip: IP;
@@ -164,6 +168,7 @@ export async function installMockApi(
 		ipLocation: structuredClone(ipLocationFixture),
 		udp: structuredClone(udpFixture),
 		dns: structuredClone(dnsFixture),
+		fakeIP: structuredClone(fakeIPFixture),
 		systemHosts: structuredClone(systemHostsFixture),
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
@@ -338,6 +343,8 @@ export async function installMockApi(
 					return json(api.udp);
 				case '/apis/configs/dns':
 					return json(api.dns);
+				case '/apis/configs/fake-ip':
+					return json(api.fakeIP);
 				case '/apis/configs/system-hosts':
 					return json(api.systemHosts);
 				case '/apis/configs/ip':
@@ -391,7 +398,12 @@ export async function installMockApi(
 			api.udp = body as UDP;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/dns') {
-			api.dns = body as DNS;
+			// The renames are for the rules, which a real server changes along; the DNS keeps none.
+			const { renamed: _, ...dns } = body as DNSChange;
+			api.dns = dns;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/fake-ip') {
+			api.fakeIP = body as FakeIP;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/ip') {
 			const ip = body as IP;

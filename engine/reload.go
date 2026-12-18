@@ -36,9 +36,12 @@ type rulePolicy struct {
 	packet netflow.PacketListener
 	// udp is how the TUN or TPROXY entry carries the UDP it captures and, once its mode is set, every SOCKS5 listener its associations.
 	udp config.UDP
-	// dns is how the TUN or TPROXY entry serves the DNS queries it captures, and dnsRule the rule dns.rule names, if any.
-	dns     config.DNS
-	dnsRule *config.Rule
+	// captureDNS is the DNS the TUN or TPROXY entry answers the DNS queries it captures by, the one its dns names, and
+	// dnsRule the rule that DNS names, if any, see config.Config.DNSRule.
+	captureDNS config.DNSGroup
+	dnsRule    *config.Rule
+	// dnsGroups are the DNS groups by name, which resolve the domains of the rules that name them, see dnsGroupOf.
+	dnsGroups map[string]dnsGroupWay
 	// ip is the IP families the traffic the TUN or TPROXY entry captures uses.
 	ip config.IP
 	// tunnel, unless nil, reports the datagrams of VPN tunnels, which have the UDP sessions the TUN or TPROXY entry
@@ -47,7 +50,7 @@ type rulePolicy struct {
 	// plugins are the enabled plugins, whose rules and sets the capture takes before its own.
 	plugins []plugin.Plugin
 	// fakeRanges are the ranges of the fake addresses the TUN or TPROXY entry answers the A and AAAA queries with, none
-	// when dns.fake_ip is off, and fakeFilter the domains it answers with real ones, see config.FakeIP.
+	// when fake_ip is off, and fakeFilter the domains it answers with real ones, see config.FakeIP.
 	fakeRanges []netip.Prefix
 	fakeFilter []string
 	tun        bool
@@ -81,31 +84,43 @@ func (e *Engine) reload() error {
 	e.setHosts(conf.DNS)
 	noProxy := conf.NoProxy.GetList(e.store.Dir())
 	plugins := conf.EnabledPlugins()
-	fakeRanges := conf.DNS.FakeIP.FakeIPRanges()
+	fakeRanges := conf.FakeIP.FakeIPRanges()
 	e.mu.Lock()
 	e.noProxy = noProxy
 	e.plugins = plugins
 	e.fakeRanges = fakeRanges
 	e.mu.Unlock()
-	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, dns: conf.DNS, ip: conf.IP,
+	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, ip: conf.IP,
 		tunnel: plugin.Tunnel(plugins), plugins: plugins,
 		// The hosts of the hops are those this machine dials, and so resolves, itself.
-		fakeRanges: fakeRanges, fakeFilter: conf.DNS.FakeIP.FakeIPFilter(noProxy, conf.ProxyHosts())}
+		fakeRanges: fakeRanges, fakeFilter: conf.FakeIP.FakeIPFilter(noProxy, conf.ProxyHosts())}
 	if pool := e.fakeIP.Load(); pool != nil {
 		// The capture that keeps running answers by the filter of now; one that restarts takes it as it opens.
 		pool.SetFilter(policy.fakeFilter)
 	}
-	if rule, ok := conf.DNSRule(); ok {
+	policy.dnsGroups = dnsGroupWays(conf)
+	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
+	// The entry that runs answers by the DNS its dns names.
+	mode := ""
+	switch {
+	case tunRule != "":
+		mode = config.CaptureTUN
+	case tproxyRule != "":
+		mode = config.CaptureTPROXY
+	}
+	policy.captureDNS = conf.CaptureDNS(mode)
+	if rule, ok := conf.DNSRule(mode); ok {
 		policy.dnsRule = &rule
 	}
-	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
 	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
 	enabled, fingerprints := ruleInputs{
 		rules:           conf.Rules,
 		noProxy:         noProxy,
 		udp:             conf.UDP,
-		dns:             conf.DNS,
+		fakeIP:          conf.FakeIP,
+		captureDNS:      policy.captureDNS,
 		dnsRule:         policy.dnsRule,
+		dnsGroups:       policy.dnsGroups,
 		ip:              conf.IP,
 		captureRule:     capture.rule,
 		captureMode:     capture.kind.mode,
@@ -216,10 +231,14 @@ type ruleInputs struct {
 	rules   []config.Rule
 	noProxy []string
 	udp     config.UDP
-	dns     config.DNS
-	// dnsRule is the rule dns.rule names, if any.
-	dnsRule *config.Rule
-	ip      config.IP
+	// fakeIP is the fake IP of the TUN or TPROXY entry.
+	fakeIP config.FakeIP
+	// captureDNS is the DNS the TUN or TPROXY entry answers by, and dnsRule the rule it names, if any.
+	captureDNS config.DNSGroup
+	dnsRule    *config.Rule
+	// dnsGroups are the DNS groups by name, see rulePolicy.
+	dnsGroups map[string]dnsGroupWay
+	ip        config.IP
 	// captureRule, unless empty, is the rule serving the TUN or TPROXY entry, of captureMode "tun" or "tproxy", and
 	// captureSettings the settings of that capture it cannot change while it runs.
 	captureRule     string
@@ -228,29 +247,33 @@ type ruleInputs struct {
 }
 
 // enabled drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy list and the udp options
-// (their SOCKS5 listeners follow them) so that changing either restarts them too, and with a TUN or TPROXY rule
-// selected every rule also folds in the capture mode, and the selected rule a marker of its mode with the capture
-// settings. What the capture changes in place, its routes and rules, see capturePlan, restarts no rule: the bypass of
-// every rule follows the routes.
+// (their SOCKS5 listeners follow them) so that changing either restarts them too, a rule that names a DNS group folds
+// in the group, the forward of the rule it names, the no-proxy list and the udp options, which its queries go by, and
+// with a TUN or TPROXY rule selected every rule also folds in the capture mode, and the selected rule a marker of its
+// mode with the capture settings. What the capture changes in place, its routes and rules, see capturePlan, restarts
+// no rule: the bypass of every rule follows the routes.
 func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	capture := in.captureRule != ""
 	enabled := make([]config.Rule, 0, len(in.rules))
 	fingerprints := make(map[string]string, len(in.rules))
 	noProxyJSON, _ := json.Marshal(in.noProxy)
 	udpJSON, _ := json.Marshal(in.udp)
-	// The DNS queries go through the way of the rule dns.rule names, which changes with it.
+	// The DNS queries go through the way of the rule the DNS the capture answers by names, which changes with it.
 	var dnsForward *config.Forward
 	if in.dnsRule != nil {
 		dnsForward = &in.dnsRule.Forward
 	}
-	// The hosts change in the capture that runs, see Engine.setHosts.
-	dns := in.dns
-	dns.Hosts, dns.SystemHosts = nil, false
+	// The capture answers by its DNS alone, which it folds in but for the hosts, which change in the capture that
+	// runs, see Engine.setHosts: the other DNS, and the default one unless it answers by it, are those of the rules.
+	captureDNS := in.captureDNS
+	// Which DNS is the default tells nothing more than which DNS the capture answers by.
+	captureDNS.Hosts, captureDNS.SystemHosts, captureDNS.Default = nil, false, false
 	dnsJSON, _ := json.Marshal(struct {
-		DNS        config.DNS
+		Capture    config.DNSGroup
+		FakeIP     config.FakeIP
 		DNSForward *config.Forward
 		IP         config.IP
-	}{dns, dnsForward, in.ip})
+	}{captureDNS, in.fakeIP, dnsForward, in.ip})
 	for _, rule := range in.rules {
 		if rule.Disabled {
 			continue
@@ -261,6 +284,9 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 		// The rule carrying a capture is a proxy too: a port forward carries none.
 		if rule.Forward.IsProxy() {
 			fingerprint += string(noProxyJSON) + string(udpJSON)
+		}
+		if way, ok := in.dnsGroups[rule.Forward.DNS]; ok {
+			fingerprint += dnsGroupFingerprint(way) + string(noProxyJSON) + string(udpJSON)
 		}
 		if capture {
 			fingerprint += in.captureMode

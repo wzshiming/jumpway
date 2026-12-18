@@ -30,10 +30,10 @@ func Validate(conf *Config) error {
 	if err := validateUDP("udp", conf.UDP); err != nil {
 		return err
 	}
-	if err := validateDNS("dns", conf.DNS, conf.IP, conf.TUN); err != nil {
+	if err := conf.validateDNSGroups("dns.groups"); err != nil {
 		return err
 	}
-	if err := conf.validateProxyRule("dns.rule", conf.DNS.Rule); err != nil {
+	if err := validateFakeIP("fake_ip", conf.FakeIP, conf.TUN); err != nil {
 		return err
 	}
 	if err := validateIP("ip", conf.IP); err != nil {
@@ -59,6 +59,9 @@ func Validate(conf *Config) error {
 			return err
 		}
 		if err := validateRule(i, rule); err != nil {
+			return err
+		}
+		if err := conf.validateRuleDNS(i, rule); err != nil {
 			return err
 		}
 		if err := addresses.claim(i, rule); err != nil {

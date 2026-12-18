@@ -21,26 +21,20 @@ export const capture = {
 	udpIdle: 'UDP 空闲超时（秒）',
 	udpIdleHelp: '多少秒无数据报后关闭 UDP 会话。',
 	dnsServers: 'DNS 服务器',
-	dnsServersPlaceholder: '查询原本发往的服务器，经 TCP',
-	dnsServersHelp:
-		'JumpWay 应答 TUN 或 TPROXY 捕获的 DNS 查询，并改为询问这些服务器，而不是查询原本发往的服务器。每行一个，按顺序询问：一个失败时尝试下一个。udp://IP[:port] 为 DNS over UDP（须为 IP），tcp://host[:port] 为 DNS over TCP，二者默认端口 53；tls://host[:port] 为 DNS over TLS，默认端口 853（证书按主机名校验，可加 ?sni=名称 改用其他名称）。不带前缀的 IP[:port]（如 8.8.8.8）也是 DNS over UDP。留空则经 TCP 询问查询原本发往的服务器。',
 	dnsVia: '查询方式',
-	dnsViaHelp:
-		'发往 DNS 服务器的查询走哪条路径。代理规则即使未启用也可经由其链路，流量计入该规则；经 UDP 的查询遵循 UDP 模式。捕获规则放行的局域网服务器始终直连询问。',
-	dnsViaCapture: '承载捕获的规则',
+	dnsViaOwn: '使用它的规则',
 	dnsViaDirect: '直连（由本机发出）',
 	dnsIdle: 'DNS 超时（秒）',
-	dnsIdleHelp: '查询等待应答、DNS 会话等待查询的秒数，超时即结束。',
-	dnsFakeIP: 'Fake IP',
-	'dnsFakeIP.off': '关闭（真实地址）',
-	'dnsFakeIP.on': '开启',
-	dnsFakeIPHelp:
+	fakeIP: '假地址',
+	'fakeIP.off': '关闭（真实地址）',
+	'fakeIP.on': '开启',
+	fakeIPHelp:
 		'对 TUN 或 TPROXY 捕获的 A 和 AAAA 查询，立即以假地址段中的地址应答（每个域名一个），而不询问服务器。连接该地址时，经由链路直接连到域名本身，由远端解析；规则按该域名判定，只写 IP 或 CIDR 的规则不会匹配这些连接。规则放行的连接由本机直连 DNS 服务器给出的地址。下方列表中的域名、单标签名称、no_proxy 中的域名和代理主机得到真实地址。只有被捕获的查询才得到假地址：TUN 只捕获发往其路由的服务器（如公共 DNS）的查询，不捕获发往规则放行的局域网服务器的查询。',
-	dnsFakeRanges: '假地址段',
-	dnsFakeRangesHelp:
+	fakeRanges: '假地址段',
+	fakeRangesHelp:
 		'假地址取自的网段，每行一个，每个 IP 协议族最多一个：IPv4 须为 /30 或更大，IPv6 须为 /126 或更大，且不能与 TUN 地址的子网重叠。地址用完后，最久未用的地址会分配给下一个域名。默认：198.19.0.0/16 和 fd00:6a77:7761:1::/64。',
-	dnsFakeFilter: '使用真实地址的域名',
-	dnsFakeFilterHelp:
+	fakeFilter: '使用真实地址的域名',
+	fakeFilterHelp:
 		'以真实地址应答的域名，每行一个，写法同规则：example.com 仅匹配该域名，*.example.com 匹配其下的域名。默认：*.lan、*.local、*.home.arpa 等局域网后缀，联网检测、NTP 和 *.ts.net。',
 	dnsHosts: 'Hosts',
 	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
@@ -64,7 +58,19 @@ export const capture = {
 		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；DNS 应答会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
 	udpScope:
 		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
-	dnsScope: '用于 TUN 和 TPROXY 捕获的 DNS 查询，无论由哪条规则承载。',
+	dnsScope:
+		'JumpWay 的 DNS，各有名称和自己的 hosts。TUN 和 TPROXY 用各自页面上选择的 DNS（未选则用默认 DNS）应答捕获的 DNS 查询，规则可用其中任一个有服务器的 DNS 解析其连接的域名。',
+	dnsGroups: 'DNS 列表',
+	dnsGroupsHelp:
+		'每个 DNS 有服务器、查询方式、超时，以及先于服务器应答的 hosts。打开“默认”的那个，在 TUN 和 TPROXY 未选择 DNS 时应答其捕获的查询。在此重命名时，使用它的规则、TUN 和 TPROXY 随之更新。',
+	fakeIPTitle: 'Fake IP',
+	fakeIPScope:
+		'TUN 和 TPROXY 以假地址应答其捕获的 A 和 AAAA 查询，无论用哪个 DNS 应答。保持默认值的字段不会保存。',
+	captureDNS: 'DNS',
+	captureDNSHelp:
+		'应答本入口捕获的 DNS 查询所用的 DNS：在 DNS 页面配置的某个 DNS，使用其服务器、查询方式、超时和 hosts；未选则用默认 DNS。查询方式为“使用它的规则”时，经承载本入口的规则发出。',
+	captureDNSDefault: '默认 DNS（{name}）',
+	captureDNSAddressed: '查询原本发往的服务器',
 	tunScope: '用于 TUN 打开的虚拟网卡。保持本机默认值的项不会写入配置。',
 	tunName: '网卡名称',
 	tunNameHelp:

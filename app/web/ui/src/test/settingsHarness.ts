@@ -17,6 +17,7 @@ import {
 	tproxyFixture,
 	tunFixture,
 	udpFixture,
+	fakeIPFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
@@ -27,6 +28,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	DNSChange,
 	IP,
 	IPLocation,
 	NoProxy,
@@ -38,10 +40,11 @@ import type {
 	SystemHosts,
 	TPROXY,
 	TUN,
-	UDP
+	UDP,
+	FakeIP
 } from '../lib/types';
 
-// Settings (web UI address, no-proxy, IP, UDP, DNS, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
+// Settings (web UI address, no-proxy, IP, UDP, DNS, fake IP, TUN and TPROXY) and Advanced YAML mounted in jsdom against a
 // method-aware /apis stub. Like a real deployment, the status reports this page's own origin
 // (jsdom serves it from localhost:3000) until a write moves the listener.
 
@@ -59,6 +62,7 @@ export interface SettingsState {
 	ipLocation: IPLocation;
 	udp: UDP;
 	dns: DNS;
+	fakeIP: FakeIP;
 	systemHosts: SystemHosts;
 	ip: IP;
 	tun: TUN;
@@ -175,12 +179,19 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.udp);
 			settings.udp = body as UDP;
 			return answer();
+		case '/apis/configs/fake-ip':
+			if (method === 'GET') return json(settings.fakeIP);
+			settings.fakeIP = body as FakeIP;
+			return answer();
 		case '/apis/configs/system-hosts':
 			return json(settings.systemHosts);
-		case '/apis/configs/dns':
+		case '/apis/configs/dns': {
 			if (method === 'GET') return json(settings.dns);
-			settings.dns = body as DNS;
+			// The renames are for the rules, which the server changes along; the DNS keeps none.
+			const { renamed: _, ...dns } = body as DNSChange;
+			settings.dns = dns;
 			return answer();
+		}
 		case '/apis/configs/ip':
 			if (method === 'GET') return json(settings.ip);
 			settings.ip = body as IP;
@@ -295,6 +306,7 @@ export function stubApi() {
 	settings.ipLocation = structuredClone(ipLocationFixture);
 	settings.udp = structuredClone(udpFixture);
 	settings.dns = structuredClone(dnsFixture);
+	settings.fakeIP = structuredClone(fakeIPFixture);
 	settings.systemHosts = structuredClone(systemHostsFixture);
 	settings.ip = structuredClone(ipFixture);
 	settings.tun = structuredClone(tunFixture);
@@ -368,6 +380,7 @@ export const addressForm = () => form('web-ui');
 export const bypassForm = () => form('no-proxy');
 export const ipForm = () => form('ip');
 export const udpForm = () => form('udp');
+export const fakeIPForm = () => form('fake-ip');
 export const dnsForm = () => form('dns');
 export const tunForm = () => form('tun');
 export const tproxyForm = () => form('tproxy');

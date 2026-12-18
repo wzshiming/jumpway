@@ -17,10 +17,10 @@ import (
 // flowOptions are the options of the flows a capture entry hands the rule: through its dialer, with the global udp,
 // dns and ip settings, the UDP of VPN tunnels out of the capture as the plugins ask, and counted in its metrics;
 // direct tells the DNS servers queried from this machine with directDialer.
-// The DNS queries go through the way of dns.rule, built with ctx, or from this machine with dns.direct, but those the
-// hosts of the moment answer, see Engine.setHosts.
+// The DNS queries go through the way of the rule of the DNS the entry answers by, built with ctx, or from this machine
+// when that DNS is direct, but those its hosts of the moment answer, see Engine.setHosts.
 func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridge.Dialer, listen netflow.PacketListener, policy rulePolicy, direct func(netip.AddrPort) bool, directDialer netflow.Dialer) (tunproxy.Options, error) {
-	udp, dns := policy.udp, policy.dns
+	udp, dns := policy.udp, policy.captureDNS
 	dnsDialer, dnsListen, err := e.dnsWay(ctx, rule, policy, directDialer)
 	if err != nil {
 		return tunproxy.Options{}, err
@@ -36,10 +36,10 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 		TunnelUDP:    tunnels,
 		UDPIdle:      time.Duration(udp.Idle) * time.Second,
 		DNS: tunproxy.DNS{
-			Servers: dnsServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
+			Servers: dnsGroupServers(dns), Idle: time.Duration(dns.Idle) * time.Second,
 			Dialer: dnsDialer, ListenConfig: dnsListen,
 			Direct: direct, DirectDialer: directDialer, DirectListenConfig: policy.directUDP(),
-			Hosts: e.currentHosts,
+			Hosts: e.hostsFor(dns.Name),
 		},
 		NoIPv4:   policy.ip.DisableIPv4,
 		NoIPv6:   policy.ip.DisableIPv6,
@@ -48,32 +48,24 @@ func (e *Engine) flowOptions(ctx context.Context, rule config.Rule, dialer bridg
 	}, nil
 }
 
-// dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks: from this machine
-// with dns.direct, through directDialer and the direct UDP sockets; through the way of dns.rule, built with ctx, its UDP
-// as udp.mode says; or nil for those of rule itself.
+// dnsWay is the dialer and the UDP listen config of the DNS queries a capture carried by rule asks, those of the DNS it
+// answers by, policy.captureDNS: from this machine when it is direct, through directDialer and the direct UDP sockets;
+// through the way of its rule, policy.dnsRule, built with ctx, its UDP as udp.mode says; or nil for those of rule
+// itself.
 func (e *Engine) dnsWay(ctx context.Context, rule config.Rule, policy rulePolicy, directDialer netflow.Dialer) (netflow.Dialer, netflow.PacketListener, error) {
 	switch {
-	case policy.dns.Direct:
+	case policy.captureDNS.Direct:
 		return directDialer, policy.directUDP(), nil
 	case policy.dnsRule == nil || policy.dnsRule.Name == rule.Name:
 		return nil, nil, nil
 	}
 	via := *policy.dnsRule
 	rs := e.metrics.Rule(via.Name)
-	dialer, err := e.buildDialer(ctx, via, rs, policy)
+	dialer, err := e.buildDialer(ctx, via, rs, policy, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("dns.rule %q: %w", via.Name, err)
+		return nil, nil, fmt.Errorf("dns %q: rule %q: %w", policy.captureDNS.Name, via.Name, err)
 	}
 	return dialer, newUDPListenConfig(via, policy, dialer, accountPackets(rs), true), nil
-}
-
-// dnsServers are the servers of settings, which Validate checked, as the DNS handler of a capture asks them.
-func dnsServers(settings config.DNS) []dns.Upstream {
-	var servers []dns.Upstream
-	for _, server := range settings.DNSServers() {
-		servers = append(servers, dnsUpstream(server))
-	}
-	return servers
 }
 
 // dnsUpstream is server as the DNS handler of a capture asks it: over TCP unless its protocol says UDP or TLS, and over

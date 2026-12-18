@@ -134,6 +134,10 @@ type Forward struct {
 	Port    uint32              `yaml:"port,omitempty" json:"port,omitempty"`
 	Virtual string              `yaml:"virtual,omitempty" json:"virtual,omitempty"`
 	Way     []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
+	// DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through
+	// Way, or from this machine without one, to the addresses then dialled in its place, see DNSGroup; a target
+	// no_proxy lets through is dialled as it is. Empty leaves the domains to the way. It is not set with Virtual.
+	DNS string `yaml:"dns,omitempty" json:"dns,omitempty"`
 }
 
 // MarshalJSON writes Way with every hop as an object, see hopsJSON.

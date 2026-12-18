@@ -1,10 +1,12 @@
 package testutil
 
 import (
+	"context"
 	"errors"
 	"go/build"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -139,5 +141,25 @@ func TestListenUDPAndTCPSharesOnePort(t *testing.T) {
 	tcp := stream.Addr().(*net.TCPAddr)
 	if udp.Port != tcp.Port || !udp.IP.Equal(tcp.IP) {
 		t.Fatalf("UDP on %v and TCP on %v, want one address", udp, tcp)
+	}
+}
+
+func TestDNSZoneAnswersOverUDPAndTCP(t *testing.T) {
+	server := DNSZone(t, map[string][]netip.Addr{"app.test": {netip.MustParseAddr("192.0.2.7")}})
+	for network, address := range map[string]netip.AddrPort{"udp": server.UDP, "tcp": server.TCP} {
+		resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, address.String())
+		}}
+		addrs, err := resolver.LookupNetIP(context.Background(), "ip4", "app.test")
+		if err != nil || len(addrs) != 1 || addrs[0] != netip.MustParseAddr("192.0.2.7") {
+			t.Fatalf("lookup over %s = %v, %v", network, addrs, err)
+		}
+		if _, err := resolver.LookupNetIP(context.Background(), "ip4", "missing.test"); err == nil {
+			t.Fatalf("lookup of a missing domain over %s succeeded", network)
+		}
+	}
+	if server.Queries.Load() == 0 {
+		t.Fatal("the zone counted no query")
 	}
 }

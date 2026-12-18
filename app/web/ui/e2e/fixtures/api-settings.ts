@@ -2,6 +2,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	FakeIP,
 	GeoSources,
 	IP,
 	IPLocation,
@@ -51,28 +52,30 @@ export const ipFixture: IP = {};
 export const tunFixture: TUN = {};
 export const tproxyFixture: TPROXY = {};
 
+// No fake_ip key: fake IP is off, its lists the defaults.
+export const fakeIPFixture: FakeIP = {};
+
+// The fake IP defaults, as GET /defaults reports them.
+const fakeIPDefaults: FakeIP = {
+	ranges: ['198.19.0.0/16', 'fd00:6a77:7761:1::/64'],
+	filter: [
+		'*.home.arpa',
+		'*.internal',
+		'*.lan',
+		'*.local',
+		'*.localdomain',
+		'*.localhost',
+		'*.msftconnecttest.com',
+		'*.msftncsi.com',
+		'*.ntp.org',
+		'*.ts.net',
+		'time.*.com'
+	]
+};
+
 // The defaults of JumpWay on Linux, as GET /defaults reports them.
 export const defaultsFixture: Defaults = {
 	udp: { idle: 60 },
-	dns: {
-		idle: 10,
-		fake_ip: {
-			ranges: ['198.19.0.0/16', 'fd00:6a77:7761:1::/64'],
-			filter: [
-				'*.home.arpa',
-				'*.internal',
-				'*.lan',
-				'*.local',
-				'*.localdomain',
-				'*.localhost',
-				'*.msftconnecttest.com',
-				'*.msftncsi.com',
-				'*.ntp.org',
-				'*.ts.net',
-				'time.*.com'
-			]
-		}
-	},
 	ip: {},
 	tun: {
 		name: 'jumpway',
@@ -84,7 +87,8 @@ export const defaultsFixture: Defaults = {
 	tproxy: {
 		backend: 'iptables',
 		rules: ['udp->53', 'tcp->53', 'pass->@reserved,@local,@no_proxy', 'tcp', 'udp']
-	}
+	},
+	fake_ip: fakeIPDefaults
 };
 
 // The compatibility options JumpWay has, as GET /compatibility lists them: tailscale, off as by default.

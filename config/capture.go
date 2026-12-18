@@ -33,6 +33,10 @@ type TUN struct {
 	// Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the
 	// system's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.
 	Stack string `yaml:"stack,omitempty" json:"stack,omitempty"`
+	// DNS names the DNS of dns.groups the TUN answers the queries it captures by, whose servers, way, idle and hosts it
+	// takes; empty means the default DNS, see CaptureDNS. A DNS of no rule and not direct goes through the way of the
+	// rule that carries the TUN.
+	DNS string `yaml:"dns,omitempty" json:"dns,omitempty"`
 }
 
 // TUN stacks.
@@ -69,6 +73,8 @@ type TPROXY struct {
 	Rules []string `yaml:"rules,omitempty" json:"rules,omitempty"`
 	// Sets name sets of IPs and CIDRs the Rules match by name.
 	Sets map[string][]string `yaml:"sets,omitempty" json:"sets,omitempty"`
+	// DNS names the DNS the TPROXY entry answers the queries it captures by, as TUN.DNS does for the TUN.
+	DNS string `yaml:"dns,omitempty" json:"dns,omitempty"`
 }
 
 // Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual

@@ -75,16 +75,34 @@ func (s *ConfigsService) UpdateUDP(udp *config.UDP) (err error) {
 	return setSection(s, "udp", udp, func(conf *config.Config) *config.UDP { return &conf.UDP })
 }
 
-// GetDNS returns how the TUN and TPROXY entries serve DNS
+// GetDNS returns the DNS by name, one of which may be the default, by which the TUN and TPROXY entries serve DNS
 // #route:"GET /dns"#
 func (s *ConfigsService) GetDNS() (dns *config.DNS, err error) {
 	return getSection(s, func(conf *config.Config) *config.DNS { return &conf.DNS })
 }
 
-// UpdateDNS replaces how the TUN and TPROXY entries serve DNS
+// UpdateDNS replaces the DNS (the rules that name a DNS it renames follow it)
 // #route:"PUT /dns"#
-func (s *ConfigsService) UpdateDNS(dns *config.DNS) (err error) {
-	return setSection(s, "dns", dns, func(conf *config.Config) *config.DNS { return &conf.DNS })
+func (s *ConfigsService) UpdateDNS(dns *config.DNSChange) (err error) {
+	if dns == nil {
+		return errors.New("dns is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		dns.Apply(conf)
+		return nil
+	})
+}
+
+// GetFakeIP returns the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with
+// #route:"GET /fake-ip"#
+func (s *ConfigsService) GetFakeIP() (fakeIP *config.FakeIP, err error) {
+	return getSection(s, func(conf *config.Config) *config.FakeIP { return &conf.FakeIP })
+}
+
+// UpdateFakeIP replaces the fake addresses the TUN and TPROXY entries answer the A and AAAA queries they capture with
+// #route:"PUT /fake-ip"#
+func (s *ConfigsService) UpdateFakeIP(fakeIP *config.FakeIP) (err error) {
+	return setSection(s, "fake_ip", fakeIP, func(conf *config.Config) *config.FakeIP { return &conf.FakeIP })
 }
 
 // GetIP returns the IP families the TUN and TPROXY entries use
