@@ -24,12 +24,8 @@ export const routing = {
 	'lists.formatHint':
 		'How the file or the URL is written. The manual entries are always written as below, whatever this format.',
 	'lists.format.text': 'Plain text: domains and CIDRs',
-	'lists.format.abp': 'Adblock Plus (EasyList, AdGuard)',
-	'lists.format.autoproxy': 'AutoProxy (gfwlist)',
-	'lists.format.switchy': 'SwitchyOmega rule list',
-	'lists.option.switchy.result': 'Profiles to take',
-	'lists.optionHint.switchy.result':
-		'For a rule list with results, as "+proxy": the names of the profiles whose conditions make this list, separated by commas. Empty takes every profile but direct and the one of everything else.',
+	'lists.format.abp': 'Adblock Plus',
+	'lists.format.autoproxy': 'AutoProxy',
 	'lists.optionHint': 'Values are separated by commas.',
 	'lists.interval': 'Update',
 	'lists.interval.': 'Every day (default)',

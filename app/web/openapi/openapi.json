@@ -2488,14 +2488,14 @@
      },
      "format": {
       "type": "string",
-      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus and of the blockers that read them, as EasyList and the lists made for\n    DNS: a filter of a whole host, as ||example.com^, is that host and the domains under it, and the\n    exceptions, after @@, are not of the list; the filters of a path or of some requests of a host are left\n    out.\n  - autoproxy: the rules of AutoProxy, as gfwlist, in base64 or not: the filters of abp, of which one of a\n    path stands for its host.\n  - switchy: the conditions of SwitchyOmega, and the rule lists of Proxy Switchy before it; in a list with\n    results, the option result names the profiles whose conditions make the list, which are otherwise all\n    but direct and the profile of everything else.\n"
+      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus: a filter of a whole host, as ||example.com^, is that host and the\n    domains under it, and the exceptions, after @@, are not of the list; the filters of a path or of some\n    requests of a host are left out.\n  - autoproxy: the rules of AutoProxy, in base64 or not: the filters of abp, of which one of a path stands\n    for its host.\n"
      },
      "options": {
       "type": "object",
       "additionalProperties": {
        "$ref": "#/components/schemas/Values"
       },
-      "description": "Options are the options of Format, which each format defines for itself, as result of switchy; text, abp and\nautoproxy take none. An option with one value may give it without a list.\n"
+      "description": "Options are the options of Format, which each format defines for itself; text, abp and autoproxy take none.\nAn option with one value may give it without a list.\n"
      },
      "update_interval": {
       "type": "string",
@@ -2524,14 +2524,14 @@
      },
      "format": {
       "type": "string",
-      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus and of the blockers that read them, as EasyList and the lists made for\n    DNS: a filter of a whole host, as ||example.com^, is that host and the domains under it, and the\n    exceptions, after @@, are not of the list; the filters of a path or of some requests of a host are left\n    out.\n  - autoproxy: the rules of AutoProxy, as gfwlist, in base64 or not: the filters of abp, of which one of a\n    path stands for its host.\n  - switchy: the conditions of SwitchyOmega, and the rule lists of Proxy Switchy before it; in a list with\n    results, the option result names the profiles whose conditions make the list, which are otherwise all\n    but direct and the profile of everything else.\n"
+      "description": "Format names the format of File or URL, one of those package lists has registered; empty means text.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus: a filter of a whole host, as ||example.com^, is that host and the\n    domains under it, and the exceptions, after @@, are not of the list; the filters of a path or of some\n    requests of a host are left out.\n  - autoproxy: the rules of AutoProxy, in base64 or not: the filters of abp, of which one of a path stands\n    for its host.\n"
      },
      "options": {
       "type": "object",
       "additionalProperties": {
        "$ref": "#/components/schemas/Values"
       },
-      "description": "Options are the options of Format, which each format defines for itself, as result of switchy; text, abp and\nautoproxy take none. An option with one value may give it without a list.\n"
+      "description": "Options are the options of Format, which each format defines for itself; text, abp and autoproxy take none.\nAn option with one value may give it without a list.\n"
      },
      "update_interval": {
       "type": "string",

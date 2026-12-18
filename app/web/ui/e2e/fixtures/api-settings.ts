@@ -210,7 +210,9 @@ export const routingFixture: Routing = {
 	formats: [
 		{ name: 'abp' },
 		{ name: 'autoproxy' },
-		{ name: 'switchy', options: ['result'] },
+		// One the interface has no name for, as a format registered later: it shows by its own name,
+		// with the options it takes.
+		{ name: 'dat', options: ['tag'] },
 		{ name: 'text' }
 	],
 	default_format: 'text',

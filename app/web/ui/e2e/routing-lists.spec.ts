@@ -93,28 +93,28 @@ test('a list is added with a file or a URL in its own format, and runs once save
 	await name.fill('My List');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(name).toHaveAccessibleDescription(/Use lower-case letters, digits/);
-	await name.fill('omega');
+	await name.fill('geo');
 
 	await card.getByRole('radio', { name: 'URL', exact: true }).check();
 	const url = card.getByRole('textbox', { name: 'URL', exact: true });
-	await url.fill('lists.example/omega.sorl');
+	await url.fill('lists.example/geo.dat');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(url).toHaveAccessibleDescription(/Give an http:\/\/ or https:\/\/ URL\./);
-	await url.fill('https://lists.example/omega.sorl');
+	await url.fill('https://lists.example/geo.dat');
 	await expect(url).not.toHaveAttribute('aria-invalid', 'true');
 
 	// The formats are the server's, each with the options it takes.
 	const format = card.getByLabel('Format', { exact: true });
 	await expect(format).toHaveValue('text');
 	expect(await format.locator('option').allTextContents()).toEqual([
-		'Adblock Plus (EasyList, AdGuard)',
-		'AutoProxy (gfwlist)',
-		'SwitchyOmega rule list',
+		'Adblock Plus',
+		'AutoProxy',
+		'dat',
 		'Plain text: domains and CIDRs'
 	]);
-	await expect(card.getByLabel('Profiles to take', { exact: true })).toHaveCount(0);
-	await format.selectOption('switchy');
-	await card.getByLabel('Profiles to take', { exact: true }).fill(' proxy, work ');
+	await expect(card.getByLabel('tag', { exact: true })).toHaveCount(0);
+	await format.selectOption('dat');
+	await card.getByLabel('tag', { exact: true }).fill(' cn, ads ');
 	await card.getByLabel('Update', { exact: true }).selectOption({ label: 'Every 6 hours' });
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
@@ -123,11 +123,11 @@ test('a list is added with a file or a URL in its own format, and runs once save
 			method: 'PUT',
 			path: '/apis/configs/lists',
 			body: {
-				omega: {
-					url: 'https://lists.example/omega.sorl',
+				geo: {
+					url: 'https://lists.example/geo.dat',
 					update_interval: '6h',
-					format: 'switchy',
-					options: { result: ['proxy', 'work'] }
+					format: 'dat',
+					options: { tag: ['cn', 'ads'] }
 				}
 			}
 		}
@@ -138,30 +138,30 @@ test('a list is added with a file or a URL in its own format, and runs once save
 	await expect(card.getByRole('status')).toHaveText('Downloading…');
 	const update = card.getByRole('button', { name: 'Update now' });
 	await expect(update).toBeDisabled();
-	api.listStatus = [{ name: 'omega', entries: 120, updated: new Date().toISOString() }];
+	api.listStatus = [{ name: 'geo', entries: 120, updated: new Date().toISOString() }];
 	await expect(card.locator('[data-list-count]')).toHaveText('Entries: 120');
 	await expect(update).toBeEnabled();
 	await update.click();
-	await expect(toast(page, 'Updating “omega”.')).toBeVisible();
+	await expect(toast(page, 'Updating “geo”.')).toBeVisible();
 	expect(api.writes.at(-1)).toEqual({
 		method: 'POST',
-		path: '/apis/configs/lists/omega/refresh',
+		path: '/apis/configs/lists/geo/refresh',
 		body: null
 	});
 
 	// A file is read as it is: no interval to choose.
 	await card.getByRole('radio', { name: 'File', exact: true }).check();
 	await expect(card.getByLabel('Update', { exact: true })).toHaveCount(0);
-	await card.getByLabel('File path', { exact: true }).fill('./lists/omega.sorl');
+	await card.getByLabel('File path', { exact: true }).fill('./lists/geo.dat');
 	await card.getByLabel('Manual entries', { exact: true }).fill('extra.example');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.lists).toEqual({
-		omega: {
+		geo: {
 			entries: ['extra.example'],
-			file: './lists/omega.sorl',
-			format: 'switchy',
-			options: { result: ['proxy', 'work'] }
+			file: './lists/geo.dat',
+			format: 'dat',
+			options: { tag: ['cn', 'ads'] }
 		}
 	});
 });
@@ -237,7 +237,7 @@ test('the lists follow the language', async ({ page }) => {
 	const gfw = form.getByRole('listitem').nth(0);
 	await expect(gfw.getByLabel('手工条目', { exact: true })).toHaveValue('extra.example');
 	await expect(gfw.getByLabel('格式', { exact: true }).locator('option:checked')).toHaveText(
-		'AutoProxy（gfwlist）'
+		'AutoProxy'
 	);
 	await expect(gfw.locator('[data-list-count]')).toHaveText('4473 条');
 	await expect(gfw.getByRole('button', { name: '立即更新' })).toBeVisible();

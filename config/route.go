@@ -223,18 +223,14 @@ type List struct {
 	URL string `yaml:"url,omitempty" json:"url,omitempty"`
 	// Format names the format of File or URL, one of those package lists has registered; empty means text.
 	//   - text: one entry per line, written as Entries are, with comments after a hash sign.
-	//   - abp: the filters of Adblock Plus and of the blockers that read them, as EasyList and the lists made for
-	//     DNS: a filter of a whole host, as ||example.com^, is that host and the domains under it, and the
-	//     exceptions, after @@, are not of the list; the filters of a path or of some requests of a host are left
-	//     out.
-	//   - autoproxy: the rules of AutoProxy, as gfwlist, in base64 or not: the filters of abp, of which one of a
-	//     path stands for its host.
-	//   - switchy: the conditions of SwitchyOmega, and the rule lists of Proxy Switchy before it; in a list with
-	//     results, the option result names the profiles whose conditions make the list, which are otherwise all
-	//     but direct and the profile of everything else.
+	//   - abp: the filters of Adblock Plus: a filter of a whole host, as ||example.com^, is that host and the
+	//     domains under it, and the exceptions, after @@, are not of the list; the filters of a path or of some
+	//     requests of a host are left out.
+	//   - autoproxy: the rules of AutoProxy, in base64 or not: the filters of abp, of which one of a path stands
+	//     for its host.
 	Format string `yaml:"format,omitempty" json:"format,omitempty"`
-	// Options are the options of Format, which each format defines for itself, as result of switchy; text, abp and
-	// autoproxy take none. An option with one value may give it without a list.
+	// Options are the options of Format, which each format defines for itself; text, abp and autoproxy take none.
+	// An option with one value may give it without a list.
 	Options map[string]Values `yaml:"options,omitempty" json:"options,omitempty"`
 	// UpdateInterval is how often URL is downloaded again, as a Go duration such as "24h", an hour at least; empty
 	// means a day.

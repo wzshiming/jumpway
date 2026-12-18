@@ -115,7 +115,7 @@ func TestSourceCheck(t *testing.T) {
 		{Source{URL: "ftp://example.com/a"}, `url "ftp://example.com/a" is no http or https URL`},
 		{Source{File: "a", Interval: time.Hour}, "update_interval is only used with url"},
 		{Source{URL: "https://example.com/a", Interval: time.Minute}, "update_interval 1m0s is shorter than 1h0m0s"},
-		{Source{File: "a", Format: "dat"}, `format "dat" is not a format, which are abp, autoproxy, switchy, test_tagged, text`},
+		{Source{File: "a", Format: "dat"}, `format "dat" is not a format, which are abp, autoproxy, test_tagged, text`},
 		{Source{Entries: []string{"example.com"}, Format: FormatText}, "format and options are only used with file or url"},
 		{Source{Entries: []string{"example.com"}, Options: Options{"tag": {"cn"}}}, "format and options are only used with file or url"},
 		{Source{File: "a", Options: Options{"tag": {"cn"}}}, `format text: option "tag" is unknown: the format takes none`},
@@ -191,7 +191,7 @@ func TestRegisterFormat(t *testing.T) {
 	register(t, Format{Name: "test_panics", New: func(Options) (Decoder, error) {
 		return func(io.Reader, *Builder) error { panic("out of range") }, nil
 	}})
-	if got := Formats(); !slices.Equal(got, []string{"abp", "autoproxy", "switchy", "test_panics", "test_ports", "test_sections", "text"}) {
+	if got := Formats(); !slices.Equal(got, []string{"abp", "autoproxy", "test_panics", "test_ports", "test_sections", "text"}) {
 		t.Fatalf("Formats() = %v", got)
 	}
 	for _, bad := range []Format{

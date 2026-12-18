@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"reflect"
@@ -15,6 +16,14 @@ import (
 	"github.com/wzshiming/jumpway/lists"
 )
 
+// A format with an option, as one registered later would be: the API carries the options of a list without knowing
+// them, and tells the interfaces which a format takes.
+func init() {
+	lists.RegisterFormat(lists.Format{Name: "test_tagged", Options: []string{"tag"}, New: func(lists.Options) (lists.Decoder, error) {
+		return func(io.Reader, *lists.Builder) error { return nil }, nil
+	}})
+}
+
 // The lists are read and replaced as a whole, by name, and checked as the config is.
 func TestLists(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
@@ -26,16 +35,16 @@ func TestLists(t *testing.T) {
 	const body = `{
 		"mine": {"entries": ["example.com", "keyword:ads", "10.0.0.0/8"]},
 		"gfw": {"url": "https://lists.example/gfwlist.txt", "format": "autoproxy", "update_interval": "12h", "entries": ["extra.example"]},
-		"omega": {"file": "./omega.sorl", "format": "switchy", "options": {"result": ["proxy", "work"]}}
+		"geo": {"file": "./geo.dat", "format": "test_tagged", "options": {"tag": ["cn", "work"]}}
 	}`
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/lists", body, http.StatusOK)
 	if fake.reloads != 1 {
 		t.Fatalf("reloads = %d, want 1", fake.reloads)
 	}
 	want := map[string]config.List{
-		"mine":  {Entries: []string{"example.com", "keyword:ads", "10.0.0.0/8"}},
-		"gfw":   {URL: "https://lists.example/gfwlist.txt", Format: "autoproxy", UpdateInterval: "12h", Entries: []string{"extra.example"}},
-		"omega": {File: "./omega.sorl", Format: "switchy", Options: map[string]config.Values{"result": {"proxy", "work"}}},
+		"mine": {Entries: []string{"example.com", "keyword:ads", "10.0.0.0/8"}},
+		"gfw":  {URL: "https://lists.example/gfwlist.txt", Format: "autoproxy", UpdateInterval: "12h", Entries: []string{"extra.example"}},
+		"geo":  {File: "./geo.dat", Format: "test_tagged", Options: map[string]config.Values{"tag": {"cn", "work"}}},
 	}
 	conf, err := store.Load()
 	if err != nil {
@@ -190,13 +199,13 @@ func TestRouting(t *testing.T) {
 	for _, format := range routing.Formats {
 		formats[format.Name] = format.Options
 	}
-	for _, name := range []string{"text", "abp", "autoproxy", "switchy"} {
+	for _, name := range []string{"text", "abp", "autoproxy"} {
 		if _, ok := formats[name]; !ok {
 			t.Errorf("formats = %v, want %s among them", routing.Formats, name)
 		}
 	}
-	if !slices.Equal(formats["switchy"], []string{"result"}) || formats["text"] != nil {
-		t.Errorf("formats = %+v, want the option of switchy, and none of text", routing.Formats)
+	if !slices.Equal(formats["test_tagged"], []string{"tag"}) || formats["text"] != nil || formats["abp"] != nil || formats["autoproxy"] != nil {
+		t.Errorf("formats = %+v, want the option of the format that takes one, and none of the others", routing.Formats)
 	}
 	if routing.DefaultFormat != "text" || routing.DefaultUpdateInterval != "24h0m0s" || routing.MinUpdateInterval != "1h0m0s" {
 		t.Errorf("routing = %+v, want the default format and the intervals", routing)

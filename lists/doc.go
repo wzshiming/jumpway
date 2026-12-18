@@ -16,6 +16,6 @@
 // share its download, whatever their options.
 //
 // The package registers FormatText, one entry per line, and the formats of the rule lists that browser extensions
-// keep, which are rules on URLs and are read for the hosts they name: FormatABP, the filter lists of Adblock Plus,
-// FormatAutoProxy, those of AutoProxy as gfwlist is, and FormatSwitchy, those of SwitchyOmega and Proxy Switchy.
+// keep, which are rules on URLs and are read for the hosts they name: FormatABP, the filter lists of Adblock Plus, and
+// FormatAutoProxy, those of AutoProxy.
 package lists

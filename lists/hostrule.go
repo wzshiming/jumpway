@@ -145,8 +145,7 @@ func (h *hostRules) addSuffix(host string) error {
 	return nil
 }
 
-// addWildcard adds the hosts pattern matches, a shell pattern on the whole host as SwitchyOmega reads those of its
-// host conditions: "*.example.com" is example.com and the domains under it, "**.example.com" those alone, as is
+// addWildcard adds the hosts pattern matches, a shell pattern on the whole host: "*.example.com" is example.com and the domains under it, "**.example.com" those alone, as is
 // ".example.com", and a "*" at an end lets the host go on there, so that "*example*" is a text of it. A pattern on
 // the first octets of an address, as "192.168.*", is their network.
 func (h *hostRules) addWildcard(pattern string) error {

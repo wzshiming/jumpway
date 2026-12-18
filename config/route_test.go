@@ -294,7 +294,7 @@ func TestValidateRoutes(t *testing.T) {
 		{
 			name:      "list_format",
 			conf:      &Config{Lists: map[string]List{"ads": {File: "a.dat", Format: "dat"}}},
-			wantError: `lists.ads: format "dat" is not a format, which are abp, autoproxy, switchy, test_tagged, text`,
+			wantError: `lists.ads: format "dat" is not a format, which are abp, autoproxy, test_tagged, text`,
 		},
 		{
 			name:      "list_option_unknown",
@@ -342,10 +342,9 @@ func TestProxyHostsOfRoutes(t *testing.T) {
 // The formats of package lists are those of the config, each with its own options.
 func TestListFormats(t *testing.T) {
 	valid := map[string]List{
-		"gfw":   {URL: "https://example.com/gfwlist.txt", Format: "autoproxy"},
-		"ads":   {URL: "https://example.com/easylist.txt", Format: "abp", Entries: []string{"ads.example"}},
-		"omega": {File: "./omega.sorl", Format: "switchy", Options: map[string]Values{"result": {"proxy", "auto"}}},
-		"rules": {File: "./rules.txt", Format: "switchy"},
+		"proxied": {URL: "https://example.com/proxied.txt", Format: "autoproxy"},
+		"ads":     {URL: "https://example.com/filters.txt", Format: "abp", Entries: []string{"ads.example"}},
+		"cn":      {File: "./geo.dat", Format: "test_tagged", Options: map[string]Values{"tag": {"cn"}, "attr": {"ads", "1"}}},
 	}
 	if err := validateLists("lists", valid); err != nil {
 		t.Fatal(err)
@@ -354,9 +353,10 @@ func TestListFormats(t *testing.T) {
 		list List
 		want string
 	}{
-		"abp_option":     {List{File: "a.txt", Format: "abp", Options: map[string]Values{"result": {"proxy"}}}, `lists.x: format abp: option "result" is unknown: the format takes none`},
-		"switchy_option": {List{File: "a.txt", Format: "switchy", Options: map[string]Values{"tag": {"proxy"}}}, `lists.x: format switchy: option "tag" is unknown: the format takes result`},
-		"switchy_result": {List{File: "a.txt", Format: "switchy", Options: map[string]Values{"result": {""}}}, "lists.x: format switchy: option result names an empty result"},
+		"abp_option":       {List{File: "a.txt", Format: "abp", Options: map[string]Values{"result": {"proxy"}}}, `lists.x: format abp: option "result" is unknown: the format takes none`},
+		"autoproxy_option": {List{File: "a.txt", Format: "autoproxy", Options: map[string]Values{"tag": {"cn"}}}, `lists.x: format autoproxy: option "tag" is unknown: the format takes none`},
+		"tagged_option":    {List{File: "a.dat", Format: "test_tagged", Options: map[string]Values{"tag": {"cn"}, "result": {"proxy"}}}, `lists.x: format test_tagged: option "result" is unknown: the format takes tag, attr`},
+		"tagged_value":     {List{File: "a.dat", Format: "test_tagged", Options: map[string]Values{"tag": {""}}}, "lists.x: format test_tagged: option tag is required"},
 	} {
 		if err := validateLists("lists", map[string]List{"x": tt.list}); err == nil || err.Error() != tt.want {
 			t.Errorf("%s: %v, want %q", name, err, tt.want)

@@ -39,10 +39,10 @@ describe('the lists of the settings', () => {
 			{
 				corp: { file: './lists/corp.txt' },
 				ads: { url: 'https://lists.example/ads.txt', format: 'abp', update_interval: '6h' },
-				omega: {
-					url: 'https://lists.example/omega.sorl',
-					format: 'switchy',
-					options: { result: ['proxy', 'work'] },
+				geo: {
+					url: 'https://lists.example/geo.dat',
+					format: 'dat',
+					options: { tag: ['cn', 'ads'] },
 					entries: ['extra.example']
 				}
 			}
@@ -54,12 +54,12 @@ describe('the lists of the settings', () => {
 			saved(
 				listsDraftFrom({
 					plain: { file: '~/list.txt', format: 'text' },
-					omega: { file: './o.sorl', format: 'switchy', options: { result: 'proxy' } }
+					geo: { file: './o.dat', format: 'dat', options: { tag: 'cn' } }
 				})
 			)
 		).toEqual({
 			plain: { file: '~/list.txt' },
-			omega: { file: './o.sorl', format: 'switchy', options: { result: ['proxy'] } }
+			geo: { file: './o.dat', format: 'dat', options: { tag: ['cn'] } }
 		});
 		expect(listsDraftFrom(null)).toEqual({ lists: [] });
 	});
@@ -70,8 +70,8 @@ describe('the lists of the settings', () => {
 			source: 'none',
 			file: './left.txt',
 			url: 'https://lists.example/left.txt',
-			format: 'switchy',
-			options: { result: 'proxy' },
+			format: 'dat',
+			options: { tag: 'cn' },
 			interval: '6h',
 			entries: ' example.com \n\n  keyword:ads\n'
 		});
@@ -81,8 +81,8 @@ describe('the lists of the settings', () => {
 			mine: {
 				entries: ['example.com', 'keyword:ads'],
 				file: './left.txt',
-				format: 'switchy',
-				options: { result: ['proxy'] }
+				format: 'dat',
+				options: { tag: ['cn'] }
 			}
 		});
 		draft.lists[0].source = 'url';
@@ -172,21 +172,21 @@ describe('the lists of the settings', () => {
 		expect(formatChoices(routingFixture, '').map((format) => format.name)).toEqual([
 			'abp',
 			'autoproxy',
-			'switchy',
+			'dat',
 			'text'
 		]);
 		expect(formatChoices(routingFixture, 'geosite').map((format) => format.name)).toEqual([
 			'abp',
 			'autoproxy',
-			'switchy',
+			'dat',
 			'text',
 			'geosite'
 		]);
 		expect(formatChoices(null, '').map((format) => format.name)).toEqual(['text']);
-		expect(optionsOf(routingFixture, 'switchy')).toEqual(['result']);
+		expect(optionsOf(routingFixture, 'dat')).toEqual(['tag']);
 		expect(optionsOf(routingFixture, '')).toEqual([]);
 		expect(optionsOf(routingFixture, 'geosite')).toEqual([]);
-		expect(optionsOf(null, 'switchy')).toEqual([]);
+		expect(optionsOf(null, 'dat')).toEqual([]);
 		expect(splitValues(' proxy, work ,\n auto ,, ')).toEqual(['proxy', 'work', 'auto']);
 	});
 
