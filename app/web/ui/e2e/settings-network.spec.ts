@@ -255,11 +255,18 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await page.goto('/#/settings');
 	await showSection(page, 'dns');
 	const form = dnsForm(page);
+	const mode = form.getByLabel('Mode', { exact: true });
 	const servers = form.getByLabel('DNS servers', { exact: true });
 	const via = form.getByLabel('Ask through', { exact: true });
 	const idle = form.getByLabel('DNS timeout (s)', { exact: true });
+	await expect(mode.locator('option:checked')).toHaveText('Answer, asking over TCP');
+	await expect(mode.locator('option')).toHaveText([
+		'Answer, asking over TCP',
+		'Answer, asking over UDP',
+		'Pass (leave DNS alone)'
+	]);
 	await expect(servers).toHaveValue('');
-	await expect(servers).toHaveAttribute('placeholder', 'Server the query was sent to, over TCP');
+	await expect(servers).toHaveAttribute('placeholder', 'Server the query was sent to');
 	await expect(via.locator('option:checked')).toHaveText('The rule carrying the capture');
 	await expect(via.locator('option')).toHaveText([
 		'The rule carrying the capture',
@@ -271,6 +278,7 @@ test('DNS: the defaults load filled in and are explained; edits are tracked and 
 	await expect(form).toHaveAccessibleDescription(
 		'For the DNS queries the TUN and TPROXY entries capture, whichever rule carries them.'
 	);
+	await expect(form.getByRole('button', { name: 'About Mode' })).toBeVisible();
 	await expect(form.getByRole('button', { name: 'About DNS servers' })).toBeVisible();
 	await expect(form.getByRole('button', { name: 'About Ask through' })).toBeVisible();
 	await expect(unsaved(form)).toHaveCount(0);
@@ -403,24 +411,38 @@ test('DNS: stored settings load, clearing them sends an empty object, a 400 keep
 	await expect(unsaved(form)).toHaveCount(0);
 	expect(api.dns).toEqual({});
 
-	// The mode udp of an earlier configuration is explained, and kept until a setting changes.
-	api.dns = { mode: 'udp' };
+	// The mode pass leaves the queries alone and takes no other setting, so the others are disabled
+	// until another mode is chosen; the mode udp is saved with them.
+	api.dns = { mode: 'pass' };
 	await page.goto('/?lang=zh#/settings');
 	await showSection(page, 'dns');
 	const zh = dnsForm(page);
-	await expect(zh.getByText('JumpWay 不处理 DNS 查询')).toBeVisible();
+	const zhMode = zh.getByLabel('模式', { exact: true });
+	const zhServers = zh.getByLabel('DNS 服务器', { exact: true });
+	await expect(zhMode.locator('option:checked')).toHaveText('放行（不处理 DNS）');
+	await expect(zhServers).toBeDisabled();
+	await expect(zh.getByLabel('查询方式', { exact: true })).toBeDisabled();
+	await expect(zh.getByLabel('DNS 超时（秒）', { exact: true })).toBeDisabled();
+	await zhMode.selectOption({ label: '应答，经 UDP 询问' });
+	await expect(zhServers).toBeEnabled();
 	await expect(zh.getByLabel('查询方式', { exact: true }).locator('option:checked')).toHaveText(
 		'承载捕获的规则'
 	);
 	await expect(zh.getByLabel('DNS 超时（秒）', { exact: true })).toHaveValue('10');
-	await zh.getByLabel('DNS 服务器', { exact: true }).fill('x');
-	await expect(zh.getByText('JumpWay 不处理 DNS 查询')).toHaveCount(0);
+	await zhServers.fill('x');
 	await zh.getByRole('button', { name: '保存并应用' }).click();
 	await expect(zh.locator('#dns-servers-error')).toHaveText(
 		'每行写一个服务器，格式为 IP[:port]、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。'
 	);
-	await zh.getByLabel('DNS 服务器', { exact: true }).fill('');
+	await zhServers.fill('');
 	await zh.getByRole('button', { name: '保存并应用' }).click();
 	await expect(unsaved(zh)).toHaveCount(0);
 	expect(api.dns).toEqual({ mode: 'udp' });
+
+	// Back to pass: what the other fields hold is neither checked nor saved.
+	await zhServers.fill('x');
+	await zhMode.selectOption({ label: '放行（不处理 DNS）' });
+	await zh.getByRole('button', { name: '保存并应用' }).click();
+	await expect(unsaved(zh)).toHaveCount(0);
+	expect(api.dns).toEqual({ mode: 'pass' });
 });
