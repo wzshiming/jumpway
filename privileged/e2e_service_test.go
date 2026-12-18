@@ -28,19 +28,29 @@ func requireServiceE2E(t *testing.T, elevated bool) {
 	}
 }
 
-// waitNoServiceProcess fails t unless no process of the service, nor helper, is left within e2eStopWait.
+// e2eQuiet is how long no process of the service may run for it to count as stopped: systemd and launchd accept a
+// connection on the socket they listen on before the service they start for it runs.
+const e2eQuiet = 3 * time.Second
+
+// waitNoServiceProcess fails t unless no process of the service, nor helper, is left within e2eStopWait, for e2eQuiet.
 func waitNoServiceProcess(t *testing.T) {
 	t.Helper()
-	deadline := time.Now().Add(e2eStopWait)
+	start := time.Now()
+	deadline, quiet := start.Add(e2eStopWait), start
 	for {
 		n := serviceProcesses(t)
-		if n == 0 {
+		now := time.Now()
+		if n != 0 {
+			quiet = now
+		}
+		if n == 0 && now.Sub(quiet) >= e2eQuiet {
+			t.Logf("no process of the service left %s after the last helper exited", quiet.Sub(start).Round(time.Second))
 			return
 		}
-		if time.Now().After(deadline) {
+		if now.After(deadline) {
 			t.Fatalf("%d processes of the service left %s after the last helper exited", n, e2eStopWait)
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(200 * time.Millisecond)
 	}
 }
 
