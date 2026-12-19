@@ -3182,51 +3182,45 @@
    },
    "Node.1": {
     "required": [
-     "name"
+     "name",
+     "entries"
     ],
     "type": "object",
     "properties": {
-     "name": {
-      "type": "string",
-      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
-     },
-     "nodes": {
+     "entries": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Nodes, of a group, name its nodes, other groups among them, in their order.\n"
+      "description": "Entries are the proxy URLs of the node, e.g. socks5://host:1080, and the names of other nodes, in their order.\n"
      },
-     "url": {
+     "name": {
       "type": "string",
-      "description": "URL is the proxy URL of a node, as a hop has it, e.g. socks5://host:1080; it is not set for a group.\n"
+      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
      }
     },
-    "description": "Node is a proxy server of the config, by name, or a group of them: the hops of the ways of the rules name it among\ntheir URLs, in place of writing its URL there, so that rules that go through one server share it, and a change of\nits URL is one change.\n\tnodes:\n\t- name: hk\n\t  url: socks5://hk.example:1080\n\t- name: jp\n\t  url: ssh://user@jp.example:22\n\t- name: overseas        \n\t  nodes: [hk, jp]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nA hop that names a node goes through its URL, and one that names a group through the URLs of its nodes, which it\nbalances, as the URLs of one hop: what a hop names stands among its URLs where it is named, each URL once.\n"
+    "description": "Node is a proxy server of the config by name, or several: the hops of the ways of the rules name it among their\nURLs, in place of writing them there, so that rules that go through one server share it, and a change of its URL\nis one change.\n\tnodes:\n\t- name: hk\n\t  entries: [socks5://hk.example:1080]\n\t- name: jp\n\t  entries: [ssh://user@jp.example:22]\n\t- name: overseas        \n\t  entries: [hk, jp, socks5://sg.example:1080]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nEach entry of a node is a proxy URL, as a hop has it, or the name of another node, which stands for the URLs of\nthat one. A hop that names a node goes through the URLs it stands for, which it balances as the URLs of one hop:\nwhat a hop names stands among its URLs where it is named, each URL once.\n"
    },
    "Node.2": {
     "required": [
-     "name"
+     "name",
+     "entries"
     ],
     "type": "object",
     "properties": {
-     "name": {
-      "type": "string",
-      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
-     },
-     "nodes": {
+     "entries": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Nodes, of a group, name its nodes, other groups among them, in their order.\n"
+      "description": "Entries are the proxy URLs of the node, e.g. socks5://host:1080, and the names of other nodes, in their order.\n"
      },
-     "url": {
+     "name": {
       "type": "string",
-      "description": "URL is the proxy URL of a node, as a hop has it, e.g. socks5://host:1080; it is not set for a group.\n"
+      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
      }
     },
-    "description": "Node is a proxy server of the config, by name, or a group of them: the hops of the ways of the rules name it among\ntheir URLs, in place of writing its URL there, so that rules that go through one server share it, and a change of\nits URL is one change.\n\tnodes:\n\t- name: hk\n\t  url: socks5://hk.example:1080\n\t- name: jp\n\t  url: ssh://user@jp.example:22\n\t- name: overseas        \n\t  nodes: [hk, jp]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nA hop that names a node goes through its URL, and one that names a group through the URLs of its nodes, which it\nbalances, as the URLs of one hop: what a hop names stands among its URLs where it is named, each URL once.\n"
+    "description": "Node is a proxy server of the config by name, or several: the hops of the ways of the rules name it among their\nURLs, in place of writing them there, so that rules that go through one server share it, and a change of its URL\nis one change.\n\tnodes:\n\t- name: hk\n\t  entries: [socks5://hk.example:1080]\n\t- name: jp\n\t  entries: [ssh://user@jp.example:22]\n\t- name: overseas        \n\t  entries: [hk, jp, socks5://sg.example:1080]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nEach entry of a node is a proxy URL, as a hop has it, or the name of another node, which stands for the URLs of\nthat one. A hop that names a node goes through the URLs it stands for, which it balances as the URLs of one hop:\nwhat a hop names stands among its URLs where it is named, each URL once.\n"
    },
    "Nodes": {
     "required": [
@@ -3298,7 +3292,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "Renamed maps the name of each node renamed, as the config has it, to its name among Nodes: the hops of the\nrules that name the node by the first name it by the second. The groups of Nodes name it by its new name already.\n"
+      "description": "Renamed maps the name of each node renamed, as the config has it, to its name among Nodes: the hops of the\nrules that name the node by the first name it by the second. The other nodes of Nodes name it by its new name\nalready.\n"
      },
      "ssh_config": {
       "allOf": [

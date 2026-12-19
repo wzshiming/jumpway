@@ -91,7 +91,7 @@ func (s SSHConfig) Load() ([]Node, error) {
 			if strings.ContainsAny(alias, "*?!") || slices.ContainsFunc(nodes, func(n Node) bool { return n.Name == alias }) || checkNodeName(alias) != nil {
 				continue
 			}
-			nodes = append(nodes, Node{Name: alias, URL: sshNodeURL(home, alias, blocks)})
+			nodes = append(nodes, Node{Name: alias, Entries: []string{sshNodeURL(home, alias, blocks)}})
 		}
 	}
 	return nodes, nil

@@ -27,19 +27,19 @@ export function knownNodes(nodes: Nullable<Nodes>): Map<string, KnownNode> {
 	return known;
 }
 
-export const isGroup = (node: ProxyNode): boolean => !node.url;
+// An entry of a node or of a hop with a ":" is a URL; one without names a node.
+export const isURLEntry = (entry: string): boolean => entry.includes(':');
 
-// The URLs a node stands for: its own, or those of the nodes of its group, each once.
+// The URLs a node stands for: its own, and those of the nodes it names, each once.
 export function nodeURLs(name: string, known: ReadonlyMap<string, ProxyNode>): string[] {
 	const urls: string[] = [];
 	const visit = (current: string, path: readonly string[]) => {
 		const node = known.get(current);
 		if (!node || path.includes(current)) return;
-		if (node.url) {
-			if (!urls.includes(node.url)) urls.push(node.url);
-			return;
+		for (const entry of list(node.entries)) {
+			if (!isURLEntry(entry)) visit(entry, [...path, current]);
+			else if (!urls.includes(entry)) urls.push(entry);
 		}
-		for (const member of list(node.nodes)) visit(member, [...path, current]);
 	};
 	visit(name, []);
 	return urls;

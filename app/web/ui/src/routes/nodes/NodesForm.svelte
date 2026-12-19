@@ -9,23 +9,20 @@
 	import Button from '../../lib/components/ui/Button.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
-	import ValuePicker, { type PickerOption } from '../../lib/components/ui/ValuePicker.svelte';
 	import { redactCredentials } from '../../lib/format';
 	import { t } from '../../lib/i18n.svelte';
 	import { list } from '../../lib/list';
 	import { nodeIndex } from '../../lib/nodeIndex.svelte';
 	import {
-		draftMember,
+		entryLines,
 		markNodesSaved,
 		newNodeDraft,
 		nodesDraftFrom,
 		nodesSnapshot,
 		readNodes,
 		removeNode,
-		sshMember,
 		type NodeDraft,
 		type NodeErrors,
-		type NodeKind,
 		type NodesDraft,
 		type NodesErrors
 	} from '../../lib/nodesSettings';
@@ -35,9 +32,9 @@
 	import { createSectionForm } from '../settings/sectionForm.svelte';
 	import SettingsForm from '../settings/SettingsForm.svelte';
 
-	// The nodes the hops of the rules name: each a card with its name and either the URL of its
-	// server or the nodes of its group, and the SSH config whose hosts are nodes too. All of them are
-	// saved together, as the config holds them.
+	// The nodes the hops of the rules name, as the lists page has its lists: each a card with its name
+	// and its entries, proxy URLs and the names of other nodes, one per line; and the SSH config whose
+	// hosts are nodes too. All of them are saved together, as the config holds them.
 	interface Props {
 		stored: Nodes;
 		// Reads the nodes again, for the hosts of the SSH config and the rules that name each as
@@ -58,7 +55,10 @@
 		draftFrom: () => nodesDraftFrom(stored),
 		snapshot: nodesSnapshot,
 		read: (draft) => {
-			const result = readNodes(draft);
+			const result = readNodes(
+				draft,
+				sshNodes.map((node) => node.name)
+			);
 			return result.ok ? { ok: true, body: result.change } : { ok: false, errors: result.errors };
 		},
 		put: (body) => configsApi.updateNodes(body),
@@ -71,7 +71,6 @@
 		}
 	});
 
-	const KINDS: NodeKind[] = ['url', 'group'];
 	const sshNodes = $derived(list(view.ssh_nodes));
 	const users = $derived(view.users ?? {});
 
@@ -83,31 +82,30 @@
 	// The rules that name a saved node by its saved name.
 	const usersOf = (node: NodeDraft): string[] => (node.saved ? (users[node.saved] ?? []) : []);
 
-	// The nodes a group can hold: the others of the form, and the hosts of the SSH config.
-	function memberOptions(group: NodeDraft): PickerOption[] {
-		const own: PickerOption[] = form.draft.nodes
-			.filter((node) => node !== group && node.name.trim())
-			.map((node) => ({
-				value: draftMember(node),
-				label: node.name.trim(),
-				code: node.kind === 'url' ? redactCredentials(node.url.trim()) : t('nodes.tag.group')
-			}));
-		const names = new Set(own.map((option) => option.label));
-		const ssh = sshNodes
-			.filter((node) => !names.has(node.name))
-			.map((node) => ({
-				value: sshMember(node.name),
-				label: node.name,
-				code: t('nodes.tag.ssh')
-			}));
-		return [...own, ...ssh];
+	// The other nodes an entry can name, those of the SSH config among them, that it does not yet and
+	// that do not lead back to it.
+	function includable(node: NodeDraft): string[] {
+		const lines = entryLines(node);
+		const own = node.name.trim();
+		const byName = new Map(form.draft.nodes.map((other) => [other.name.trim(), other]));
+		const leadsBack = (name: string, seen: Set<string>): boolean => {
+			if (name === own) return true;
+			const other = byName.get(name);
+			if (!other || seen.has(name)) return false;
+			seen.add(name);
+			return entryLines(other).some((entry) => leadsBack(entry, seen));
+		};
+		const names = [...byName.keys(), ...sshNodes.map((other) => other.name)];
+		return [...new Set(names)].filter(
+			(name) => name && !lines.includes(name) && !leadsBack(name, new Set())
+		);
 	}
 
-	function toggleMember(group: NodeDraft, value: string) {
-		group.members = group.members.includes(value)
-			? group.members.filter((member) => member !== value)
-			: [...group.members, value];
-		clear(group, 'members');
+	// Adds a line to the entries of a node.
+	function append(node: NodeDraft, entry: string) {
+		const text = node.entries.replace(/\s+$/, '');
+		node.entries = text ? `${text}\n${entry}` : entry;
+		clear(node, 'entries');
 	}
 
 	async function focus(id: string) {
@@ -115,8 +113,8 @@
 		document.getElementById(id)?.focus();
 	}
 
-	function add(kind: NodeKind) {
-		const node = newNodeDraft(kind);
+	function add() {
+		const node = newNodeDraft();
 		form.draft.nodes.push(node);
 		void focus(fieldId(node, 'name'));
 	}
@@ -130,11 +128,10 @@
 	let builder = $state<ReturnType<typeof UrlBuilderDialog>>();
 
 	async function build(node: NodeDraft) {
-		const result = await builder?.open(node.url);
-		if (result === null || result === undefined) return;
-		node.url = result;
-		clear(node, 'url');
-		void focus(fieldId(node, 'url'));
+		const result = await builder?.open('');
+		if (!result) return;
+		append(node, result);
+		void focus(fieldId(node, 'entries'));
 	}
 </script>
 
@@ -163,7 +160,7 @@
 					<h3 id={fieldId(node, 'title')} class="sr-only">
 						{node.name.trim() || t('nodes.title', { number: index + 1 })}
 					</h3>
-					<div class="flex flex-wrap items-end gap-2">
+					<div class="flex items-end gap-2">
 						<div class="min-w-0 flex-1 sm:max-w-xs">
 							<Field
 								id={fieldId(node, 'name')}
@@ -188,28 +185,7 @@
 								{/snippet}
 							</Field>
 						</div>
-						<div
-							class="segment {errors.name ? 'mt-[22px] self-start' : 'mb-1'}"
-							role="radiogroup"
-							aria-label={t('nodes.kind')}
-						>
-							{#each KINDS as kind (kind)}
-								<label>
-									<input
-										type="radio"
-										name={fieldId(node, 'kind')}
-										value={kind}
-										bind:group={node.kind}
-										onchange={() => {
-											clear(node, 'url');
-											clear(node, 'members');
-										}}
-									/>
-									{t(`nodes.kind.${kind}`)}
-								</label>
-							{/each}
-						</div>
-						<div class="ml-auto {errors.name ? 'self-start pt-[22px]' : ''}">
+						<div class={errors.name ? 'self-start pt-[22px]' : ''}>
 							<IconButton
 								label={t('nodes.delete')}
 								disabled={usedBy.length > 0}
@@ -230,53 +206,44 @@
 					{/if}
 
 					<div class="mt-3">
-						{#if node.kind === 'url'}
-							<Field
-								id={fieldId(node, 'url')}
-								label={t('nodes.url')}
-								hint={t('nodes.urlHint')}
-								error={errors.url ? t(errors.url) : null}
-							>
-								{#snippet children({ describedBy, invalid })}
-									<div class="flex items-center gap-1.5">
-										<input
-											id={fieldId(node, 'url')}
-											class="input font-mono text-[13px]"
-											type="text"
-											bind:value={node.url}
-											oninput={() => clear(node, 'url')}
-											placeholder="socks5://user:pass@host:1080"
-											aria-invalid={invalid || undefined}
-											aria-describedby={describedBy}
-											spellcheck="false"
-											autocomplete="off"
-											autocapitalize="none"
-										/>
-										<IconButton label={t('build')} onclick={() => void build(node)}>
-											<IconWand class="size-4" aria-hidden="true" />
-										</IconButton>
-									</div>
-								{/snippet}
-							</Field>
-						{:else}
-							<Field
-								id="{fieldId(node, 'members')}-value"
-								label={t('nodes.members')}
-								hint={t('nodes.membersHint')}
-								error={errors.members ? t(errors.members) : null}
-							>
-								{#snippet children({ describedBy, invalid })}
-									<ValuePicker
-										id="{fieldId(node, 'members')}-value"
-										label={t('nodes.members')}
-										options={memberOptions(node)}
-										selected={node.members}
-										ontoggle={(value) => toggleMember(node, value)}
-										{invalid}
-										describedby={describedBy}
-									/>
-								{/snippet}
-							</Field>
+						<Field
+							id={fieldId(node, 'entries')}
+							label={t('nodes.entries')}
+							hint={t('nodes.entriesHint')}
+							error={errors.entries ? t(errors.entries) : null}
+						>
+							{#snippet children({ describedBy, invalid })}
+								<div class="flex items-start gap-1.5">
+									<textarea
+										id={fieldId(node, 'entries')}
+										class="textarea font-mono text-[13px]"
+										rows="3"
+										bind:value={node.entries}
+										oninput={() => clear(node, 'entries')}
+										placeholder={'socks5://user:pass@host:1080\nssh://user@host:22'}
+										aria-invalid={invalid || undefined}
+										aria-describedby={describedBy}
+										spellcheck="false"
+										autocapitalize="none"></textarea>
+									<IconButton label={t('nodes.buildEntry')} onclick={() => void build(node)}>
+										<IconWand class="size-4" aria-hidden="true" />
+									</IconButton>
+								</div>
+							{/snippet}
+						</Field>
+						{#if includable(node).length}
+							<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" data-node-include>
+								<span class="text-fg-subtle">{t('nodes.include')}</span>
+								{#each includable(node) as name (name)}
+									<button
+										type="button"
+										class="rounded border border-line px-1.5 py-0.5 font-mono text-[12px] text-fg-muted hover:border-accent hover:text-fg"
+										onclick={() => append(node, name)}
+									>
+										+ {name}
+									</button>
+								{/each}
+							</div>
 						{/if}
 					</div>
 				</li>
@@ -285,14 +252,10 @@
 	{:else}
 		<p class="text-sm text-fg-muted" data-nodes-empty>{t('nodes.empty')}</p>
 	{/if}
-	<div class="mt-3 flex flex-wrap gap-2">
-		<Button id="nodes-add" variant="secondary" onclick={() => add('url')}>
+	<div class="mt-3">
+		<Button id="nodes-add" variant="secondary" onclick={add}>
 			<IconPlus class="size-4" aria-hidden="true" />
 			{t('nodes.add')}
-		</Button>
-		<Button id="nodes-add-group" variant="ghost" onclick={() => add('group')}>
-			<IconPlus class="size-4" aria-hidden="true" />
-			{t('nodes.addGroup')}
 		</Button>
 	</div>
 
@@ -345,7 +308,7 @@
 							<li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-ssh-node={node.name}>
 								<span class="font-mono text-[12px] text-fg">{node.name}</span>
 								<span class="min-w-0 truncate font-mono text-[12px] text-fg-muted">
-									{redactCredentials(node.url ?? '')}
+									{list(node.entries).map(redactCredentials).join(', ')}
 								</span>
 								{#each usedBy as rule (rule)}
 									<RuleRef name={rule} href={ruleRoute(rule)} />

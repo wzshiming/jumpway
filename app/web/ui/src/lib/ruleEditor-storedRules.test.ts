@@ -188,9 +188,9 @@ describe('readRule with the stored rules', () => {
 			expect(check(url), url).toBe('nodes.hopUnknown');
 		}
 		nodeIndex.set({
-			nodes: [{ name: 'x', url: 'socks5://x:1' }],
+			nodes: [{ name: 'x', entries: ['socks5://x:1'] }],
 			ssh_config: {},
-			ssh_nodes: [{ name: 'edge.example', url: 'ssh://edge.example:22' }],
+			ssh_nodes: [{ name: 'edge.example', entries: ['ssh://edge.example:22'] }],
 			users: {}
 		});
 		expect(check('x')).toBeNull();

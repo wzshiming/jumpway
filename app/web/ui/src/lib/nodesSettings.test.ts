@@ -1,25 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { isNodeName, knownNodes, nodeURLs } from './nodes';
 import {
-	draftMember,
 	markNodesSaved,
 	newNodeDraft,
 	nodesDraftFrom,
 	nodesSnapshot,
 	readNodes,
-	removeNode,
-	sshMember
+	removeNode
 } from './nodesSettings';
 import type { Nodes } from './types';
 
 const stored: Nodes = {
 	nodes: [
-		{ name: 'hk', url: 'socks5://hk.example:1080' },
-		{ name: 'jp', url: 'socks5://jp.example:1080' },
-		{ name: 'overseas', nodes: ['hk', 'jp', 'lab'] }
+		{ name: 'hk', entries: ['socks5://hk.example:1080'] },
+		{ name: 'jp', entries: ['socks5://jp.example:1080'] },
+		{ name: 'overseas', entries: ['hk', 'jp', 'lab', 'socks5://sg.example:1080'] }
 	],
 	ssh_config: { enabled: true },
-	ssh_nodes: [{ name: 'lab', url: 'ssh://lab.example:22' }],
+	ssh_nodes: [{ name: 'lab', entries: ['ssh://lab.example:22'] }],
 	users: { overseas: ['office'] }
 };
 
@@ -31,10 +29,10 @@ describe('nodes', () => {
 		}
 	});
 
-	test('the nodes of the config come before those of the SSH config, and a group stands for the URLs of its nodes', () => {
+	test('the nodes of the config come before those of the SSH config, and a node stands for the URLs of the nodes it names', () => {
 		const known = knownNodes({
 			...stored,
-			ssh_nodes: [...(stored.ssh_nodes ?? []), { name: 'hk', url: 'ssh://other:22' }]
+			ssh_nodes: [...(stored.ssh_nodes ?? []), { name: 'hk', entries: ['ssh://other:22'] }]
 		});
 		expect([...known.keys()]).toEqual(['hk', 'jp', 'overseas', 'lab']);
 		expect(known.get('hk')?.origin).toBe('config');
@@ -42,71 +40,81 @@ describe('nodes', () => {
 		expect(nodeURLs('overseas', known)).toEqual([
 			'socks5://hk.example:1080',
 			'socks5://jp.example:1080',
-			'ssh://lab.example:22'
+			'ssh://lab.example:22',
+			'socks5://sg.example:1080'
 		]);
 		expect(nodeURLs('nowhere', known)).toEqual([]);
-		// A group that comes back to itself stops there.
+		// A node that comes back to itself stops there.
 		const loop = knownNodes({
 			...stored,
 			nodes: [
-				{ name: 'a', nodes: ['b'] },
-				{ name: 'b', nodes: ['a'] }
+				{ name: 'a', entries: ['b'] },
+				{ name: 'b', entries: ['a', 'socks5://b:1'] }
 			]
 		});
-		expect(nodeURLs('a', loop)).toEqual([]);
+		expect(nodeURLs('a', loop)).toEqual(['socks5://b:1']);
 	});
 });
 
 describe('nodesSettings', () => {
-	test('a draft reads back as it was stored, its groups by their members', () => {
+	test('a draft reads back as it was stored, its entries one per line', () => {
 		const draft = nodesDraftFrom(stored);
-		const [hk, jp, group] = draft.nodes;
-		expect(group.kind).toBe('group');
-		expect(group.members).toEqual([draftMember(hk), draftMember(jp), sshMember('lab')]);
-		const read = readNodes(draft);
-		expect(read).toEqual({
+		expect(draft.nodes[2].entries).toBe('hk\njp\nlab\nsocks5://sg.example:1080');
+		// Blank lines, spaces and lines twice are left out.
+		draft.nodes[0].entries = '  socks5://hk.example:1080 \n\nsocks5://hk.example:1080\n';
+		expect(readNodes(draft, ['lab'])).toEqual({
 			ok: true,
 			change: { nodes: stored.nodes, ssh_config: { enabled: true } }
 		});
 	});
 
-	test('a renamed node is written with the name it had, and the groups name it by the new one', () => {
+	test('a renamed node is written with the name it had, and the other nodes name it by the new one', () => {
 		const draft = nodesDraftFrom(stored);
 		const before = nodesSnapshot(draft);
 		draft.nodes[0].name = 'hongkong';
 		draft.sshFile = ' ~/.ssh/work ';
 		expect(nodesSnapshot(draft)).not.toBe(before);
-		const read = readNodes(draft);
+		const read = readNodes(draft, ['lab']);
 		if (!read.ok) throw new Error('did not read');
 		expect(read.change.renamed).toEqual({ hk: 'hongkong' });
-		expect(read.change.nodes[2]).toEqual({ name: 'overseas', nodes: ['hongkong', 'jp', 'lab'] });
+		expect(read.change.nodes[2].entries).toEqual([
+			'hongkong',
+			'jp',
+			'lab',
+			'socks5://sg.example:1080'
+		]);
 		expect(read.change.ssh_config).toEqual({ enabled: true, file: '~/.ssh/work' });
+		const saved = nodesSnapshot(draft);
 		markNodesSaved(draft);
-		const again = readNodes(draft);
+		expect(draft.nodes[2].entries.split('\n')[0]).toBe('hongkong');
+		expect(nodesSnapshot(draft)).toBe(saved);
+		const again = readNodes(draft, ['lab']);
 		expect(again.ok && again.change.renamed).toBeUndefined();
 	});
 
-	test('a node taken out leaves the groups that held it', () => {
+	test('a node taken out leaves the entries of the others', () => {
 		const draft = nodesDraftFrom(stored);
 		removeNode(draft, 0);
-		expect(draft.nodes[1].members).toEqual([draftMember(draft.nodes[0]), sshMember('lab')]);
+		expect(draft.nodes[1].entries).toBe('jp\nlab\nsocks5://sg.example:1080');
 	});
 
 	test('what does not read is marked on the node', () => {
 		const draft = nodesDraftFrom({ ...stored, nodes: [], ssh_nodes: [] });
 		const blank = newNodeDraft();
-		const spaced = { ...newNodeDraft(), name: 'a b', url: 'host:1080' };
-		const first = { ...newNodeDraft(), name: 'x', url: 'socks5://x:1' };
-		const twin = { ...newNodeDraft(), name: 'x', url: 'nope' };
-		const group = { ...newNodeDraft('group'), name: 'g' };
-		draft.nodes.push(blank, spaced, first, twin, group);
+		const spaced = { ...newNodeDraft(), name: 'a b', entries: 'socks5://a:1' };
+		const first = { ...newNodeDraft(), name: 'x', entries: 'socks5://x:1' };
+		const twin = { ...newNodeDraft(), name: 'x', entries: '1host:1080' };
+		const unknown = { ...newNodeDraft(), name: 'g', entries: 'x\nnowhere' };
+		const self = { ...newNodeDraft(), name: 's', entries: 's' };
+		draft.nodes.push(blank, spaced, first, twin, unknown, self);
 		expect(readNodes(draft)).toEqual({
 			ok: false,
 			errors: {
-				[blank.id]: { name: 'nodes.nameEmpty', url: 'hopUrlEmpty' },
+				[blank.id]: { name: 'nodes.nameEmpty', entries: 'nodes.entriesEmpty' },
 				[spaced.id]: { name: 'nodes.nameInvalid' },
-				[twin.id]: { name: 'nodes.nameTaken', url: 'nodes.urlNoScheme' },
-				[group.id]: { members: 'nodes.membersEmpty' }
+				[twin.id]: { name: 'nodes.nameTaken', entries: 'nodes.entryNoScheme' },
+				[unknown.id]: { entries: 'nodes.entryUnknown' },
+				[self.id]: { entries: 'nodes.entrySelf' }
 			}
 		});
 	});

@@ -250,14 +250,12 @@ export interface RouteTrace {
 	rules?: Nullable<{ rule: string; path: Nullable<number[]> }[]>;
 }
 
-// A proxy server by name, or a group of them, that the hops of the ways of the rules name among
-// their URLs in place of a URL: exactly one of url and nodes.
+// A proxy server by name, or several, that the hops of the ways of the rules name among their URLs
+// in place of a URL.
 export interface ProxyNode {
 	name: string;
-	// The proxy URL of a node.
-	url?: string;
-	// The nodes of a group, by name, which balance the hop that names it.
-	nodes?: Nullable<string[]>;
+	// Its proxy URLs and the names of other nodes, which balance the hop that names it.
+	entries: Nullable<string[]>;
 }
 
 // Where nodes are loaded from beside those of the config: an OpenSSH client config, each Host of

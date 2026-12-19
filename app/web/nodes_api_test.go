@@ -29,9 +29,9 @@ func TestNodes(t *testing.T) {
 	}
 
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/nodes", `{"nodes": [
-		{"name": "hk", "url": "socks5://hk.example:1080"},
-		{"name": "jp", "url": "socks5://jp.example:1080"},
-		{"name": "overseas", "nodes": ["hk", "jp"]}
+		{"name": "hk", "entries": ["socks5://hk.example:1080"]},
+		{"name": "jp", "entries": ["socks5://jp.example:1080"]},
+		{"name": "overseas", "entries": ["hk", "jp"]}
 	]}`, http.StatusOK)
 	rule := listRulesAPI(t, handler)[0]
 	rule.Forward.Way[0].LB = []string{"overseas"}
@@ -41,16 +41,16 @@ func TestNodes(t *testing.T) {
 		t.Fatalf("reloads = %d, want 2", fake.reloads)
 	}
 	nodes := getNodes()
-	want := []config.Node{{Name: "hk", URL: "socks5://hk.example:1080"}, {Name: "jp", URL: "socks5://jp.example:1080"}, {Name: "overseas", Nodes: []string{"hk", "jp"}}}
+	want := []config.Node{{Name: "hk", Entries: []string{"socks5://hk.example:1080"}}, {Name: "jp", Entries: []string{"socks5://jp.example:1080"}}, {Name: "overseas", Entries: []string{"hk", "jp"}}}
 	if !reflect.DeepEqual(nodes.Nodes, want) || !reflect.DeepEqual(nodes.Users, map[string][]string{"overseas": {"a"}}) {
 		t.Fatalf("nodes = %#v", nodes)
 	}
 
 	// Renamed, the group is named by its new name in the rule.
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/nodes", `{"nodes": [
-		{"name": "hk", "url": "socks5://hk.example:1080"},
-		{"name": "jp", "url": "socks5://jp.example:1080"},
-		{"name": "abroad", "nodes": ["hk", "jp"]}
+		{"name": "hk", "entries": ["socks5://hk.example:1080"]},
+		{"name": "jp", "entries": ["socks5://jp.example:1080"]},
+		{"name": "abroad", "entries": ["hk", "jp"]}
 	], "renamed": {"overseas": "abroad"}}`, http.StatusOK)
 	if got := listRulesAPI(t, handler)[0].Forward.Way[0].LB; !reflect.DeepEqual(got, []string{"abroad"}) {
 		t.Fatalf("way = %v, want the group by its new name", got)
@@ -62,7 +62,7 @@ func TestNodes(t *testing.T) {
 		t.Fatalf("body = %q", response.Body.String())
 	}
 	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/nodes", `{"nodes": [{"name": "x"}]}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), "nodes[0]: a node has a url, or nodes as a group") {
+	if !strings.Contains(response.Body.String(), "nodes[0].entries: a node has a proxy URL or names another node") {
 		t.Fatalf("body = %q", response.Body.String())
 	}
 	if fake.reloads != 3 {

@@ -1,17 +1,17 @@
 import { expect, test } from './fixtures/test.ts';
 import { toast } from './helpers/settings.ts';
 
-// The nodes page, under the rules, in real Chrome against the stateful mock: servers and groups of
-// them by name, the hosts of the SSH config, and a hop of a rule that names one.
+// The nodes page, under the rules, in real Chrome against the stateful mock: proxy servers by name,
+// a node that takes in others, the hosts of the SSH config, and a hop of a rule that names one.
 
 const nodesForm = (page: import('@playwright/test').Page) =>
 	page.getByRole('form', { name: 'Nodes', exact: true });
 
-test('#/nodes, under the rules, adds a server and a group of it and an SSH host, which a hop then names', async ({
+test('#/nodes, under the rules, adds a server and a node that takes it in with an SSH host, which a hop then names', async ({
 	page,
 	api
 }) => {
-	api.nodes.ssh_nodes = [{ name: 'lab', url: 'ssh://ops@lab.example:22' }];
+	api.nodes.ssh_nodes = [{ name: 'lab', entries: ['ssh://ops@lab.example:22'] }];
 	await page.goto('/#/nodes');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nodes');
 	const nav = page.getByRole('navigation', { name: 'Navigation' });
@@ -23,21 +23,26 @@ test('#/nodes, under the rules, adds a server and a group of it and an SSH host,
 	const hk = form.locator('li').nth(0);
 	await expect(hk.getByLabel('Name', { exact: true })).toBeFocused();
 	await page.keyboard.type('hk');
-	await hk.getByRole('textbox', { name: 'Proxy URL' }).fill('socks5://hk.example:1080');
+	await hk.getByRole('textbox', { name: 'Entries' }).fill('socks5://hk.example:1080');
 
-	// The SSH config is turned on: its hosts can be members once saved.
+	// The SSH config is turned on: its hosts can be named once saved.
 	await form.getByRole('switch', { name: 'Load the hosts of the SSH config as nodes' }).check();
 	await expect(form.locator('[data-nodes-ssh-state]')).toHaveText('Save to load the hosts.');
 
-	await form.getByRole('button', { name: 'Add group' }).click();
-	const group = form.locator('li[data-node]').nth(1);
+	// No kind to choose: a second node, as the first, takes in the first by name.
+	await form.getByRole('button', { name: 'Add node' }).click();
+	const overseas = form.locator('li[data-node]').nth(1);
 	await page.keyboard.type('overseas');
-	// Without a member it does not save.
+	// Without an entry it does not save, nor with a line that names no node.
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(group.getByText('Choose a node at least.')).toBeVisible();
-	await group.getByRole('button', { name: 'Nodes of the group', exact: true }).click();
-	await group.getByRole('checkbox', { name: /^hk/ }).check();
-	await page.keyboard.press('Escape');
+	await expect(overseas.getByText('Enter a proxy URL or the name of a node.')).toBeVisible();
+	const entries = overseas.getByRole('textbox', { name: 'Entries' });
+	await entries.fill('nowhere');
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(overseas.getByText(/A line names no node/)).toBeVisible();
+	await entries.fill('socks5://sg.example:1080');
+	await overseas.locator('[data-node-include]').getByRole('button', { name: '+ hk' }).click();
+	await expect(entries).toHaveValue('socks5://sg.example:1080\nhk');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(toast(page, 'Saved and applied.')).toBeVisible();
 	expect(api.writes.at(-1)).toEqual({
@@ -45,15 +50,15 @@ test('#/nodes, under the rules, adds a server and a group of it and an SSH host,
 		path: '/apis/configs/nodes',
 		body: {
 			nodes: [
-				{ name: 'hk', url: 'socks5://hk.example:1080' },
-				{ name: 'overseas', nodes: ['hk'] }
+				{ name: 'hk', entries: ['socks5://hk.example:1080'] },
+				{ name: 'overseas', entries: ['socks5://sg.example:1080', 'hk'] }
 			],
 			ssh_config: { enabled: true }
 		}
 	});
 	await expect(form.locator('[data-ssh-node="lab"]')).toContainText('@lab.example:22');
 
-	// A hop of a rule names the group: the card tells what it stands for, and it saves as the name.
+	// A hop of a rule names the node: the card tells what it stands for, and it saves as the name.
 	await page.goto('/#/rules/office');
 	const url = page
 		.locator('#exit-panel')
@@ -61,7 +66,7 @@ test('#/nodes, under the rules, adds a server and a group of it and an SSH host,
 		.first();
 	await url.fill('overseas');
 	await expect(page.locator('#exit-panel [data-hop-node="known"]')).toContainText(
-		'Group of hk · socks5://hk.example:1080'
+		'Node: socks5://sg.example:1080, socks5://hk.example:1080'
 	);
 	await url.fill('nowhere');
 	await expect(page.locator('#exit-panel [data-hop-node="unknown"]')).toBeVisible();
@@ -69,10 +74,11 @@ test('#/nodes, under the rules, adds a server and a group of it and an SSH host,
 	await expect(page.locator('#exit-panel [data-hop-node="known"]')).toContainText(
 		'Node: ssh://xxxxx@lab.example:22'
 	);
+	// The toast of the nodes saved may still show: the rule saved is waited for instead.
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(toast(page, 'Saved and applied.')).toBeVisible();
-	const saved = api.rules.find((rule) => rule.name === 'office')!;
-	expect(JSON.stringify(saved.forward?.way)).toContain('"lab"');
+	await expect
+		.poll(() => JSON.stringify(api.rules.find((rule) => rule.name === 'office')?.forward?.way))
+		.toContain('"lab"');
 
 	// The page tells the rules that name each node, and renaming a node renames it in their hops.
 	await nav.getByRole('link', { name: 'Nodes' }).click();

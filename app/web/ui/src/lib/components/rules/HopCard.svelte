@@ -7,7 +7,7 @@
 	import { t, type MessageKey } from '../../i18n.svelte';
 	import { list } from '../../list';
 	import { nodeIndex } from '../../nodeIndex.svelte';
-	import { isNodeName, nodeURLs } from '../../nodes';
+	import { isNodeName, isURLEntry, nodeURLs } from '../../nodes';
 	import { newUrl, type DraftErrors, type HopDraft, type UrlDraft } from '../../ruleEditor';
 	import Button from '../ui/Button.svelte';
 	import IconButton from '../ui/IconButton.svelte';
@@ -44,25 +44,17 @@
 	const nodesId = $derived(`${hopId}-nodes`);
 	const nodeChoices = $derived([...nodeIndex.known.values()]);
 	const nodeNote = (node: (typeof nodeChoices)[number]): string =>
-		node.url
-			? redactCredentials(node.url)
-			: t('nodes.hopGroup', { nodes: list(node.nodes).join(', ') });
-	// What a row that names a node stands for: its URL, or the nodes of its group; a name no node has
-	// is told as such, and the server refuses it.
+		list(node.entries)
+			.map((entry) => (isURLEntry(entry) ? redactCredentials(entry) : entry))
+			.join(', ');
+	// What a row that names a node stands for: the URLs it goes through; a name no node has is told
+	// as such, and the server refuses it.
 	function resolution(value: string): { text: string; unknown: boolean } | null {
 		const entry = value.trim();
 		if (!isNodeName(entry)) return null;
-		const node = nodeIndex.known.get(entry);
-		if (!node) return { text: t('nodes.hopUnknown'), unknown: true };
-		if (node.url)
-			return { text: t('nodes.hopNode', { url: redactCredentials(node.url) }), unknown: false };
+		if (!nodeIndex.known.has(entry)) return { text: t('nodes.hopUnknown'), unknown: true };
 		const urls = nodeURLs(entry, nodeIndex.known).map(redactCredentials);
-		return {
-			text:
-				t('nodes.hopGroup', { nodes: list(node.nodes).join(', ') }) +
-				(urls.length ? ' · ' + urls.join(', ') : ''),
-			unknown: false
-		};
+		return { text: t('nodes.hopNode', { urls: urls.join(', ') }), unknown: false };
 	}
 	const urlId = (url: UrlDraft) => `${idPrefix}-url-${url.id}`;
 	const errorOf = (url: UrlDraft): MessageKey | undefined => errors.urls?.[url.id];

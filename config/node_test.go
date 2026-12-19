@@ -13,15 +13,15 @@ import (
 
 func hop(urls ...string) bridgeconfig.Node { return bridgeconfig.Node{LB: urls} }
 
-// A hop names nodes and groups of them among its URLs; what it names goes through their URLs, each once, in place.
+// A hop names nodes among its URLs; what it names goes through their URLs, each once, in place.
 func TestResolveNodes(t *testing.T) {
 	var conf Config
 	err := yaml.Unmarshal([]byte(`
 nodes:
-- {name: hk, url: "socks5://hk.example:1080"}
-- {name: jp, url: "ssh://user@jp.example:22"}
-- {name: overseas, nodes: [hk, jp]}
-- {name: all, nodes: [overseas, hk]}
+- {name: hk, entries: ["socks5://hk.example:1080"]}
+- {name: jp, entries: ["ssh://user@jp.example:22"]}
+- {name: overseas, entries: [hk, jp]}
+- {name: all, entries: [overseas, hk, "socks5://sg.example:1080"]}
 rules:
 - name: a
   listen: {port: 1087, way: [{lb: [jp]}]}
@@ -46,7 +46,7 @@ rules:
 	for name, test := range map[string]struct{ got, want []bridgeconfig.Node }{
 		"listen":  {rule.Listen.Way, []bridgeconfig.Node{hop("ssh://user@jp.example:22")}},
 		"forward": {rule.Forward.Way, []bridgeconfig.Node{hop("socks5://hk.example:1080", "ssh://user@jp.example:22", "http://gate.example:8080")}},
-		"route":   {rule.Forward.Routes[0].Way, []bridgeconfig.Node{hop("socks5://hk.example:1080", "ssh://user@jp.example:22")}},
+		"route":   {rule.Forward.Routes[0].Way, []bridgeconfig.Node{hop("socks5://hk.example:1080", "ssh://user@jp.example:22", "socks5://sg.example:1080")}},
 	} {
 		if !reflect.DeepEqual(test.got, test.want) {
 			t.Errorf("%s way = %v, want %v", name, test.got, test.want)
@@ -66,17 +66,17 @@ func TestValidateNodes(t *testing.T) {
 		rules []Rule
 		want  string
 	}{
-		"unknown node":   {nil, way("hk"), `rules[0].forward.way[0]: proxy URL "hk" has no scheme (e.g. socks5://host:1080) and names no node of nodes`},
-		"empty name":     {[]Node{{URL: "socks5://a:1"}}, nil, "nodes[0].name is empty"},
-		"name with ':'":  {[]Node{{Name: "a:b", URL: "socks5://a:1"}}, nil, `nodes[0].name "a:b" must not contain ":", "/" or "|"`},
-		"name with ' '":  {[]Node{{Name: "a b", URL: "socks5://a:1"}}, nil, `nodes[0].name "a b" must not contain whitespace`},
-		"duplicate":      {[]Node{{Name: "a", URL: "socks5://a:1"}, {Name: "a", URL: "socks5://b:1"}}, nil, `nodes[1].name: duplicate node name "a"`},
-		"both":           {[]Node{{Name: "a", URL: "socks5://a:1", Nodes: []string{"b"}}}, nil, "nodes[0]: a node has a url or nodes, not both"},
-		"neither":        {[]Node{{Name: "a"}}, nil, "nodes[0]: a node has a url, or nodes as a group"},
-		"no scheme":      {[]Node{{Name: "a", URL: "a.example"}}, nil, `nodes[0].url: proxy URL "a.example" has no scheme`},
-		"unknown member": {[]Node{{Name: "g", Nodes: []string{"x"}}}, nil, `nodes[0].nodes[0] "x" is not a node of nodes`},
-		"twice":          {[]Node{{Name: "a", URL: "socks5://a:1"}, {Name: "g", Nodes: []string{"a", "a"}}}, nil, `nodes[1].nodes[1] "a" is listed twice`},
-		"loop":           {[]Node{{Name: "g", Nodes: []string{"h"}}, {Name: "h", Nodes: []string{"g"}}}, nil, "nodes[0].nodes lead back round a loop of groups: g → h → g"},
+		"unknown node":  {nil, way("hk"), `rules[0].forward.way[0]: proxy URL "hk" has no scheme (e.g. socks5://host:1080) and names no node of nodes`},
+		"empty name":    {[]Node{{Entries: []string{"socks5://a:1"}}}, nil, "nodes[0].name is empty"},
+		"name with ':'": {[]Node{{Name: "a:b", Entries: []string{"socks5://a:1"}}}, nil, `nodes[0].name "a:b" must not contain ":", "/" or "|"`},
+		"name with ' '": {[]Node{{Name: "a b", Entries: []string{"socks5://a:1"}}}, nil, `nodes[0].name "a b" must not contain whitespace`},
+		"duplicate":     {[]Node{{Name: "a", Entries: []string{"socks5://a:1"}}, {Name: "a", Entries: []string{"socks5://b:1"}}}, nil, `nodes[1].name: duplicate node name "a"`},
+		"no entries":    {[]Node{{Name: "a"}}, nil, "nodes[0].entries: a node has a proxy URL or names another node"},
+		"bad url":       {[]Node{{Name: "a", Entries: []string{"%:x"}}}, nil, `nodes[0].entries[0]: invalid proxy URL "%:x"`},
+		"unknown entry": {[]Node{{Name: "g", Entries: []string{"x"}}}, nil, `nodes[0].entries[0]: proxy URL "x" has no scheme (e.g. socks5://host:1080) and names no node of nodes`},
+		"twice":         {[]Node{{Name: "a", Entries: []string{"socks5://a:1"}}, {Name: "g", Entries: []string{"a", "a"}}}, nil, `nodes[1].entries[1] "a" is listed twice`},
+		"loop":          {[]Node{{Name: "g", Entries: []string{"h"}}, {Name: "h", Entries: []string{"socks5://a:1", "g"}}}, nil, "nodes[0].entries lead back round a loop of nodes: g → h → g"},
+		"self":          {[]Node{{Name: "g", Entries: []string{"g"}}}, nil, "nodes[0].entries lead back round a loop of nodes: g → g"},
 	} {
 		conf := Config{Nodes: test.nodes, Rules: test.rules}
 		err := Validate(&conf)
@@ -87,17 +87,17 @@ func TestValidateNodes(t *testing.T) {
 }
 
 // A renamed node is named by its new name in every hop that named it; a URL that happens to read as the old name is
-// left alone, and the groups are taken as given.
+// left alone, and the other nodes are taken as given.
 func TestNodesChangeApply(t *testing.T) {
 	conf := Config{
-		Nodes: []Node{{Name: "hk", URL: "socks5://hk.example:1080"}},
+		Nodes: []Node{{Name: "hk", Entries: []string{"socks5://hk.example:1080"}}},
 		Rules: []Rule{{Name: "a", Forward: Forward{
 			Way:    []bridgeconfig.Node{hop("hk", "socks5://other:1")},
 			Routes: []Route{{Way: []bridgeconfig.Node{hop("hk")}}},
 		}}},
 	}
 	NodesChange{
-		Nodes:     []Node{{Name: "hongkong", URL: "socks5://hk.example:1080"}, {Name: "g", Nodes: []string{"hongkong"}}},
+		Nodes:     []Node{{Name: "hongkong", Entries: []string{"socks5://hk.example:1080"}}, {Name: "g", Entries: []string{"hongkong"}}},
 		SSHConfig: SSHConfig{Enabled: true},
 		Renamed:   map[string]string{"hk": "hongkong"},
 	}.Apply(&conf)
@@ -184,20 +184,20 @@ Host *
 	}
 	defaultKey := "identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "id_ed25519"), "/", "%2F")
 	want := []Node{
-		{Name: "lab", URL: "ssh://fallback@lab.example:22?" + defaultKey},
-		{Name: "jump", URL: "ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")},
-		{Name: "bastion", URL: "ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")},
-		{Name: "web-1", URL: "ssh://deploy@10.0.0.5:22?" + defaultKey},
-		{Name: "quoted", URL: "ssh://bob@quoted:22?" + defaultKey},
+		{Name: "lab", Entries: []string{"ssh://fallback@lab.example:22?" + defaultKey}},
+		{Name: "jump", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")}},
+		{Name: "bastion", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")}},
+		{Name: "web-1", Entries: []string{"ssh://deploy@10.0.0.5:22?" + defaultKey}},
+		{Name: "quoted", Entries: []string{"ssh://bob@quoted:22?" + defaultKey}},
 	}
 	if !reflect.DeepEqual(nodes, want) {
 		t.Fatalf("Load() =\n%v\nwant\n%v", nodes, want)
 	}
 
-	// A node of nodes takes the place of the one of the same name, and the hops and groups name the others.
+	// A node of nodes takes the place of the one of the same name, and the hops and other nodes name the others.
 	conf := Config{
 		SSHConfig: SSHConfig{Enabled: true},
-		Nodes:     []Node{{Name: "lab", URL: "socks5://lab:1080"}, {Name: "both", Nodes: []string{"jump", "lab"}}},
+		Nodes:     []Node{{Name: "lab", Entries: []string{"socks5://lab:1080"}}, {Name: "both", Entries: []string{"jump", "lab"}}},
 		Rules:     []Rule{{Name: "a", Listen: Listen{Port: 1087}, Forward: Forward{Way: []bridgeconfig.Node{hop("both"), hop("web-1")}}}},
 	}
 	if err := Validate(&conf); err != nil {
@@ -207,7 +207,7 @@ Host *
 		t.Errorf("SSHNodes() has %d, want 4 without lab", got)
 	}
 	conf.ResolveNodes()
-	if got := conf.Rules[0].Forward.Way; got[0].LB[1] != "socks5://lab:1080" || got[1].LB[0] != want[3].URL {
+	if got := conf.Rules[0].Forward.Way; got[0].LB[1] != "socks5://lab:1080" || got[1].LB[0] != want[3].Entries[0] {
 		t.Errorf("way = %v", got)
 	}
 

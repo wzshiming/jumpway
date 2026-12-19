@@ -26,7 +26,7 @@ func TestReloadDialsThroughNamedNode(test *testing.T) {
 	}
 	gateURL := fmt.Sprintf("http://127.0.0.1:%d", gatePort)
 	app := newTestApp(test, &config.Config{
-		Nodes: []config.Node{{Name: "gate", URL: gateURL}, {Name: "all", Nodes: []string{"gate"}}},
+		Nodes: []config.Node{{Name: "gate", Entries: []string{gateURL}}, {Name: "all", Entries: []string{"gate"}}},
 		Rules: []config.Rule{
 			{Name: "gate", Listen: config.Listen{Host: "127.0.0.1", Port: uint32(gatePort)}},
 			{Name: "office", Forward: config.Forward{Way: []bridgeconfig.Node{{LB: []string{"all"}}}}},

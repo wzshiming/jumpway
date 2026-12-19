@@ -11,17 +11,17 @@ import (
 	bridgeconfig "github.com/wzshiming/bridge/config"
 )
 
-// Node is a proxy server of the config, by name, or a group of them: the hops of the ways of the rules name it among
-// their URLs, in place of writing its URL there, so that rules that go through one server share it, and a change of
-// its URL is one change.
+// Node is a proxy server of the config by name, or several: the hops of the ways of the rules name it among their
+// URLs, in place of writing them there, so that rules that go through one server share it, and a change of its URL
+// is one change.
 //
 //	nodes:
 //	- name: hk
-//	  url: socks5://hk.example:1080
+//	  entries: [socks5://hk.example:1080]
 //	- name: jp
-//	  url: ssh://user@jp.example:22
-//	- name: overseas        # a group: its nodes balance the hop that names it
-//	  nodes: [hk, jp]
+//	  entries: [ssh://user@jp.example:22]
+//	- name: overseas        # its entries balance the hop that names it
+//	  entries: [hk, jp, socks5://sg.example:1080]
 //	rules:
 //	- name: default
 //	  forward:
@@ -29,19 +29,15 @@ import (
 //	    - lb: [overseas]
 //	    - lb: [socks5://gate.example:1080]
 //
-// A hop that names a node goes through its URL, and one that names a group through the URLs of its nodes, which it
-// balances, as the URLs of one hop: what a hop names stands among its URLs where it is named, each URL once.
+// Each entry of a node is a proxy URL, as a hop has it, or the name of another node, which stands for the URLs of
+// that one. A hop that names a node goes through the URLs it stands for, which it balances as the URLs of one hop:
+// what a hop names stands among its URLs where it is named, each URL once.
 type Node struct {
 	// Name is what the hops name the node by: no whitespace, ":", "/" or "|", so that it is told from a URL.
 	Name string `yaml:"name" json:"name"`
-	// URL is the proxy URL of a node, as a hop has it, e.g. socks5://host:1080; it is not set for a group.
-	URL string `yaml:"url,omitempty" json:"url,omitempty"`
-	// Nodes, of a group, name its nodes, other groups among them, in their order.
-	Nodes []string `yaml:"nodes,omitempty" json:"nodes,omitempty"`
+	// Entries are the proxy URLs of the node, e.g. socks5://host:1080, and the names of other nodes, in their order.
+	Entries []string `yaml:"entries" json:"entries"`
 }
-
-// IsGroup reports whether the node is a group of nodes rather than one server.
-func (n Node) IsGroup() bool { return n.URL == "" }
 
 // NodeNamed returns the node, or group of nodes, called name: of Nodes, or else of those SSHConfig loaded.
 func (c *Config) NodeNamed(name string) (Node, bool) {
@@ -89,8 +85,8 @@ func checkNodeName(name string) error {
 	return nil
 }
 
-// validateNodes checks the nodes of the config: their names, unique, and each either a URL or a group of nodes that
-// are some, which leads back to none of them.
+// validateNodes checks the nodes of the config: their names, unique, and their entries, each a proxy URL or the name
+// of another node, none of which leads back to the node.
 func (c *Config) validateNodes(prefix string) error {
 	names := make(map[string]struct{}, len(c.Nodes))
 	for i, node := range c.Nodes {
@@ -102,52 +98,52 @@ func (c *Config) validateNodes(prefix string) error {
 			return fmt.Errorf("%s.name: duplicate node name %q", field, node.Name)
 		}
 		names[node.Name] = struct{}{}
-		switch {
-		case node.URL != "" && len(node.Nodes) != 0:
-			return fmt.Errorf("%s: a node has a url or nodes, not both", field)
-		case node.URL != "":
-			if err := checkProxyURL(node.URL); err != nil {
-				return fmt.Errorf("%s.url: %w", field, err)
-			}
-		case len(node.Nodes) == 0:
-			return fmt.Errorf("%s: a node has a url, or nodes as a group", field)
+		if len(node.Entries) == 0 {
+			return fmt.Errorf("%s.entries: a node has a proxy URL or names another node", field)
 		}
 	}
 	for _, node := range c.sshNodes {
 		names[node.Name] = struct{}{}
 	}
 	for i, node := range c.Nodes {
-		seen := make(map[string]bool, len(node.Nodes))
-		for j, member := range node.Nodes {
-			field := fmt.Sprintf("%s[%d].nodes[%d]", prefix, i, j)
-			if _, ok := names[member]; !ok {
-				return fmt.Errorf("%s %q is not a node of nodes", field, member)
+		seen := make(map[string]bool, len(node.Entries))
+		for j, entry := range node.Entries {
+			field := fmt.Sprintf("%s[%d].entries[%d]", prefix, i, j)
+			if isProxyURL(entry) {
+				if err := checkProxyURL(entry); err != nil {
+					return fmt.Errorf("%s: %w", field, err)
+				}
+			} else if _, ok := names[entry]; !ok {
+				return fmt.Errorf("%s: proxy URL %q has no scheme (e.g. socks5://host:1080) and names no node of nodes", field, entry)
 			}
-			if seen[member] {
-				return fmt.Errorf("%s %q is listed twice", field, member)
+			if seen[entry] {
+				return fmt.Errorf("%s %q is listed twice", field, entry)
 			}
-			seen[member] = true
+			seen[entry] = true
 		}
 		if loop := c.nodeLoop(node.Name, nil); loop != nil {
-			return fmt.Errorf("%s[%d].nodes lead back round a loop of groups: %s", prefix, i, strings.Join(loop, " → "))
+			return fmt.Errorf("%s[%d].entries lead back round a loop of nodes: %s", prefix, i, strings.Join(loop, " → "))
 		}
 	}
 	return nil
 }
 
-// nodeLoop returns the groups from name whose nodes lead back to one of them; nil when none do. path are the groups
+// nodeLoop returns the nodes from name whose entries lead back to one of them; nil when none do. path are the nodes
 // that lead to name.
 func (c *Config) nodeLoop(name string, path []string) []string {
 	if slices.Contains(path, name) {
 		return append(path, name)
 	}
 	node, ok := c.NodeNamed(name)
-	if !ok || !node.IsGroup() {
+	if !ok {
 		return nil
 	}
 	path = append(path, name)
-	for _, member := range node.Nodes {
-		if loop := c.nodeLoop(member, slices.Clone(path)); loop != nil {
+	for _, entry := range node.Entries {
+		if isProxyURL(entry) {
+			continue
+		}
+		if loop := c.nodeLoop(entry, slices.Clone(path)); loop != nil {
 			return loop
 		}
 	}
@@ -169,21 +165,21 @@ func checkProxyURL(proxyURL string) error {
 	return nil
 }
 
-// nodeURLs are the URLs the node called name stands for: its own, or those of the nodes of its group, each once, in
-// their order. Validate has checked that no group leads back to itself.
+// nodeURLs are the URLs the node called name stands for: its own, and those of the nodes it names, each once, in
+// their order. Validate has checked that no node leads back to itself.
 func (c *Config) nodeURLs(name string, urls []string, depth int) []string {
 	node, ok := c.NodeNamed(name)
 	if !ok || depth > len(c.Nodes)+len(c.sshNodes) {
 		return urls
 	}
-	if !node.IsGroup() {
-		if !slices.Contains(urls, node.URL) {
-			urls = append(urls, node.URL)
+	for _, entry := range node.Entries {
+		if isProxyURL(entry) {
+			if !slices.Contains(urls, entry) {
+				urls = append(urls, entry)
+			}
+		} else {
+			urls = c.nodeURLs(entry, urls, depth+1)
 		}
-		return urls
-	}
-	for _, member := range node.Nodes {
-		urls = c.nodeURLs(member, urls, depth+1)
 	}
 	return urls
 }
@@ -239,7 +235,7 @@ func (c *Config) resolveRoutes(routes []Route) []Route {
 }
 
 // NodeUsers are the rules whose ways, or those of their routes, name each node, by node name, each rule once; a node
-// that is the node of a group named is not named by the rule.
+// that a node named names in turn is not named by the rule.
 func (c *Config) NodeUsers() map[string][]string {
 	users := map[string][]string{}
 	for _, rule := range c.Rules {
@@ -263,7 +259,8 @@ type NodesChange struct {
 	Nodes     []Node    `json:"nodes"`
 	SSHConfig SSHConfig `json:"ssh_config,omitzero"`
 	// Renamed maps the name of each node renamed, as the config has it, to its name among Nodes: the hops of the
-	// rules that name the node by the first name it by the second. The groups of Nodes name it by its new name already.
+	// rules that name the node by the first name it by the second. The other nodes of Nodes name it by its new name
+	// already.
 	Renamed map[string]string `json:"renamed,omitempty"`
 }
 

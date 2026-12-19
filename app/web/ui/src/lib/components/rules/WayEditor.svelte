@@ -6,8 +6,7 @@
 	import IconSplit from '~icons/lucide/split';
 	import IconTrash from '~icons/lucide/trash-2';
 	import { schemeOf } from '../../format';
-	import { nodeIndex } from '../../nodeIndex.svelte';
-	import { isGroup, isNodeName } from '../../nodes';
+	import { isNodeName } from '../../nodes';
 	import { list } from '../../list';
 	import { t } from '../../i18n.svelte';
 	import { BRANCH_ROLES, EXIT_ROLES, hopHost, hopTitle, LISTEN_ROLES } from '../../rule';
@@ -90,12 +89,9 @@
 	}: Props = $props();
 
 	const kinds = $derived(routeKinds(routing));
-	// What the first entry of a hop is: its scheme, or a node or a group of them.
-	function hopTag(entry: string): string {
-		if (!isNodeName(entry)) return schemeOf(entry) || '?';
-		const node = nodeIndex.known.get(entry);
-		return t(node && isGroup(node) ? 'nodes.tag.group' : 'nodes.tag.node');
-	}
+	// What the first entry of a hop is: its scheme, or a node.
+	const hopTag = (entry: string): string =>
+		isNodeName(entry) ? t('nodes.tag.node') : schemeOf(entry) || '?';
 	// What a forward keeps of the routes it had as a proxy shows nowhere.
 	const forked = $derived(forks ? routes : NONE);
 	// The routes the destination tested last takes, marked on the map.
