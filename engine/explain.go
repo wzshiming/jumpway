@@ -16,23 +16,23 @@ import (
 // ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list, the plugins and the fake
 // addresses of the last reload, as tun.Explain does.
 func (e *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
-	noProxy, plugins, fakeRanges := e.lastCapture()
+	noProxy, plugins, fakeRanges, _ := e.lastCapture()
 	return explainTUN(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
 }
 
-// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list, the plugins
-// and the fake addresses of the last reload, as tproxy.Explain does.
+// ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list, the plugins,
+// the fake addresses and the IP families of the last reload, as tproxy.Explain does.
 func (e *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
-	noProxy, plugins, fakeRanges := e.lastCapture()
-	return explainTPROXY(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
+	noProxy, plugins, fakeRanges, ip := e.lastCapture()
+	return explainTPROXY(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges), ip)
 }
 
-// lastCapture is the no_proxy list, the plugins and the ranges of the fake addresses the last reload applied; a list
-// of files or URLs is read again only on reload.
-func (e *Engine) lastCapture() ([]string, []plugin.Plugin, []netip.Prefix) {
+// lastCapture is the no_proxy list, the plugins, the ranges of the fake addresses and the IP families the last reload
+// applied; a list of files or URLs is read again only on reload.
+func (e *Engine) lastCapture() ([]string, []plugin.Plugin, []netip.Prefix, config.IP) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.noProxy, e.plugins, e.fakeRanges
+	return e.noProxy, e.plugins, e.fakeRanges, e.ip
 }
 
 func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {
@@ -48,8 +48,8 @@ func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, erro
 	return out, nil
 }
 
-func explainTPROXY(noProxy []string, settings config.TPROXY) (api.TPROXYExplanation, error) {
-	cfg := tproxyConfig(noProxy, settings)
+func explainTPROXY(noProxy []string, settings config.TPROXY, ip config.IP) (api.TPROXYExplanation, error) {
+	cfg := tproxyConfig(noProxy, settings, ip)
 	e, err := tproxy.Explain(cfg)
 	if err != nil {
 		return api.TPROXYExplanation{}, err

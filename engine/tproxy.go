@@ -27,9 +27,10 @@ func tproxyBase(escape *tproxyelevated.Escape) (permuteproxy.Network, netflow.Pa
 
 // tproxyConfig captures through the settings' backend what the settings' rules, or JumpWay's default rules, capture;
 // the set no_proxy holds the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
-func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
+// The packet filter refuses the TCP connections they capture to the family ip keeps out, see refuseFamilies.
+func tproxyConfig(noProxy []string, settings config.TPROXY, ip config.IP) tproxy.Config {
 	rules, sets := captureRules(noProxy, orDefault(settings.Rules, config.DefaultTPROXYRules), settings.Sets)
-	return tproxy.Config{Backend: settings.Backend, Rules: rules, Sets: sets}
+	return tproxy.Config{Backend: settings.Backend, Rules: refuseFamilies(rules, sets, ip), Sets: sets}
 }
 
 // selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.

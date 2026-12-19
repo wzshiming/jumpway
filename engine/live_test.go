@@ -190,7 +190,7 @@ func TestReloadUpdatesTheTPROXYCaptureInPlace(test *testing.T) {
 			conf.TPROXY.Rules = []string{"udp->53", "tcp->53", "pass->@reserved,@local,@office", "tcp", "udp"}
 			conf.TPROXY.Sets = map[string][]string{"office": {"172.16.0.0/12"}}
 			ttSaveAndReload(test, app, conf)
-			want := tproxyConfig(nil, conf.TPROXY)
+			want := tproxyConfig(nil, conf.TPROXY, conf.IP)
 			if scenario.err == nil {
 				if updates := fake.updated(); len(updates) != 1 || !reflect.DeepEqual(updates[0].Rules, want.Rules) || !reflect.DeepEqual(updates[0].Sets, want.Sets) {
 					test.Fatalf("updates %+v, want one with %+v", updates, want)

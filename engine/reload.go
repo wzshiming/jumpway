@@ -93,6 +93,7 @@ func (e *Engine) reload() error {
 	e.noProxy = noProxy
 	e.plugins = plugins
 	e.fakeRanges = fakeRanges
+	e.ip = conf.IP
 	e.mu.Unlock()
 	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, ip: conf.IP,
 		tunnel: plugin.Tunnel(plugins), plugins: plugins,
@@ -193,7 +194,7 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 		policy.capture = config.CaptureTUN
 		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
-		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
+		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges), policy.ip)
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
 		policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
 		policy.capture = config.CaptureTPROXY

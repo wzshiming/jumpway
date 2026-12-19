@@ -239,14 +239,14 @@ func TestE2ETrayTPROXYRefusesTheDisabledFamilyAtOnce(t *testing.T) {
 	app := ttE2ETPROXYApp(t, conf)
 	ttE2ESelectTPROXY(t, app)
 
+	// The packet filter refuses the connection itself, before its handshake: its client then goes on to an address of
+	// the other family, which it does not once the connection was established and then reset.
 	conn, err := net.DialTimeout("tcp", ttE2ETarget4, 5*time.Second)
 	if err == nil {
-		defer conn.Close()
-		// The packet filter answers the handshake; the refusal is the reset that follows at once.
-		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-		_, err = conn.Read(make([]byte, 1))
+		conn.Close()
+		t.Fatalf("a captured IPv4 connection to %s was established, want it refused before its handshake", ttE2ETarget4)
 	}
-	if err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+	if timeout := net.Error(nil); errors.As(err, &timeout) && timeout.Timeout() {
 		t.Fatalf("a captured IPv4 connection got %v, want it refused at once", err)
 	}
 	t.Logf("captured IPv4 connection: %v", err)

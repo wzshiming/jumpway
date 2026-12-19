@@ -68,7 +68,7 @@ func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T
 
 func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 	for _, backend := range tproxy.AllBackends() {
-		got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: backend})
+		got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: backend}, config.IP{})
 		if err != nil {
 			test.Fatalf("%s: %v", backend, err)
 		}
@@ -93,7 +93,7 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 // TestExplainTPROXYWithNoSetsSendsAnEmptyList checks that rules naming no set give sets as an empty list, not null, which
 // the web UI iterates.
 func TestExplainTPROXYWithNoSetsSendsAnEmptyList(test *testing.T) {
-	got, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "tcp", "udp"}})
+	got, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "tcp", "udp"}}, config.IP{})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestExplainTPROXYWithNoSetsSendsAnEmptyList(test *testing.T) {
 // rules the packet filter installs, those a rule does alike for TCP and UDP in one row, the sets with their networks split by
 // family, the narrow destinations JumpWay lets through, the process rules once when they are the same, and the parts of the commands every family runs alike.
 func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
-	got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: map[string][]string{"office": {"93.184.216.34"}}})
+	got, err := explainTPROXY([]string{"203.0.113.0/24"}, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: map[string][]string{"office": {"93.184.216.34"}}}, config.IP{})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 	if narrow := got.Rules[1].Narrow; !slices.Contains(narrow, "203.0.113.0/24") || !slices.Contains(narrow, "192.0.2.0/24") || slices.Contains(narrow, "10.0.0.0/8") {
 		test.Errorf("the narrow destinations of the pass rule are %v, want no_proxy and the narrow reserved blocks", narrow)
 	}
-	same, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"pass->10.0.0.0/8", "tcp"}})
+	same, err := explainTPROXY(nil, config.TPROXY{Backend: config.TPROXYBackendPF, Rules: []string{"pass->10.0.0.0/8", "tcp"}}, config.IP{})
 	if err != nil {
 		test.Fatal(err)
 	}

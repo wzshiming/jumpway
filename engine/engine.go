@@ -132,11 +132,12 @@ type Engine struct {
 	// dropped is a capture selection the engine turned off because its rule could no longer carry it; the config keeps
 	// naming it until it changes, and it stays off until then, as if the selection had been cleared.
 	dropped config.Capture
-	// noProxy is the no_proxy list the last reload applied, plugins the plugins it enabled, and fakeRanges the ranges
-	// of the fake addresses its capture gives, none when off.
+	// noProxy is the no_proxy list the last reload applied, plugins the plugins it enabled, fakeRanges the ranges of
+	// the fake addresses its capture gives, none when off, and ip the IP families its capture keeps out.
 	noProxy    []string
 	plugins    []plugin.Plugin
 	fakeRanges []netip.Prefix
+	ip         config.IP
 	// captureFailures counts the failures in a row of the capture of each rule, and captureRetry is the reload that
 	// starts it again; see recover.go.
 	captureFailures map[string]int

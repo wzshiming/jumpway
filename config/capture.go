@@ -1,6 +1,9 @@
 package config
 
 // IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.
+// A TCP connection to the family kept out is refused before its handshake, for its client to go on to an address of
+// the other family rather than fail: by the TUN, and for the addresses of the Internet by the packet filter of the
+// TPROXY entry, which hands that entry a connection only once it is established.
 type IP struct {
 	// DisableIPv4 keeps IPv4 out, so that clients connect over IPv6 alone: the DNS replies come without IPv4
 	// addresses (A queries get no records, A records and ipv4hint leave other replies), and the captured

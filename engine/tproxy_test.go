@@ -324,7 +324,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 }
 
 func TestTPROXYConfigDropsARuleOfNoProxyAloneWithoutNoProxyNetworks(test *testing.T) {
-	got := tproxyConfig(nil, config.TPROXY{Rules: []string{"pass->@no_proxy", "pass->@no_proxy,@local", "pass->@no_proxy:443", "pass:tls->@no_proxy,example.com", "pass<-@no_proxy", "tcp->443<-@no_proxy,10.0.0.0/8", "tcp"}})
+	got := tproxyConfig(nil, config.TPROXY{Rules: []string{"pass->@no_proxy", "pass->@no_proxy,@local", "pass->@no_proxy:443", "pass:tls->@no_proxy,example.com", "pass<-@no_proxy", "tcp->443<-@no_proxy,10.0.0.0/8", "tcp"}}, config.IP{})
 	if want := ttTPROXYRules(test, "pass->@local", "pass:tls->example.com", "tcp->443<-10.0.0.0/8", "tcp"); !reflect.DeepEqual(got.Rules, want) || got.Sets != nil {
 		test.Fatalf("rules %v sets %v, want %v and no sets", got.Rules, got.Sets, want)
 	}
@@ -345,7 +345,7 @@ func TestCaptureRulesLeaveOutTheRulesThePluginsLeaveUnreached(test *testing.T) {
 }
 
 func TestDNSDirectFollowsTheTCPRules(test *testing.T) {
-	cfg := tproxyConfig([]string{"203.0.113.0/24"}, config.TPROXY{})
+	cfg := tproxyConfig([]string{"203.0.113.0/24"}, config.TPROXY{}, config.IP{})
 	// With rules of their own, the DNS servers they let through are asked directly.
 	tunRules, tunSets := tunRules(nil, config.TUN{Rules: []string{"udp->53", "tcp->53", "pass->@reserved", "tcp", "udp"}})
 	for _, scenario := range []struct {

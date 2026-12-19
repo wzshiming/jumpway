@@ -45,11 +45,14 @@ func tunPlan(noProxy []string, settings config.TUN) capturePlan {
 	}
 }
 
-// tproxyPlan is the plan of a TPROXY capture of settings with the no_proxy list noProxy.
-func tproxyPlan(noProxy []string, settings config.TPROXY) capturePlan {
+// tproxyPlan is the plan of a TPROXY capture of settings with the no_proxy list noProxy, which keeps the families of
+// ip out.
+func tproxyPlan(noProxy []string, settings config.TPROXY, ip config.IP) capturePlan {
+	families, _ := json.Marshal(ip)
 	return capturePlan{
-		key:    planKey(noProxy, orDefault(settings.Rules, config.DefaultTPROXYRules), settings.Sets),
-		tproxy: tproxyConfig(noProxy, settings),
+		// The rules follow ip as well, see refuseFamilies.
+		key:    planKey(noProxy, orDefault(settings.Rules, config.DefaultTPROXYRules), settings.Sets) + string(families),
+		tproxy: tproxyConfig(noProxy, settings, ip),
 	}
 }
 
