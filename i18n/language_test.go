@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 func TestMatch(test *testing.T) {
@@ -43,5 +44,29 @@ func TestSetLanguage(test *testing.T) {
 	SetLanguage("")
 	if got := CurrentLanguage(); got != SystemLanguage() {
 		test.Fatalf("language of no code = %q, want the system's %q", got, SystemLanguage())
+	}
+}
+
+func TestCachedFollowsLanguage(test *testing.T) {
+	test.Cleanup(func() { SetLanguage("") })
+	SetLanguage(English)
+	for range 2 {
+		if got := Connect(); got != "Connect" {
+			test.Fatalf("Connect() = %q in English", got)
+		}
+	}
+	SetLanguage(Chinese)
+	want := message.NewPrinter(language.Chinese).Sprintf("Connect")
+	if want == "Connect" {
+		test.Fatalf("Connect has no Chinese translation to tell the languages apart")
+	}
+	for range 2 {
+		if got := Connect(); got != want {
+			test.Fatalf("Connect() = %q in Chinese after English, want %q", got, want)
+		}
+	}
+	SetLanguage(English)
+	if got := Connect(); got != "Connect" {
+		test.Fatalf("Connect() = %q in English after Chinese", got)
 	}
 }
