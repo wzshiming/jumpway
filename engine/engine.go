@@ -191,6 +191,7 @@ func (e *Engine) Init() error {
 	if err := e.store.Init(); err != nil {
 		return err
 	}
+	loadSSHHostKey(e.store.Dir())
 	ctx, cancel := context.WithCancel(context.Background())
 	e.mu.Lock()
 	e.metricsCancel = cancel
