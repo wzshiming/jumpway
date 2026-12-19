@@ -91,9 +91,7 @@ func processOf(ctx context.Context, network string, source netip.AddrPort) (rout
 	var process route.Process
 	if owner, ok := owners[socket]; ok {
 		process.Name = owner.Name
-		if path, err := executableOf(ctx, owner.PID); err == nil {
-			process.Path = path
-		}
+		process.Path = executableOfProcess(ctx, owner, now)
 	}
 	socketProcesses.mu.Lock()
 	if socketProcesses.found == nil {
@@ -109,4 +107,63 @@ func processOf(ctx context.Context, network string, source netip.AddrPort) (rout
 	socketProcesses.found[socket] = foundProcess{process, now}
 	socketProcesses.mu.Unlock()
 	return process, process != (route.Process{})
+}
+
+// executableTTL is how long the executable path of a process is taken as it was found, and executablesMax how many
+// processes are kept: a process opens many connections, and its executable stays the same while it runs.
+const (
+	executableTTL  = time.Minute
+	executablesMax = 256
+)
+
+// executables are the executable paths of the processes found within executableTTL, empty for one that could not be
+// inspected, keyed by PID and name, as a PID taken again by another process most likely comes with another name.
+var executables struct {
+	mu    sync.Mutex
+	found map[sockowner.Process]foundExecutable
+}
+
+type foundExecutable struct {
+	path string
+	at   time.Time
+}
+
+// executableOfProcess returns the whole path of the executable of owner, as executableOf tells it, inspecting the
+// process only once within executableTTL; it is empty where the process cannot be inspected.
+func executableOfProcess(ctx context.Context, owner sockowner.Process, now time.Time) string {
+	executables.mu.Lock()
+	found, ok := executables.found[owner]
+	executables.mu.Unlock()
+	if ok && now.Sub(found.at) < executableTTL {
+		return found.path
+	}
+	path, err := executableOf(ctx, owner.PID)
+	if err != nil {
+		path = ""
+		// A lookup cut short says nothing of the process: it is inspected again next time.
+		if ctx.Err() != nil {
+			return ""
+		}
+	}
+	executables.mu.Lock()
+	defer executables.mu.Unlock()
+	if executables.found == nil {
+		executables.found = make(map[sockowner.Process]foundExecutable)
+	}
+	if len(executables.found) >= executablesMax {
+		for process, found := range executables.found {
+			if now.Sub(found.at) >= executableTTL {
+				delete(executables.found, process)
+			}
+		}
+		// Every process is fresh: one of them, any, makes room.
+		for process := range executables.found {
+			if len(executables.found) < executablesMax {
+				break
+			}
+			delete(executables.found, process)
+		}
+	}
+	executables.found[owner] = foundExecutable{path, now}
+	return path
 }
