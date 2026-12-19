@@ -79,7 +79,19 @@ test('#/nodes, under the rules, adds a server and a node that takes it in with a
 	);
 	await url.fill('nowhere');
 	await expect(page.locator('#exit-panel [data-hop-node="unknown"]')).toBeVisible();
-	await url.fill('lab');
+	// The node can be chosen from the list its button opens, as well as typed.
+	const choose = page.locator('#exit-panel').getByRole('button', { name: 'Choose a node' }).first();
+	await choose.click();
+	await expect(choose).toHaveAttribute('aria-expanded', 'true');
+	const options = page.locator('#exit-panel').getByRole('option');
+	await expect(options).toHaveText([/^hk/, /^overseas/, /^lab/]);
+	await expect(options.first()).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(options.last()).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(url).toHaveValue('lab');
+	await expect(url).toBeFocused();
+	await expect(page.locator('#exit-panel [data-node-pick]')).toHaveCount(0);
 	await expect(page.locator('#exit-panel [data-hop-node="known"]')).toContainText(
 		'Node: ssh://xxxxx@lab.example:22'
 	);

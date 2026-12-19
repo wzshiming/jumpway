@@ -10,6 +10,8 @@
 		pressed?: boolean;
 		expanded?: boolean;
 		controls?: string;
+		// The kind of popup the button opens, if any.
+		haspopup?: 'listbox' | 'menu' | 'dialog';
 		disabled?: boolean;
 		element?: HTMLButtonElement | null;
 		children: Snippet;
@@ -22,6 +24,7 @@
 		pressed,
 		expanded,
 		controls,
+		haspopup,
 		disabled = false,
 		element = $bindable(null),
 		children
@@ -37,6 +40,7 @@
 	aria-pressed={pressed}
 	aria-expanded={expanded}
 	aria-controls={controls}
+	aria-haspopup={haspopup}
 	{disabled}
 	{onclick}
 	use:tooltip={label}

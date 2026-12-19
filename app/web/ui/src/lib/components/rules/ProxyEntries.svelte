@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import IconChevronDown from '~icons/lucide/chevron-down';
+	import IconChevronUp from '~icons/lucide/chevron-up';
 	import IconPlus from '~icons/lucide/plus';
 	import IconWand from '~icons/lucide/wand-sparkles';
 	import IconX from '~icons/lucide/x';
@@ -13,8 +15,8 @@
 	import IconButton from '../ui/IconButton.svelte';
 
 	// The entries a hop of a way balances, or a node stands for, as they are edited alike: each row a
-	// proxy URL, typed or put together in the URL builder, or the name of a node, offered as it is
-	// typed and told what it stands for.
+	// proxy URL, typed or put together in the URL builder, or the name of a node, chosen from the
+	// list its button opens or offered as it is typed, and told what it stands for.
 	interface Props {
 		urls: UrlDraft[];
 		// The errors of the rows, by UrlDraft.id.
@@ -89,6 +91,50 @@
 		void focus(next ? urlId(next) : addId);
 	}
 
+	// The row whose list of nodes is open, by UrlDraft.id; one at a time.
+	let picking = $state<number | null>(null);
+	const pickId = (url: UrlDraft) => `${urlId(url)}-pick`;
+
+	function togglePick(url: UrlDraft) {
+		picking = picking === url.id ? null : url.id;
+		if (picking !== null) void focus(`${pickId(url)}-0`);
+	}
+
+	function closePick(url: UrlDraft) {
+		picking = null;
+		void focus(pickId(url));
+	}
+
+	function pick(url: UrlDraft, name: string) {
+		url.value = name;
+		edited(url);
+		picking = null;
+		void focus(urlId(url));
+	}
+
+	// Up and down move along the nodes, Home and End to either end, and Escape closes the list.
+	function onPickKey(event: KeyboardEvent, url: UrlDraft, index: number) {
+		const last = offered.length - 1;
+		const to =
+			event.key === 'ArrowDown'
+				? Math.min(index + 1, last)
+				: event.key === 'ArrowUp'
+					? Math.max(index - 1, 0)
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? last
+							: null;
+		if (to !== null) {
+			event.preventDefault();
+			document.getElementById(`${pickId(url)}-${to}`)?.focus();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			closePick(url);
+		}
+	}
+
 	async function openBuilder(url: UrlDraft) {
 		const result = await build(url.value);
 		if (result === null) return;
@@ -126,6 +172,20 @@
 					autocomplete="off"
 					autocapitalize="none"
 				/>
+				<IconButton
+					id={pickId(url)}
+					label={t('nodes.hopPick')}
+					haspopup="listbox"
+					expanded={picking === url.id}
+					controls="{pickId(url)}-list"
+					onclick={() => togglePick(url)}
+				>
+					{#if picking === url.id}
+						<IconChevronUp class="size-4" aria-hidden="true" />
+					{:else}
+						<IconChevronDown class="size-4" aria-hidden="true" />
+					{/if}
+				</IconButton>
 				<IconButton label={t('build')} onclick={() => void openBuilder(url)}>
 					<IconWand class="size-4" aria-hidden="true" />
 				</IconButton>
@@ -133,6 +193,43 @@
 					<IconX class="size-4" aria-hidden="true" />
 				</IconButton>
 			</div>
+			{#if picking === url.id}
+				<div
+					id="{pickId(url)}-list"
+					class="mt-1.5 rounded-md border border-line bg-surface p-1"
+					data-node-pick
+				>
+					{#if offered.length}
+						<ul class="max-h-56 overflow-y-auto" role="listbox" aria-label={t('nodes.hopPick')}>
+							{#each offered as node, index (node.name)}
+								{@const chosen = url.value.trim() === node.name}
+								<li role="none">
+									<button
+										id="{pickId(url)}-{index}"
+										type="button"
+										role="option"
+										aria-selected={chosen}
+										class="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-[13px] hover:bg-surface-2 focus:bg-surface-2 focus:outline-none {chosen
+											? 'text-accent'
+											: ''}"
+										onclick={() => pick(url, node.name)}
+										onkeydown={(event) => onPickKey(event, url, index)}
+									>
+										<span class="shrink-0 font-mono">{node.name}</span>
+										<span class="min-w-0 truncate font-mono text-xs text-fg-muted"
+											>{nodeNote(node)}</span
+										>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-1.5 py-1 text-xs text-fg-muted" data-node-pick-none>
+							{t('nodes.hopPickNone')}
+						</p>
+					{/if}
+				</div>
+			{/if}
 			{#if error}
 				<p id="{urlId(url)}-error" class="mt-1 text-xs text-danger">{t(error)}</p>
 			{:else if named}
