@@ -442,6 +442,9 @@ func (s *streamBuffer) push(b []byte) (int, error) {
 	if s.switched {
 		to := s.to
 		s.mu.Unlock()
+		// Behind a write that the switch found partly buffered, whose rest is to reach the conn dialled first.
+		s.writing.Lock()
+		defer s.writing.Unlock()
 		return to.Write(b)
 	}
 	s.mu.Unlock()

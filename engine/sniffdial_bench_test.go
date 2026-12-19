@@ -12,8 +12,8 @@ import (
 
 // These benchmarks drive sniffDialer as it is on the base of a pull request as well, so that CI compares them.
 
-// benchRequest is what the client of a benchmark sends first: an HTTP request, which tells its protocol at once.
-const benchRequest = "GET / HTTP/1.1\r\nHost: bench.example\r\n\r\n"
+// sniffBenchRequest is what the client of a benchmark sends first: an HTTP request, which tells its protocol at once.
+const sniffBenchRequest = "GET / HTTP/1.1\r\nHost: bench.example\r\n\r\n"
 
 // benchTarget is a TCP listener on the loopback that reads all each connection sends, and tells how much it read
 // once the client ended what it sends, then closes it.
@@ -70,7 +70,7 @@ func benchUpload(b *testing.B, name string, size int) {
 		b.Fatal(err)
 	}
 	defer conn.Close()
-	if _, err := io.WriteString(conn, benchRequest); err != nil {
+	if _, err := io.WriteString(conn, sniffBenchRequest); err != nil {
 		b.Fatal(err)
 	}
 	buf := make([]byte, size)
@@ -83,7 +83,7 @@ func benchUpload(b *testing.B, name string, size int) {
 		}
 	}
 	conn.(interface{ CloseWrite() error }).CloseWrite()
-	if n, want := <-read, int64(len(benchRequest))+int64(b.N)*int64(len(buf)); n != want {
+	if n, want := <-read, int64(len(sniffBenchRequest))+int64(b.N)*int64(len(buf)); n != want {
 		b.Fatalf("the target read %d bytes, want all %d written", n, want)
 	}
 }
@@ -102,11 +102,11 @@ func BenchmarkSniffDialConnection(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				if _, err := io.WriteString(conn, benchRequest); err != nil {
+				if _, err := io.WriteString(conn, sniffBenchRequest); err != nil {
 					b.Fatal(err)
 				}
 				conn.(interface{ CloseWrite() error }).CloseWrite()
-				if n := <-read; n != int64(len(benchRequest)) {
+				if n := <-read; n != int64(len(sniffBenchRequest)) {
 					b.Fatalf("the target read %d bytes, want the request", n)
 				}
 				io.Copy(io.Discard, conn)

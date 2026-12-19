@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -684,5 +685,68 @@ func TestStreamBufferRelaysThroughReads(test *testing.T) {
 	}
 	if got := string(readAll(test, target)); got != "held straight" {
 		test.Fatalf("the target read %q, want what was held, then what was written after the switch", got)
+	}
+}
+
+// orderConn records what is written to it, in the order the writes end; a write of the rest of a write the switch of
+// a streamBuffer found partly held takes a while, so that a write that overtook it would end first.
+type orderConn struct {
+	net.Conn
+	mu      sync.Mutex
+	written []byte
+}
+
+func (c *orderConn) Write(b []byte) (int, error) {
+	if len(b) == 10 && b[0] == 'A' {
+		time.Sleep(50 * time.Millisecond)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.written = append(c.written, b...)
+	return len(b), nil
+}
+
+func (c *orderConn) Close() error { return nil }
+
+// TestStreamBufferKeepsAWriteWholeAcrossTheSwitch checks that a write that comes once the stream switched waits for the
+// rest of a write the switch found partly held, rather than reaching the conn dialled between its two parts.
+func TestStreamBufferKeepsAWriteWholeAcrossTheSwitch(test *testing.T) {
+	s := newStreamBuffer(&net.TCPAddr{}, nil, newDeadline())
+	if _, err := s.push(bytes.Repeat([]byte{'x'}, relayBufferSize-10)); err != nil {
+		test.Fatal(err)
+	}
+	first := make(chan error, 1)
+	go func() {
+		// 10 bytes are held, and the write waits for room for the other 10.
+		_, err := s.push(bytes.Repeat([]byte{'A'}, 20))
+		first <- err
+	}()
+	switched := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.switched
+	}
+	second := make(chan error, 1)
+	go func() {
+		for !switched() {
+			time.Sleep(time.Millisecond)
+		}
+		_, err := s.push([]byte("B"))
+		second <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	remote := &orderConn{}
+	s.relay(struct{ net.Conn }{s}, remote)
+	if err := <-first; err != nil {
+		test.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		test.Fatal(err)
+	}
+	remote.mu.Lock()
+	defer remote.mu.Unlock()
+	want := string(bytes.Repeat([]byte{'x'}, relayBufferSize-10)) + strings.Repeat("A", 20) + "B"
+	if got := string(remote.written); got != want {
+		test.Fatalf("the conn dialled got %q... ending %q, want every A before the B", got[:16], got[max(0, len(got)-24):])
 	}
 }
