@@ -250,6 +250,45 @@ export interface RouteTrace {
 	rules?: Nullable<{ rule: string; path: Nullable<number[]> }[]>;
 }
 
+// A proxy server by name, or a group of them, that the hops of the ways of the rules name among
+// their URLs in place of a URL: exactly one of url and nodes.
+export interface ProxyNode {
+	name: string;
+	// The proxy URL of a node.
+	url?: string;
+	// The nodes of a group, by name, which balance the hop that names it.
+	nodes?: Nullable<string[]>;
+}
+
+// Where nodes are loaded from beside those of the config: an OpenSSH client config, each Host of
+// which is a node.
+export interface SSHConfig {
+	enabled?: boolean;
+	// Empty means ~/.ssh/config.
+	file?: string;
+}
+
+// The nodes as the server tells them.
+export interface Nodes {
+	nodes: Nullable<ProxyNode[]>;
+	ssh_config: SSHConfig;
+	// The file the SSH config is read from.
+	ssh_path?: string;
+	// The nodes of the SSH config that no node of the config takes the name of.
+	ssh_nodes: Nullable<ProxyNode[]>;
+	// Why the SSH config could not be read.
+	ssh_error?: string;
+	// The rules whose hops name each node, by node name.
+	users: Nullable<Record<string, string[]>>;
+}
+
+// The nodes as they are written: with the nodes renamed, by their saved name, whose hops follow.
+export interface NodesChange {
+	nodes: ProxyNode[];
+	ssh_config: SSHConfig;
+	renamed?: Record<string, string>;
+}
+
 // A list the routes match by name: its manual entries and what each of its sources lists.
 export interface List {
 	// What the routes match it by.

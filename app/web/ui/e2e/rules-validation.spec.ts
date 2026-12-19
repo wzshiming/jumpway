@@ -97,7 +97,9 @@ test('a hop URL without a scheme, or an added hop left blank, is marked on the m
 	await expect(hops.nth(2)).toHaveAttribute('data-invalid');
 	await expect(hops.nth(0)).toHaveAttribute('aria-current', 'true');
 	await expect(first).toHaveAttribute('aria-invalid', 'true');
-	await expect(await errorOf(first)).toHaveText('Include the scheme (e.g. socks5://host:1080).');
+	await expect(await errorOf(first)).toHaveText(
+		'Include the scheme (e.g. socks5://host:1080), or name a node.'
+	);
 	await expect(first).toBeFocused();
 	await expect(urls.nth(1)).not.toHaveAttribute('aria-invalid', /./);
 	expect(api.writes).toEqual([]);

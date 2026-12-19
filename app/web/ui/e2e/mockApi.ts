@@ -10,6 +10,9 @@ import type {
 	IP,
 	IPLocation,
 	Lists,
+	Nodes,
+	NodesChange,
+	WayNode,
 	Match,
 	RouteTrace,
 	ListStatus,
@@ -42,6 +45,7 @@ import {
 	ipLocationFixture,
 	listsFixture,
 	listStatusFixture,
+	nodesFixture,
 	noProxyFixture,
 	compatibilityFixture,
 	processesFixture,
@@ -95,6 +99,9 @@ export interface MockApi {
 	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	raw: RawConfig;
+	// GET /apis/configs/nodes: the nodes the hops can name, and the rules that name each, which the
+	// mock tells afresh from the rules.
+	nodes: Nodes;
 	// The lists of the configuration, in its order, each with its name.
 	lists: Lists;
 	// GET /apis/configs/lists/status: how the lists run. A saved list that is new starts counting
@@ -131,6 +138,32 @@ export interface MockApi {
 }
 
 const SAVED_PREFIX = 'saved, but ';
+
+// The ways of a forward way and of its routes, at any depth.
+function waysOf(
+	way: WayNode[] | null | undefined,
+	routes: Route[] | null | undefined
+): (WayNode[] | null | undefined)[] {
+	return [way, ...(routes ?? []).flatMap((route) => waysOf(route.way, route.routes))];
+}
+
+// The rules whose hops name each node, by node name, as config.NodeUsers tells them.
+function nodeUsers(rules: Rule[], nodes: Nodes): Record<string, string[]> {
+	const known = new Set([...(nodes.nodes ?? []), ...(nodes.ssh_nodes ?? [])].map((n) => n.name));
+	const users: Record<string, string[]> = {};
+	for (const rule of rules) {
+		for (const way of [rule.listen?.way, ...waysOf(rule.forward?.way, rule.forward?.routes)]) {
+			for (const hop of way ?? []) {
+				if (typeof hop !== 'object' || Array.isArray(hop) || !hop) continue;
+				for (const entry of hop.lb ?? []) {
+					if (known.has(entry) && !(users[entry] ??= []).includes(rule.name))
+						users[entry].push(rule.name);
+				}
+			}
+		}
+	}
+	return users;
+}
 const RULE_PATH = /^\/apis\/configs\/rules\/([^/]+)$/;
 const CONNECTION_PATH = /^\/apis\/stats\/connections\/(\d+)$/;
 const MODE_PATH = /^\/apis\/configs\/modes\/([^/]+)$/;
@@ -323,6 +356,7 @@ export async function installMockApi(
 		compatibility: structuredClone(compatibilityFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
+		nodes: structuredClone(nodesFixture),
 		lists: structuredClone(listsFixture),
 		listStatus: structuredClone(listStatusFixture),
 		hostsFileStatus: [],
@@ -436,6 +470,43 @@ export async function installMockApi(
 			...shared,
 			setting: language || undefined,
 			current: language || shared.system
+		};
+		return null;
+	}
+
+	// Like NodesChange.Apply, then config.Validate: the hops follow the nodes renamed, and a node a
+	// hop still names cannot be left out.
+	function updateNodes(change: NodesChange): string | null {
+		const follow = (way: WayNode[] | null | undefined) => {
+			for (const hop of way ?? []) {
+				if (typeof hop !== 'object' || Array.isArray(hop) || !hop) continue;
+				hop.lb = (hop.lb ?? []).map((entry) => change.renamed?.[entry] ?? entry);
+			}
+		};
+		const rules = structuredClone(api.rules);
+		for (const rule of rules) {
+			follow(rule.listen?.way);
+			for (const way of waysOf(rule.forward?.way, rule.forward?.routes)) follow(way);
+		}
+		const names = new Set([
+			...change.nodes.map((node) => node.name),
+			...(change.ssh_config.enabled ? (api.nodes.ssh_nodes ?? []).map((node) => node.name) : [])
+		]);
+		for (const [index, rule] of rules.entries()) {
+			for (const way of [rule.listen?.way, ...waysOf(rule.forward?.way, rule.forward?.routes)]) {
+				for (const hop of way ?? []) {
+					if (typeof hop !== 'object' || Array.isArray(hop) || !hop) continue;
+					const missing = (hop.lb ?? []).find((entry) => !entry.includes(':') && !names.has(entry));
+					if (missing)
+						return `rules[${index}]: proxy URL ${JSON.stringify(missing)} has no scheme (e.g. socks5://host:1080) and names no node of nodes`;
+				}
+			}
+		}
+		api.rules = rules;
+		api.nodes = {
+			...api.nodes,
+			nodes: structuredClone(change.nodes),
+			ssh_config: change.ssh_config
 		};
 		return null;
 	}
@@ -584,6 +655,8 @@ export async function installMockApi(
 					return json(api.defaultSettings);
 				case '/apis/configs/compatibility':
 					return json(api.compatibility);
+				case '/apis/configs/nodes':
+					return json({ ...api.nodes, users: nodeUsers(api.rules, api.nodes) });
 				case '/apis/configs/lists':
 					return json(api.lists);
 				case '/apis/configs/lists/status':
@@ -674,6 +747,8 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/default-settings')
 			error = updateDefaultSettings(body as DefaultSettings);
 		else if (method === 'PUT' && path === '/apis/configs/lists') error = updateLists(body as Lists);
+		else if (method === 'PUT' && path === '/apis/configs/nodes')
+			error = updateNodes(body as NodesChange);
 		else if (method === 'POST' && LIST_REFRESH_PATH.test(path)) {
 			const name = decodeURIComponent(LIST_REFRESH_PATH.exec(path)![1]);
 			error = refreshSources(api.listStatus, name, `list ${JSON.stringify(name)} not found`);

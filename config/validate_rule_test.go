@@ -277,12 +277,12 @@ func TestValidateRules(t *testing.T) {
 		{
 			name:      "no_scheme",
 			conf:      withWay(bridgeconfig.Node{LB: []string{"/just/a/path"}}),
-			wantError: `rules[0].forward.way[0]: proxy URL "/just/a/path" has no scheme (e.g. socks5://host:1080)`,
+			wantError: `rules[0].forward.way[0]: proxy URL "/just/a/path" has no scheme (e.g. socks5://host:1080) and names no node of nodes`,
 		},
 		{
 			name:      "forward_way_no_scheme",
 			conf:      withWay(bridgeconfig.Node{LB: []string{"x"}}),
-			wantError: `rules[0].forward.way[0]: proxy URL "x" has no scheme (e.g. socks5://host:1080)`,
+			wantError: `rules[0].forward.way[0]: proxy URL "x" has no scheme (e.g. socks5://host:1080) and names no node of nodes`,
 		},
 		{
 			name: "remote_listen_no_lb",
@@ -310,7 +310,7 @@ func TestValidateRules(t *testing.T) {
 			conf: &Config{Rules: []Rule{{Name: "a", Listen: Listen{
 				Way: []bridgeconfig.Node{{LB: []string{"/just/a/path"}}},
 			}}}},
-			wantError: `rules[0].listen.way[0]: proxy URL "/just/a/path" has no scheme (e.g. socks5://host:1080)`,
+			wantError: `rules[0].listen.way[0]: proxy URL "/just/a/path" has no scheme (e.g. socks5://host:1080) and names no node of nodes`,
 		},
 		{
 			name: "command",

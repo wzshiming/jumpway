@@ -1,4 +1,6 @@
 import type { MessageKey } from './i18n.svelte';
+import { nodeIndex } from './nodeIndex.svelte';
+import { isNodeName } from './nodes';
 import type { WayHop, WayNode } from './types';
 import { normalizeWay, serializeWay } from './way';
 
@@ -39,7 +41,8 @@ export interface WayErrors {
 // Go's url.Parse scheme: a letter, then letters, digits, "+", "-" or ".", up to the colon.
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
-// Blank rows beside a usable URL are dropped; a hop left with none needs one.
+// Blank rows beside a usable URL are dropped; a hop left with none needs one. A row that is no URL
+// names a node, one of those the node index knows.
 export function readWay(hops: readonly HopDraft[], errors: WayErrors): WayHop[] {
 	for (const hop of hops) {
 		const usable = hop.urls.some((url) => url.value.trim());
@@ -47,8 +50,10 @@ export function readWay(hops: readonly HopDraft[], errors: WayErrors): WayHop[] 
 			const value = url.value.trim();
 			if (!value) {
 				if (!usable) (errors.urls ??= {})[url.id] = 'hopUrlEmpty';
-			} else if (!SCHEME.test(value)) {
-				(errors.urls ??= {})[url.id] = 'hopUrlNoScheme';
+			} else if (SCHEME.test(value) || nodeIndex.known.has(value)) {
+				continue;
+			} else {
+				(errors.urls ??= {})[url.id] = isNodeName(value) ? 'nodes.hopUnknown' : 'hopUrlNoScheme';
 			}
 		}
 	}

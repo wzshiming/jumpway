@@ -3,7 +3,11 @@
 	import IconPlus from '~icons/lucide/plus';
 	import IconWand from '~icons/lucide/wand-sparkles';
 	import IconX from '~icons/lucide/x';
+	import { redactCredentials } from '../../format';
 	import { t, type MessageKey } from '../../i18n.svelte';
+	import { list } from '../../list';
+	import { nodeIndex } from '../../nodeIndex.svelte';
+	import { isNodeName, nodeURLs } from '../../nodes';
 	import { newUrl, type DraftErrors, type HopDraft, type UrlDraft } from '../../ruleEditor';
 	import Button from '../ui/Button.svelte';
 	import IconButton from '../ui/IconButton.svelte';
@@ -36,6 +40,30 @@
 	}: Props = $props();
 
 	const hopId = $derived(`${idPrefix}-hop-${hop.id}`);
+	// The nodes the URLs can name, offered as the URL is typed.
+	const nodesId = $derived(`${hopId}-nodes`);
+	const nodeChoices = $derived([...nodeIndex.known.values()]);
+	const nodeNote = (node: (typeof nodeChoices)[number]): string =>
+		node.url
+			? redactCredentials(node.url)
+			: t('nodes.hopGroup', { nodes: list(node.nodes).join(', ') });
+	// What a row that names a node stands for: its URL, or the nodes of its group; a name no node has
+	// is told as such, and the server refuses it.
+	function resolution(value: string): { text: string; unknown: boolean } | null {
+		const entry = value.trim();
+		if (!isNodeName(entry)) return null;
+		const node = nodeIndex.known.get(entry);
+		if (!node) return { text: t('nodes.hopUnknown'), unknown: true };
+		if (node.url)
+			return { text: t('nodes.hopNode', { url: redactCredentials(node.url) }), unknown: false };
+		const urls = nodeURLs(entry, nodeIndex.known).map(redactCredentials);
+		return {
+			text:
+				t('nodes.hopGroup', { nodes: list(node.nodes).join(', ') }) +
+				(urls.length ? ' · ' + urls.join(', ') : ''),
+			unknown: false
+		};
+	}
 	const urlId = (url: UrlDraft) => `${idPrefix}-url-${url.id}`;
 	const errorOf = (url: UrlDraft): MessageKey | undefined => errors.urls?.[url.id];
 	const clearError = (url: UrlDraft) => {
@@ -80,6 +108,7 @@
 <div class="mt-2 space-y-2">
 	{#each hop.urls as url, position (url.id)}
 		{@const error = errorOf(url)}
+		{@const named = error ? null : resolution(url.value)}
 		<div>
 			<div class="flex items-center gap-1.5">
 				<label for={urlId(url)} class="sr-only">
@@ -92,9 +121,14 @@
 					type="text"
 					bind:value={url.value}
 					oninput={() => clearError(url)}
-					placeholder="socks5://user:pass@host:1080"
+					placeholder={t('nodes.hopPlaceholder')}
+					list={nodesId}
 					aria-invalid={error ? true : undefined}
-					aria-describedby={error ? `${urlId(url)}-error` : undefined}
+					aria-describedby={error
+						? `${urlId(url)}-error`
+						: named
+							? `${urlId(url)}-node`
+							: undefined}
 					spellcheck="false"
 					autocomplete="off"
 					autocapitalize="none"
@@ -108,9 +142,22 @@
 			</div>
 			{#if error}
 				<p id="{urlId(url)}-error" class="mt-1 text-xs text-danger">{t(error)}</p>
+			{:else if named}
+				<p
+					id="{urlId(url)}-node"
+					class="mt-1 truncate text-xs {named.unknown ? 'text-warning' : 'text-fg-muted'}"
+					data-hop-node={named.unknown ? 'unknown' : 'known'}
+				>
+					{named.text}
+				</p>
 			{/if}
 		</div>
 	{/each}
+	<datalist id={nodesId}>
+		{#each nodeChoices as node (node.name)}
+			<option value={node.name}>{nodeNote(node)}</option>
+		{/each}
+	</datalist>
 	<Button id="{hopId}-add-url" variant="ghost" onclick={addUrl}>
 		<IconPlus class="size-4" aria-hidden="true" />
 		{t('addURL')}

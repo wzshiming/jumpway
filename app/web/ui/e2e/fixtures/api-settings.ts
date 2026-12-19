@@ -9,6 +9,7 @@ import type {
 	IPLocation,
 	Lists,
 	ListStatus,
+	Nodes,
 	NoProxy,
 	CompatibilityOption,
 	PrivilegedStatus,
@@ -159,6 +160,15 @@ export const rawFixture: RawConfig = {
 		'  list: [localhost, 127.0.0.1]',
 		''
 	].join('\n')
+};
+
+// The nodes the hops can name: none of the config, the SSH config off, as a config without them.
+export const nodesFixture: Nodes = {
+	nodes: [],
+	ssh_config: {},
+	ssh_path: '/home/demo/.ssh/config',
+	ssh_nodes: [],
+	users: {}
 };
 
 // The lists the routing of the rules matches by: one gathering a download in a format of its own

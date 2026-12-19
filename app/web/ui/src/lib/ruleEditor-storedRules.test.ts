@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { nodeIndex } from './nodeIndex.svelte';
 import { rulesFixture, virtualRulesFixture } from '../../e2e/fixtures/api';
 import {
 	draftFrom,
@@ -178,10 +179,23 @@ describe('readRule with the stored rules', () => {
 			expect(check(url), url).toBeNull();
 			expect(check(url, 'listen'), url).toBeNull();
 		}
-		for (const url of ['127.0.0.1:1080', '//x', '/just/a/path', 'x', ':1080', 'a_b:1']) {
+		for (const url of ['127.0.0.1:1080', '//x', '/just/a/path', ':1080', 'a_b:1']) {
 			expect(check(url), url).toBe('hopUrlNoScheme');
 			expect(check(url, 'listen'), url).toBe('hopUrlNoScheme');
 		}
+		// A row without a scheme names a node: one the index knows, as the server has them.
+		for (const url of ['x', 'edge.example']) {
+			expect(check(url), url).toBe('nodes.hopUnknown');
+		}
+		nodeIndex.set({
+			nodes: [{ name: 'x', url: 'socks5://x:1' }],
+			ssh_config: {},
+			ssh_nodes: [{ name: 'edge.example', url: 'ssh://edge.example:22' }],
+			users: {}
+		});
+		expect(check('x')).toBeNull();
+		expect(check('edge.example', 'listen')).toBeNull();
+		nodeIndex.set({ nodes: [], ssh_config: {}, ssh_nodes: [], users: {} });
 		expect(check(' ')).toBe('hopUrlEmpty');
 		expect(check('', 'listen')).toBe('hopUrlEmpty');
 		// Every offending row is reported at once, by id, on both sides.
@@ -190,7 +204,7 @@ describe('readRule with the stored rules', () => {
 		draft.forward.way = [newHop(['', 'socks5://h:1']), newHop(['  '])];
 		expect(errorsOf(draft)).toEqual({
 			urls: {
-				[draft.listen.way[0].urls[0].id]: 'hopUrlNoScheme',
+				[draft.listen.way[0].urls[0].id]: 'nodes.hopUnknown',
 				[draft.forward.way[1].urls[0].id]: 'hopUrlEmpty'
 			}
 		});

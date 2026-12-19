@@ -11,6 +11,7 @@ A cross-platform proxy GUI client
 - System tray, with i18n
 - Web UI to configure the proxies, in step with the tray: the language (`language: zh`), launching at startup and the system proxy, TUN and TPROXY switches show and change the same state in both
 - Multi-level proxy ([Bridge](https://github.com/wzshiming/bridge)), each hop a [Permute Proxy](https://github.com/wzshiming/permuteproxy) URI
+- Nodes: proxy servers by name, and groups of them, that a hop names in place of a URL, so rules that go through one server share it; a group balances the hop that names it across its nodes; the hosts of an OpenSSH client config can be loaded as nodes too, by their Host (`nodes: [{name: hk, url: socks5://hk:1080}, {name: overseas, nodes: [hk, jp]}]`, `ssh_config: {enabled: true}`, `forward: {way: [{lb: [overseas]}]}`); the web UI edits them on the Nodes page under the rules
 - Several rules at once, each on its own port, with port forwarding and remote entry over SSH
 - Multiple proxy protocols on one port ([Any Proxy](https://github.com/wzshiming/anyproxy)): SSH, HTTP, SOCKS4, SOCKS5, Shadowsocks
 - System proxy, TUN and TPROXY entries on macOS, Linux and Windows

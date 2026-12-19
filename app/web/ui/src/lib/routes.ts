@@ -2,6 +2,7 @@ export type PageKind =
 	| 'overview'
 	| 'new'
 	| 'rule'
+	| 'nodes'
 	| 'lists'
 	| 'stats'
 	| 'hosts'
@@ -43,10 +44,11 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-// A form saved the way a settings section is: the sections, and the lists, which have a page of their own under the
-// rules, as the rules match by them.
-export type FormSection = SettingsSection | 'lists';
+// A form saved the way a settings section is: the sections, and the nodes and the lists, which have
+// a page of their own each under the rules, as the rules go through the ones and match by the others.
+export type FormSection = SettingsSection | 'nodes' | 'lists';
 
+export const NODES_ROUTE = '#/nodes';
 export const LISTS_ROUTE = '#/lists';
 
 export const settingsRoute = (section: SettingsSection): string => '#/settings/' + section;
@@ -57,6 +59,7 @@ export const NEW_RULE_ROUTE = '#/new';
 const PAGES: Record<string, PageKind> = {
 	'#/': 'overview',
 	'#/new': 'new',
+	'#/nodes': 'nodes',
 	'#/lists': 'lists',
 	'#/stats': 'stats',
 	'#/hosts': 'hosts',

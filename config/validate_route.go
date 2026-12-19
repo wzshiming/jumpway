@@ -86,7 +86,7 @@ func (c *Config) validateFork(prefix string, routes []Route) error {
 				return err
 			}
 		}
-		if err := validateWay(field+".way", r.Way); err != nil {
+		if err := c.validateWay(field+".way", r.Way); err != nil {
 			return err
 		}
 		var missing string
