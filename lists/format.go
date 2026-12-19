@@ -2,6 +2,7 @@ package lists
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/wzshiming/jumpway/route"
 )
@@ -105,17 +107,23 @@ func (b *Builder) Except() *Builder {
 // Entry counts one entry of the content: read when err is nil, which Entry reports, and left out otherwise, as
 // ignored when err is of ignore and as skipped, not understood, when it is any other.
 func (b *Builder) Entry(err error) bool {
-	var ignored ignoredError
 	switch {
 	case err == nil:
 		b.read++
 		return true
-	case errors.As(err, &ignored):
+	case isIgnored(err):
 		b.ignored++
 	default:
 		b.skipped++
 	}
 	return false
+}
+
+// isIgnored reports whether err is of ignore. It is apart from Entry so that what errors.As is given is not made for
+// each entry read, which is most of them.
+func isIgnored(err error) bool {
+	var ignored ignoredError
+	return errors.As(err, &ignored)
 }
 
 // ignore returns err as the reason an entry that is well written is left out: one that tells what a connection is not
@@ -297,7 +305,12 @@ func decodeText(r io.Reader, b *Builder) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64<<10), maxLine)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		// A line that holds no entry is not copied out of the buffer of scanner.
+		raw := bytes.TrimSpace(scanner.Bytes())
+		if len(raw) == 0 || raw[0] == '#' {
+			continue
+		}
+		line := string(raw)
 		if isComment(line) {
 			continue
 		}
@@ -329,16 +342,21 @@ var errNoEntry = errors.New("is no address, CIDR or domain")
 // addEntry adds entry, of FormatText, to b.
 func addEntry(b *route.SetBuilder, entry string) error {
 	// The attributes of an entry say what it is listed for, not what it is.
-	if fields := strings.Fields(entry); len(fields) > 1 && !slices.ContainsFunc(fields[1:], func(field string) bool { return !strings.HasPrefix(field, "@") }) {
-		entry = fields[0]
+	// Most entries have none, and are spared the fields.
+	if strings.ContainsFunc(entry, unicode.IsSpace) {
+		if fields := strings.Fields(entry); len(fields) > 1 && !slices.ContainsFunc(fields[1:], func(field string) bool { return !strings.HasPrefix(field, "@") }) {
+			entry = fields[0]
+		}
+		entry = strings.TrimSpace(entry)
 	}
-	entry = strings.TrimSpace(entry)
 	domains := b.Domains()
 	if expr, ok := strings.CutPrefix(entry, regexpPrefix); ok {
 		return domains.AddRegexp(expr)
 	}
-	if prefix, err := route.ParsePrefix(entry); err == nil {
-		return b.AddPrefix(prefix)
+	if mayBePrefix(entry) {
+		if prefix, err := route.ParsePrefix(entry); err == nil {
+			return b.AddPrefix(prefix)
+		}
 	}
 	entry = route.NormalizeDomain(entry)
 	if keyword, ok := strings.CutPrefix(entry, keywordPrefix); ok {
@@ -364,6 +382,21 @@ func addEntry(b *route.SetBuilder, entry string) error {
 	}
 	domains.AddUnder(entry)
 	return nil
+}
+
+// mayBePrefix reports whether entry may be an address or a CIDR, as route.ParsePrefix reads them: one of IPv6 has a
+// ":", and one of IPv4 is digits, dots and a "/" alone. A domain is so spared the errors of reading it as an address,
+// which are made for each.
+func mayBePrefix(entry string) bool {
+	if strings.Contains(entry, ":") {
+		return true
+	}
+	for i := range len(entry) {
+		if c := entry[i]; c != '.' && c != '/' && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return entry != ""
 }
 
 // cutAnyPrefix returns s without the first of prefixes it starts with, and whether it starts with one.
