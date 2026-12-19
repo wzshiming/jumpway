@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -405,9 +406,13 @@ type ListSource struct {
 	// UpdateInterval is how often URL is downloaded again, as a Go duration such as "24h", an hour at least; empty
 	// means a day.
 	UpdateInterval string `yaml:"update_interval,omitempty" json:"update_interval,omitempty"`
-	// DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it
-	// directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.
+	// DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through
+	// the default download rule of the config, see Config.DownloadVia, or directly without one, through the
+	// HTTP_PROXY and HTTPS_PROXY environment variables if set.
 	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
+	// DownloadDirect downloads URL directly, even through a default download rule of the config; it is not set with
+	// DownloadRule, and only with URL.
+	DownloadDirect bool `yaml:"download_direct,omitempty" json:"download_direct,omitempty"`
 }
 
 // ListCacheDir is where the lists are downloaded, under the config directory.
@@ -428,9 +433,14 @@ func (l List) List(configDir string) (lists.List, error) {
 	return list, list.Check()
 }
 
-// Source converts the source for package lists, its file resolved against configDir.
+// Source converts the source for package lists, its file resolved against configDir and its URL downloaded through
+// the rule DownloadRule names, or directly; Config.ListSources has a URL that names none download through the default
+// download rule of the config.
 func (s ListSource) Source(configDir string) (lists.Source, error) {
 	source := lists.Source{URL: s.URL, Format: s.Format, Via: s.DownloadRule}
+	if s.DownloadDirect && s.URL == "" {
+		return source, errors.New("download_direct is only used with url")
+	}
 	if len(s.Options) != 0 {
 		source.Options = make(lists.Options, len(s.Options))
 		for name, values := range s.Options {
@@ -454,18 +464,39 @@ func (s ListSource) Source(configDir string) (lists.Source, error) {
 	return source, nil
 }
 
-// ListSources are the lists of c for package lists, by name; one that Validate would refuse is left out.
+// ListSources are the lists of c for package lists, by name, the URL of each source downloaded through the rule
+// DownloadVia tells; one that Validate would refuse is left out.
 func (c *Config) ListSources(configDir string) map[string]lists.List {
 	converted := make(map[string]lists.List, len(c.Lists))
 	for _, list := range c.Lists {
 		if _, taken := converted[list.Name]; taken || route.CheckListName(list.Name) != nil {
 			continue
 		}
+		list.Sources = c.downloading(list.Sources)
 		if l, err := list.List(configDir); err == nil {
 			converted[list.Name] = l
 		}
 	}
 	return converted
+}
+
+// downloading are sources as c downloads them, see downloadSource, in a slice of their own.
+func (c *Config) downloading(sources []ListSource) []ListSource {
+	resolved := make([]ListSource, len(sources))
+	for i, s := range sources {
+		resolved[i] = c.downloadSource(s)
+	}
+	return resolved
+}
+
+// downloadSource is s as c downloads it: a URL source names the rule DownloadVia tells as its DownloadRule, none to
+// download directly, and is no longer DownloadDirect, which that tells already. A file source, which downloads
+// nothing, is s, and Validate refuses one that names a download_rule or is direct.
+func (c *Config) downloadSource(s ListSource) ListSource {
+	if s.URL != "" {
+		s.DownloadRule, s.DownloadDirect = c.DownloadVia(s.DownloadRule, s.DownloadDirect), false
+	}
+	return s
 }
 
 // ListNamed returns the list named name.

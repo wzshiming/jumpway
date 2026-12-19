@@ -102,6 +102,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/tproxy',
 		'#/settings/compatibility',
 		'#/settings/ip-location',
+		'#/settings/downloads',
 		'#/settings/authorization',
 		'#/yaml'
 	]);
@@ -126,12 +127,13 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'TPROXY',
 		'Compatibility',
 		'IP location',
+		'Downloads',
 		'Authorization',
 		'Config File'
 	]);
 	expect(target.querySelector('nav a[aria-current="page"]')?.getAttribute('href')).toBe('#/');
 	// Every settings section is an entry of its own, marked as one with data-nav-section.
-	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(13);
+	expect(target.querySelectorAll('nav a[data-nav-section]')).toHaveLength(14);
 });
 
 test('polls the runtime status while mounted and stops on unmount', async () => {

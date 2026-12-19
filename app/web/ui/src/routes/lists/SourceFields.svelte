@@ -17,10 +17,11 @@
 		type SourceDraft
 	} from '../../lib/listsSettings';
 	import type { Routing, SourceStatus } from '../../lib/types';
+	import DownloadSelect from '../settings/DownloadSelect.svelte';
 
 	// One file or URL of a list, or one hosts file of a DNS: where it is read from, the format it is
-	// written in, unless it is a hosts file, how often a URL is downloaded again and through which
-	// rule, and how its last read went.
+	// written in, unless it is a hosts file, how often a URL is downloaded again and how, and how its
+	// last read went.
 	interface Props {
 		source: SourceDraft;
 		// Its place, from 0, which names it.
@@ -31,6 +32,9 @@
 		routing: Routing | null;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
+		// The download rule of the configuration as saved, which a URL follows unless it chooses otherwise; '' downloads
+		// it directly.
+		downloadDefault: string;
 		// Why its file or URL does not read.
 		error?: MessageKey | null;
 		// How it ran when it was saved where it is; undefined for one added here.
@@ -47,6 +51,7 @@
 		idPrefix,
 		routing,
 		proxyRules,
+		downloadDefault,
 		error = null,
 		status,
 		countKey = 'lists.count',
@@ -66,12 +71,6 @@
 		(LIST_INTERVALS as readonly string[]).includes(source.interval)
 			? [...LIST_INTERVALS]
 			: [...LIST_INTERVALS, source.interval]
-	);
-	// A saved rule that is no proxy rule now stays selectable, so it is not silently replaced.
-	const downloadRules = $derived(
-		source.downloadRule && !proxyRules.includes(source.downloadRule)
-			? [source.downloadRule, ...proxyRules]
-			: proxyRules
 	);
 	const formatLabel = (name: string): string => tOr('lists.format.' + name, name);
 	// An option of auto-detection is labelled as a format that defines it.
@@ -270,17 +269,13 @@
 				hint={t('lists.downloadThroughHint')}
 			>
 				{#snippet children({ describedBy })}
-					<select
+					<DownloadSelect
 						id={id('download')}
-						class="input"
-						bind:value={source.downloadRule}
-						aria-describedby={describedBy}
-					>
-						<option value="">{t('downloadDirect')}</option>
-						{#each downloadRules as name (name)}
-							<option value={name}>{t('downloadViaRule', { rule: name })}</option>
-						{/each}
-					</select>
+						bind:value={source.download}
+						{proxyRules}
+						inherited={downloadDefault}
+						{describedBy}
+					/>
 				{/snippet}
 			</Field>
 		{/if}

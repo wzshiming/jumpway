@@ -136,6 +136,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'TPROXY',
 		'Compatibility',
 		'IP location',
+		'Downloads',
 		'Authorization'
 	]);
 	// #/settings opens the first section; every section holds one form and stays mounted.

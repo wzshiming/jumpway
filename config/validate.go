@@ -24,7 +24,10 @@ func Validate(conf *Config) error {
 	if _, err := conf.IPLocation.Settings(""); err != nil {
 		return err
 	}
-	if err := conf.validateProxyRule("ip_location.download_rule", conf.IPLocation.DownloadRule); err != nil {
+	if err := conf.validateProxyRule("download_rule", conf.DownloadRule); err != nil {
+		return err
+	}
+	if err := conf.validateDownload("ip_location", conf.IPLocation.DownloadRule, conf.IPLocation.DownloadDirect); err != nil {
 		return err
 	}
 	if err := validateUDP("udp", conf.UDP); err != nil {
@@ -54,7 +57,7 @@ func Validate(conf *Config) error {
 	}
 	for l, list := range conf.Lists {
 		for i, source := range list.Sources {
-			if err := conf.validateProxyRule(fmt.Sprintf("lists[%d].sources[%d].download_rule", l, i), source.DownloadRule); err != nil {
+			if err := conf.validateDownload(fmt.Sprintf("lists[%d].sources[%d]", l, i), source.DownloadRule, source.DownloadDirect); err != nil {
 				return err
 			}
 		}
@@ -121,6 +124,15 @@ func (c *Config) validateProxyRule(field, name string) error {
 		return fmt.Errorf("%s %q forwards to a fixed target, not a proxy rule", field, name)
 	}
 	return nil
+}
+
+// validateDownload checks the download_rule and download_direct of field, what downloads by them, as ip_location or
+// lists[0].sources[0]: rule is empty or names a proxy rule, and the two are not both set.
+func (c *Config) validateDownload(field, rule string, direct bool) error {
+	if rule != "" && direct {
+		return fmt.Errorf("%s.download_rule and %s.download_direct cannot both be set", field, field)
+	}
+	return c.validateProxyRule(field+".download_rule", rule)
 }
 
 // validateUDP checks the global udp settings.

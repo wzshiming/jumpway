@@ -1,8 +1,9 @@
+import { downloadChoice, downloadFields } from './downloads';
 import { parsePort, readLines } from './fields';
 import { list } from './list';
-import type { Address, GeoSources, IPLocation, NoProxy } from './types';
+import type { Address, DownloadRuleSelection, GeoSources, IPLocation, NoProxy } from './types';
 
-// The web UI, no-proxy and IP location settings as the Settings page edits them.
+// The web UI, no-proxy, IP location and download settings as the Settings page edits them.
 
 // The web UI address and no-proxy lists of the configuration JumpWay writes on its first start
 // (config/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
@@ -64,8 +65,9 @@ export interface IPLocationDraft {
 	country: string;
 	asn: string;
 	interval: string;
-	// The rule whose forward way downloads the databases; '' downloads them directly.
-	downloadRule: string;
+	// How the databases are downloaded, see DOWNLOAD_DEFAULT: as the download rule of the configuration says, directly,
+	// or through a proxy rule of their own.
+	download: string;
 }
 
 export const ipLocationDraftFrom = (stored: IPLocation, sources: GeoSources): IPLocationDraft => ({
@@ -75,7 +77,7 @@ export const ipLocationDraftFrom = (stored: IPLocation, sources: GeoSources): IP
 	country: stored.country_source || sources.default_country,
 	asn: stored.asn_source || sources.default_asn,
 	interval: stored.update_interval ?? '',
-	downloadRule: stored.download_rule ?? ''
+	download: downloadChoice(stored)
 });
 
 // Defaults are saved as empty fields, so the config keeps following them.
@@ -86,7 +88,7 @@ export function readIPLocation(draft: IPLocationDraft, sources: GeoSources): IPL
 		body.country_source = draft.country;
 	if (draft.asn && draft.asn !== sources.default_asn) body.asn_source = draft.asn;
 	if (draft.interval) body.update_interval = draft.interval;
-	if (draft.downloadRule) body.download_rule = draft.downloadRule;
+	Object.assign(body, downloadFields(draft.download));
 	if (!draft.resolveProxyHosts) body.resolve_proxy_hosts = false;
 	if (!draft.resolveDomains) body.resolve_domains = false;
 	return body;
@@ -94,3 +96,20 @@ export function readIPLocation(draft: IPLocationDraft, sources: GeoSources): IPL
 
 export const ipLocationSnapshot = (draft: IPLocationDraft, sources: GeoSources): string =>
 	JSON.stringify(readIPLocation(draft, sources));
+
+// The download rule of the configuration: the proxy rule the downloads that choose none of their own go through; ''
+// downloads them directly.
+export interface DownloadsDraft {
+	rule: string;
+}
+
+export const downloadsDraftFrom = (stored: DownloadRuleSelection | null): DownloadsDraft => ({
+	rule: stored?.rule ?? ''
+});
+
+export const readDownloads = (draft: DownloadsDraft): DownloadRuleSelection => ({
+	rule: draft.rule
+});
+
+export const downloadsSnapshot = (draft: DownloadsDraft): string =>
+	JSON.stringify(readDownloads(draft));

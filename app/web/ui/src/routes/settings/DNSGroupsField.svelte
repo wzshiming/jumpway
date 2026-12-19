@@ -29,6 +29,9 @@
 		errors: DNSGroupsErrors;
 		// Proxy rules, whose ways can carry the queries.
 		proxyRules: string[];
+		// The download rule of the configuration as saved, which a hosts file downloaded from a URL follows unless it
+		// chooses otherwise; '' downloads it directly.
+		downloadDefault: string;
 		// How the hosts files of each DNS run, by the name it was saved by.
 		hostsStatus?: Map<string, ListStatus>;
 		// Asks for the state of the hosts files again.
@@ -39,6 +42,7 @@
 		groups = $bindable(),
 		errors = $bindable(),
 		proxyRules,
+		downloadDefault,
 		hostsStatus = new Map(),
 		onrefreshed
 	}: Props = $props();
@@ -290,6 +294,7 @@
 								idPrefix="{prefix}-hosts-file-{file.id}"
 								routing={null}
 								{proxyRules}
+								{downloadDefault}
 								error={rowErrors.hostsFiles?.[file.id] ?? null}
 								status={savedSourceStatus(status, file)}
 								countKey="dnsHostsFileCount"

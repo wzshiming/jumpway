@@ -8,6 +8,7 @@ import type {
 	Defaults,
 	DNS,
 	DNSChange,
+	DownloadRuleSelection,
 	FakeIP,
 	GeoDatabaseStatus,
 	GeoResult,
@@ -167,6 +168,7 @@ const sections = {
 	webUI: resource<Address>(CONFIGS + '/web-ui'),
 	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
 	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
+	downloadRule: resource<DownloadRuleSelection>(CONFIGS + '/download-rule'),
 	udp: resource<UDP>(CONFIGS + '/udp'),
 	// The DNS is read as it is, and written with the groups it renames, see DNSChange.
 	dns: resource<DNS, DNSChange>(CONFIGS + '/dns'),
@@ -185,6 +187,9 @@ export const configsApi = {
 	updateNoProxy: sections.noProxy.update,
 	getIPLocation: sections.ipLocation.get,
 	updateIPLocation: sections.ipLocation.update,
+	// The rule the downloads that name none of their own go through; '' downloads them directly.
+	getDownloadRule: sections.downloadRule.get,
+	updateDownloadRule: sections.downloadRule.update,
 	getUDP: sections.udp.get,
 	updateUDP: sections.udp.update,
 	getDNS: sections.dns.get,

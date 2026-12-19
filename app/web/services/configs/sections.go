@@ -63,6 +63,36 @@ func (s *ConfigsService) UpdateIPLocation(ipLocation *config.IPLocation) (err er
 	return setSection(s, "ip-location", ipLocation, func(conf *config.Config) *config.IPLocation { return &conf.IPLocation })
 }
 
+// DownloadRuleSelection is the default download rule of the config, see config.Config.DownloadRule.
+type DownloadRuleSelection struct {
+	// Rule names the proxy rule whose forward way downloads the IP location databases, the URL sources of the lists
+	// and the URL hosts files of the DNS that name no download_rule of their own and are not download_direct; empty
+	// downloads them directly.
+	Rule string `json:"rule"`
+}
+
+// GetDownloadRule returns the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; empty, they download directly
+// #route:"GET /download-rule"#
+func (s *ConfigsService) GetDownloadRule() (downloadRule *DownloadRuleSelection, err error) {
+	conf, err := s.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &DownloadRuleSelection{Rule: conf.DownloadRule}, nil
+}
+
+// UpdateDownloadRule replaces the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; an empty rule has them download directly
+// #route:"PUT /download-rule"#
+func (s *ConfigsService) UpdateDownloadRule(downloadRule *DownloadRuleSelection) (err error) {
+	if downloadRule == nil {
+		return errors.New("download rule selection is nil")
+	}
+	return s.modify(func(conf *config.Config) error {
+		conf.DownloadRule = downloadRule.Rule
+		return nil
+	})
+}
+
 // GetUDP returns how the TUN and TPROXY entries and the SOCKS5 listeners carry UDP
 // #route:"GET /udp"#
 func (s *ConfigsService) GetUDP() (udp *config.UDP, err error) {

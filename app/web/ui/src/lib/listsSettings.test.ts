@@ -98,7 +98,7 @@ describe('the lists', () => {
 			format: 'dat',
 			options: { tag: 'cn' },
 			interval: '6h',
-			downloadRule: 'proxy'
+			download: 'proxy'
 		});
 		const draft = one({
 			name: 'mine',

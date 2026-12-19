@@ -54,7 +54,7 @@ export const routing = {
 	'lists.interval': 'Update',
 	'lists.downloadThrough': 'Download through',
 	'lists.downloadThroughHint':
-		'The proxy rule whose way, with its routes, downloads the URL. It need not be running.',
+		'The proxy rule whose way, with its routes, downloads the URL. It need not be running. Default follows the Downloads settings.',
 	'lists.interval.': 'Every day (default)',
 	'interval.1h': 'Every hour',
 	'lists.entries': 'Manual entries',

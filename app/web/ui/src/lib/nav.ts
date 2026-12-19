@@ -2,6 +2,7 @@ import type { Component } from 'svelte';
 import type { SvelteHTMLElements } from 'svelte/elements';
 import IconCable from '~icons/lucide/cable';
 import IconChartColumn from '~icons/lucide/chart-column';
+import IconCloudDownload from '~icons/lucide/cloud-download';
 import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
@@ -60,6 +61,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	tproxy: IconSplit,
 	compatibility: IconPuzzle,
 	'ip-location': IconMapPin,
+	downloads: IconCloudDownload,
 	authorization: IconShieldCheck
 };
 

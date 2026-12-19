@@ -22,6 +22,7 @@
 		Address,
 		Defaults,
 		DNS,
+		DownloadRuleSelection,
 		FakeIP,
 		GeoSources,
 		IP,
@@ -37,6 +38,7 @@
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';
 	import CompatibilitySection from './settings/CompatibilitySection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
+	import DownloadsSection from './settings/DownloadsSection.svelte';
 	import FakeIPSection from './settings/FakeIPSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
 	import IPSection from './settings/IPSection.svelte';
@@ -49,12 +51,13 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Thirteen sections, each a form of its own with an address of its own: saving one never touches
+	// Fourteen sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
 	// between them keeps their drafts. The IP, UDP, fake IP, TUN and TPROXY forms show the defaults in
 	// unset fields and save only what differs. The language and the launch at startup are the
 	// status's, as the tray changes them too: a change of one, from here or from the tray, starts
-	// its form again.
+	// its form again. The IP location and the hosts files of the DNS show the download rule they
+	// follow as saved, which a save of the downloads changes.
 
 	interface Stored {
 		web: Address;
@@ -68,6 +71,7 @@
 		compatibility: CompatibilityOption[];
 		defaults: Defaults;
 		ipLocation: IPLocation;
+		downloadRule: DownloadRuleSelection;
 		sources: GeoSources;
 		privileged: PrivilegedStatus;
 		proxyRules: string[];
@@ -82,6 +86,9 @@
 	let dnsNames = $state<string[]>([]);
 	let dnsDefault = $state<string | null>(null);
 	let dnsRenamed = $state<Record<string, string>>({});
+	// The download rule of the configuration as saved, which the downloads that choose none of their own follow; ''
+	// downloads them directly. The downloads form tells it as it saves.
+	let downloadDefault = $state('');
 	const groupNames = (dns: DNS) => list(dns.groups).map((group) => group.name);
 	const defaultName = (dns: DNS) => list(dns.groups).find((group) => group.default)?.name ?? null;
 	let container = $state<HTMLElement | null>(null);
@@ -99,6 +106,7 @@
 			compatibility,
 			defaults,
 			ipLocation,
+			downloadRule,
 			sources,
 			privileged,
 			rules
@@ -114,6 +122,7 @@
 			configsApi.listCompatibility(signal),
 			configsApi.getDefaults(signal),
 			configsApi.getIPLocation(signal),
+			configsApi.getDownloadRule(signal),
 			geoApi.sources(signal),
 			privilegedApi.get(signal),
 			configsApi.listRules(signal)
@@ -130,6 +139,7 @@
 			compatibility: list(compatibility),
 			defaults,
 			ipLocation,
+			downloadRule: { rule: downloadRule?.rule ?? '' },
 			sources,
 			privileged,
 			proxyRules: list(rules)
@@ -143,6 +153,7 @@
 		dnsNames = groupNames(loaded.dns);
 		dnsDefault = defaultName(loaded.dns);
 		dnsRenamed = {};
+		downloadDefault = loaded.downloadRule.rule;
 	});
 	const stored = $derived(loader.value);
 
@@ -228,6 +239,7 @@
 		<DNSSection
 			stored={stored.dns}
 			proxyRules={stored.proxyRules}
+			{downloadDefault}
 			family={keptFamily}
 			shown={section === 'dns'}
 			bind:dirty={dirtyBy.dns}
@@ -273,8 +285,16 @@
 			stored={stored.ipLocation}
 			sources={stored.sources}
 			proxyRules={stored.proxyRules}
+			{downloadDefault}
 			shown={section === 'ip-location'}
 			bind:dirty={dirtyBy['ip-location']}
+		/>
+		<DownloadsSection
+			stored={stored.downloadRule}
+			proxyRules={stored.proxyRules}
+			shown={section === 'downloads'}
+			bind:dirty={dirtyBy.downloads}
+			onsaved={(rule) => (downloadDefault = rule)}
 		/>
 		<AuthorizationSection
 			stored={stored.privileged}

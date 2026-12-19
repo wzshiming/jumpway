@@ -1,3 +1,4 @@
+import { downloadChoice, downloadFields } from './downloads';
 import { readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
@@ -44,8 +45,9 @@ export interface SourceDraft {
 	options: Record<string, string>;
 	// '' is the default interval.
 	interval: string;
-	// The proxy rule the URL downloads through; '' downloads it directly.
-	downloadRule: string;
+	// How the URL is downloaded, see DOWNLOAD_DEFAULT: as the download rule of the configuration says, directly, or
+	// through a proxy rule of its own.
+	download: string;
 }
 
 export interface ListDraft {
@@ -105,7 +107,7 @@ export function sourceDraftFrom(stored: ListSource, saved = -1): SourceDraft {
 			Object.entries(stored.options ?? {}).map(([option, values]) => [option, optionText(values)])
 		),
 		interval: stored.update_interval ?? '',
-		downloadRule: stored.download_rule ?? ''
+		download: downloadChoice(stored)
 	};
 }
 
@@ -165,14 +167,15 @@ export const optionsOf = (routing: Routing | null, format: string): string[] =>
 			?.options
 	);
 
-// A source as the server takes it: defaults are left out, and so is what its kind does not use.
+// A source as the server takes it: defaults are left out, and so is what its kind does not use: a file is not
+// downloaded.
 export function sourceOf(draft: SourceDraft, routing: Routing | null): ListSource {
 	const body: ListSource = {};
 	if (draft.kind === 'file') body.file = draft.file.trim();
 	else {
 		body.url = draft.url.trim();
 		if (draft.interval) body.update_interval = draft.interval;
-		if (draft.downloadRule) body.download_rule = draft.downloadRule;
+		Object.assign(body, downloadFields(draft.download));
 	}
 	if (draft.format && draft.format !== defaultFormat(routing)) body.format = draft.format;
 	const options: Record<string, string[]> = {};
@@ -191,7 +194,7 @@ export function hostsFileOf(draft: SourceDraft): HostsFile {
 	else {
 		body.url = draft.url.trim();
 		if (draft.interval) body.update_interval = draft.interval;
-		if (draft.downloadRule) body.download_rule = draft.downloadRule;
+		Object.assign(body, downloadFields(draft.download));
 	}
 	return body;
 }

@@ -4,6 +4,7 @@ import type {
 	Defaults,
 	DNS,
 	DNSChange,
+	DownloadRuleSelection,
 	GeoDatabaseStatus,
 	GeoLocation,
 	IP,
@@ -34,6 +35,7 @@ import type {
 import {
 	defaultsFixture,
 	dnsFixture,
+	downloadRuleFixture,
 	geoSourcesFixture,
 	privilegedFixture,
 	ipFixture,
@@ -80,6 +82,8 @@ export interface MockApi {
 	webUI: Address;
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
+	// GET/PUT /apis/configs/download-rule: the rule what names none of its own downloads through.
+	downloadRule: DownloadRuleSelection;
 	udp: UDP;
 	dns: DNS;
 	fakeIP: FakeIP;
@@ -308,6 +312,7 @@ export async function installMockApi(
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
 		ipLocation: structuredClone(ipLocationFixture),
+		downloadRule: structuredClone(downloadRuleFixture),
 		udp: structuredClone(udpFixture),
 		dns: structuredClone(dnsFixture),
 		fakeIP: structuredClone(fakeIPFixture),
@@ -361,6 +366,17 @@ export async function installMockApi(
 		if (index < 0) return `rule ${JSON.stringify(name)} not found`;
 		api.rules.splice(index, 1);
 		api.status.rules = statusRules().filter((entry) => entry.name !== name);
+		return null;
+	}
+
+	// Like config.Validate, the rule is empty or a proxy rule.
+	function updateDownloadRule(selection: DownloadRuleSelection): string | null {
+		const { rule } = selection;
+		const named = api.rules.find((entry) => entry.name === rule);
+		if (rule && !named) return `download_rule ${JSON.stringify(rule)} is not a rule`;
+		if (named && ((named.forward.port ?? 0) > 0 || named.forward.virtual))
+			return `download_rule ${JSON.stringify(rule)} forwards to a fixed target, not a proxy rule`;
+		api.downloadRule = { rule };
 		return null;
 	}
 
@@ -555,6 +571,8 @@ export async function installMockApi(
 					return json(api.raw);
 				case '/apis/configs/ip-location':
 					return json(api.ipLocation);
+				case '/apis/configs/download-rule':
+					return json(api.downloadRule);
 				case '/apis/configs/compatibility':
 					return json(api.compatibility);
 				case '/apis/configs/lists':
@@ -644,8 +662,9 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;
 			error = null;
-		} else if (method === 'PUT' && path === '/apis/configs/lists')
-			error = updateLists(body as Lists);
+		} else if (method === 'PUT' && path === '/apis/configs/download-rule')
+			error = updateDownloadRule(body as DownloadRuleSelection);
+		else if (method === 'PUT' && path === '/apis/configs/lists') error = updateLists(body as Lists);
 		else if (method === 'POST' && LIST_REFRESH_PATH.test(path)) {
 			const name = decodeURIComponent(LIST_REFRESH_PATH.exec(path)![1]);
 			error = refreshSources(api.listStatus, name, `list ${JSON.stringify(name)} not found`);

@@ -30,9 +30,13 @@ type IPLocation struct {
 	// ResolveProxyHosts resolves the domain names of the proxy servers in the rules' ways on this
 	// machine, and no other names. Unset means true.
 	ResolveProxyHosts *bool `yaml:"resolve_proxy_hosts,omitempty" json:"resolve_proxy_hosts,omitempty"`
-	// DownloadRule names the proxy rule whose forward way downloads the databases; empty downloads
-	// them directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.
+	// DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;
+	// empty downloads them through the default download rule of the config, see Config.DownloadVia,
+	// or directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.
 	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
+	// DownloadDirect downloads the databases directly, even through a default download rule of the
+	// config; it is not set with DownloadRule.
+	DownloadDirect bool `yaml:"download_direct,omitempty" json:"download_direct,omitempty"`
 }
 
 // IPLocationCacheDir is where the databases are downloaded, under the config directory.
@@ -64,10 +68,10 @@ func (l IPLocation) Settings(configDir string) (geoip.Settings, error) {
 	return s.Normalize(), nil
 }
 
-// DownloadRule returns the rule that downloads the IP location databases, false when they are
-// downloaded directly.
-func (c *Config) DownloadRule() (Rule, bool) {
-	return c.RuleNamed(c.IPLocation.DownloadRule)
+// IPLocationDownloadRule returns the rule that downloads the IP location databases, theirs or the
+// default download rule of the config, see DownloadVia; false when they are downloaded directly.
+func (c *Config) IPLocationDownloadRule() (Rule, bool) {
+	return c.RuleNamed(c.DownloadVia(c.IPLocation.DownloadRule, c.IPLocation.DownloadDirect))
 }
 
 // ProxyHosts lists the host names of the proxy servers in the rules' listen and forward ways, those of the routes

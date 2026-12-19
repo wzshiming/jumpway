@@ -15,7 +15,7 @@ export const ipLocation = {
 	updateInterval: 'Update interval',
 	downloadThrough: 'Download databases through',
 	downloadThroughHint:
-		"A rule's forward way carries the download, whether or not the rule is running; the traffic counts as the rule's.",
+		"A rule's forward way carries the download, whether or not the rule is running; the traffic counts as the rule's. Default follows the Downloads settings.",
 	downloadDirect: 'Direct (honors HTTP(S)_PROXY)',
 	downloadViaRule: 'Rule {rule}',
 	'interval.': "Follow each database's schedule",

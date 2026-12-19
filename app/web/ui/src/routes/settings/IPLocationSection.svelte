@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { configsApi, geoApi } from '../../lib/api';
+	import { DOWNLOAD_DEFAULT } from '../../lib/downloads';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import HelpTip from '../../lib/components/ui/HelpTip.svelte';
 	import { sourceGroups, UPDATE_INTERVALS } from '../../lib/geo';
@@ -16,6 +17,7 @@
 	import { list } from '../../lib/list';
 	import { sectionHelp } from '../../lib/settingsSections.svelte';
 	import type { GeoSources, IPLocation } from '../../lib/types';
+	import DownloadSelect from './DownloadSelect.svelte';
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
@@ -25,11 +27,21 @@
 		sources: GeoSources;
 		// Proxy rules, which can download the databases.
 		proxyRules: string[];
+		// The download rule of the configuration as saved, which the databases follow unless they choose otherwise;
+		// '' downloads them directly.
+		downloadDefault: string;
 		shown: boolean;
 		dirty?: boolean;
 	}
 
-	let { stored, sources, proxyRules, shown, dirty = $bindable(false) }: Props = $props();
+	let {
+		stored,
+		sources,
+		proxyRules,
+		downloadDefault,
+		shown,
+		dirty = $bindable(false)
+	}: Props = $props();
 
 	const DATABASE_POLL_MS = 3_000;
 
@@ -69,7 +81,6 @@
 		sourceGroups(withCurrent(list(sources.country), form.draft.country))
 	);
 	const asnGroups = $derived(sourceGroups(withCurrent(list(sources.asn), form.draft.asn)));
-	const downloadRules = $derived(withCurrent(proxyRules, form.draft.downloadRule));
 </script>
 
 {#snippet sourceOptions(groups: typeof countryGroups, fallback: string)}
@@ -212,22 +223,18 @@
 			id="ip-location-download"
 			label={t('downloadThrough')}
 			hint={t('downloadThroughHint')}
-			changed={form.draft.enabled && form.draft.downloadRule !== ''}
-			onreset={() => (form.draft.downloadRule = '')}
+			changed={form.draft.enabled && form.draft.download !== DOWNLOAD_DEFAULT}
+			onreset={() => (form.draft.download = DOWNLOAD_DEFAULT)}
 		>
 			{#snippet children({ describedBy })}
-				<select
+				<DownloadSelect
 					id="ip-location-download"
-					class="input"
-					bind:value={form.draft.downloadRule}
+					bind:value={form.draft.download}
+					{proxyRules}
+					inherited={downloadDefault}
 					disabled={!form.draft.enabled}
-					aria-describedby={describedBy}
-				>
-					<option value="">{t('downloadDirect')}</option>
-					{#each downloadRules as name (name)}
-						<option value={name}>{t('downloadViaRule', { rule: name })}</option>
-					{/each}
-				</select>
+					{describedBy}
+				/>
 			{/snippet}
 		</Field>
 	</div>

@@ -152,6 +152,7 @@ const NAV_LABELS = [
 	'TPROXY',
 	'Compatibility',
 	'IP location',
+	'Downloads',
 	'Authorization',
 	'Config File'
 ];

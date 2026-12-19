@@ -15,7 +15,8 @@ export const ipLocation = {
 	defaultSource: '{name}（默认）',
 	updateInterval: '更新周期',
 	downloadThrough: '数据库下载方式',
-	downloadThroughHint: '经由规则的转发链路下载，规则未启用也可以；流量计入该规则。',
+	downloadThroughHint:
+		'经由规则的转发链路下载，规则未启用也可以；流量计入该规则。“默认”跟随“下载”设置。',
 	downloadDirect: '直连（遵循 HTTP(S)_PROXY）',
 	downloadViaRule: '经由规则 {rule}',
 	'interval.': '跟随各数据库的发布周期',

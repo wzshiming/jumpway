@@ -51,7 +51,7 @@ export const routing = {
 	'lists.interval': '更新频率',
 	'lists.downloadThrough': '下载方式',
 	'lists.downloadThroughHint':
-		'用哪条代理规则的线路（含其分流规则）下载这个 URL。该规则不必在运行。',
+		'用哪条代理规则的线路（含其分流规则）下载这个 URL。该规则不必在运行。“默认”跟随“下载”设置。',
 	'lists.interval.': '每天（默认）',
 	'interval.1h': '每小时',
 	'lists.entries': '手工条目',

@@ -2,6 +2,7 @@ import type {
 	Address,
 	Defaults,
 	DNS,
+	DownloadRuleSelection,
 	FakeIP,
 	GeoSources,
 	IP,
@@ -108,6 +109,9 @@ export const compatibilityFixture: CompatibilityOption[] = [
 
 // Every field empty: the defaults.
 export const ipLocationFixture: IPLocation = {};
+
+// No download_rule key: what names no rule of its own downloads directly.
+export const downloadRuleFixture: DownloadRuleSelection = { rule: '' };
 
 // The privileged service, installed and running, as JumpWay keeps it by default.
 export const privilegedFixture: PrivilegedStatus = {

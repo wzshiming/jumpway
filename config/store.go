@@ -191,13 +191,15 @@ func (s *Store) SaveListFormat(name string, index int, source lists.Source, form
 	if item == nil || item.Decode(&stored) != nil || stored.Format != "" && stored.Format != lists.FormatAuto {
 		return false, nil
 	}
-	if resolved, err := stored.Source(s.dir); err != nil || !reflect.DeepEqual(resolved, source) {
-		return false, nil
-	}
 	// What the config is to be: the source with the format, the rest as it is.
 	var want Config
 	if err := document.Decode(&want); err != nil {
 		return false, err
+	}
+	// The source as package lists has it downloads through the rule the config tells, its default download rule
+	// included, see Config.ListSources.
+	if resolved, err := want.downloadSource(stored).Source(s.dir); err != nil || !reflect.DeepEqual(resolved, source) {
+		return false, nil
 	}
 	for i := range want.Lists {
 		if want.Lists[i].Name == name {

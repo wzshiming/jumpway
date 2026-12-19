@@ -23,6 +23,9 @@
 		routing: Routing;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
+		// The download rule of the configuration, which a URL follows unless it chooses otherwise; '' downloads it
+		// directly.
+		downloadDefault: string;
 		// The rules whose routing matches by each list, by list name.
 		users: Record<string, string[]>;
 	}
@@ -31,10 +34,11 @@
 	let container = $state<HTMLElement | null>(null);
 
 	async function fetchStored(signal: AbortSignal): Promise<Stored> {
-		const [lists, routing, rules] = await Promise.all([
+		const [lists, routing, rules, downloadRule] = await Promise.all([
 			configsApi.getLists(signal),
 			configsApi.getRouting(signal),
-			configsApi.listRules(signal)
+			configsApi.listRules(signal),
+			configsApi.getDownloadRule(signal)
 		]);
 		return {
 			lists: lists ?? {},
@@ -42,6 +46,7 @@
 			proxyRules: list(rules)
 				.filter((rule) => !isForward(rule))
 				.map((rule) => rule.name),
+			downloadDefault: downloadRule?.rule ?? '',
 			users: listUsers(list(rules))
 		};
 	}
@@ -77,6 +82,7 @@
 			routing={stored.routing}
 			users={stored.users}
 			proxyRules={stored.proxyRules}
+			downloadDefault={stored.downloadDefault}
 			bind:dirty
 		/>
 	{:else}

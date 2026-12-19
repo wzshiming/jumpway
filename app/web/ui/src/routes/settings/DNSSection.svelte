@@ -26,6 +26,9 @@
 		stored: DNS;
 		// Proxy rules, whose ways can carry the queries.
 		proxyRules: string[];
+		// The download rule of the configuration as saved, which a hosts file downloaded from a URL follows unless it
+		// chooses otherwise; '' downloads it directly.
+		downloadDefault: string;
 		family: IPDraft['family'];
 		shown: boolean;
 		dirty?: boolean;
@@ -33,7 +36,15 @@
 		onsaved?: (dns: DNSChange) => void;
 	}
 
-	let { stored, proxyRules, family, shown, dirty = $bindable(false), onsaved }: Props = $props();
+	let {
+		stored,
+		proxyRules,
+		downloadDefault,
+		family,
+		shown,
+		dirty = $bindable(false),
+		onsaved
+	}: Props = $props();
 
 	const form = createSectionForm({
 		section: 'dns',
@@ -91,6 +102,7 @@
 			bind:groups={form.draft.groups}
 			bind:errors={() => form.errors.dnsGroups ?? {}, (value) => (form.errors.dnsGroups = value)}
 			{proxyRules}
+			{downloadDefault}
 			{hostsStatus}
 			onrefreshed={() => void hostsPoller.refresh()}
 		/>

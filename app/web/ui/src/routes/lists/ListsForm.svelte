@@ -45,10 +45,20 @@
 		users: Record<string, string[]>;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
+		// The download rule of the configuration as saved, which a URL follows unless it chooses otherwise; '' downloads
+		// it directly.
+		downloadDefault: string;
 		dirty?: boolean;
 	}
 
-	let { stored, routing, users, proxyRules, dirty = $bindable(false) }: Props = $props();
+	let {
+		stored,
+		routing,
+		users,
+		proxyRules,
+		downloadDefault,
+		dirty = $bindable(false)
+	}: Props = $props();
 
 	const STATUS_POLL_MS = 3_000;
 
@@ -303,6 +313,7 @@
 										idPrefix={fieldId(entry, 'source-' + source.id)}
 										{routing}
 										{proxyRules}
+										{downloadDefault}
 										error={errors.sources?.[source.id] ?? null}
 										status={entry.saved ? savedSourceStatus(status, source) : undefined}
 										onclear={() => clearSource(entry, source.id)}

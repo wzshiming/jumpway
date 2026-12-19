@@ -13,6 +13,7 @@ export const settings = {
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
+	'settingsSection.downloads': '下载',
 	'settingsSection.authorization': '管理员授权',
 	languageIntro:
 		'托盘菜单和本 Web UI 使用的语言，保存在配置文件中。跟随系统时使用 JumpWay 所在系统的语言。',
@@ -51,6 +52,12 @@ export const settings = {
 	envHint: '每行一个环境变量名；变量值为逗号分隔的不走代理列表。',
 	filesHint: '每行一个文件路径或 URL；每个来源的内容为每行一项的不走代理列表。',
 	yamlSource: 'YAML 配置',
+	downloadsIntro:
+		'JumpWay 的下载按这里选择的方式进行：IP 归属地数据库、列表的 URL 和 DNS 从 URL 下载的 hosts 文件，各自选择了自己的规则或直连的除外。经由规则时，下载走该规则的转发链路（含其分流规则），规则未启用也可以；流量计入该规则。',
+	downloadsRule: '下载方式',
+	downloadsRuleHint: '直连下载遵循 HTTP(S)_PROXY。每项下载都可以在其设置处另行选择。',
+	downloadDefaultDirect: '默认（直连）',
+	downloadDefaultViaRule: '默认（经由规则 {rule}）',
 	authorizationIntro:
 		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。该服务只在辅助进程运行时运行，JumpWay 退出后不留下它的进程。',
 	privilegedService: '特权服务',
