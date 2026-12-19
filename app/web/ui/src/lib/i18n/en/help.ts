@@ -17,8 +17,6 @@ export const help = {
 		'Latency: the last dial of the most recently active endpoint (traffic counts as activity, so not necessarily the newest dial) / the average over every endpoint, weighted by successful dials. Connection setup time, not a ping.',
 	'help.failures':
 		'Failures: dial attempts that did not connect / all dial attempts since the last reset.',
-	'help.targetsEvicted':
-		'Targets: a rule remembers at most 1000 targets. When more appear, idle targets with the oldest activity are dropped first; their traffic stays in the rule totals.',
 	'help.upload': 'Upload \u2014 from the client towards the target.',
 	'help.download': 'Download \u2014 from the target back to the client.',
 	'help.page.stats':

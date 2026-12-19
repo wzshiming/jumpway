@@ -64,7 +64,7 @@ func TestSnapshotJSON(t *testing.T) {
 		}
 	}
 	full := rules[1].(map[string]interface{})
-	assertKeys(t, full, "name", "stats", "listen", "forward", "targets", "connections", "targets_evicted")
+	assertKeys(t, full, "name", "stats", "listen", "forward", "targets", "connections", "targets_evicted", "routes")
 	hop := full["forward"].([]interface{})[0].(map[string]interface{})
 	assertKeys(t, hop, "index", "parent_index", "stats", "urls")
 	url := hop["urls"].([]interface{})[0].(map[string]interface{})

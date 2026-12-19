@@ -1,4 +1,4 @@
-import type { Snapshot, Stats, Summary } from '../../src/lib/types.ts';
+import type { RuleStats, Snapshot, Stats, Summary } from '../../src/lib/types.ts';
 
 // What GET /apis/stats answers, and the totals the pages derive from it.
 
@@ -385,6 +385,90 @@ export const snapshotFixture: Snapshot = {
 			connections: null,
 			targets_evicted: 0
 		}
+	]
+};
+
+// What the server counts for the rule home of routedRulesFixture, whose way forks: the hop of its
+// own way first, then those of the ways of its routes, each reached through the hop before it.
+export const routedStatsFixture: RuleStats = {
+	name: 'home',
+	stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 9, dials: 9 }),
+	listen: [],
+	forward: [
+		{
+			index: 0,
+			parent_index: -1,
+			stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 6, dials: 6 }),
+			urls: [
+				{
+					url: OFFICE_EXIT_URL,
+					stats: statsOf({ up: 4_096, down: 8_192, active: 2, total: 6, dials: 6 })
+				}
+			]
+		},
+		{
+			index: 1,
+			parent_index: 0,
+			stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 }),
+			urls: [
+				{
+					url: 'http://tokyo.example:8080',
+					stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 })
+				}
+			]
+		},
+		{
+			index: 2,
+			parent_index: 1,
+			stats: statsOf({ up: 1_024, down: 2_048, total: 1, dials: 1 }),
+			urls: [
+				{
+					url: 'ssh://ops@osaka.example:22',
+					stats: statsOf({ up: 1_024, down: 2_048, total: 1, dials: 1 })
+				}
+			]
+		}
+	],
+	targets: null,
+	// One open connection through route 3.1, one that matched none of the routes.
+	connections: [
+		{
+			id: 301,
+			network: 'tcp',
+			client: '127.0.0.1:52000',
+			target: 'git.example:22',
+			via: 'ssh://ops@osaka.example:22',
+			path: [
+				{ index: 2, url: 'ssh://ops@osaka.example:22', dialed: true },
+				{ index: 1, url: 'http://tokyo.example:8080', dialed: true },
+				{ index: 0, url: OFFICE_EXIT_URL, dialed: true }
+			],
+			route: '2.0',
+			started: '2026-09-19T08:58:30Z',
+			stats: statsOf({ up: 512, down: 1_024, active: 1, total: 1 })
+		},
+		{
+			id: 302,
+			network: 'tcp',
+			client: '127.0.0.1:52001',
+			target: 'example.com:443',
+			via: OFFICE_EXIT_URL,
+			path: [{ index: 0, url: OFFICE_EXIT_URL, dialed: true }],
+			route: '*',
+			started: '2026-09-19T08:59:00Z',
+			stats: statsOf({ up: 256, down: 2_048, active: 1, total: 1 })
+		}
+	],
+	targets_evicted: 0,
+	// By the routes they took: 1 refused them, 2 connected directly, 3 went on through tokyo, then
+	// 3.1 through osaka or none of its fork; what matched none of them left after hop-a.
+	routes: [
+		{ path: '*', stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 }) },
+		{ path: '0', stats: statsOf({ dials: 4, dial_failures: 4 }) },
+		{ path: '1', stats: statsOf({ up: 8_192, down: 65_536, total: 2, dials: 2 }) },
+		{ path: '2', stats: statsOf({ up: 2_048, down: 4_096, active: 1, total: 3, dials: 3 }) },
+		{ path: '2.*', stats: statsOf({ up: 1_024, down: 2_048, total: 2, dials: 2 }) },
+		{ path: '2.0', stats: statsOf({ up: 1_024, down: 2_048, active: 1, total: 1, dials: 1 }) }
 	]
 };
 

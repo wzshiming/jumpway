@@ -40,11 +40,17 @@ export const capture = {
 	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
 	dnsHostsHelp:
 		'像 hosts 文件一样，直接以指定地址应答这些域名，优先于 Fake IP 和 DNS 服务器：每行一个域名及其 IPv4、IPv6 地址，例如 nas.lan 192.168.1.2 fd00::2；也可直接写 hosts 文件的行，如 192.168.1.2 nas.lan。*.example.com 匹配 example.com 下的域名。没有写某协议族地址的域名，该协议族的查询不返回地址。修改后立即生效，无需重启 TUN 或 TPROXY。',
+	dnsHostsFiles: 'hosts 文件',
+	dnsHostsFilesHelp:
+		'在上方 Hosts 之后，也按这些 hosts 文件应答，排在前面的先匹配：可以是本机文件（每次应用配置时重新读取），也可以是 URL，例如以 hosts 文件发布的屏蔽列表，会自动下载并定期更新。',
+	dnsHostsFileAdd: '添加 hosts 文件',
+	dnsHostsFileCount: '{count} 个域名',
+	dnsHostsFilesRefreshed: '正在更新“{name}”的 hosts 文件。',
 	dnsSystemHosts: '系统 hosts 文件',
 	'dnsSystemHosts.off': '关闭',
 	'dnsSystemHosts.on': '开启',
 	dnsSystemHostsHelp:
-		'在上方 Hosts 之后，也按本机的 hosts 文件应答查询：/etc/hosts，Windows 上为 C:\\Windows\\System32\\drivers\\etc\\hosts。文件修改后数秒内生效。',
+		'在上方 Hosts 和 hosts 文件之后，也按本机的 hosts 文件应答查询：/etc/hosts，Windows 上为 C:\\Windows\\System32\\drivers\\etc\\hosts。文件修改后数秒内生效。',
 	dnsSystemHostsFile: '{path}：{count} 个域名',
 	dnsSystemHostsFileUnread: '本机的 hosts 文件',
 	dnsSystemHostsReread: '重新读取',

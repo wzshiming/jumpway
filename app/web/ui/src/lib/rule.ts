@@ -68,13 +68,6 @@ export const virtualChannels = (rules: readonly Rule[], side: VirtualSide, self 
 
 const SEPARATOR = ' \u00b7 ';
 
-// Hop 1 is the exit/bind end; the last hop is dialed from this machine.
-export function chainSummary(hops: number, target = ''): string {
-	if (!hops && !target) return t('direct');
-	const names = Array.from({ length: hops }, (_, index) => t('hop', { number: hops - index }));
-	return [t('chainLocal'), ...names, target || t('chainTarget')].join(' \u2192 ');
-}
-
 export interface HopRoles {
 	first: MessageKey;
 	last: MessageKey;
@@ -82,6 +75,8 @@ export interface HopRoles {
 
 export const LISTEN_ROLES: HopRoles = { first: 'hopBinds', last: 'hopDialed' };
 export const EXIT_ROLES: HopRoles = { first: 'hopExit', last: 'hopDialed' };
+// Of the way of a route, which goes on from the hops before the fork: this machine dials none of it.
+export const BRANCH_ROLES: HopRoles = { first: 'hopExit', last: 'hopAfterFork' };
 
 export function hopTitle(index: number, count: number, roles: HopRoles): string {
 	const labels = [t('hop', { number: index + 1 })];

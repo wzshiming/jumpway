@@ -39,11 +39,17 @@ export const capture = {
 	dnsHostsPlaceholder: 'nas.lan 192.168.1.2',
 	dnsHostsHelp:
 		'Domains answered at once with addresses of their own, as a hosts file does, before fake IP and the servers: one domain per line with its IPv4 and IPv6 addresses, such as nas.lan 192.168.1.2 fd00::2; a line of a hosts file, 192.168.1.2 nas.lan, works too. *.example.com answers the domains under example.com. A domain gets no address of a family it lists none of. Changes apply without restarting the TUN or TPROXY entry.',
+	dnsHostsFiles: 'Hosts files',
+	dnsHostsFilesHelp:
+		'Hosts files the DNS answers by too, after the hosts above, the first that maps a domain answering for it: a file of this machine, read whenever the configuration is applied, or a URL, such as a blocklist published as a hosts file, downloaded and updated on its own.',
+	dnsHostsFileAdd: 'Add a hosts file',
+	dnsHostsFileCount: 'Domains: {count}',
+	dnsHostsFilesRefreshed: 'Updating the hosts files of “{name}”.',
 	dnsSystemHosts: 'System hosts file',
 	'dnsSystemHosts.off': 'Off',
 	'dnsSystemHosts.on': 'On',
 	dnsSystemHostsHelp:
-		"Also answers the queries by this machine's hosts file, after the hosts above: /etc/hosts, or C:\\Windows\\System32\\drivers\\etc\\hosts on Windows. Edits to the file apply within seconds.",
+		"Also answers the queries by this machine's hosts file, after the hosts and the hosts files above: /etc/hosts, or C:\\Windows\\System32\\drivers\\etc\\hosts on Windows. Edits to the file apply within seconds.",
 	dnsSystemHostsFile: '{path}: {count} domains',
 	dnsSystemHostsFileUnread: 'The hosts file of this machine',
 	dnsSystemHostsReread: 'Read again',

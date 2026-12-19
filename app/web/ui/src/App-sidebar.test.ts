@@ -134,6 +134,7 @@ test('sidebar links navigate in place and stats polling follows the page', async
 
 const NAV_LABELS = [
 	'Rules',
+	'Lists',
 	'Connections',
 	'Traffic by Rule',
 	'Proxy Servers',
@@ -223,6 +224,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 	flushSync();
 	expect(navLinks().map((a) => a.getAttribute('aria-label'))).toEqual([
 		'\u89c4\u5219',
+		'\u5217\u8868',
 		'\u6d3b\u52a8\u8fde\u63a5',
 		'\u89c4\u5219\u6d41\u91cf',
 		'\u4ee3\u7406\u670d\u52a1\u5668',

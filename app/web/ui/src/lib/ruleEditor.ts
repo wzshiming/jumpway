@@ -2,9 +2,13 @@ import { text } from './format';
 import type { MessageKey } from './i18n.svelte';
 import { isVirtualChannel, joinHostPort, virtualAddress } from './rule';
 import { list } from './list';
-import type { Address, Forward, Listen, Protocol, Rule, WayHop } from './types';
+import { readRoutes, routesDraftFrom, type RouteDraft } from './ruleRoutes';
+import type { Address, Forward, Listen, Protocol, Rule } from './types';
 import { fieldsOf, layoutFor } from './urlBuilder';
-import { normalizeWay, serializeWay } from './way';
+import { normalizeWay } from './way';
+import { hopsFrom, readWay, type HopDraft } from './wayDraft';
+
+export { newHop, newUrl, wayOf, type HopDraft, type UrlDraft } from './wayDraft';
 
 // The editor keeps ports as typed text so partial input never snaps to a number.
 
@@ -43,17 +47,6 @@ export interface ProtocolDraft {
 	cipher: string;
 }
 
-export interface UrlDraft {
-	id: number;
-	value: string;
-}
-
-// Rows are keyed by id, never by their text: editing a URL must not remount its input.
-export interface HopDraft {
-	id: number;
-	urls: UrlDraft[];
-}
-
 export interface RuleDraft {
 	name: string;
 	enabled: boolean;
@@ -69,21 +62,10 @@ export interface RuleDraft {
 	};
 	mode: Mode;
 	target: { kind: EndpointKind; host: string; port: string; virtual: string };
+	// routes fork the way of a proxy rule after its hops; a forward keeps their draft and saves none.
 	// dns names the DNS group that resolves the domains the rule dials; '' dials them as they are.
-	forward: { way: HopDraft[]; dns: string };
+	forward: { way: HopDraft[]; routes: RouteDraft[]; dns: string };
 }
-
-let sequence = 0;
-
-export const newUrl = (value = ''): UrlDraft => ({ id: ++sequence, value });
-
-export const newHop = (urls: readonly string[] = ['']): HopDraft => ({
-	id: ++sequence,
-	urls: urls.map(newUrl)
-});
-
-const hopsFrom = (way: Rule['listen']['way']): HopDraft[] =>
-	normalizeWay(way).map((hop) => newHop(hop.lb));
 
 const kindOf = (virtual: string | undefined): EndpointKind => (virtual ? 'virtual' : 'address');
 
@@ -126,15 +108,16 @@ export function draftFrom(rule: Rule): RuleDraft {
 			port: port > 0 ? text(port) : '',
 			virtual: text(rule.forward.virtual)
 		},
-		forward: { way: hopsFrom(rule.forward.way), dns: text(rule.forward.dns) }
+		forward: {
+			way: hopsFrom(rule.forward.way),
+			routes: routesDraftFrom(rule.forward.routes),
+			dns: text(rule.forward.dns)
+		}
 	};
 }
 
 export const emptyDraft = (): RuleDraft =>
 	draftFrom({ name: '', listen: { host: '127.0.0.1', port: 0 }, forward: {} });
-
-export const wayOf = (hops: readonly HopDraft[]): WayHop[] =>
-	serializeWay(hops.map((hop) => ({ lb: hop.urls.map((url) => url.value) })));
 
 // The suggested name of a copy: "<name>-copy", counting up past taken ones; copying a copy
 // counts from the original name rather than stacking suffixes.
@@ -167,8 +150,10 @@ export interface DraftErrors {
 	ssPassword?: MessageKey;
 	targetPort?: MessageKey;
 	targetVirtual?: MessageKey;
-	// Keyed by UrlDraft.id.
+	// Keyed by UrlDraft.id: those of the listen way, of the forward way and of the ways of its routes.
 	urls?: Record<number, MessageKey>;
+	// Of the conditions of the routes, keyed by ConditionDraft.id.
+	routeValues?: Record<number, MessageKey>;
 }
 
 // What the stored configuration already holds, for the checks the server runs across rules.
@@ -192,25 +177,6 @@ function parsePort(value: string, minimum: 0 | 1): number | null {
 function parseChannel(value: string): string | null {
 	const trimmed = value.trim();
 	return isVirtualChannel(trimmed) ? trimmed : null;
-}
-
-// Go's url.Parse scheme: a letter, then letters, digits, "+", "-" or ".", up to the colon.
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-
-// Blank rows beside a usable URL are dropped as before; a hop left with none needs one.
-function readWay(hops: readonly HopDraft[], errors: DraftErrors): WayHop[] {
-	for (const hop of hops) {
-		const usable = hop.urls.some((url) => url.value.trim());
-		for (const url of hop.urls) {
-			const value = url.value.trim();
-			if (!value) {
-				if (!usable) (errors.urls ??= {})[url.id] = 'hopUrlEmpty';
-			} else if (!SCHEME.test(value)) {
-				(errors.urls ??= {})[url.id] = 'hopUrlNoScheme';
-			}
-		}
-	}
-	return wayOf(hops);
 }
 
 // Rules the server checks listen addresses against: enabled, bound here, on a port or channel.
@@ -294,6 +260,8 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 	else if (targetChannel && targetChannel === listenChannel)
 		errors.targetVirtual = 'virtualSelfLoop';
 	const forwardWay = targetVirtual ? [] : readWay(draft.forward.way, errors);
+	// A forward has one way: the routes of a rule that becomes one are dropped with its protocols.
+	const routes = forwarding ? [] : readRoutes(draft.forward.routes, errors);
 
 	// Like Validate: disabled and remote rules and port 0 never clash, nor does a web UI on port 0.
 	if (
@@ -350,6 +318,7 @@ export function readRule(draft: RuleDraft, context?: ReadContext): ReadResult {
 		forward.port = targetPort;
 	}
 	if (forwardWay.length) forward.way = forwardWay;
+	if (routes.length) forward.routes = routes;
 	// A virtual target dials no domain, which the server refuses a DNS group for.
 	if (!targetVirtual && draft.forward.dns) forward.dns = draft.forward.dns;
 

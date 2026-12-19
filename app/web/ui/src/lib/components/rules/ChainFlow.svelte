@@ -11,6 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import IconArrowRight from '~icons/lucide/arrow-right';
 	import IconGlobe from '~icons/lucide/globe';
+	import IconSplit from '~icons/lucide/split';
 	import IconLaptop from '~icons/lucide/laptop';
 	import IconMoveRight from '~icons/lucide/move-right';
 	import IconServer from '~icons/lucide/server';
@@ -19,9 +20,14 @@
 	import Address from '../inspect/Address.svelte';
 	import ProxyRef from '../inspect/ProxyRef.svelte';
 	import { stageTitle } from '../../rule';
+	import type { RouteOutline } from '../../ruleRoutes';
 	import type { WayHop } from '../../types';
+	import ForkTree from './ForkTree.svelte';
+	import TimelineStage from '../stats/TimelineStage.svelte';
 
 	// Read-only: clients → listen hops (configured order) → this machine → exit hops (dialed first) → target.
+	// Where routes fork the forward way the flow is no one line: after the exit hops it parts into a
+	// line a route, each to where it ends.
 	interface Props {
 		listenWay: readonly WayHop[];
 		forwardWay: readonly WayHop[];
@@ -32,6 +38,12 @@
 		layout?: 'flow' | 'timeline';
 		// Replaces the plain URL list of a hop stage, e.g. with live statistics.
 		hop?: Snippet<[HopStage]>;
+		// The routes that fork the forward way after its hops, for the `flow` layout to draw as the tree
+		// they are, in place of the one target.
+		fork?: readonly RouteOutline[];
+		// The routes that fork the forward way after its hops, drawn by the `timeline` layout under its
+		// last stage in place of the target, as the lines they are.
+		branches?: Snippet;
 		// Replaces the target address line.
 		targetDetail?: Snippet;
 		targetTitle?: string;
@@ -47,6 +59,8 @@
 		address,
 		layout = 'flow',
 		hop,
+		fork,
+		branches,
 		targetDetail,
 		targetTitle,
 		lookupDelay = 0
@@ -61,6 +75,9 @@
 		// The detail is a word standing in for a missing address, not one to look up.
 		placeholder?: boolean;
 	}
+
+	// Whether the flow parts into the lines of its routes.
+	const tree = $derived(layout === 'flow' ? !!fork?.length : !!branches);
 
 	const stages = $derived.by((): Stage[] => {
 		const remote = listenWay.length > 0;
@@ -90,17 +107,25 @@
 				urls: [],
 				hop: null
 			},
+			// A way with no hops that forks is not direct: its routes say where each connection goes.
 			...(exit.length
 				? exit
-				: [{ key: 'direct', title: t('directStage'), detail: null, urls: [], hop: null }]),
-			{
-				key: 'target',
-				title: targetTitle ?? t('target'),
-				detail: target || t('chainTarget'),
-				placeholder: !target,
-				urls: [],
-				hop: null
-			}
+				: tree
+					? []
+					: [{ key: 'direct', title: t('directStage'), detail: null, urls: [], hop: null }]),
+			// Each line of the tree ends where its connections do.
+			...(tree
+				? []
+				: [
+						{
+							key: 'target',
+							title: targetTitle ?? t('target'),
+							detail: target || t('chainTarget'),
+							placeholder: !target,
+							urls: [],
+							hop: null
+						}
+					])
 		];
 	});
 </script>
@@ -125,7 +150,7 @@
 	{/if}
 {/snippet}
 
-{#snippet marker(stage: Stage)}
+{#snippet stageMarker(stage: Stage)}
 	{#if stage.key === 'clients'}
 		<IconUsers class="size-3.5" aria-hidden="true" />
 	{:else if stage.key === 'local'}
@@ -142,24 +167,23 @@
 {#if layout === 'timeline'}
 	<ol class="space-y-4 text-sm" aria-label={t('chain')}>
 		{#each stages as stage, index (stage.key)}
-			<li class="relative flex gap-3" data-stage={stage.key}>
-				<span
-					class="mt-px flex size-6 shrink-0 items-center justify-center rounded-full border bg-surface {stage.key ===
-					'local'
-						? 'border-accent text-accent'
-						: 'border-line-strong text-fg-muted'}"
-					aria-hidden="true"
-				>
-					{@render marker(stage)}
-				</span>
-				{#if index < stages.length - 1}
-					<span class="absolute top-7 -bottom-4 left-3 w-px bg-line" aria-hidden="true"></span>
-				{/if}
-				<div class="min-w-0 flex-1 pt-0.5">
-					{@render content(stage)}
-				</div>
-			</li>
+			<TimelineStage
+				connected={index < stages.length - 1 || tree}
+				accent={stage.key === 'local'}
+				data-stage={stage.key}
+			>
+				{#snippet marker()}
+					{@render stageMarker(stage)}
+				{/snippet}
+				{@render content(stage)}
+			</TimelineStage>
 		{/each}
+		{#if tree && branches}
+			<!-- The routes turn off the line that comes down through the stages. -->
+			<li class="ml-3" data-stage="fork">
+				{@render branches()}
+			</li>
+		{/if}
 	</ol>
 {:else}
 	<ol class="flex flex-wrap items-center gap-y-2 text-sm" aria-label={t('chain')}>
@@ -173,5 +197,20 @@
 				</div>
 			</li>
 		{/each}
+		{#if tree && fork}
+			<!-- Beside the stages while there is room, and under them when there is not: the lines part from the fork either way. -->
+			<li class="flex min-w-0 flex-[1_1_22rem] items-center" data-stage="fork">
+				<IconArrowRight class="mx-1.5 size-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+				<span
+					class="flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-fg-muted"
+					title={t('routing.title')}
+				>
+					<IconSplit class="size-3.5" aria-hidden="true" />
+					<span class="sr-only">{t('routing.title')}</span>
+				</span>
+				<span class="w-3 shrink-0 border-t border-line-strong" aria-hidden="true"></span>
+				<ForkTree routes={fork} preceded={forwardWay.length > 0} stem="side" />
+			</li>
+		{/if}
 	</ol>
 {/if}

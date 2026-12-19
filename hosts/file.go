@@ -17,6 +17,13 @@ import (
 // parse, or has a zone, as fe80::1%lo0, is left out, and so is a name with "*", which a hosts file does not match as a
 // pattern. Parse fails only when r does.
 func Parse(r io.Reader) (*Table, error) {
+	table, _, err := ParseCounted(r)
+	return table, err
+}
+
+// ParseCounted reads a hosts file as Parse does, and also returns how many of its lines were left out: those with more
+// than a comment that map no name.
+func ParseCounted(r io.Reader) (table *Table, skipped int, err error) {
 	var entries []Entry
 	reader := bufio.NewReader(r)
 	for first := true; ; first = false {
@@ -26,15 +33,17 @@ func Parse(r io.Reader) (*Table, error) {
 		}
 		if entry, ok := parseLine(line); ok {
 			entries = append(entries, entry...)
+		} else if text, _, _ := strings.Cut(line, "#"); strings.TrimSpace(text) != "" {
+			skipped++
 		}
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, skipped, err
 		}
 	}
-	return New(entries), nil
+	return New(entries), skipped, nil
 }
 
 // parseLine returns the entries of a line of a hosts file, one per name, and whether it has any.

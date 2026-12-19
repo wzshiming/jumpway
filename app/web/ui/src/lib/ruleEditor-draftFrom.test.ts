@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { rulesFixture } from '../../e2e/fixtures/api';
 import { urlsOf } from '../test/libHarness';
-import { draftFrom, emptyDraft, newHop, snapshot } from './ruleEditor';
+import { draftFrom, emptyDraft, newHop, readRule, snapshot } from './ruleEditor';
 import type { Rule } from './types';
 
 const [office, mirror, dbTunnel, lab] = rulesFixture;
@@ -92,5 +92,76 @@ describe('snapshot', () => {
 		extraHop.forward.way.push(newHop());
 		expect(snapshot(extraHop)).not.toBe(before);
 		expect(before).not.toContain('"id"');
+	});
+
+	test('reads the routes that fork the way of a proxy rule back as they were, but a last one that says nothing, until it becomes a forward', () => {
+		const routes: Rule['forward']['routes'] = [
+			{ match: { domain: ['ads.example'], port: '443' }, action: 'reject' },
+			{ match: { geoip: ['cn', 'private'] }, action: 'direct' },
+			{
+				match: { list: 'streaming' },
+				way: ['http://tokyo.example:8080'],
+				routes: [{ match: { port: '22' }, way: ['ssh://osaka.example:22'] }]
+			},
+			{}
+		];
+		const rule: Rule = { ...office, forward: { ...office.forward, routes } };
+		const draft = draftFrom(rule);
+		const rows = (drafts: typeof draft.forward.routes): unknown[] =>
+			drafts.map((route) => [
+				route.conditions.map((condition) => [condition.kind, condition.value]),
+				route.target,
+				...(route.way.length ? [route.way.map((hop) => hop.urls.map((url) => url.value))] : []),
+				...(route.routes.length ? [rows(route.routes)] : [])
+			]);
+		expect(rows(draft.forward.routes)).toEqual([
+			[
+				[
+					['domain', 'ads.example'],
+					['port', '443']
+				],
+				'action:reject'
+			],
+			[[['geoip', 'cn, private']], 'action:direct'],
+			[
+				[['list', 'streaming']],
+				'way',
+				[['http://tokyo.example:8080']],
+				[[[['port', '22']], 'way', [['ssh://osaka.example:22']]]]
+			],
+			[[], 'here']
+		]);
+		const saved = readRule(draft);
+		// A kind written with one value is saved as a list of one, and a hop as its balanced URLs.
+		expect(saved.ok && saved.rule.forward.routes).toEqual([
+			{ match: { domain: ['ads.example'], port: ['443'] }, action: 'reject' },
+			{ match: { geoip: ['cn', 'private'] }, action: 'direct' },
+			{
+				match: { list: ['streaming'] },
+				way: [{ lb: ['http://tokyo.example:8080'] }],
+				routes: [{ match: { port: ['22'] }, way: [{ lb: ['ssh://osaka.example:22'] }] }]
+			}
+			// The last route says nothing a fork does not do without it: it is not written again.
+		]);
+		expect(saved.ok && saved.rule).not.toHaveProperty('routes');
+		// Routes are content: a draft of other routes is another draft, whatever its row ids.
+		expect(snapshot(draft)).not.toBe(snapshot(draftFrom(office)));
+		expect(snapshot(draft)).toBe(snapshot(draftFrom(rule)));
+		const deeper = draftFrom(rule);
+		deeper.forward.routes[2].routes[0].way[0].urls[0].value += 'x';
+		expect(snapshot(deeper)).not.toBe(snapshot(draft));
+		expect(draftFrom(office).forward.routes).toEqual([]);
+		const plain = readRule(draftFrom(office));
+		expect(plain.ok && plain.rule.forward).not.toHaveProperty('routes');
+		// A hop of a route without a usable URL keeps the rule from being read.
+		const broken = draftFrom(rule);
+		const url = broken.forward.routes[2].routes[0].way[0].urls[0];
+		url.value = '127.0.0.1:22';
+		const failed = readRule(broken);
+		expect(!failed.ok && failed.errors.urls).toEqual({ [url.id]: 'hopUrlNoScheme' });
+		draft.mode = 'forward';
+		draft.target = { kind: 'address', host: '', port: '5432', virtual: '' };
+		const forward = readRule(draft);
+		expect(forward.ok && forward.rule.forward).not.toHaveProperty('routes');
 	});
 });

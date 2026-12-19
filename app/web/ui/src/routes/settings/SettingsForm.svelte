@@ -5,7 +5,7 @@
 	import Banner from '../../lib/components/ui/Banner.svelte';
 	import FormActions from '../../lib/components/ui/FormActions.svelte';
 	import { around, t } from '../../lib/i18n.svelte';
-	import { settingsRoute, type SettingsSection } from '../../lib/routes';
+	import { settingsRoute, type FormSection } from '../../lib/routes';
 	import { sectionHelp } from '../../lib/settingsSections.svelte';
 	import type { IPDraft } from '../../lib/ipSettings';
 	import type { WriteFailure } from '../../lib/write';
@@ -14,7 +14,7 @@
 	// header names and explains it, so its legend is for screen readers; the explanation stays the
 	// form's description.
 	interface Props {
-		section: SettingsSection;
+		section: FormSection;
 		shown: boolean;
 		title: string;
 		// The form's description; the section's own explanation unless given.

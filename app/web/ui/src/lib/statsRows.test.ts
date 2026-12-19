@@ -7,10 +7,9 @@ import {
 	filterRows,
 	ruleSortLabel,
 	sortRows,
-	visibleTargets,
 	type StatsRow
 } from './statsRows';
-import type { Rule, RuleStats, RuleStatus, Stats, Target } from './types';
+import type { Rule, RuleStats, RuleStatus, Stats } from './types';
 
 afterEach(() => {
 	i18n.dispose();
@@ -125,65 +124,6 @@ describe('buildRows', () => {
 			expect(row.entry?.stats.up).toBe(7);
 		}
 		expect(rows[2]).toEqual({ name: 'other', rule: rule('other'), runtime: null, entry: null });
-	});
-});
-
-describe('visibleTargets', () => {
-	const target = (address: string, last_active?: string, via = ''): Target => ({
-		address,
-		via,
-		stats: { ...ZERO, ...(last_active ? { last_active } : {}) }
-	});
-
-	test('orders by last_active descending, never-active ones last in their given order, without mutating the input', () => {
-		const targets = [
-			target('quiet-a'),
-			target('old', '2026-09-19T08:00:00Z'),
-			target('quiet-b'),
-			target('new', '2026-09-19T09:00:00Z'),
-			target('mid', '2026-09-19T08:30:00Z'),
-			target('broken', 'not a time')
-		];
-		const before = targets.map((item) => item.address);
-		const { shown, total } = visibleTargets(targets);
-		expect(shown.map((item) => item.address)).toEqual([
-			'new',
-			'mid',
-			'old',
-			'quiet-a',
-			'quiet-b',
-			'broken'
-		]);
-		expect(total).toBe(6);
-		expect(targets.map((item) => item.address)).toEqual(before);
-		// Equal timestamps keep their order too.
-		expect(
-			visibleTargets([
-				target('b', '2026-09-19T09:00:00Z'),
-				target('a', '2026-09-19T09:00:00Z')
-			]).shown.map((item) => item.address)
-		).toEqual(['b', 'a']);
-	});
-
-	test('caps the list at 20 rows by default while reporting the full count', () => {
-		const targets = Array.from({ length: 25 }, (_, index) =>
-			target(`t${index}`, new Date(Date.UTC(2026, 8, 19, 8, index)).toISOString())
-		);
-		const { shown, total } = visibleTargets(targets);
-		expect(shown).toHaveLength(20);
-		expect(total).toBe(25);
-		expect(shown[0].address).toBe('t24');
-		expect(shown[19].address).toBe('t5');
-		expect(visibleTargets(targets, 3).shown.map((item) => item.address)).toEqual([
-			't24',
-			't23',
-			't22'
-		]);
-	});
-
-	test('null and undefined lists are empty', () => {
-		expect(visibleTargets(null)).toEqual({ shown: [], total: 0 });
-		expect(visibleTargets(undefined)).toEqual({ shown: [], total: 0 });
 	});
 });
 

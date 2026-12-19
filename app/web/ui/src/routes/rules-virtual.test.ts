@@ -67,12 +67,7 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	expect(target.querySelector('main')?.textContent).not.toContain('Listen through');
 	expect(field('listen-username').value).toBe('demo');
 	type('listen-virtual', 'exit');
-	expect(chain()).toEqual([
-		'Clients',
-		'This machine virtual://exit Virtual channel',
-		'Direct',
-		'Target any host:port'
-	]);
+	expect(chain()).toEqual(['Clients virtual://exit Virtual channel', 'This machine', 'Target']);
 
 	choose(target.querySelector<HTMLInputElement>('input[name="mode"][value="forward"]')!);
 	expect(kind('target', 'address').checked).toBe(true);
@@ -85,9 +80,8 @@ test('#/new: Virtual replaces host, port and listen-through hops by one channel;
 	expect(target.querySelector('#listen-username')).toBeNull();
 	type('target-virtual', 'exit');
 	expect(chain()).toEqual([
-		'Clients',
-		'This machine virtual://exit Virtual channel',
-		'Direct',
+		'Clients virtual://exit Virtual channel',
+		'This machine',
 		'Target virtual://exit Virtual channel'
 	]);
 	await save();
@@ -153,17 +147,17 @@ test('channels must be valid before a request; the credentials of a virtual prox
 
 test('switching kinds keeps every typed draft and hides inactive hops from the diagram; an address rule never sends virtual fields', async () => {
 	await render('#/rules/db-tunnel');
-	expect(chain().join(' ')).toContain('ssh://edge.example:22');
+	expect(chain().join(' ')).toContain('edge.example ssh');
 	choose(kind('listen', 'virtual'));
 	type('listen-virtual', 'entry');
 	expect(chain().join(' ')).not.toContain('edge.example');
-	expect(chain()).toContain('This machine virtual://entry Virtual channel');
+	expect(chain()).toContain('Clients virtual://entry Virtual channel');
 	choose(kind('listen', 'address'));
 	expect(inputs()).toMatchObject({ 'listen-host': '0.0.0.0', 'listen-port': '18099' });
-	expect(chain().join(' ')).toContain('ssh://edge.example:22');
+	expect(chain().join(' ')).toContain('edge.example ssh');
 	choose(kind('target', 'virtual'));
 	type('target-virtual', 'exit');
-	expect(chain().join(' ')).toContain('Target virtual://exit Virtual channel');
+	expect(chain().join(' ')).toContain('Target virtual://exit');
 	choose(kind('target', 'address'));
 	expect(inputs()).toMatchObject({ 'target-host': '127.0.0.1', 'target-port': '5432' });
 	choose(kind('listen', 'virtual'));

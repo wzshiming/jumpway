@@ -32,7 +32,8 @@ test('save areas share their button style and only the writing form shows a spin
 		for (const [route, count, sticky] of [
 			['rules/office', 1, true],
 			['yaml', 1, true],
-			['settings', 12, false]
+			['settings', 12, false],
+			['lists', 1, false]
 		] as const) {
 			await page.goto(`/?width=${width}#/${route}`);
 			const bars = page.locator('main [data-form-actions]');
@@ -42,7 +43,9 @@ test('save areas share their button style and only the writing form shows a spin
 					(element) =>
 						element.closest('[data-settings-panel]')?.getAttribute('data-settings-panel') ?? null
 				);
-				if (tab) await page.evaluate((hash) => (location.hash = hash), '#/settings/' + tab);
+				// The lists have a page of their own.
+				if (tab && tab !== 'lists')
+					await page.evaluate((hash) => (location.hash = hash), '#/settings/' + tab);
 				const save = bar.getByRole('button', { name: 'Save & Apply', exact: true });
 				await save.scrollIntoViewIfNeeded();
 				await expect(save).toBeVisible();

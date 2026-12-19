@@ -12,6 +12,7 @@ import { compatibility } from './zh/compatibility';
 import { ipLocation } from './zh/ipLocation';
 import { processes } from './zh/processes';
 import { inspect } from './zh/inspect';
+import { routing } from './zh/routing';
 
 export const zh = {
 	...common,
@@ -26,5 +27,6 @@ export const zh = {
 	...compatibility,
 	...ipLocation,
 	...processes,
-	...inspect
+	...inspect,
+	...routing
 } satisfies Record<MessageKey, string>;

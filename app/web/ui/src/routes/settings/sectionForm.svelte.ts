@@ -1,6 +1,6 @@
 import { untrack } from 'svelte';
 import { busy } from '../../lib/busy.svelte';
-import type { SettingsSection } from '../../lib/routes';
+import type { FormSection } from '../../lib/routes';
 import type { WriteFailure } from '../../lib/write';
 import { focusInvalid, writeSection } from './save';
 
@@ -16,7 +16,7 @@ export interface SectionWrite {
 }
 
 interface CommonOptions<D, B, E> {
-	section: SettingsSection;
+	section: FormSection;
 	// The draft the form starts from, read once.
 	draftFrom: () => D;
 	// The draft as it would be saved: the form is dirty while it differs from the saved one's.

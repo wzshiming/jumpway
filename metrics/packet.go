@@ -89,7 +89,7 @@ func (c *packetConn) open(target func() string) {
 	registry := c.rule.registry
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
-	path := c.rule.path(nil)
+	path := c.rule.path(c.rule.exit(), nil)
 	var via string
 	if len(path) != 0 {
 		via = endpoint(path[0].URL)

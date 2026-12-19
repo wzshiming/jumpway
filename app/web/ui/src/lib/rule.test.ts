@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-	chainSummary,
 	EXIT_ROLES,
 	forwardTarget,
 	hopTitle,
@@ -112,17 +111,8 @@ describe('virtual peers', () => {
 	});
 });
 
-// Hop 1 is the exit end; the last hop is dialed from this machine (legacy chainSummary/hopStage).
+// Hop 1 is the exit end; the last hop is dialed from this machine.
 describe('chain labels', () => {
-	test('chainSummary walks from this machine through the hops in reverse to the target', () => {
-		expect(chainSummary(0)).toBe('direct');
-		expect(chainSummary(0, '10.0.0.5:5432')).toBe('this machine \u2192 10.0.0.5:5432');
-		expect(chainSummary(2)).toBe('this machine \u2192 Hop 2 \u2192 Hop 1 \u2192 target');
-		expect(chainSummary(1, '[fd00::5]:5432')).toBe(
-			'this machine \u2192 Hop 1 \u2192 [fd00::5]:5432'
-		);
-	});
-
 	test('hopTitle names the first and last roles, both for a single hop', () => {
 		expect(hopTitle(0, 1, EXIT_ROLES)).toBe(
 			'Hop 1 \u00b7 exit node \u00b7 dialed from this machine'

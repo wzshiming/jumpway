@@ -6,20 +6,19 @@ import { list } from './list';
 import { LatestRequest } from './loader.svelte';
 import { router } from './router.svelte';
 import { duplicateRoute, HOME_ROUTE, ruleRoute } from './routes';
-import { hostPort, virtualAddress, virtualChannels } from './rule';
+import { hostPort, isForward, virtualAddress, virtualChannels } from './rule';
 import {
 	draftFrom,
 	duplicateName,
 	emptyDraft,
 	readRule,
 	snapshot,
-	wayOf,
 	type DraftErrors,
 	type RuleDraft
 } from './ruleEditor';
 import { status } from './status.svelte';
 import { toasts } from './toast.svelte';
-import type { Address, DNS, Rule } from './types';
+import type { Address, DNS, Routing, Rule } from './types';
 import { writeConfig, writeFailure, type WriteFailure } from './write';
 
 // How save ended: the draft did not read as a rule (errors says why), the request failed (saveError says why), or the
@@ -45,6 +44,11 @@ export class RuleEditorPage {
 	peerRules = $state.raw<Rule[] | null>(null);
 	// The configured web UI address the server checks listen addresses against; null while unknown.
 	webUI = $state.raw<Address | null>(null);
+	// What the routes can be made of, as the server has it; null while unknown, and when it did not
+	// say: the editor then offers what it knows itself.
+	routing = $state.raw<Routing | null>(null);
+	// The names of the lists of the configuration, for the routes to match by; null while unknown.
+	lists = $state.raw<string[] | null>(null);
 	// The names of the DNS the rule can resolve its domains by; null while unknown.
 	dnsChoices = $state.raw<string[] | null>(null);
 
@@ -52,6 +56,7 @@ export class RuleEditorPage {
 	#rule = new LatestRequest();
 	#peers = new LatestRequest();
 	#webUI = new LatestRequest();
+	#routing = new LatestRequest();
 	#dns = new LatestRequest();
 	// Aborted when the page is left: a delete confirmed after that is not made.
 	#scope = new AbortController();
@@ -73,9 +78,13 @@ export class RuleEditorPage {
 				? hostPort(this.draft.target.host.trim(), this.draft.target.port.trim())
 				: ''
 	);
-	readonly listenWay = $derived(this.listenVirtual ? [] : wayOf(this.draft.listen.way));
-	readonly forwardWay = $derived(this.targetVirtual ? [] : wayOf(this.draft.forward.way));
 	readonly self = $derived(this.savedName ?? '');
+	// The other proxy rules, which the routes can hand connections to.
+	readonly routedRules = $derived(
+		(this.peerRules ?? [])
+			.filter((rule) => !isForward(rule) && rule.name !== this.self)
+			.map((rule) => rule.name)
+	);
 	readonly listenChannels = $derived(virtualChannels(this.peerRules ?? [], 'listen', this.self));
 	readonly targetChannels = $derived(virtualChannels(this.peerRules ?? [], 'forward', this.self));
 	readonly notFound = $derived(
@@ -98,6 +107,7 @@ export class RuleEditorPage {
 			this.#rule.abort();
 			this.#peers.abort();
 			this.#webUI.abort();
+			this.#routing.abort();
 			this.#dns.abort();
 		};
 	}
@@ -109,6 +119,7 @@ export class RuleEditorPage {
 		this.errors = {};
 		const peers = this.#loadPeers();
 		this.#loadWebUI();
+		this.#loadRouting();
 		this.#loadDNS();
 		const stored = this.savedName ?? (this.source || null);
 		if (stored === null) {
@@ -241,6 +252,21 @@ export class RuleEditorPage {
 				return null;
 			}
 		);
+	}
+
+	// What the routes are offered from. A failed load stays quiet: the editor falls back on the kinds
+	// it knows, and a list it does not offer can still be named in the YAML.
+	#loadRouting() {
+		const request = this.#routing.start();
+		const quiet = <T>(value: Promise<T>): Promise<T | null> => value.catch(() => null);
+		void Promise.all([
+			quiet(configsApi.getRouting(request.signal)),
+			quiet(configsApi.getLists(request.signal))
+		]).then(([routing, lists]) => {
+			if (!request.current()) return;
+			this.routing = routing;
+			this.lists = lists ? lists.map((entry) => entry.name) : null;
+		});
 	}
 
 	// Only offers the DNS to choose from: a failed load stays quiet, and the select keeps the rule's own DNS.

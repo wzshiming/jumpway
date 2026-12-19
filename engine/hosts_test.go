@@ -2,8 +2,12 @@ package engine
 
 import (
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/wzshiming/jumpway/lists"
 
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/hosts"
@@ -11,10 +15,10 @@ import (
 
 func TestHostsOf(test *testing.T) {
 	system := systemHosts()
-	if sources := hostsOf(config.DNSGroup{}, system); len(sources) != 0 {
+	if sources := hostsOf(config.DNSGroup{}, nil, system); len(sources) != 0 {
 		test.Errorf("hostsOf without hosts = %v, want none", sources)
 	}
-	sources := hostsOf(config.DNSGroup{SystemHosts: true, Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2", "fd00::2"}}}, system)
+	sources := hostsOf(config.DNSGroup{SystemHosts: true, Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.2", "fd00::2"}}}, nil, system)
 	if len(sources) != 2 {
 		test.Fatalf("hostsOf = %d sources, want the table of the hosts and the hosts file of the system", len(sources))
 	}
@@ -25,9 +29,41 @@ func TestHostsOf(test *testing.T) {
 		test.Errorf("the second source = %#v, want the hosts file of the system", sources[1])
 	}
 	// The hosts file of the system alone, the one every DNS of a reload shares.
-	alone := hostsOf(config.DNSGroup{SystemHosts: true}, system)
+	alone := hostsOf(config.DNSGroup{SystemHosts: true}, nil, system)
 	if len(alone) != 1 || alone[0] != sources[1] {
 		test.Errorf("hostsOf with system_hosts alone = %v, want the one hosts file of the system", alone)
+	}
+}
+
+// A DNS with hosts files answers by them after its own hosts, as the files are read.
+func TestHostsFilesOfDNS(test *testing.T) {
+	dir := test.TempDir()
+	file := filepath.Join(dir, "hosts")
+	if err := os.WriteFile(file, []byte("10.0.0.9 nas.lan tv.lan\n"), 0o600); err != nil {
+		test.Fatal(err)
+	}
+	e := &Engine{hostsFiles: lists.NewHosts(nil, nil)}
+	defer e.hostsFiles.Close()
+	conf := &config.Config{DNS: config.DNS{Groups: []config.DNSGroup{
+		{Name: "lan", Hosts: map[string]config.HostAddresses{"nas.lan": {"10.0.0.3"}}, HostsFiles: []config.HostsFile{{File: file}}},
+		{Name: "plain"},
+	}}}
+	e.setHosts(conf.DNS)
+	e.hostsFiles.Configure(config.HostsCacheDir(dir), conf.HostsLists(dir))
+	source := e.hostsFor("lan")()
+	for domain, want := range map[string]string{"nas.lan": "10.0.0.3", "tv.lan": "10.0.0.9"} {
+		if addrs, _ := source.Lookup(domain); !slices.Equal(addrs, []netip.Addr{netip.MustParseAddr(want)}) {
+			test.Errorf("%s = %v, want %s", domain, addrs, want)
+		}
+	}
+	if source := e.hostsFor("plain")(); source != nil {
+		test.Errorf("the hosts of a DNS without any = %v, want nil", source)
+	}
+	if statuses := e.HostsFiles(); len(statuses) != 1 || statuses[0].Name != "lan" || statuses[0].Entries != 2 {
+		test.Errorf("HostsFiles = %+v, want the two domains of lan", statuses)
+	}
+	if err := e.RefreshHostsFiles("plain"); err == nil || err.Error() != `DNS "plain" has no hosts files` {
+		test.Errorf("RefreshHostsFiles(plain) = %v", err)
 	}
 }
 

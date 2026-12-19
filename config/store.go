@@ -1,12 +1,19 @@
 package config
 
 import (
+	"bytes"
 	_ "embed"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/pkg/browser"
+	"github.com/wzshiming/jumpway/lists"
 	"gopkg.in/yaml.v3"
 )
 
@@ -157,6 +164,191 @@ func (s *Store) SaveCapture(capture Capture) error {
 // comments included, as it is. The config must still load and validate.
 func (s *Store) SaveLanguage(code string) error {
 	return s.saveKey("language", code, code == "", func(conf *Config) { conf.Language = code })
+}
+
+// SaveListFormat writes format, as auto-detection told it, as the format of the source index of the list name, and
+// keeps the rest of the file as it is: auto is replaced, or one line, or one entry of a mapping written on one line,
+// is added. It writes
+// nothing, and reports false, unless that source still names no format, or auto, and is source as package lists has
+// it, its file resolved against the directory of the config: a config changed meanwhile keeps its change. The config
+// must still validate.
+func (s *Store) SaveListFormat(name string, index int, source lists.Source, format string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, err := s.LoadRaw()
+	if err != nil {
+		return false, err
+	}
+	var document yaml.Node
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return false, err
+	}
+	if document.Kind != yaml.DocumentNode || len(document.Content) != 1 {
+		return false, nil
+	}
+	item := listSourceNode(mappingValue(document.Content[0], "lists"), name, index)
+	var stored ListSource
+	if item == nil || item.Decode(&stored) != nil || stored.Format != "" && stored.Format != lists.FormatAuto {
+		return false, nil
+	}
+	if resolved, err := stored.Source(s.dir); err != nil || !reflect.DeepEqual(resolved, source) {
+		return false, nil
+	}
+	// What the config is to be: the source with the format, the rest as it is.
+	var want Config
+	if err := document.Decode(&want); err != nil {
+		return false, err
+	}
+	for i := range want.Lists {
+		if want.Lists[i].Name == name {
+			want.Lists[i].Sources[index].Format = format
+			break
+		}
+	}
+	if err := Validate(&want); err != nil {
+		return false, err
+	}
+	out, ok := spliceFormat(data, item, format)
+	var got Config
+	if ok && yaml.Unmarshal(out, &got) == nil && reflect.DeepEqual(got, want) {
+		return true, s.saveRaw(out)
+	}
+	// Written as no line can be added to: the whole document again, its comments kept; not for a file of more than one
+	// document, which would lose the others.
+	if documents(data) != 1 {
+		return false, nil
+	}
+	setMappingKey(item, "format", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: format})
+	out, err = yaml.Marshal(&document)
+	if err != nil {
+		return false, err
+	}
+	return true, s.saveRaw(out)
+}
+
+// documents is how many YAML documents data holds, 0 when it does not read.
+func documents(data []byte) int {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	n := 0
+	for {
+		var node yaml.Node
+		if err := decoder.Decode(&node); err != nil {
+			if errors.Is(err, io.EOF) {
+				return n
+			}
+			return 0
+		}
+		n++
+	}
+}
+
+// listSourceNode is the node of the source index of the list name among the lists of the node lists, nil when there
+// is no such mapping.
+func listSourceNode(lists *yaml.Node, name string, index int) *yaml.Node {
+	if lists == nil || lists.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for _, list := range lists.Content {
+		if named := mappingValue(list, "name"); named == nil || named.Kind != yaml.ScalarNode || named.Value != name {
+			continue
+		}
+		sources := mappingValue(list, "sources")
+		if sources == nil || sources.Kind != yaml.SequenceNode || index < 0 || index >= len(sources.Content) {
+			return nil
+		}
+		if item := sources.Content[index]; item.Kind == yaml.MappingNode && len(item.Content) != 0 {
+			return item
+		}
+		return nil
+	}
+	return nil
+}
+
+// spliceFormat writes format in the mapping item of data: in place of the value of its format, auto, or as a line
+// after its last for a block mapping, with the indent of its keys, or as an entry before the brace that closes a flow
+// mapping; false when it cannot tell where. What it gives is checked by reading it.
+func spliceFormat(data []byte, item *yaml.Node, format string) ([]byte, bool) {
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	offset := func(line, column int) int {
+		// A column counts characters, not bytes.
+		at := 0
+		for _, text := range lines[:line-1] {
+			at += len(text)
+		}
+		n := 1
+		for i := range string(lines[line-1]) {
+			if n == column {
+				return at + i
+			}
+			n++
+		}
+		return at + len(lines[line-1])
+	}
+	if item.Line < 1 || item.Line > len(lines) {
+		return nil, false
+	}
+	if value := mappingValue(item, "format"); value != nil {
+		// Its value, auto, written plainly or in quotes, is replaced.
+		if value.Kind != yaml.ScalarNode || value.Value == "" || value.Line < 1 || value.Line > len(lines) {
+			return nil, false
+		}
+		token := len(value.Value)
+		if value.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) != 0 {
+			token += 2
+		}
+		at := offset(value.Line, value.Column)
+		if at+token > len(data) {
+			return nil, false
+		}
+		return slices.Concat(data[:at], []byte(format), data[at+token:]), true
+	}
+	if item.Style&yaml.FlowStyle != 0 {
+		// The brace that closes it: the first one outside quotes and the collections in it.
+		depth, quote := 0, byte(0)
+		for at := offset(item.Line, item.Column); at < len(data); at++ {
+			c := data[at]
+			switch {
+			case quote == '"' && c == '\\':
+				at++ // the character it escapes
+			case quote != 0:
+				if c == quote {
+					quote = 0
+				}
+			case c == '"' || c == '\'':
+				quote = c
+			case c == '{' || c == '[':
+				depth++
+			case c == '}' || c == ']':
+				if depth--; depth == 0 {
+					return slices.Concat(data[:at], []byte(", format: "+format), data[at:]), true
+				}
+			}
+		}
+		return nil, false
+	}
+	// A value over more than one line ends where its node does not tell.
+	last, multiline := 0, false
+	var walk func(node *yaml.Node)
+	walk = func(node *yaml.Node) {
+		if node.Kind == yaml.ScalarNode && (node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || strings.Contains(node.Value, "\n")) {
+			multiline = true
+		}
+		last = max(last, node.Line)
+		for _, child := range node.Content {
+			walk(child)
+		}
+	}
+	walk(item)
+	key := item.Content[0]
+	if multiline || last < 1 || last > len(lines) || key.Column < 1 {
+		return nil, false
+	}
+	line := strings.Repeat(" ", key.Column-1) + "format: " + format + "\n"
+	at := offset(last+1, 1)
+	if !bytes.HasSuffix(data[:at], []byte("\n")) {
+		line = "\n" + line
+	}
+	return slices.Concat(data[:at], []byte(line), data[at:]), true
 }
 
 // saveKey writes value as the top-level key of the config, removing the key when empty is true, and keeps the rest of

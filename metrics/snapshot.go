@@ -46,8 +46,14 @@ type capturedRule struct {
 	ways    [2][]hop
 	targets []capturedTarget
 	evicted int64
+	routes  []capturedRoute
 	// live are copies of the rule's live connections, whose process a lookup sets and whose start a reset moves.
 	live []liveConn
+}
+
+type capturedRoute struct {
+	path  string
+	count *counter
 }
 
 type capturedTarget struct {
@@ -69,12 +75,17 @@ func (r *Registry) capture() captured {
 		for key, count := range rule.targets {
 			targets = append(targets, capturedTarget{key: key, count: count})
 		}
+		routes := make([]capturedRoute, 0, len(rule.routes))
+		for path, count := range rule.routes {
+			routes = append(routes, capturedRoute{path: path, count: count})
+		}
 		view.rules = append(view.rules, capturedRule{
 			name:    name,
 			count:   rule.count,
 			ways:    [2][]hop{append([]hop(nil), rule.ways[Listen]...), append([]hop(nil), rule.ways[Forward]...)},
 			targets: targets,
 			evicted: rule.targetsEvicted,
+			routes:  routes,
 			live:    live[rule],
 		})
 	}
@@ -92,9 +103,20 @@ func (c captured) snapshot(hosts *hosts) Snapshot {
 			Targets:        snapshotTargets(rule.targets, hosts),
 			Connections:    snapshotConnections(rule.live),
 			TargetsEvicted: rule.evicted,
+			Routes:         snapshotRoutes(rule.routes),
 		})
 	}
 	return snapshot
+}
+
+// snapshotRoutes are the statistics of routes, ordered by path.
+func snapshotRoutes(routes []capturedRoute) []RouteStats {
+	stats := make([]RouteStats, 0, len(routes))
+	for _, route := range routes {
+		stats = append(stats, RouteStats{Path: route.path, Stats: route.count.stats()})
+	}
+	sort.Slice(stats, func(left, right int) bool { return stats[left].Path < stats[right].Path })
+	return stats
 }
 
 func snapshotConnections(live []liveConn) []Connection {
@@ -111,6 +133,10 @@ func snapshotConnections(live []liveConn) []Connection {
 			Started: entry.started.UTC().Format(time.RFC3339Nano),
 			Stats:   entry.count.stats(),
 		}
+		if entry.route != nil {
+			route := *entry.route
+			connection.Route = &route
+		}
 		if entry.process.PID != 0 {
 			process := entry.process
 			connection.Process = &process
@@ -124,10 +150,7 @@ func snapshotConnections(live []liveConn) []Connection {
 func snapshotWay(way []hop) []Hop {
 	hops := make([]Hop, len(way))
 	for index, entry := range way {
-		hop := Hop{Index: index, ParentIndex: index + 1, URLs: make([]URLStats, 0, len(entry.urls))}
-		if index == len(way)-1 {
-			hop.ParentIndex = -1
-		}
+		hop := Hop{Index: index, ParentIndex: parentOf(way, index), URLs: make([]URLStats, 0, len(entry.urls))}
 		for _, url := range entry.urls {
 			hop.URLs = append(hop.URLs, URLStats{URL: url.url, Stats: url.count.stats()})
 		}

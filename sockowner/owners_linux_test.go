@@ -3,8 +3,10 @@
 package sockowner
 
 import (
+	"context"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"testing"
 
@@ -87,5 +89,19 @@ func TestDiagMatchesProcNet(t *testing.T) {
 	proc, inProc := find(readProcNetUDP(), bound)
 	if !inDiag || !inProc || diag != proc || diag.inode == 0 {
 		t.Errorf("udp %s: sock_diag %+v (%v), /proc/net %+v (%v); want the same socket, with its inode", bound, diag, inDiag, proc, inProc)
+	}
+}
+
+func TestExecutable(t *testing.T) {
+	want, err := os.Executable()
+	if err != nil {
+		t.Skip(err)
+	}
+	got, err := Executable(context.Background(), os.Getpid())
+	if err != nil || got != want {
+		t.Fatalf("Executable(own pid) = %q, %v, want %q", got, err, want)
+	}
+	if _, err := Executable(context.Background(), -1); err == nil {
+		t.Fatal("the executable of no process was told")
 	}
 }

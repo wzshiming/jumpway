@@ -20,6 +20,7 @@ import (
 	"github.com/wzshiming/jumpway/fakeip"
 	"github.com/wzshiming/jumpway/geoip"
 	"github.com/wzshiming/jumpway/hosts"
+	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/plugin"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
@@ -60,6 +61,16 @@ type Engine struct {
 	// geoDownload carries the database downloads, through ip_location.download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
+	// lists are the lists of the config, which the routes of the rules match by name.
+	lists *lists.Manager
+	// hostsFiles are the hosts files of the DNS of the config, by the name of the DNS.
+	hostsFiles *lists.Manager
+	// listDownloads carry the downloads of the lists that name a download_rule, by the name of the rule; listMu
+	// guards it.
+	listMu sync.Mutex
+	// routedRules are the rules of the config by name, which the routes may hand connections to.
+	routedRules   atomic.Pointer[map[string]config.Rule]
+	listDownloads map[string]*downloadTransport
 	// runTPROXY runs the packet filter capture of the TPROXY entry, with Options.Launcher unless JumpWay has administrator privileges.
 	runTPROXY func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error
 	// reconfigureTUN changes the routes of the open TUN; nil means (*tun.Device).Reconfigure.
@@ -140,12 +151,14 @@ var _ api.Runtime = (*Engine)(nil)
 
 // New returns the engine of the config in store; Init starts it.
 func New(store *config.Store, options Options) *Engine {
-	return &Engine{
+	e := &Engine{
 		actions:     make(chan func()),
 		store:       store,
 		metrics:     metrics.NewRegistry(),
 		geo:         geoip.NewResolver(),
 		geoDownload: newDownloadTransport(),
+		lists:       lists.New(nil, logList),
+		hostsFiles:  lists.NewHosts(nil, logHostsFile),
 		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
 			return tunelevated.Open(ctx, options.Launcher, cfg)
 		},
@@ -155,6 +168,12 @@ func New(store *config.Store, options Options) *Engine {
 		noSystemProxy: options.NoSystemProxy,
 		startup:       options.Startup,
 	}
+	e.lists.Via(e.listTransport)
+	e.lists.OnDetect(func(name string, index int, source lists.Source, format string) {
+		go e.saveListFormat(name, index, source, format)
+	})
+	e.hostsFiles.Via(e.listTransport)
+	return e
 }
 
 // Metrics are the engine's traffic counters.
@@ -242,6 +261,13 @@ func (e *Engine) stop() {
 	}
 	if e.geoDownload != nil {
 		e.geoDownload.close()
+	}
+	e.closeListDownloads(nil)
+	if e.lists != nil {
+		e.lists.Close()
+	}
+	if e.hostsFiles != nil {
+		e.hostsFiles.Close()
 	}
 	for _, server := range []*http.Server{server, fallback} {
 		if server != nil {

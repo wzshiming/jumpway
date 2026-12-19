@@ -63,7 +63,7 @@ test('#/new?rule= copies the source under a free "-copy" name, dirty from the st
 		'listen-host': '127.0.0.1',
 		'listen-port': '18097'
 	});
-	expect(chain().join(' ')).toContain('socks5://hop-a.example:1080');
+	expect(chain().join(' ')).toContain('hop-a.example socks5');
 	expect(badge()).toBe('Unsaved changes');
 	expect(button('Delete')).toBeUndefined();
 	expect(button('Duplicate rule')).toBeUndefined();

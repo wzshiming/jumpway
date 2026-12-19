@@ -15,8 +15,6 @@ export const help = {
 	'help.latencyAggregate':
 		'延迟：最近有活动（传输数据也算活动，未必是最近一次建连）的端点最后一次建连所用时间 / 所有端点按成功建连次数加权的平均值。这是建立连接的耗时，不是 ping。',
 	'help.failures': '失败：未能建连的尝试次数 / 自上次重置以来的全部建连尝试次数。',
-	'help.targetsEvicted':
-		'目标：每条规则最多记住 1000 个目标；超出时先移除最久未活动的空闲目标，其流量仍计入规则合计。',
 	'help.upload': '上传 — 从客户端发往目标方向。',
 	'help.download': '下载 — 从目标返回客户端方向。',
 	'help.page.stats':

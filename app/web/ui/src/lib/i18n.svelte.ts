@@ -51,6 +51,16 @@ export function t(key: MessageKey, values: Record<string, string | number> = {})
 	);
 }
 
+// The message of a key made from a name the server gave, as that of a kind of condition it has
+// registered since this interface was written: fallback when there is none for it.
+export function tOr(
+	key: string,
+	fallback: string,
+	values: Record<string, string | number> = {}
+): string {
+	return Object.hasOwn(en, key) ? t(key as MessageKey, values) : fallback;
+}
+
 // A message cut around one placeholder, for text that wraps an element: [before, after].
 export function around(
 	key: MessageKey,

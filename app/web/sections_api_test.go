@@ -12,6 +12,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/configs"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/hosts"
+	"github.com/wzshiming/jumpway/lists"
 )
 
 func TestWebUI(t *testing.T) {
@@ -433,6 +434,29 @@ func TestSystemHostsAPI(t *testing.T) {
 	}
 	if systemHosts.Path != hosts.SystemPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
 		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), hosts.SystemPath())
+	}
+}
+
+// The state of the hosts files of the DNS is the runtime's, and so is reading them again.
+func TestHostsFilesAPI(t *testing.T) {
+	handler, fake, _, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/dns/hosts-files/status", "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != "[]" {
+		t.Fatalf("status without hosts files = %s, want []", got)
+	}
+	fake.hostsFiles = []lists.Status{{Name: "main", Entries: 2, Sources: []lists.SourceStatus{{Entries: 2, Skipped: 1, Format: "hosts"}}}}
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/dns/hosts-files/status", "", http.StatusOK)
+	var got []lists.Status
+	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got, fake.hostsFiles) {
+		t.Fatalf("status = %s, %v, want %+v", response.Body.String(), err, fake.hostsFiles)
+	}
+	requestAPI(t, handler, http.MethodPost, "/apis/configs/dns/main/hosts-files/refresh", "", http.StatusOK)
+	if !slices.Equal(fake.refreshedHosts, []string{"main"}) {
+		t.Fatalf("refreshed = %v, want main", fake.refreshedHosts)
+	}
+	response = requestAPI(t, handler, http.MethodPost, "/apis/configs/dns/other/hosts-files/refresh", "", http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `DNS "other" has no hosts files`) {
+		t.Fatalf("body = %q", response.Body.String())
 	}
 }
 

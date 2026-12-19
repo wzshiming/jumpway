@@ -28,6 +28,7 @@
 	import ConnectionsPage from './routes/ConnectionsPage.svelte';
 	import HostsPage from './routes/HostsPage.svelte';
 	import TargetsPage from './routes/TargetsPage.svelte';
+	import ListsPage from './routes/ListsPage.svelte';
 	import OverviewPage from './routes/OverviewPage.svelte';
 	import ProcessesPage from './routes/ProcessesPage.svelte';
 	import RuleEditorPage from './routes/RuleEditorPage.svelte';
@@ -41,6 +42,7 @@
 	// without a page fails to compile instead of showing another page.
 	const PAGES: Record<Exclude<PageKind, 'new' | 'rule'>, Component> = {
 		overview: OverviewPage,
+		lists: ListsPage,
 		stats: StatsRulesPage,
 		hosts: HostsPage,
 		targets: TargetsPage,

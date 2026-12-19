@@ -4,7 +4,8 @@ import { fuzzyMatch, type ListSort } from './search';
 import { ruleChip, type RuleCardState } from './status.svelte';
 import { TRAFFIC_SORT_KEYS, trafficSortLabel, type TrafficKey } from './traffic';
 import { list } from './list';
-import type { Hop, Nullable, Rule, RuleStats, RuleStatus, Target, WayHop, WayNode } from './types';
+import { branchHops } from './ruleRoutes';
+import type { Forward, Hop, Nullable, Rule, RuleStats, RuleStatus, WayHop, WayNode } from './types';
 import { normalizeWay } from './way';
 
 export interface StatsRow {
@@ -61,25 +62,35 @@ export function statsWayOf(hops: Nullable<Hop[]>, configured: Nullable<WayNode[]
 		: normalizeWay(configured);
 }
 
-const activeAt = (target: Target): number => {
-	const timestamp = Date.parse(text(target.stats?.last_active));
-	return Number.isFinite(timestamp) ? timestamp : -Infinity;
-};
+// A forward hop of the way of a route, with the number of that route when the rule is known.
+export interface StatsBranchHop {
+	hop: Hop;
+	route: string;
+}
 
-// The most recently active targets first (never active last, in their given order), at most `limit`.
-export function visibleTargets(
-	targets: Nullable<Target[]>,
-	limit = 20
-): { shown: Target[]; total: number } {
-	const all = list(targets);
-	const shown = all
+// The forward hops of a rule apart: those of its own way, which every connection it proxies starts
+// through, and those of the ways of its routes, which the server numbers after them. A rule whose
+// way does not fork, or that the configuration no longer has, keeps all of them in one way.
+export function statsForwardOf(
+	hops: Nullable<Hop[]>,
+	forward: Forward | null | undefined
+): { way: WayHop[]; branches: StatsBranchHop[] } {
+	const seen = list(hops)
 		.slice()
-		.sort((left, right) => {
-			const [before, after] = [activeAt(left), activeAt(right)];
-			return before === after ? 0 : before < after ? 1 : -1;
-		})
-		.slice(0, limit);
-	return { shown, total: all.length };
+		.sort((left, right) => left.index - right.index);
+	if (!seen.length || !list(forward?.routes).length)
+		return { way: statsWayOf(hops, forward?.way), branches: [] };
+	const own = normalizeWay(forward?.way).length;
+	const routeOf = new Map(branchHops(forward).map((entry) => [entry.index, entry.route]));
+	return {
+		way: statsWayOf(
+			seen.filter((hop) => hop.index < own),
+			[]
+		),
+		branches: seen
+			.filter((hop) => hop.index >= own)
+			.map((hop) => ({ hop, route: routeOf.get(hop.index) ?? '' }))
+	};
 }
 
 export type RuleSortKey = 'configured' | 'name' | 'active' | 'dial_failures' | TrafficKey;

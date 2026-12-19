@@ -64,3 +64,25 @@ export const protocolRulesFixture: Rule[] = [
 		forward: {}
 	}
 ];
+
+// A proxy rule whose way forks, kept apart so the rules above stay as the other tests count them:
+// after its hop, home refuses what its first route matches and connects directly to what the
+// second does; what the third matches goes on through a hop of its own, whose way forks again.
+export const routedRulesFixture: Rule[] = [
+	{
+		name: 'home',
+		listen: { host: '127.0.0.1', port: 18300 },
+		forward: {
+			way: ['socks5://demo:placeholder@hop-a.example:1080'],
+			routes: [
+				{ match: { domain: ['ads.example', '*.tracker.example'] }, action: 'reject' },
+				{ match: { geoip: ['cn', 'private'] }, action: 'direct' },
+				{
+					match: { list: ['gfw'], network: 'tcp' },
+					way: ['http://tokyo.example:8080'],
+					routes: [{ match: { port: ['22'] }, way: ['ssh://ops@osaka.example:22'] }]
+				}
+			]
+		}
+	}
+];

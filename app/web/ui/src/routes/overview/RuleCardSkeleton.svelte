@@ -15,23 +15,17 @@
 			<Skeleton class="h-5 w-9 rounded-full" />
 		</div>
 	</div>
-	<!-- A local entry, an exit chain with one row of hops and a target: rails, captions and values one line (1lh) of the type they stand in for. -->
-	<div class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 text-sm">
-		<Skeleton class="size-6 rounded-full" />
-		<div class="pb-2">
-			<Skeleton class="h-[1lh] w-2/5 text-xs" />
-			<Skeleton class="h-[1lh] w-3/5 text-[13px]" />
+	<!-- The map of a rule with two hops on its way out: the clients, this machine, the hops and the target, a row each as tall as the map's. -->
+	<div class="text-sm">
+		<div class="flex h-7 items-center"><Skeleton class="h-[1lh] w-1/2 text-xs" /></div>
+		<div class="flex h-8 items-center gap-1.5">
+			<Skeleton class="size-6 rounded-full" />
+			<Skeleton class="h-[1lh] w-1/5" />
 		</div>
-		<span></span>
-		<div class="pb-2 text-xs">
-			<Skeleton class="h-[1lh] w-1/3" />
-			<Skeleton class="mt-1 h-[calc(1lh+4px)] w-1/2 rounded text-[12px]" />
-		</div>
-		<Skeleton class="size-6 rounded-full" />
-		<div>
-			<Skeleton class="h-[1lh] w-1/2 text-xs" />
-			<Skeleton class="h-[1lh] w-2/5 text-[13px]" />
-		</div>
+		{#each { length: 2 } as _, hop (hop)}
+			<div class="flex h-9 items-center"><Skeleton class="h-7 w-1/2 rounded-md" /></div>
+		{/each}
+		<div class="flex h-9 items-center"><Skeleton class="h-[1lh] w-1/5 text-xs" /></div>
 	</div>
 	<!-- Sized like the stacked rates with their line and the icon actions so the footer wraps where a card's does. -->
 	<div

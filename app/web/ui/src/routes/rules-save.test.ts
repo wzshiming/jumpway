@@ -70,11 +70,11 @@ test('editing a loaded rule marks it dirty; Ctrl+S sends the serialized rule and
 		'listen-password': ''
 	});
 	expect(chain()).toEqual([
-		'Clients',
-		'This machine 127.0.0.1:18097',
-		'Hop 2 \u00b7 entry node \u00b7 dialed from this machine ssh://bastion.example:22 ssh://bastion-2.example:22',
-		'Hop 1 \u00b7 exit node socks5://hop-a.example:1080',
-		'Target any host:port'
+		'Clients 127.0.0.1:18097',
+		'This machine',
+		'Hop 2 \u00b7 dialed from this machine bastion.example ssh +1',
+		'Hop 1 \u00b7 exit node hop-a.example socks5',
+		'Target'
 	]);
 	expect(badge()).toBeNull();
 	expect(button('Delete')).not.toBeUndefined();
@@ -128,9 +128,9 @@ test('#/new POSTs a forward rule once valid and the page moves to the saved rout
 	enabled.checked = false;
 	enabled.dispatchEvent(new Event('change', { bubbles: true }));
 	flushSync();
-	expect(target.querySelector('main [data-chain-summary]')?.textContent?.trim()).toBe(
-		'this machine \u2192 10.0.0.9:5432'
-	);
+	expect(
+		target.querySelector('main [data-way-line="exit"]')?.textContent?.replace(/\s+/g, ' ').trim()
+	).toBe('Target 10.0.0.9:5432');
 
 	click(button('Save & Apply'));
 	await settle();

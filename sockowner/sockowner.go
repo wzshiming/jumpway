@@ -54,6 +54,12 @@ func Lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
 	return lookup(ctx, sockets)
 }
 
+// Executable returns the whole path of the executable of the process pid, as Owners and Lookup tell it; the platforms
+// that cannot tell it report ErrUnsupported.
+func Executable(ctx context.Context, pid int) (string, error) {
+	return executable(ctx, pid)
+}
+
 // pick returns the owners of sockets in owners, as Lookup does.
 func pick(owners map[Socket]Process, sockets []Socket) map[Socket]Process {
 	picked := make(map[Socket]Process, len(sockets))

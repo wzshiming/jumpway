@@ -109,9 +109,9 @@ test('every statistics concept carries a circled question mark: its definition s
 	arrows[2].dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toBe('Download \u2014 from the target back to the client.');
-	// Nested bands in the expansion repeat no help; only the dropped-targets hint has one.
+	// Nested bands in the expansion repeat no help.
 	click(toggle);
-	expect(helpNames(detailsOf(toggle))).toEqual(['About Targets']);
+	expect(helpNames(detailsOf(toggle))).toEqual([]);
 
 	// Hosts: the summed peak names its bound; the endpoint count is explained too.
 	click(target.querySelector('nav a[href="#/hosts"]')!);
@@ -198,13 +198,7 @@ test('the overview KPIs and the rule card facts are explained too, and the cards
 	expect(compact(office.querySelector('footer'))).toMatch(/^Upload \S+ \S+ Download /);
 
 	// The facts a rule is managed by carry the definitions the rule list's headers used to.
-	expect(helpNames(office)).toEqual([
-		'About Mode',
-		'About State',
-		'About Listen',
-		'About Exit chain',
-		'About Target'
-	]);
+	expect(helpNames(office)).toEqual(['About Mode', 'About State']);
 	button('About Mode', office)!.dispatchEvent(new Event('pointerenter'));
 	flushSync();
 	expect(tooltipText()).toContain('port-forward rule pipes every connection to one target');

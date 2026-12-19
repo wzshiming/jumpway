@@ -125,9 +125,9 @@ test('switching a rule off re-reads it, PUTs it back with only `disabled` added,
 	expect(toastTexts('alert')).toEqual([]);
 	// The card now draws the stored rule: the hop added behind its back is dialed first.
 	expect(
-		Array.from(
-			card('office').querySelectorAll('[data-route-segment="forward"] [data-route-hop]')
-		).map((hop) => hop.textContent?.trim())
+		Array.from(card('office').querySelectorAll('[data-way-line="exit"] [data-hop]')).map((hop) =>
+			hop.textContent!.replace(/\s+/g, ' ').trim()
+		)
 	).toEqual(['third.example ssh', 'bastion.example ssh +1', 'hop-a.example socks5']);
 });
 

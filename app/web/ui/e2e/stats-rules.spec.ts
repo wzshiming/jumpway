@@ -22,7 +22,7 @@ import { count } from './mockApi.ts';
 // Statistics (#/stats) in real Chrome against the mocked snapshot: fixture values per rule,
 // expansion, search and sorting, ?rule= focus, reset, a failing poll and the loading skeleton.
 
-test('#/stats shows fixture values per rule; expanding reveals the full band, true hop peaks, URL tooltips and targets', async ({
+test('#/stats shows fixture values per rule; expanding reveals the full band, true hop peaks, URL tooltips and the open connections', async ({
 	page,
 	api
 }) => {
@@ -105,14 +105,12 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 	await expect(toggle).toHaveAccessibleName('Collapse: office');
 	const details = await detailsOf(page, toggle);
 	await expect(details).toBeVisible();
-	// The expansion is the chain: two hops, three URLs and three targets carry statistics, nothing else does.
-	await expect(details.locator('[data-stats]')).toHaveCount(8);
+	// The expansion is the chain: two hops and three URLs carry statistics, nothing else does.
+	await expect(details.locator('[data-stats]')).toHaveCount(5);
 	expect(
 		await details
 			.locator('[data-metric]')
-			.evaluateAll((all) =>
-				all.every((element) => element.closest('[data-hop-stats], [data-url], [data-target]'))
-			)
+			.evaluateAll((all) => all.every((element) => element.closest('[data-hop-stats], [data-url]')))
 	).toBe(true);
 	await expect(metrics(band)).toHaveCount(8);
 	await expectMetricsFit(page, 'stats-expanded');
@@ -146,35 +144,12 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 	await expect(stages.nth(3).locator('[data-parent]')).toHaveText('via Hop 2');
 	await expect(stages.nth(3).locator('[data-endpoint]')).toHaveText('socks5://hop-a.example:1080');
 	expect(await page.content()).not.toContain('demo:placeholder');
-	await expect(stages.nth(4)).toContainText('3 distinct targets');
+	// The targets are not listed: how many connections are open now, which link to them.
+	await expect(stages.nth(4)).toHaveText(/^\s*Targets\s*3 connections\s*$/);
 	await expect(stages.nth(4).getByRole('link', { name: '3 connections' })).toHaveAttribute(
 		'href',
 		'#/connections?rule=office'
 	);
-	// The targets themselves: most recently active first, the never-active one last, each with
-	// the hop it was reached through and its own counters; three older ones were dropped.
-	await expect(stages.nth(4).locator('[data-evicted]')).toHaveText(
-		/3 older targets were dropped from this list/
-	);
-	const targets = stages.nth(4).locator('[data-target]');
-	await expect(targets.locator('[data-target-address]')).toHaveText([
-		'cdn.example.net:443',
-		'example.com:443',
-		'10.1.2.3:8080'
-	]);
-	await expect(targets.locator('[data-via]')).toHaveText([
-		'via ssh://bastion-2.example:22',
-		'via ssh://bastion.example:22'
-	]);
-	await expect(targets.nth(2).locator('[data-via]')).toHaveCount(0);
-	await hover(page, targets.nth(1).locator('[data-via] [data-proxy-ref]'));
-	await expect(tooltip(page)).toHaveText('ssh://xxxxx@bastion.example:22');
-	await expect(targets.nth(1).locator('[data-metric="down"]')).toHaveText('57.2 MB');
-	await expect(targets.nth(1).locator('[data-failures] dd')).toHaveText('2 / 80');
-	await expect(targets.nth(0).locator('[data-latency] dd')).toHaveText('22.0 ms / 24.5 ms');
-	await expect(stages.nth(4).locator('[data-targets-more]')).toHaveCount(0);
-	await hover(page, stages.nth(4).getByRole('button', { name: 'About Targets' }));
-	await expect(tooltip(page)).toContainText('at most 1000 targets');
 	expect(await page.content()).not.toContain('ops@');
 
 	// Items and the expansion survive polls unchanged; a changed value shows up within a poll.

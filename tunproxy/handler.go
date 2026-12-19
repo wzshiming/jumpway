@@ -1,6 +1,7 @@
 package tunproxy
 
 import (
+	"context"
 	"net"
 
 	"github.com/wzshiming/jumpway/fakeip"
@@ -10,6 +11,7 @@ import (
 	"github.com/wzshiming/netflow/handler/tcp"
 	"github.com/wzshiming/netflow/handler/udp"
 	"github.com/wzshiming/netflow/relay"
+	"github.com/wzshiming/netflow/sniff"
 )
 
 // DirectHandler relays each TCP connection with dialer and each UDP flow from a socket of listen, as the flows the
@@ -38,7 +40,7 @@ func Handler(opts Options) netflow.Handler {
 		dial = fakeip.DomainDialer(through, opts.FakeIP.pool).DialContext
 	}
 	m := netflow.NewServeMux()
-	m.Handle("tcp", "", &tcp.Handler{DialContext: dial})
+	m.Handle("tcp", "", sniffed(opts, &tcp.Handler{DialContext: dial}))
 	dnsHandler := newDNSHandler(opts)
 	// Over TCP as well: a client that gets no answer over UDP, or a truncated one, asks again over TCP, which would
 	// otherwise reach the server unfiltered.
@@ -51,7 +53,7 @@ func Handler(opts Options) netflow.Handler {
 		}
 		handler.ListenPacket = listen.ListenPacket
 	}
-	m.Handle("udp", "", handler)
+	m.Handle("udp", "", sniffed(opts, handler))
 	served := wrapConns(opts, m)
 	if opts.FakeIP.Pool != nil {
 		served = newFakeIPHandler(opts.FakeIP, served, served)
@@ -61,6 +63,33 @@ func Handler(opts Options) netflow.Handler {
 	}
 	return served
 }
+
+// sniffed is next behind a sniff.Handler for the flows Sniff tells, see Options.Sniff, or next itself without Sniff.
+func sniffed(opts Options, next netflow.Handler) netflow.Handler {
+	if opts.Sniff == nil {
+		return next
+	}
+	sniffer := &sniff.Handler{Timeout: opts.FakeIP.SniffTimeout, Handler: netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) {
+		// The domain of a fake address is the one its client resolved, whatever it then sends.
+		if domain, ok := ctx.Value(knownDomainKey{}).(string); ok {
+			ctx = netflow.WithDomain(ctx, domain)
+		}
+		next.ServeFlow(ctx, f)
+	})}
+	return netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) {
+		if !opts.Sniff(ctx, f) {
+			next.ServeFlow(ctx, f)
+			return
+		}
+		if domain := netflow.Domain(ctx); domain != "" {
+			ctx = context.WithValue(ctx, knownDomainKey{}, domain)
+		}
+		sniffer.ServeFlow(ctx, f)
+	})
+}
+
+// knownDomainKey is the key, in the ctx of a flow being sniffed, of the domain it had before.
+type knownDomainKey struct{}
 
 // newDNSHandler is the handler that answers the queries of the flows to port 53.
 func newDNSHandler(opts Options) *dns.Handler {

@@ -19,6 +19,7 @@ const route = (kind: Route['kind'], hash: string, extra: Partial<Route> = {}): R
 	hash,
 	name: null,
 	rule: '',
+	branch: null,
 	section: kind === 'settings' ? 'web-ui' : '',
 	...extra
 });

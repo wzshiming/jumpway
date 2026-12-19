@@ -1,5 +1,13 @@
 import type { Locator } from '@playwright/test';
-import { exitEditor, heading, unsaved, writes } from './fixtures/rulesPage.ts';
+import {
+	exitHops,
+	exitPanel,
+	heading,
+	hopUrls,
+	unsaved,
+	wayMap,
+	writes
+} from './fixtures/rulesPage.ts';
 import { expect, test } from './fixtures/test.ts';
 
 // Inline validation in the rule editor: names, listen addresses and hop URLs are refused before any
@@ -54,44 +62,71 @@ test('a taken name, a "/" in it or a taken listen address is refused inline befo
 	expect(api.writes).toHaveLength(1);
 });
 
-test('a hop URL without a scheme, or an added hop left blank, is marked inline and focused; nothing is sent until fixed', async ({
+test('a hop URL without a scheme, or an added hop left blank, is marked on the map and in its field, the first to fix the one edited; nothing is sent until fixed', async ({
 	page,
 	api
 }) => {
 	await page.goto('/#/rules/office');
 	await expect(heading(page)).toHaveText('office');
-	const rows = page.locator('input[id^="exit-url-"]');
-	const first = rows.first();
-	await first.fill('127.0.0.1:1080');
-	await exitEditor(page).getByRole('button', { name: 'Add hop' }).click();
-	await expect(rows).toHaveCount(4);
-	await page.keyboard.press('ControlOrMeta+s');
+	const hops = exitHops(page);
+	const urls = hopUrls(page);
 	const errorOf = async (row: Locator) => page.locator(`#${await row.getAttribute('id')}-error`);
+	// The hop this machine dials is the one edited to begin with.
+	await expect(hops.nth(0)).toHaveAttribute('aria-current', 'true');
+	const first = urls.first();
+	await first.fill('127.0.0.1:1080');
+	// A plus on the line of a proxy rule adds a hop there, and the fork beside it forks the way.
+	const plus = wayMap(page).getByRole('button', { name: 'Add after hop 1', exact: true });
+	await expect(
+		wayMap(page).getByRole('button', { name: 'Fork after hop 1', exact: true })
+	).toBeVisible();
+	await expect(unsaved(page)).toBeVisible();
+	await plus.click();
+	// The hop added after the last is the one edited then.
+	await expect(hops).toHaveCount(3);
+	await expect(hops.nth(2)).toHaveAttribute('aria-current', 'true');
+	await expect(hops.nth(2)).toContainText('not filled in');
+	await expect(urls).toBeFocused();
+
+	// What does not read is marked on the map, and the first of it is the one edited: its field is
+	// there to go to.
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(hops.nth(0)).toHaveAttribute('data-invalid');
+	await expect(hops.nth(0)).toContainText('needs fixing');
+	await expect(hops.nth(1)).not.toHaveAttribute('data-invalid');
+	await expect(hops.nth(2)).toHaveAttribute('data-invalid');
+	await expect(hops.nth(0)).toHaveAttribute('aria-current', 'true');
 	await expect(first).toHaveAttribute('aria-invalid', 'true');
 	await expect(await errorOf(first)).toHaveText('Include the scheme (e.g. socks5://host:1080).');
 	await expect(first).toBeFocused();
-	await expect(rows.nth(1)).not.toHaveAttribute('aria-invalid', /./);
-	await expect(rows.nth(3)).toHaveAttribute('aria-invalid', 'true');
-	await expect(await errorOf(rows.nth(3))).toHaveText('Enter a proxy URL.');
+	await expect(urls.nth(1)).not.toHaveAttribute('aria-invalid', /./);
 	expect(api.writes).toEqual([]);
 
 	await first.fill('socks5://127.0.0.1:1080');
 	await expect(first).not.toHaveAttribute('aria-invalid', /./);
 	await expect(await errorOf(first)).toHaveCount(0);
-	await exitEditor(page)
-		.locator('li[id^="exit-hop-"]')
-		.nth(2)
-		.getByRole('button', { name: 'Delete hop' })
-		.click();
-	await expect(rows).toHaveCount(3);
+	await expect(hops.nth(0)).not.toHaveAttribute('data-invalid');
+	// The next save goes to the hop that is left to fix.
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(hops.nth(2)).toHaveAttribute('aria-current', 'true');
+	await expect(urls).toBeFocused();
+	await expect(urls).toHaveAttribute('aria-invalid', 'true');
+	await expect(await errorOf(urls)).toHaveText('Enter a proxy URL.');
+	expect(api.writes).toEqual([]);
+	// Without it, the hop before it is the one edited.
+	await exitPanel(page).getByRole('button', { name: 'Delete hop' }).click();
+	await expect(hops).toHaveCount(2);
+	await expect(hops.nth(1)).toHaveAttribute('aria-current', 'true');
+	await expect(exitPanel(page)).toBeFocused();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(page)).toHaveCount(0);
 	expect(writes(api)).toEqual(['PUT /apis/configs/rules/office']);
+	// The hop this machine dials is the first on the map and the last written.
 	expect(api.writes[0].body).toMatchObject({
 		forward: {
 			way: [
-				{ lb: ['socks5://127.0.0.1:1080'] },
-				{ lb: ['ssh://ops@bastion.example:22', 'ssh://ops@bastion-2.example:22'] }
+				{ lb: ['socks5://demo:placeholder@hop-a.example:1080'] },
+				{ lb: ['socks5://127.0.0.1:1080', 'ssh://ops@bastion-2.example:22'] }
 			]
 		}
 	});

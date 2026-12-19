@@ -74,13 +74,12 @@ test('a collapsed rule shows all eight traffic values with connections, latency 
 	const details = detailsOf(toggle);
 	expect(details.querySelector('ol[aria-label="Chain"]')).not.toBeNull();
 	expect(ownMetricsOf(office)).toEqual(OFFICE_METRICS);
-	// Every value and count inside the expansion belongs to a hop, one of its URLs or a target.
+	// Every value and count inside the expansion belongs to a hop or one of its URLs.
 	const stray = Array.from(
 		details.querySelectorAll('[data-metric], [data-connections], [data-latency], [data-failures]')
-	).filter((element) => !element.closest('[data-hop-stats], [data-url], [data-target]'));
+	).filter((element) => !element.closest('[data-hop-stats], [data-url]'));
 	expect(stray).toEqual([]);
 	expect(details.querySelectorAll('[data-hop-stats] [data-metric]')).toHaveLength(16);
-	expect(details.querySelectorAll('[data-target] [data-metric]')).toHaveLength(24);
 });
 
 test('a single-endpoint host keeps its statistics only in the collapsed summary', async () => {

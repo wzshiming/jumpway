@@ -164,3 +164,36 @@ describe('the DNS with its groups', () => {
 		});
 	});
 });
+
+describe('the hosts files of a DNS', () => {
+	test('read back as stored, each by its place, and marked when one does not read', () => {
+		const stored: DNSGroup = {
+			name: 'main',
+			servers: ['1.1.1.1'],
+			hosts_files: [
+				{ url: 'https://hosts.example/blocklist', update_interval: '12h', download_rule: 'office' },
+				{ file: './hosts.d/lan' }
+			]
+		};
+		const [row] = dnsGroupsDraftFrom([stored]);
+		expect(row.hostsFiles.map((file) => [file.kind, file.saved])).toEqual([
+			['url', 0],
+			['file', 1]
+		]);
+		expect(read([row]).groups).toEqual([stored]);
+		expect(dnsGroupsNormal([row])[0].hostsFiles).toEqual(stored.hosts_files);
+		// A row without hosts files saves none.
+		expect(read([draft({ name: 'plain' })]).groups[0].hosts_files).toBeUndefined();
+
+		row.hostsFiles[0].url = 'hosts.example/blocklist';
+		row.hostsFiles[1].file = ' ';
+		expect(errorsOf([row])).toEqual([
+			{
+				hostsFiles: {
+					[row.hostsFiles[0].id]: 'listURLInvalid',
+					[row.hostsFiles[1].id]: 'listFileRequired'
+				}
+			}
+		]);
+	});
+});

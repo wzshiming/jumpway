@@ -2,6 +2,8 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { configsApi, errorMessage } from '../../lib/api';
 	import BandTitle from '../../lib/components/ui/BandTitle.svelte';
+	import { statusByName, markSourcesSaved } from '../../lib/listsSettings';
+	import { createPoller } from '../../lib/polling.svelte';
 	import {
 		dnsDraftFrom,
 		dnsSnapshot,
@@ -44,8 +46,12 @@
 		put: (body) => configsApi.updateDNS(body),
 		// The names the DNS are saved by are those the next save renames them from.
 		saved: (body, draft) => {
-			for (const group of draft.groups) group.from = group.name;
+			for (const group of draft.groups) {
+				group.from = group.name;
+				markSourcesSaved(group.hostsFiles);
+			}
 			onsaved?.(body);
+			void hostsPoller.refresh();
 		},
 		ondirty: (value) => (dirty = value)
 	});
@@ -58,6 +64,14 @@
 		if (shown && showSystemHosts) untrack(() => systemHosts.load());
 	});
 	onDestroy(() => systemHosts.abort());
+
+	// A download takes a while: the state of the hosts files is polled while the section is shown with any.
+	const hostsPoller = createPoller({ load: configsApi.hostsFileStatus, intervalMs: 3_000 });
+	const hostsStatus = $derived(statusByName(hostsPoller.data));
+	const hasHostsFiles = $derived(form.draft.groups.some((group) => group.hostsFiles.length > 0));
+	$effect(() => {
+		if (shown && hasHostsFiles) return untrack(() => hostsPoller.subscribe());
+	});
 </script>
 
 <SettingsForm
@@ -77,6 +91,8 @@
 			bind:groups={form.draft.groups}
 			bind:errors={() => form.errors.dnsGroups ?? {}, (value) => (form.errors.dnsGroups = value)}
 			{proxyRules}
+			{hostsStatus}
+			onrefreshed={() => void hostsPoller.refresh()}
 		/>
 		{#if showSystemHosts}
 			{@const file = systemHosts.value}

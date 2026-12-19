@@ -1,9 +1,13 @@
 package config
 
 import (
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/wzshiming/jumpway/lists"
 
 	"gopkg.in/yaml.v3"
 )
@@ -166,6 +170,30 @@ func TestValidateDNSGroups(t *testing.T) {
 			wantError: `dns.groups[0].hosts["nas.lan"][0] "192.168.1" must be an IP address, as 192.0.2.1 or 2001:db8::1`,
 		},
 		{
+			name: "dns_group_hosts_files",
+			conf: &Config{
+				Rules: []Rule{{Name: "p", Listen: Listen{Port: 1}}},
+				DNS: dnsOf(DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}, HostsFiles: []HostsFile{
+					{File: "./hosts"}, {URL: "https://example.com/hosts", UpdateInterval: "12h", DownloadRule: "p"},
+				}}),
+			},
+		},
+		{
+			name:      "dns_group_hosts_file_without_source",
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}, HostsFiles: []HostsFile{{File: "./hosts"}, {}}})},
+			wantError: "dns.groups[0].hosts_files[1] has neither file nor url",
+		},
+		{
+			name:      "dns_group_hosts_file_interval",
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}, HostsFiles: []HostsFile{{URL: "https://example.com/hosts", UpdateInterval: "5m"}}})},
+			wantError: "dns.groups[0].hosts_files[0] update_interval 5m0s is shorter than 1h0m0s",
+		},
+		{
+			name:      "dns_group_hosts_file_download_rule",
+			conf:      &Config{DNS: dnsOf(DNSGroup{Name: "g", Servers: []string{"1.1.1.1"}, HostsFiles: []HostsFile{{URL: "https://example.com/hosts", DownloadRule: "gone"}}})},
+			wantError: `dns.groups[0].hosts_files[0].download_rule "gone" is not a rule`,
+		},
+		{
 			name:      "rule_dns_missing",
 			conf:      &Config{Rules: []Rule{{Name: "p", Forward: Forward{DNS: "g"}}}},
 			wantError: `rules[0].forward.dns "g" is not the name of a DNS of dns.groups`,
@@ -184,11 +212,32 @@ func TestValidateDNSGroups(t *testing.T) {
 }
 
 func TestRenameRuleReferencesOfDNSGroups(t *testing.T) {
-	conf := &Config{DNS: dnsOf(DNSGroup{Name: "a", Rule: "old"}, DNSGroup{Name: "b", Rule: "other"}, DNSGroup{Name: "c"})}
+	conf := &Config{DNS: dnsOf(DNSGroup{Name: "a", Rule: "old", HostsFiles: []HostsFile{{URL: "https://example.com/a", DownloadRule: "old"}}}, DNSGroup{Name: "b", Rule: "other"}, DNSGroup{Name: "c"})}
 	conf.RenameRuleReferences("old", "new")
-	got := []string{conf.DNS.Groups[0].Rule, conf.DNS.Groups[1].Rule, conf.DNS.Groups[2].Rule}
-	if want := []string{"new", "other", ""}; !slices.Equal(got, want) {
+	got := []string{conf.DNS.Groups[0].Rule, conf.DNS.Groups[1].Rule, conf.DNS.Groups[2].Rule, conf.DNS.Groups[0].HostsFiles[0].DownloadRule}
+	if want := []string{"new", "other", "", "new"}; !slices.Equal(got, want) {
 		t.Fatalf("rules of the DNS = %q, want %q", got, want)
+	}
+}
+
+// The hosts files of the DNS are those of package lists, by the name of the DNS, of those that have any.
+func TestHostsLists(t *testing.T) {
+	dir := t.TempDir()
+	conf := &Config{DNS: dnsOf(
+		DNSGroup{Name: "a", HostsFiles: []HostsFile{{File: "./hosts"}, {URL: "https://example.com/hosts", UpdateInterval: "2h", DownloadRule: "p"}}},
+		DNSGroup{Name: "b"},
+		DNSGroup{Name: "broken", HostsFiles: []HostsFile{{}}},
+	)}
+	got := conf.HostsLists(dir)
+	want := map[string]lists.List{"a": {Sources: []lists.Source{
+		{File: filepath.Join(dir, "hosts")},
+		{URL: "https://example.com/hosts", Interval: 2 * time.Hour, Via: "p"},
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("HostsLists = %+v, want %+v", got, want)
+	}
+	if got, want := HostsCacheDir(dir), filepath.Join(dir, "cache", "hosts"); got != want {
+		t.Fatalf("HostsCacheDir = %q, want %q", got, want)
 	}
 }
 
@@ -297,5 +346,27 @@ func TestCaptureDNS(t *testing.T) {
 	conf.DNS.Groups[1].Default = false
 	if got := conf.CaptureDNS(CaptureTPROXY); !reflect.DeepEqual(got, DNSGroup{}) {
 		t.Errorf("CaptureDNS without a default = %+v, want none", got)
+	}
+}
+
+func TestRenameRuleReferencesOfLists(t *testing.T) {
+	conf := &Config{Lists: []List{
+		{Name: "a", Sources: []ListSource{{URL: "https://example.com/a", DownloadRule: "old"}, {URL: "https://example.com/c", DownloadRule: "old"}}},
+		{Name: "b", Sources: []ListSource{{URL: "https://example.com/b", DownloadRule: "other"}}},
+	}}
+	conf.RenameRuleReferences("old", "new")
+	a, b := conf.Lists[0].Sources, conf.Lists[1].Sources
+	if got := []string{a[0].DownloadRule, a[1].DownloadRule, b[0].DownloadRule}; !slices.Equal(got, []string{"new", "new", "other"}) {
+		t.Fatalf("download rules of the lists = %q, want the one of old renamed", got)
+	}
+}
+
+// Renaming a rule renames it in the routes that hand connections to it, those after their ways too.
+func TestRenameRuleReferencesOfRoutes(t *testing.T) {
+	conf := &Config{Rules: []Rule{{Name: "auto", Forward: Forward{Routes: []Route{{Rule: "old"}, {Routes: []Route{{Rule: "old"}, {Rule: "other"}}}}}}}}
+	conf.RenameRuleReferences("old", "new")
+	routes := conf.Rules[0].Forward.Routes
+	if got := []string{routes[0].Rule, routes[1].Routes[0].Rule, routes[1].Routes[1].Rule}; !slices.Equal(got, []string{"new", "new", "other"}) {
+		t.Fatalf("rules of the routes = %q, want those of old renamed", got)
 	}
 }
