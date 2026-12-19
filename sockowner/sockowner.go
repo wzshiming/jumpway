@@ -48,8 +48,8 @@ func find[V any](m map[Socket]V, socket Socket) (V, bool) {
 }
 
 // Lookup returns the owners of sockets, keyed by the sockets as given, as Owner finds each in Owners; a socket left
-// out has no owner the caller can see. It costs less than Owners where the platform allows: Linux looks only for
-// the given sockets, and stops once it has found them all.
+// out has no owner the caller can see. It costs less than Owners where the platform allows: Linux has the kernel
+// list only the sockets of the given protocols and ports, and stops once it has found the processes of them all.
 func Lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
 	return lookup(ctx, sockets)
 }
