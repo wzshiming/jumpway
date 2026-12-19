@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -182,11 +183,11 @@ Host *
 	if err != nil {
 		t.Fatal(err)
 	}
-	defaultKey := "identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "id_ed25519"), "/", "%2F")
+	defaultKey := "identity_file=" + url.QueryEscape(filepath.Join(ssh, "id_ed25519"))
 	want := []Node{
 		{Name: "lab", Entries: []string{"ssh://fallback@lab.example:22?" + defaultKey}},
-		{Name: "jump", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")}},
-		{Name: "bastion", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + strings.ReplaceAll(filepath.Join(ssh, "work_key"), "/", "%2F")}},
+		{Name: "jump", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + url.QueryEscape(filepath.Join(ssh, "work_key"))}},
+		{Name: "bastion", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + url.QueryEscape(filepath.Join(ssh, "work_key"))}},
 		{Name: "web-1", Entries: []string{"ssh://deploy@10.0.0.5:22?" + defaultKey}},
 		{Name: "quoted", Entries: []string{"ssh://bob@quoted:22?" + defaultKey}},
 	}
