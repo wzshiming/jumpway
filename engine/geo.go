@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -93,28 +94,100 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 }
 
 // configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
-// its chain only when the rule's forward way or the no-proxy list changed.
+// its chain only when the rule's forward way, with its routes, or the no-proxy list changed.
 func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) error {
 	rule, ok := conf.DownloadRule()
-	rs := e.metrics.Rule(rule.Name)
 	key := ""
 	if ok {
-		// A rule that starts or stops running gains or loses its traffic counters.
-		definition, err := json.Marshal(struct {
-			Name    string
-			Forward config.Forward
-			NoProxy []string
-			Metered bool
-		}{rule.Name, rule.Forward, policy.noProxy, rs != nil})
-		if err != nil {
+		var err error
+		if key, err = e.downloadKey(rule, policy); err != nil {
 			return err
 		}
-		key = string(definition)
 	}
 	return e.geoDownload.use(key, func(ctx context.Context) (bridge.Dialer, error) {
 		log.Info("IP location databases download through a rule", "rule", rule.Name)
-		return e.buildDialer(ctx, rule, rs, policy, nil)
+		return e.buildDialer(ctx, rule, e.metrics.Rule(rule.Name), policy, nil)
 	})
+}
+
+// downloadKey tells the way rule downloads through apart: a downloadTransport keeps its chain while the key of its rule
+// is the same, its forward way with its routes, the no-proxy list and whether it is metered.
+func (e *Engine) downloadKey(rule config.Rule, policy rulePolicy) (string, error) {
+	// A rule that starts or stops running gains or loses its traffic counters.
+	definition, err := json.Marshal(struct {
+		Name    string
+		Forward config.Forward
+		NoProxy []string
+		Metered bool
+	}{rule.Name, rule.Forward, policy.noProxy, e.metrics.Rule(rule.Name) != nil})
+	return string(definition), err
+}
+
+// configureListDownloads makes the downloads of the lists of conf that name a download_rule go through the forward way
+// of that rule, rebuilding its chain only when it changed, and drops those of the rules no list names any more.
+func (e *Engine) configureListDownloads(conf *config.Config, policy rulePolicy) error {
+	named := map[string]config.Rule{}
+	use := func(url, via string) {
+		if rule, ok := conf.RuleNamed(via); ok && via != "" && url != "" {
+			named[rule.Name] = rule
+		}
+	}
+	for _, list := range conf.Lists {
+		for _, source := range list.Sources {
+			use(source.URL, source.DownloadRule)
+		}
+	}
+	for _, group := range conf.DNS.Groups {
+		for _, file := range group.HostsFiles {
+			use(file.URL, file.DownloadRule)
+		}
+	}
+	e.closeListDownloads(named)
+	var failures []error
+	for name, rule := range named {
+		key, err := e.downloadKey(rule, policy)
+		if err == nil {
+			e.listMu.Lock()
+			transport := e.listDownloads[name]
+			if transport == nil {
+				transport = newDownloadTransport()
+				if e.listDownloads == nil {
+					e.listDownloads = map[string]*downloadTransport{}
+				}
+				e.listDownloads[name] = transport
+			}
+			e.listMu.Unlock()
+			err = transport.use(key, func(ctx context.Context) (bridge.Dialer, error) {
+				return e.buildDialer(ctx, rule, e.metrics.Rule(rule.Name), policy, nil)
+			})
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("lists: download_rule %q: %w", name, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// closeListDownloads drops the list downloads of the rules keep does not hold.
+func (e *Engine) closeListDownloads(keep map[string]config.Rule) {
+	e.listMu.Lock()
+	defer e.listMu.Unlock()
+	for name, transport := range e.listDownloads {
+		if _, ok := keep[name]; !ok {
+			transport.close()
+			delete(e.listDownloads, name)
+		}
+	}
+}
+
+// listTransport is the transport of the lists that download through the rule name, nil while no list names it.
+func (e *Engine) listTransport(name string) http.RoundTripper {
+	e.listMu.Lock()
+	defer e.listMu.Unlock()
+	if transport, ok := e.listDownloads[name]; ok {
+		return transport
+	}
+	return nil
 }
 
 // configureGeo points the resolver at the configured databases, cached under the config

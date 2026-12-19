@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/wzshiming/httpcache"
@@ -46,15 +45,9 @@ func openSource(configDir, filePath string) (io.ReadCloser, error) {
 		}
 		return resp.Body, nil
 	case "file", "":
-		file := u.Path
-		if strings.HasPrefix(file, "~") {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return nil, err
-			}
-			file = filepath.Join(home, file[1:])
-		} else if strings.HasPrefix(file, ".") {
-			file = filepath.Join(configDir, file[1:])
+		file, err := localPath(configDir, u.Path)
+		if err != nil {
+			return nil, err
 		}
 		body, err := os.OpenFile(file, os.O_RDONLY, 0)
 		if err != nil {

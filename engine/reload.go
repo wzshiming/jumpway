@@ -99,6 +99,14 @@ func (e *Engine) reload() error {
 		pool.SetFilter(policy.fakeFilter)
 	}
 	policy.dnsGroups = dnsGroupWays(conf)
+	routedRules := make(map[string]config.Rule, len(conf.Rules))
+	for _, rule := range conf.Rules {
+		routedRules[rule.Name] = rule
+	}
+	e.routedRules.Store(&routedRules)
+	// Before the captures and the rules that start route a connection, and in place for those that keep running; once
+	// the policy is known, which the ways of the download rules of the lists are built by.
+	listsErr := e.configureLists(conf, policy)
 	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
 	// The entry that runs answers by the DNS its dns names.
 	mode := ""
@@ -136,6 +144,9 @@ func (e *Engine) reload() error {
 	failures := e.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
 	if err := e.configureGeo(conf, policy); err != nil {
 		failures = append(failures, err)
+	}
+	if listsErr != nil {
+		failures = append(failures, listsErr)
 	}
 	err = e.collectReloadFailures(failures)
 	e.updateStatus()
@@ -248,7 +259,8 @@ type ruleInputs struct {
 
 // enabled drops disabled rules and fingerprints the rest; proxy rules fold in the no-proxy list and the udp options
 // (their SOCKS5 listeners follow them) so that changing either restarts them too, a rule that names a DNS group folds
-// in the group, the forward of the rule it names, the no-proxy list and the udp options, which its queries go by, and
+// in the group, the forward of the rule it names, the no-proxy list and the udp options, which its queries go by, a
+// rule whose routes hand connections to other rules their forwards and DNS groups, and
 // with a TUN or TPROXY rule selected every rule also folds in the capture mode, and the selected rule a marker of its
 // mode with the capture settings. What the capture changes in place, its routes and rules, see capturePlan, restarts
 // no rule: the bypass of every rule follows the routes.
@@ -267,7 +279,7 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	// runs, see Engine.setHosts: the other DNS, and the default one unless it answers by it, are those of the rules.
 	captureDNS := in.captureDNS
 	// Which DNS is the default tells nothing more than which DNS the capture answers by.
-	captureDNS.Hosts, captureDNS.SystemHosts, captureDNS.Default = nil, false, false
+	captureDNS.Hosts, captureDNS.HostsFiles, captureDNS.SystemHosts, captureDNS.Default = nil, nil, false, false
 	dnsJSON, _ := json.Marshal(struct {
 		Capture    config.DNSGroup
 		FakeIP     config.FakeIP
@@ -288,6 +300,14 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 		if way, ok := in.dnsGroups[rule.Forward.DNS]; ok {
 			fingerprint += dnsGroupFingerprint(way) + string(noProxyJSON) + string(udpJSON)
 		}
+		// The connections its routes hand to other rules go through their forward ways, and their DNS groups.
+		for _, routed := range routedRules(in.rules, rule) {
+			forwardJSON, _ := json.Marshal(routed.Forward)
+			fingerprint += string(forwardJSON)
+			if way, ok := in.dnsGroups[routed.Forward.DNS]; ok {
+				fingerprint += dnsGroupFingerprint(way)
+			}
+		}
 		if capture {
 			fingerprint += in.captureMode
 		}
@@ -298,6 +318,30 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 		fingerprints[rule.Name] = fingerprint
 	}
 	return enabled, fingerprints
+}
+
+// routedRules are the rules the routes of rule hand connections to, see config.Route.Rule, and those the routes of
+// these hand them to, each once, in the order they come to.
+func routedRules(rules []config.Rule, rule config.Rule) []config.Rule {
+	var routed []config.Rule
+	seen := map[string]bool{rule.Name: true}
+	next := rule.Forward.RoutedRules()
+	for len(next) != 0 {
+		name := next[0]
+		next = next[1:]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		for _, candidate := range rules {
+			if candidate.Name == name {
+				routed = append(routed, candidate)
+				next = append(next, candidate.Forward.RoutedRules()...)
+				break
+			}
+		}
+	}
+	return routed
 }
 
 // stopStaleRules cancels every runtime whose rule vanished, changed or is not running, and waits for it to exit.

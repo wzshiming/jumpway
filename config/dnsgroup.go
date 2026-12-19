@@ -1,6 +1,12 @@
 package config
 
-import "slices"
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+
+	"github.com/wzshiming/jumpway/lists"
+)
 
 // DNSGroup is a DNS of its own, by name: a group of DNS servers, with the hosts that answer before them. The TUN or
 // TPROXY entry whose dns names it, or every entry whose dns names none if it is the default, answers the queries it
@@ -35,9 +41,61 @@ type DNSGroup struct {
 	// the pattern with the most characters other than "*" first. A change takes effect at once, without restarting
 	// what answers by the DNS.
 	Hosts map[string]HostAddresses `yaml:"hosts,omitempty" json:"hosts,omitempty"`
-	// SystemHosts answers by the hosts file of the system as well, after Hosts: /etc/hosts, or drivers\etc\hosts under
-	// the System32 folder of Windows, read again when it changes, see hosts.SystemPath.
+	// HostsFiles are hosts files the DNS answers by as well, after Hosts, the first that maps a domain answering for
+	// it: files of this machine, read at every reload, and downloads, as the blocklists published as hosts files,
+	// which are kept and downloaded again as the sources of the lists are.
+	HostsFiles []HostsFile `yaml:"hosts_files,omitempty" json:"hosts_files,omitempty"`
+	// SystemHosts answers by the hosts file of the system as well, after Hosts and HostsFiles: /etc/hosts, or
+	// drivers\etc\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.
 	SystemHosts bool `yaml:"system_hosts,omitempty" json:"system_hosts,omitempty"`
+}
+
+// HostsFile is a hosts file of a DNS: a file or a URL, exactly one of the two, as a ListSource without a format.
+type HostsFile struct {
+	// File is the path of the file; a leading tilde is the home directory and a leading dot the config directory.
+	File string `yaml:"file,omitempty" json:"file,omitempty"`
+	// URL is an http or https URL of the file, downloaded in the background, kept under the config directory and
+	// downloaded again every UpdateInterval; until its first download it maps nothing.
+	URL string `yaml:"url,omitempty" json:"url,omitempty"`
+	// UpdateInterval is how often URL is downloaded again, as a Go duration such as "24h", an hour at least; empty
+	// means a day.
+	UpdateInterval string `yaml:"update_interval,omitempty" json:"update_interval,omitempty"`
+	// DownloadRule names the proxy rule whose forward way downloads URL; empty downloads it directly.
+	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
+}
+
+// HostsCacheDir is where the hosts files of the DNS are downloaded, under the config directory.
+func HostsCacheDir(configDir string) string {
+	return filepath.Join(configDir, "cache", "hosts")
+}
+
+// HostsList is the hosts files of the group for package lists, see lists.NewHosts, their files resolved against
+// configDir.
+func (group DNSGroup) HostsList(configDir string) (lists.List, error) {
+	var list lists.List
+	for i, file := range group.HostsFiles {
+		source, err := ListSource{File: file.File, URL: file.URL, UpdateInterval: file.UpdateInterval, DownloadRule: file.DownloadRule}.Source(configDir)
+		if err == nil {
+			err = source.Check()
+		}
+		if err != nil {
+			return list, fmt.Errorf("hosts_files[%d] %w", i, err)
+		}
+		list.Sources = append(list.Sources, source)
+	}
+	return list, nil
+}
+
+// HostsLists are the hosts files of the DNS of c for package lists, by the name of the DNS, of those that have any;
+// one that Validate would refuse is left out.
+func (c *Config) HostsLists(configDir string) map[string]lists.List {
+	converted := map[string]lists.List{}
+	for _, group := range c.DNS.Groups {
+		if list, err := group.HostsList(configDir); err == nil && len(list.Sources) != 0 {
+			converted[group.Name] = list
+		}
+	}
+	return converted
 }
 
 // DNSServers are the servers of the group, which Validate checked.

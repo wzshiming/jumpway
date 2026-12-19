@@ -1,13 +1,21 @@
-import { builder, hover, unsaved } from './fixtures/rulesPage.ts';
+import type { Page } from '@playwright/test';
+import { builder, exitHops, hopUrls, hover, unsaved } from './fixtures/rulesPage.ts';
 import { expect, test } from './fixtures/test.ts';
 
 // The URL builder of the hop editor: goldens, prefill, layers, options and raw commands.
+
+// The URL of the exit node, hop 1: the map of the exit chain shows its hops as connections pass
+// them, so it is the last, picked there to be edited.
+async function exitNodeRow(page: Page) {
+	await exitHops(page).last().click();
+	return hopUrls(page).first();
+}
 
 test('the URL builder: four goldens, prefill, and Cancel/Escape leave the row untouched', async ({
 	page
 }) => {
 	await page.goto('/#/rules/office');
-	const row = page.locator('input[id^="exit-url-"]').first();
+	const row = await exitNodeRow(page);
 	await expect(row).toHaveValue('socks5://demo:placeholder@hop-a.example:1080');
 	const wand = row.locator('..').getByRole('button', { name: 'Build…' });
 	await hover(page, wand);
@@ -102,7 +110,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 	page
 }) => {
 	await page.goto('/#/rules/office');
-	const row = page.locator('input[id^="exit-url-"]').first();
+	const row = await exitNodeRow(page);
 	const wand = row.locator('..').getByRole('button', { name: 'Build…' });
 	await wand.click();
 	const dialog = builder(page);
@@ -173,7 +181,7 @@ test('the URL builder: any layers stacked under the protocol, over any network',
 
 test('the URL builder: each layer shows its own options, each option once', async ({ page }) => {
 	await page.goto('/#/rules/office');
-	const row = page.locator('input[id^="exit-url-"]').first();
+	const row = await exitNodeRow(page);
 	await row.locator('..').getByRole('button', { name: 'Build…' }).click();
 	const dialog = builder(page);
 	const stack = dialog.locator('[data-builder-stack]');
@@ -232,7 +240,7 @@ test('the URL builder: command and netcat hops take one raw command field, no ho
 	api
 }) => {
 	await page.goto('/#/rules/office');
-	const row = page.locator('input[id^="exit-url-"]').first();
+	const row = await exitNodeRow(page);
 	const wand = row.locator('..').getByRole('button', { name: 'Build…' });
 	await wand.click();
 	const dialog = builder(page);

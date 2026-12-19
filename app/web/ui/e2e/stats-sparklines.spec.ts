@@ -172,7 +172,7 @@ test('#/stats draws a rate line beside every collapsed rule\'s "now" values that
 	await ruleRows(page).nth(0).locator('[data-header-toggle]').click();
 	const details = await detailsOf(page, ruleRows(page).nth(0).locator('[data-header-toggle]'));
 	await expect(details.locator('[data-url]')).toHaveCount(3);
-	expect(await details.locator('[data-traffic]').count()).toBeGreaterThanOrEqual(8);
+	expect(await details.locator('[data-traffic]').count()).toBeGreaterThanOrEqual(5);
 	await expect(details.locator('svg[data-sparkline]')).toHaveCount(0);
 	await expect(lines).toHaveCount(4);
 

@@ -7,12 +7,15 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
-// hostsOf are the hosts of group a query it answers is answered by first: those of its hosts, then the hosts file of
-// the system, system, with its system_hosts; nil without either.
-func hostsOf(group config.DNSGroup, system func() *hosts.File) hosts.Sources {
+// hostsOf are the hosts of group a query it answers is answered by first: those of its hosts, then its hosts files,
+// files, then the hosts file of the system, system, with its system_hosts; nil without any.
+func hostsOf(group config.DNSGroup, files hosts.Source, system func() *hosts.File) hosts.Sources {
 	var sources hosts.Sources
 	if table := hosts.New(group.HostEntries()); table.Len() != 0 {
 		sources = append(sources, table)
+	}
+	if len(group.HostsFiles) != 0 && files != nil {
+		sources = append(sources, files)
 	}
 	if group.SystemHosts {
 		sources = append(sources, system())
@@ -43,7 +46,7 @@ func (e *Engine) setHosts(settings config.DNS) {
 	system := systemHosts()
 	byName := make(map[string]hosts.Sources, len(settings.Groups))
 	for _, group := range settings.Groups {
-		byName[group.Name] = hostsOf(group, system)
+		byName[group.Name] = hostsOf(group, e.hostsFiles.Hosts(group.Name), system)
 	}
 	e.hosts.Store(&byName)
 }

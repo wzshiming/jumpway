@@ -53,6 +53,59 @@ type traceKey struct{}
 type pathTrace struct {
 	mu   sync.Mutex
 	urls map[int]string
+	// exit is the hop the connection leaves from, when told.
+	exit *int
+	// route is the path of the route the connection leaves by, when told.
+	route *string
+}
+
+// SetExit tells the dial in ctx, one a dialer of Rule.WrapDialer makes, where its connection leaves the forward way
+// of the rule: after the hop at index, by config.Forward.Tree, or from this machine with -1. A dial that is not told
+// leaves after the hops of the forward way itself, as that of a rule without routes does.
+func SetExit(ctx context.Context, index int) {
+	if trace, ok := ctx.Value(traceKey{}).(*pathTrace); ok {
+		trace.mu.Lock()
+		trace.exit = &index
+		trace.mu.Unlock()
+	}
+}
+
+// RouteNone is the step of a route path where a connection matched none of the routes of a fork.
+const RouteNone = "*"
+
+// SetRoute tells the dial in ctx, one a dialer of Rule.WrapDialer makes, which routes of the rule its connection
+// takes, so that it is counted in the statistics of each: path is what it took at each fork it came to, joined by
+// dots: the index of a route, or RouteNone where it matched none, as 2.0 for the first route of the fork after the way
+// of the third, or 2.* for none of them.
+func SetRoute(ctx context.Context, path string) {
+	if trace, ok := ctx.Value(traceKey{}).(*pathTrace); ok {
+		trace.mu.Lock()
+		trace.route = &path
+		trace.mu.Unlock()
+	}
+}
+
+// Untraced is inner, whose dials tell what they tell, see SetExit and SetRoute, to none of the dials they are made for:
+// those of another rule, which a route hands connections to, count in that rule, if anywhere.
+func Untraced(inner bridge.Dialer) bridge.Dialer {
+	return untracedDialer{inner}
+}
+
+type untracedDialer struct {
+	bridge.Dialer
+}
+
+// Listen listens as inner does, when it can.
+func (d untracedDialer) Listen(ctx context.Context, network, address string) (net.Listener, error) {
+	config, ok := d.Dialer.(bridge.ListenConfig)
+	if !ok {
+		return nil, fmt.Errorf("metrics: dialer does not support listening: %w", errors.ErrUnsupported)
+	}
+	return config.Listen(ctx, network, address)
+}
+
+func (d untracedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return d.Dialer.DialContext(context.WithValue(ctx, traceKey{}, &pathTrace{urls: make(map[int]string)}), network, address)
 }
 
 type ruleDialer struct {
@@ -70,17 +123,31 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 	// as a hop dialer still running after this dial returned may write to it.
 	trace.mu.Lock()
 	defer trace.mu.Unlock()
-	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[0])}
 	registry := d.rule.registry
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
+	exit := d.rule.exit()
+	if trace.exit != nil {
+		exit = *trace.exit
+	}
+	key := targetKey{network: transport(network), address: address, via: endpoint(trace.urls[exit])}
 	d.rule.count.dial(now.Sub(started), now, err)
 	count := d.rule.target(key)
 	count.dial(now.Sub(started), now, err)
+	var routes []*counter
+	if trace.route != nil {
+		routes = d.rule.routesOn(*trace.route)
+		for _, route := range routes {
+			route.dial(now.Sub(started), now, err)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	wrapped := newConn(connected, count, false)
+	for _, route := range routes {
+		wrapped.routes = append(wrapped.routes, routeCount{count: route, generation: route.open()})
+	}
 	entry := &liveConn{
 		rule:    d.rule,
 		network: key.network,
@@ -89,7 +156,8 @@ func (d *ruleDialer) DialContext(ctx context.Context, network, address string) (
 		clientNetwork: transport(clientNetwork(ctx)),
 		target:        address,
 		via:           key.via,
-		path:          d.rule.path(trace.urls),
+		path:          d.rule.path(exit, trace.urls),
+		route:         trace.route,
 		started:       now,
 		conn:          wrapped,
 	}

@@ -1,6 +1,5 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { statsOf } from '../../e2e/fixtures/api';
 import App from '../App.svelte';
 import { stats } from '../lib/stats.svelte';
 import type { Rule, Snapshot } from '../lib/types';
@@ -35,9 +34,7 @@ let snapshot: Snapshot;
 let rules: Rule[];
 let delay: Map<string, Promise<void>>;
 
-const { button, rows, tooltipText, helpText, searchBox, sortSelect, ruleNames } = pageQueries(
-	() => target
-);
+const { button, rows, searchBox, sortSelect, ruleNames } = pageQueries(() => target);
 const requested = (entry: string) =>
 	calls.filter((call) => `${call.method} ${call.url}` === entry).length;
 
@@ -234,18 +231,10 @@ test('expanding a rule shows its chain with per-hop and per-URL statistics and t
 	expect(compact(stages[3].querySelector('[data-parent]'))).toBe('via Hop 2');
 	expect(compact(stages[3].querySelector('[data-endpoint]'))).toBe('socks5://hop-a.example:1080');
 	expect(details.innerHTML).not.toContain('demo:placeholder');
-	// Targets: distinct count, the live connections link, the dropped-targets hint and the list
-	// itself, most recently active first, the never-active one last.
+	// Targets: only how many connections are open, which the connections page lists.
 	const targets = stages[4];
-	expect(compact(targets)).toContain('Targets 3 distinct targets 3 connections');
+	expect(compact(targets)).toBe('Targets 3 connections');
 	expect(targets.querySelector('a')?.getAttribute('href')).toBe('#/connections?rule=office');
-	expect(compact(targets.querySelector('[data-evicted]'))).toBe(
-		'3 older targets were dropped from this list'
-	);
-	expect(
-		Array.from(targets.querySelectorAll('[data-target] [data-target-address]')).map(compact)
-	).toEqual(['cdn.example.net:443', 'example.com:443', '10.1.2.3:8080']);
-	expect(targets.querySelector('[data-targets-more]')).toBeNull();
 
 	// Items and the expansion survive a poll unchanged (same elements).
 	snapshot.rules![0].stats.rate_up = 24_576;
@@ -410,91 +399,27 @@ test('a hop listing one URL in two slots shows both: the server keeps a slot per
 	expect(target.querySelectorAll('main [data-url]')).toHaveLength(slots.length);
 });
 
-test('an expanded rule lists its targets most recently active first with their hop and counters, notes dropped targets only when there are any, and caps the list at 20', async () => {
+test('the targets stage counts the open connections of the rule and links them, without listing the targets', async () => {
 	await render('#/stats');
 	const office = rows()[0];
 	click(button('Expand: office', office)!);
 	const details = detailsOf(button('Collapse: office', office)!);
 	const stage = details.querySelector('[data-stage="target"]')!;
-	// Dropped targets: the hint and its definition.
-	const evicted = stage.querySelector('[data-evicted]')!;
-	expect(compact(evicted)).toBe('3 older targets were dropped from this list');
-	expect(helpText('About Targets', stage)).toContain('at most 1000 targets');
-	expect(helpText('About Targets', stage)).toContain('stays in the rule totals');
-	// The list: cdn (newest) first, the never-active 10.1.2.3 last; each with its own band.
-	const items = Array.from(stage.querySelectorAll('[data-targets] > [data-target]'));
-	expect(items.map((item) => compact(item.querySelector('[data-target-address]')))).toEqual([
-		'cdn.example.net:443',
-		'example.com:443',
-		'10.1.2.3:8080'
-	]);
-	// Each target names its transport: the cdn is reached over QUIC.
-	expect(items.map((item) => item.querySelector('[data-network]')?.textContent?.trim())).toEqual([
-		'UDP',
-		'TCP',
-		'TCP'
-	]);
-	expect(compact(stage.querySelector('[data-network-counts]'))).toBe('TCP 2 · UDP 1');
-	expect(items.map((item) => compact(item.querySelector('[data-via]')))).toEqual([
-		'via ssh://bastion-2.example:22',
-		'via ssh://bastion.example:22',
-		null
-	]);
-	items[1].querySelector('[data-via] [data-proxy-ref]')!.dispatchEvent(new Event('pointerenter'));
-	flushSync();
-	expect(tooltipText()).toBe('ssh://xxxxx@bastion.example:22');
-	expect(details.innerHTML).not.toContain('ops@');
-	expect(traffic(items[0])).toEqual([
-		'0 B/s',
-		'0 B/s',
-		'1.9 MB',
-		'\u2014',
-		'0 B/s',
-		'0 B/s',
-		'38.1 MB',
-		'\u2014'
-	]);
-	expect(compact(items[0].querySelector('[data-connections] dd'))).toBe('1 / 30');
-	expect(compact(items[0].querySelector('[data-latency] dd'))).toBe('22.0 ms / 24.5 ms');
-	expect(compact(items[0].querySelector('[data-failures] dd'))).toBe('0 / 30');
-	expect(compact(items[1].querySelector('[data-failures] dd'))).toBe('2 / 80');
-	// Compact bands: no help tips of their own.
-	expect(stage.querySelectorAll('[data-target] [data-help]')).toHaveLength(0);
-	expect(stage.querySelector('[data-targets-more]')).toBeNull();
-
-	// mirror has nothing dropped: no hint; its single target is listed.
-	click(button('Expand: mirror')!);
-	const mirror = detailsOf(button('Collapse: mirror')!).querySelector('[data-stage="target"]')!;
-	expect(mirror.querySelector('[data-evicted]')).toBeNull();
-	expect(
-		Array.from(mirror.querySelectorAll('[data-target] [data-target-address]')).map(compact)
-	).toEqual(['10.0.0.5:5432']);
-
-	// 25 targets on the next poll: 20 listed, the note says so; the hint follows the count.
-	const template = snapshot.rules![0].targets![0];
-	snapshot.rules![0].targets = Array.from({ length: 25 }, (_, index) => ({
-		...structuredClone(template),
-		address: `10.9.0.${index}:443`,
-		stats: statsOf({
-			last_active: new Date(NOW - (25 - index) * 60_000).toISOString()
-		})
-	}));
-	snapshot.rules![0].targets_evicted = 1;
+	const live = stage.querySelector('a[data-rule-live]')!;
+	expect(compact(live)).toBe('3 connections');
+	expect(live.getAttribute('href')).toBe('#/connections?rule=office');
+	expect(stage.querySelector('[data-target], [data-evicted], [data-targets-more]')).toBeNull();
+	// The count follows the polls; with none open it says so, with no link, and whether there were.
+	snapshot.rules![0].connections = snapshot.rules![0].connections!.slice(0, 1);
 	await poll();
-	const listed = Array.from(stage.querySelectorAll('[data-target] [data-target-address]')).map(
-		compact
-	);
-	expect(listed).toHaveLength(20);
-	expect(listed[0]).toBe('10.9.0.24:443');
-	expect(listed[19]).toBe('10.9.0.5:443');
-	expect(compact(stage.querySelector('[data-targets-more]'))).toBe('Showing 20 of 25 targets');
-	expect(compact(stage.querySelector('[data-evicted]'))).toBe(
-		'1 older targets were dropped from this list'
-	);
-	expect(stage.textContent).toContain('25 distinct targets');
-	snapshot.rules![0].targets_evicted = 0;
+	expect(compact(stage.querySelector('[data-rule-live]'))).toBe('1 connections');
+	snapshot.rules![0].connections = [];
 	await poll();
-	expect(stage.querySelector('[data-evicted]')).toBeNull();
+	expect(stage.querySelector('a')).toBeNull();
+	expect(compact(stage.querySelector('[data-rule-live]'))).toBe('No current connections');
+	snapshot.rules![0].stats.total = 0;
+	await poll();
+	expect(compact(stage.querySelector('[data-rule-live]'))).toBe('No connections yet');
 });
 
 test('#/stats has a search box and sort controls: the search narrows the rows by name, address or target and reports the count; sorting reorders by a counter and the direction button flips it', async () => {

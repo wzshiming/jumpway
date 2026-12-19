@@ -122,17 +122,26 @@ func networkPort(value uint32) uint16 {
 // processName returns the executable's base name, or "" when the process
 // cannot be opened.
 func processName(pid uint32) string {
-	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	path, err := executable(context.Background(), int(pid))
 	if err != nil {
 		return ""
+	}
+	return filepath.Base(path)
+}
+
+// executable returns the whole path of the executable of the process pid.
+func executable(_ context.Context, pid int) (string, error) {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return "", err
 	}
 	defer windows.CloseHandle(handle)
 	buffer := make([]uint16, 32768)
 	size := uint32(len(buffer))
 	if err := windows.QueryFullProcessImageName(handle, 0, &buffer[0], &size); err != nil {
-		return ""
+		return "", err
 	}
-	return filepath.Base(windows.UTF16ToString(buffer[:size]))
+	return windows.UTF16ToString(buffer[:size]), nil
 }
 
 // readUDPSockets calls visit for every UDP socket's local address with its owning PID.

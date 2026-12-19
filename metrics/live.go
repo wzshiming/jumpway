@@ -35,8 +35,10 @@ type liveConn struct {
 	host          string
 	via           string
 	path          []PathHop
-	started       time.Time
-	count         *counter
+	// route is the path of the routes of its rule the connection took, see SetRoute, nil when not told.
+	route   *string
+	started time.Time
+	count   *counter
 	// conn is what Registry.Disconnect closes: the connection, or the whole UDP session of a peer.
 	conn io.Closer
 }

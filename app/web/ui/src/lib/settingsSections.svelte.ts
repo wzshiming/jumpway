@@ -1,13 +1,14 @@
 import { t, type MessageKey } from './i18n.svelte';
-import { SETTINGS_SECTIONS, type SettingsSection } from './routes';
+import { SETTINGS_SECTIONS, type FormSection, type SettingsSection } from './routes';
 
-// The names of the settings sections in the sidebar and the page title.
-export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
+// The names of the settings sections, and of the lists, in the sidebar and the page title.
+export const SECTION_LABELS: Record<FormSection, MessageKey> = {
 	'web-ui': 'settingsSection.webUI',
 	language: 'settingsSection.language',
 	startup: 'settingsSection.startup',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
+	lists: 'settingsSection.lists',
 	udp: 'settingsSection.udp',
 	dns: 'settingsSection.dns',
 	'fake-ip': 'settingsSection.fakeIP',
@@ -19,8 +20,8 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 };
 
 // What a section is for: behind the page header's question mark, and its form's description. The
-// IP location one names where the databases are stored, once the page knows.
-export function sectionHelp(section: SettingsSection, cacheDir = ''): string | null {
+// IP location and the lists ones name where their downloads are stored, once the page knows.
+export function sectionHelp(section: FormSection, cacheDir = ''): string | null {
 	switch (section) {
 		case 'web-ui':
 			return null;
@@ -32,6 +33,8 @@ export function sectionHelp(section: SettingsSection, cacheDir = ''): string | n
 			return t('ipIntro');
 		case 'no-proxy':
 			return t('noProxyIntro');
+		case 'lists':
+			return t('lists.intro') + (cacheDir ? ' ' + t('lists.cacheDir', { dir: cacheDir }) : '');
 		case 'udp':
 			return t('udpScope');
 		case 'dns':

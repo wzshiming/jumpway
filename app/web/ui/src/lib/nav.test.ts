@@ -8,6 +8,7 @@ const KINDS = Object.keys({
 	overview: true,
 	new: true,
 	rule: true,
+	lists: true,
 	stats: true,
 	hosts: true,
 	targets: true,
@@ -50,11 +51,19 @@ test('every route is current for exactly one navigation entry, and each entry is
 		const count = NAV_ITEMS.filter((item) => item.kinds.includes(kind)).length;
 		expect(count).toBe(kind === 'settings' ? SECTION_HASHES.length : 1);
 	}
-	for (const hash of ['#/', '#/new', '#/rules/office', '#/settings', ...SECTION_HASHES]) {
+	for (const hash of [
+		'#/',
+		'#/new',
+		'#/rules/office',
+		'#/lists',
+		'#/settings',
+		...SECTION_HASHES
+	]) {
 		expect(entriesFor(hash)).toHaveLength(1);
 	}
-	// The bare settings address opens the first section.
+	// The bare settings address opens the first section; the lists, once a section, are under the rules.
 	expect(entriesFor('#/settings')[0].hash).toBe('#/settings/web-ui');
+	expect(entriesFor('#/settings/lists')[0].hash).toBe('#/lists');
 	expect(new Set(NAV_ITEMS.map((item) => item.hash)).size).toBe(NAV_ITEMS.length);
 	expect(new Set(NAV_ITEMS.map((item) => item.icon)).size).toBe(NAV_ITEMS.length);
 	for (const item of NAV_ITEMS) {
@@ -62,17 +71,19 @@ test('every route is current for exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(20);
+	expect(NAV_ITEMS).toHaveLength(21);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
 	expect(hashFor('new')).toBe('#/');
+	expect(hashFor('lists')).toBe('#/lists');
 });
 
 test('pageTitle names ordinary pages by their entry, the new-rule page by itself and the editor by its rule', () => {
 	const titles = (hashes: string[]) => hashes.map((hash) => pageTitle(routeFor(hash)));
 	expect(titles(NAV_ITEMS.map((item) => item.hash))).toEqual([
 		'Rules',
+		'Lists',
 		'Connections',
 		'Traffic by Rule',
 		'Proxy Servers',
@@ -111,7 +122,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 
 test('the sidebar lists rules first, then what is happening, then the configuration', () => {
 	expect(NAV_GROUPS.map(({ group, items }) => [group, items.map((item) => item.hash)])).toEqual([
-		[null, ['#/']],
+		[null, ['#/', '#/lists']],
 		['observe', ['#/connections', '#/stats', '#/hosts', '#/targets', '#/processes']],
 		['configure', [...SECTION_HASHES, '#/yaml']]
 	]);

@@ -1,6 +1,8 @@
 import { flushSync, mount } from 'svelte';
 import { vi } from 'vitest';
 import {
+	listsFixture,
+	routingFixture,
 	rulesFixture,
 	snapshotFixture,
 	statusFixture,
@@ -10,7 +12,7 @@ import {
 import App from '../App.svelte';
 import { SAVED_PREFIX } from '../lib/api';
 import { toasts } from '../lib/toast.svelte';
-import type { Address, DNS, Protocol, Rule } from '../lib/types';
+import type { Address, DNS, Lists, Protocol, Rule } from '../lib/types';
 import { fieldsOf, layoutFor } from '../lib/urlBuilder';
 
 // Shared pieces of the rule editor tests: the whole app mounted in jsdom against a
@@ -35,6 +37,8 @@ export interface ApiState {
 	rules: Rule[];
 	// The configured web UI address; the status fixture reports the bound one.
 	webUI: Address;
+	// The lists of the configuration, for the routing of a rule to match by; the fixture's unless set.
+	lists?: Lists;
 	calls: Call[];
 	// `${method} ${url}` → 400 text. A "saved, but " text still applies the mutation first.
 	fail: Map<string, string>;
@@ -83,6 +87,8 @@ export function stubFetch(state: () => ApiState) {
 			if (url === '/apis/configs/dns') return json(state().dns ?? {});
 			if (url === '/apis/stats') return json(snapshotFixture);
 			if (url === '/apis/stats/summary') return json(summaryOf(snapshotFixture));
+			if (url === '/apis/configs/routing') return json(routingFixture);
+			if (url === '/apis/configs/lists') return json(state().lists ?? listsFixture);
 			const rule = body as Rule;
 			if (url === '/apis/configs/rules') {
 				if (method === 'GET') return json(rules);
@@ -187,11 +193,11 @@ export function rulesDom(root: () => HTMLElement) {
 				element.type === 'checkbox' || element.type === 'radio' ? element.checked : element.value
 			])
 		);
+	// The map of the ways of the rule being edited, a row a place, read down as a connection
+	// travels: the clients, the hops of the listen way, this machine, then the way out.
 	const chain = () =>
-		Array.from(root().querySelectorAll('main ol[aria-label="Chain"] > li')).map((stage) =>
-			Array.from(stage.querySelectorAll('p, li'))
-				.map((node) => node.textContent!.replace(/\s+/g, ' ').trim())
-				.join(' ')
+		Array.from(root().querySelectorAll('main [data-way-map] .way-line > :not([data-gap])')).map(
+			(row) => row.textContent!.replace(/\s+/g, ' ').trim()
 		);
 
 	const ruleNames = () =>

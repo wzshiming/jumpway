@@ -49,11 +49,25 @@ type RuleStats struct {
 	Targets        []Target     `json:"targets"`
 	Connections    []Connection `json:"connections"`
 	TargetsEvicted int64        `json:"targets_evicted"`
+	// Routes are the statistics of the connections by the routes of the forward way they took; see RouteStats.
+	Routes []RouteStats `json:"routes"`
 }
 
-// Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.
+// RouteStats is the statistics of the connections that took one route of a rule's forward way, wherever they went
+// after it, or matched none of the routes of one fork.
+type RouteStats struct {
+	// Path is what was taken at each fork on the way to the route, joined by dots: the index of a route, or * for
+	// none of them. 2.0 is the first route of the fork after the way of the third, 2.* none of them, and * none of
+	// the routes of the rule's own way.
+	Path  string `json:"path"`
+	Stats Stats  `json:"stats"`
+}
+
+// Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs. The forward hops are
+// those of the way and, after them, those of the ways of its routes, as config.Forward.Tree lists them.
 type Hop struct {
-	Index       int        `json:"index"`
+	Index int `json:"index"`
+	// ParentIndex is the index of the hop this one is dialed through, -1 for this machine.
 	ParentIndex int        `json:"parent_index"`
 	Stats       Stats      `json:"stats"`
 	URLs        []URLStats `json:"urls"`
@@ -85,14 +99,18 @@ type Connection struct {
 	Process *sockowner.Process `json:"process,omitempty"`
 	Target  string             `json:"target"`
 	// Host is the name a DNS reply through the TUN answered with Target's IP before the connection opened.
-	Host    string    `json:"host,omitempty"`
-	Via     string    `json:"via"`
-	Path    []PathHop `json:"path"`
-	Started string    `json:"started"`
-	Stats   Stats     `json:"stats"`
+	Host string    `json:"host,omitempty"`
+	Via  string    `json:"via"`
+	Path []PathHop `json:"path"`
+	// Route is the path of the routes of its rule's forward way it took, see RouteStats.Path; absent where the way
+	// does not fork.
+	Route   *string `json:"route,omitempty"`
+	Started string  `json:"started"`
+	Stats   Stats   `json:"stats"`
 }
 
-// PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).
+// PathHop is one hop of a connection's actual route, from the hop it leaves from back to the one this machine dials;
+// Dialed is false when a cached transport was reused and URL was inferred (or unknown).
 type PathHop struct {
 	Index  int    `json:"index"`
 	URL    string `json:"url"`

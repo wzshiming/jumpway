@@ -8,12 +8,18 @@ import type {
 	GeoLocation,
 	IP,
 	IPLocation,
+	Lists,
+	Match,
+	RouteTrace,
+	ListStatus,
 	ModeName,
 	NoProxy,
 	ObservedReport,
 	CompatibilityOption,
 	ProcessReport,
 	RawConfig,
+	Route,
+	Routing,
 	Rule,
 	RuleStatus,
 	Snapshot,
@@ -32,10 +38,13 @@ import {
 	privilegedFixture,
 	ipFixture,
 	ipLocationFixture,
+	listsFixture,
+	listStatusFixture,
 	noProxyFixture,
 	compatibilityFixture,
 	processesFixture,
 	rawFixture,
+	routingFixture,
 	rulesFixture,
 	snapshotFixture,
 	statsOf,
@@ -82,6 +91,17 @@ export interface MockApi {
 	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	raw: RawConfig;
+	// The lists of the configuration, in its order, each with its name.
+	lists: Lists;
+	// GET /apis/configs/lists/status: how the lists run. A saved list that is new starts counting
+	// its manual entries, its URLs being downloaded; a refresh ends the downloads. The format a
+	// source that names none was read in is saved as its own by then, as the engine saves it.
+	listStatus: ListStatus[];
+	// GET /apis/configs/dns/hosts-files/status: how the hosts files of each DNS run, kept as the
+	// lists' are.
+	hostsFileStatus: ListStatus[];
+	// GET /apis/configs/routing.
+	routing: Routing;
 	// A PUT that changes the web UI address closes the listener serving this page: status stops answering.
 	stopOnMove: boolean;
 	// The new web UI listener fails to bind: like the tray, the status then names the configured
@@ -100,6 +120,8 @@ export interface MockApi {
 	writes: Write[];
 	// The explain requests, which change nothing and so are no writes.
 	explained: Write[];
+	// The traces asked for, which change nothing either.
+	traced: { routes: Route[]; address: string; network?: string; protocol?: string }[];
 	// `${method} ${path}` → 400 text/plain answer. A "saved, but " text still applies the write first.
 	fail: Map<string, string>;
 }
@@ -108,6 +130,126 @@ const SAVED_PREFIX = 'saved, but ';
 const RULE_PATH = /^\/apis\/configs\/rules\/([^/]+)$/;
 const CONNECTION_PATH = /^\/apis\/stats\/connections\/(\d+)$/;
 const MODE_PATH = /^\/apis\/configs\/modes\/([^/]+)$/;
+const LIST_REFRESH_PATH = /^\/apis\/configs\/lists\/([^/]+)\/refresh$/;
+const HOSTS_REFRESH_PATH = /^\/apis\/configs\/dns\/([^/]+)\/hosts-files\/refresh$/;
+
+type MockSource = { url?: string; file?: string; format?: string };
+
+// The state of saved sources, by name, as lists.Manager keeps it: a source still read from where
+// it was keeps its state, a file added is read at once and a URL added is being downloaded.
+function sourcesStatus(
+	before: ListStatus[],
+	sources: Record<string, { entries: number; sources: MockSource[] }>,
+	previous: Record<string, MockSource[]>
+): ListStatus[] {
+	const where = (source: MockSource) => `${source.url ?? ''}\n${source.file ?? ''}`;
+	return Object.keys(sources)
+		.sort()
+		.map((name) => {
+			const old = before.find((status) => status.name === name)?.sources ?? [];
+			const was = (previous[name] ?? []).map(where);
+			const states = sources[name].sources.map(
+				(source) =>
+					old[was.indexOf(where(source))] ??
+					(source.url
+						? { entries: 0, loading: true }
+						: { entries: 0, format: 'text', updated: new Date().toISOString() })
+			);
+			const entries = states.reduce((sum, state) => sum + state.entries, sources[name].entries);
+			return states.length ? { name, entries, sources: states } : { name, entries };
+		});
+}
+
+// Like the engine, the format a source that names none was read in saved as its own.
+function saveDetected(lists: Lists, statuses: ListStatus[]) {
+	for (const status of statuses) {
+		(status.sources ?? []).forEach((state, index) => {
+			const source = lists.find((list) => list.name === status.name)?.sources?.[index];
+			if (!source || (source.format && source.format !== 'auto')) return;
+			if (state.format && state.format !== 'auto' && state.updated && !state.error)
+				source.format = state.format;
+		});
+	}
+}
+
+// Like lists.Manager.Refresh, the downloads over at once.
+function refreshSources(statuses: ListStatus[], name: string, missing: string): string | null {
+	const status = statuses.find((entry) => entry.name === name);
+	if (!status) return missing;
+	for (const source of status.sources ?? []) {
+		source.loading = undefined;
+		source.error = undefined;
+		source.updated = new Date().toISOString();
+	}
+	return null;
+}
+
+// As the server traces a connection along routes, by what a mock can tell: domains, ports,
+// networks and protocols, and what puts conditions together. The other kinds match nothing.
+function traceRoute(
+	routes: Route[],
+	address: string,
+	network: string,
+	protocol: string
+): RouteTrace {
+	const at = /^(.*):(\d+)$/.exec(address);
+	const host = (at ? at[1] : address).toLowerCase();
+	const ports: Record<string, number> = { http: 80, ssh: 22, socks4: 1080, socks5: 1080 };
+	const port = at ? Number(at[2]) : (ports[protocol] ?? 443);
+	const isAddress = /^[\d.]+$/.test(host);
+	const listOf = (value: unknown): Match[] =>
+		Array.isArray(value) ? (value as Match[]) : value ? [value as Match] : [];
+	const valuesOf = (value: unknown): string[] =>
+		(Array.isArray(value) ? value : [value]).map(String);
+	const kind = (name: string, values: string[]): boolean => {
+		if (name === 'domain')
+			return values.some((value) =>
+				value.startsWith('*.') ? host.endsWith(value.slice(1)) : host === value
+			);
+		if (name === 'ip') return values.includes(host);
+		if (name === 'port') return values.includes(String(port));
+		if (name === 'network') return values.includes(network);
+		if (name === 'protocol') return values.includes(protocol);
+		return false;
+	};
+	const matches = (match: Match | null | undefined): boolean => {
+		if (!match) return true;
+		const either = listOf(match.or);
+		return (
+			Object.entries(match).every(
+				([name, values]) => ['not', 'and', 'or'].includes(name) || kind(name, valuesOf(values))
+			) &&
+			!listOf(match.not).some(matches) &&
+			listOf(match.and).every(matches) &&
+			(!either.length || either.some(matches))
+		);
+	};
+	const path: number[] = [];
+	for (let level = routes; level.length;) {
+		const index = level.findIndex((route) => matches(route.match));
+		if (index < 0) break;
+		path.push(index);
+		if (level[index].rule) {
+			// As the rule handed the connection does not show here: by none of its routes.
+			return {
+				path,
+				network,
+				...(protocol ? { protocol } : {}),
+				port,
+				...(isAddress ? { address: host } : { domain: host }),
+				rules: [{ rule: level[index].rule!, path: [] }]
+			};
+		}
+		level = level[index].routes ?? [];
+	}
+	return {
+		path,
+		network,
+		...(protocol ? { protocol } : {}),
+		port,
+		...(isAddress ? { address: host } : { domain: host })
+	};
+}
 
 const text = (status: number, body: string) => ({ status, contentType: 'text/plain', body });
 
@@ -176,6 +318,10 @@ export async function installMockApi(
 		compatibility: structuredClone(compatibilityFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
+		lists: structuredClone(listsFixture),
+		listStatus: structuredClone(listStatusFixture),
+		hostsFileStatus: [],
+		routing: structuredClone(routingFixture),
 		stopOnMove: false,
 		bindFails: false,
 		down: new Set(),
@@ -184,6 +330,7 @@ export async function installMockApi(
 		requests: [],
 		writes: [],
 		explained: [],
+		traced: [],
 		fail: new Map(),
 		...overrides
 	};
@@ -268,6 +415,42 @@ export async function installMockApi(
 		return null;
 	}
 
+	// Like config.Validate: a list a route still matches by cannot be left out. The lists that stay
+	// keep how they run, and a new one starts from its manual entries.
+	function updateLists(lists: Lists): string | null {
+		// The routes of a way, then those after the way of each: the first list that is gone.
+		const missing = (routes: Route[] | null | undefined, field: string): string | null => {
+			for (const [position, route] of (routes ?? []).entries()) {
+				const named = route.match?.list;
+				for (const name of Array.isArray(named) ? named : named ? [named] : []) {
+					if (typeof name === 'string' && !lists.some((list) => list.name === name))
+						return `${field}[${position}].match.list ${JSON.stringify(name)} is not a list of lists`;
+				}
+				const after = missing(route.routes, `${field}[${position}].routes`);
+				if (after) return after;
+			}
+			return null;
+		};
+		for (const [index, rule] of api.rules.entries()) {
+			const error = missing(rule.forward.routes, `rules[${index}].forward.routes`);
+			if (error) return error;
+		}
+		const previous = Object.fromEntries(api.lists.map((list) => [list.name, list.sources ?? []]));
+		// A copy: what the server saves later is not what was sent.
+		api.lists = structuredClone(lists);
+		api.listStatus = sourcesStatus(
+			api.listStatus,
+			Object.fromEntries(
+				lists.map((list) => [
+					list.name,
+					{ entries: (list.entries ?? []).length, sources: list.sources ?? [] }
+				])
+			),
+			previous
+		);
+		return null;
+	}
+
 	// Installs or removes the service that launches JumpWay at startup, where there is one.
 	function setStartup(enabled: boolean): string | null {
 		const shared = api.status.startup;
@@ -308,6 +491,19 @@ export async function installMockApi(
 			return json({ locations });
 		}
 		const injected = api.fail.get(`${method} ${path}`);
+		if (method === 'POST' && path === '/apis/configs/routes/trace') {
+			const asked = request.postDataJSON() as {
+				routes: Route[];
+				address: string;
+				network?: string;
+				protocol?: string;
+			};
+			api.traced.push(asked);
+			if (!asked.address.trim()) return text(400, 'address is empty');
+			return json(
+				traceRoute(asked.routes, asked.address.trim(), asked.network || 'tcp', asked.protocol ?? '')
+			);
+		}
 		if (method === 'POST' && path.endsWith('/explain')) {
 			api.explained.push({ method, path, body: request.postDataJSON() });
 			if (injected !== undefined) return route.fulfill(text(400, injected));
@@ -361,6 +557,15 @@ export async function installMockApi(
 					return json(api.ipLocation);
 				case '/apis/configs/compatibility':
 					return json(api.compatibility);
+				case '/apis/configs/lists':
+					return json(api.lists);
+				case '/apis/configs/lists/status':
+					saveDetected(api.lists, api.listStatus);
+					return json(api.listStatus);
+				case '/apis/configs/dns/hosts-files/status':
+					return json(api.hostsFileStatus);
+				case '/apis/configs/routing':
+					return json(api.routing);
 				case '/apis/geo/sources':
 					return json(geoSourcesFixture);
 				case '/apis/privileged':
@@ -400,7 +605,19 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/dns') {
 			// The renames are for the rules, which a real server changes along; the DNS keeps none.
 			const { renamed: _, ...dns } = body as DNSChange;
+			const previous = Object.fromEntries(
+				(api.dns.groups ?? []).map((group) => [group.name, group.hosts_files ?? []])
+			);
 			api.dns = dns;
+			api.hostsFileStatus = sourcesStatus(
+				api.hostsFileStatus,
+				Object.fromEntries(
+					(dns.groups ?? [])
+						.filter((group) => group.hosts_files?.length)
+						.map((group) => [group.name, { entries: 0, sources: group.hosts_files ?? [] }])
+				),
+				previous
+			);
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/fake-ip') {
 			api.fakeIP = body as FakeIP;
@@ -427,6 +644,18 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;
 			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/lists')
+			error = updateLists(body as Lists);
+		else if (method === 'POST' && LIST_REFRESH_PATH.test(path)) {
+			const name = decodeURIComponent(LIST_REFRESH_PATH.exec(path)![1]);
+			error = refreshSources(api.listStatus, name, `list ${JSON.stringify(name)} not found`);
+		} else if (method === 'POST' && HOSTS_REFRESH_PATH.test(path)) {
+			const name = decodeURIComponent(HOSTS_REFRESH_PATH.exec(path)![1]);
+			error = refreshSources(
+				api.hostsFileStatus,
+				name,
+				`DNS ${JSON.stringify(name)} has no hosts files`
+			);
 		} else if (method === 'PUT' && path === '/apis/configs/raw')
 			error = updateRaw(body as RawConfig);
 		else if (method === 'PUT' && MODE_PATH.test(path))

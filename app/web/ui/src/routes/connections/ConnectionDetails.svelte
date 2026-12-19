@@ -4,6 +4,8 @@
 	import type { RuleConnection } from '../../lib/connections';
 	import Time from '../../lib/components/ui/Time.svelte';
 	import { t } from '../../lib/i18n.svelte';
+	import { routeName } from '../../lib/routeStats';
+	import { statsRoute } from '../../lib/routes';
 
 	// The item shows the connection's traffic, client, process and duration; this adds the two
 	// verbose facts it leaves out.
@@ -22,4 +24,15 @@
 	<dd class="min-w-0 leading-5 text-fg" data-path>
 		<ConnectionPath path={connection.path} target={connection.target} />
 	</dd>
+	{#if connection.route}
+		<dt class="text-fg-subtle">{t('routeTaken')}</dt>
+		<dd class="min-w-0 text-fg" data-route-taken>
+			<a
+				href={statsRoute('connections', connection.rule, connection.route)}
+				class="text-link hover:underline"
+			>
+				{routeName(connection.route)}
+			</a>
+		</dd>
+	{/if}
 </dl>

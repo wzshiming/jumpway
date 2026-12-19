@@ -2,6 +2,8 @@ import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
 import type {
 	Address,
+	Route,
+	RouteTrace,
 	CompatibilityOption,
 	Defaults,
 	DNS,
@@ -12,12 +14,15 @@ import type {
 	GeoSources,
 	IP,
 	IPLocation,
+	Lists,
+	ListStatus,
 	ModeName,
 	NoProxy,
 	ObservedReport,
 	PrivilegedStatus,
 	ProcessReport,
 	RawConfig,
+	Routing,
 	Rule,
 	Snapshot,
 	Status,
@@ -169,7 +174,8 @@ const sections = {
 	ip: resource<IP>(CONFIGS + '/ip'),
 	tun: resource<TUN>(CONFIGS + '/tun'),
 	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
-	raw: resource<RawConfig>(CONFIGS + '/raw')
+	raw: resource<RawConfig>(CONFIGS + '/raw'),
+	lists: resource<Lists>(CONFIGS + '/lists')
 };
 
 export const configsApi = {
@@ -210,6 +216,32 @@ export const configsApi = {
 		request<null>(CONFIGS + '/compatibility', { method: 'PUT', body: switches, signal }),
 	getRaw: sections.raw.get,
 	updateRaw: sections.raw.update,
+	getLists: sections.lists.get,
+	updateLists: sections.lists.update,
+	// How the lists run: what each holds and how its last read went.
+	listStatus: (signal?: AbortSignal) =>
+		request<ListStatus[] | null>(CONFIGS + '/lists/status', { signal }),
+	// Reads the file of a list again, or starts a download of its URL.
+	refreshList: (name: string, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/lists/' + encodeURIComponent(name) + '/refresh', {
+			method: 'POST',
+			signal
+		}),
+	// How the hosts files of each DNS that has any run, by the name of the DNS.
+	hostsFileStatus: (signal?: AbortSignal) =>
+		request<ListStatus[] | null>(CONFIGS + '/dns/hosts-files/status', { signal }),
+	// Reads the hosts files of a DNS again, or starts downloads of their URLs.
+	refreshHostsFiles: (name: string, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/dns/' + encodeURIComponent(name) + '/hosts-files/refresh', {
+			method: 'POST',
+			signal
+		}),
+	getRouting: (signal?: AbortSignal) => request<Routing>(CONFIGS + '/routing', { signal }),
+	// The path a connection to an address takes along routes, saved or not; nothing is dialled.
+	traceRoute: (
+		trace: { routes: Route[]; address: string; network?: string; protocol?: string },
+		signal?: AbortSignal
+	) => request<RouteTrace>(CONFIGS + '/routes/trace', { method: 'POST', body: trace, signal }),
 	status: (signal?: AbortSignal) => request<Status>(CONFIGS + '/status', { signal }),
 	// Runs the proxy mode from the rule, or turns it off for '', as the tray does.
 	selectMode: (mode: ModeName, rule: string, signal?: AbortSignal) =>

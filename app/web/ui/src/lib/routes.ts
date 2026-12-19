@@ -2,6 +2,7 @@ export type PageKind =
 	| 'overview'
 	| 'new'
 	| 'rule'
+	| 'lists'
 	| 'stats'
 	| 'hosts'
 	| 'targets'
@@ -15,6 +16,8 @@ export interface Route {
 	hash: string;
 	name: string | null;
 	rule: string;
+	// The routes the connections page lists the connections of, see RouteStats.path; null for all.
+	branch: string | null;
 	// The settings page's section, each its own address; '' on every other page.
 	section: SettingsSection | '';
 }
@@ -38,6 +41,12 @@ export const SETTINGS_SECTIONS = [
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
+// A form saved the way a settings section is: the sections, and the lists, which have a page of their own under the
+// rules, as the rules match by them.
+export type FormSection = SettingsSection | 'lists';
+
+export const LISTS_ROUTE = '#/lists';
+
 export const settingsRoute = (section: SettingsSection): string => '#/settings/' + section;
 
 export const HOME_ROUTE = '#/';
@@ -46,6 +55,7 @@ export const NEW_RULE_ROUTE = '#/new';
 const PAGES: Record<string, PageKind> = {
 	'#/': 'overview',
 	'#/new': 'new',
+	'#/lists': 'lists',
 	'#/stats': 'stats',
 	'#/hosts': 'hosts',
 	'#/targets': 'targets',
@@ -60,6 +70,7 @@ const home = (): Route => ({
 	hash: HOME_ROUTE,
 	name: null,
 	rule: '',
+	branch: null,
 	section: ''
 });
 
@@ -86,16 +97,20 @@ export function routeFor(hash: string): Route {
 			hash: canonical,
 			name: null,
 			rule: new URLSearchParams(query).get('rule') || '',
+			branch: kind === 'connections' ? new URLSearchParams(query).get('route') : null,
 			section: kind === 'settings' ? SETTINGS_SECTIONS[0] : ''
 		};
 	}
 	const section = /^#\/settings\/([a-z-]+)$/.exec(path)?.[1];
+	// The lists were a section of the settings once: their address there still opens them.
+	if (section === 'lists') return routeFor(LISTS_ROUTE);
 	if (section && (SETTINGS_SECTIONS as readonly string[]).includes(section)) {
 		return {
 			kind: 'settings',
 			hash: canonical,
 			name: null,
 			rule: '',
+			branch: null,
 			section: section as SettingsSection
 		};
 	}
@@ -107,6 +122,7 @@ export function routeFor(hash: string): Route {
 				hash: canonical,
 				name: decodeURIComponent(match[1]),
 				rule: '',
+				branch: null,
 				section: ''
 			};
 		} catch {
@@ -127,5 +143,15 @@ export const ruleRoute = (name: string): string => '#/rules/' + encodeURICompone
 export const duplicateRoute = (name: string): string =>
 	NEW_RULE_ROUTE + '?' + new URLSearchParams({ rule: name });
 
-export const statsRoute = (kind: 'stats' | 'connections', rule = ''): string =>
-	'#/' + kind + (rule ? '?' + new URLSearchParams({ rule }) : '');
+// A statistics page, of the rule called rule, if any, and for the connections, those that took the
+// routes at path, see RouteStats.path.
+export const statsRoute = (
+	kind: 'stats' | 'connections',
+	rule = '',
+	path: string | null = null
+): string => {
+	const query = new URLSearchParams();
+	if (rule) query.set('rule', rule);
+	if (rule && path !== null && kind === 'connections') query.set('route', path);
+	return '#/' + kind + (query.size ? '?' + query : '');
+};

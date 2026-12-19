@@ -2,6 +2,7 @@ import { idleText, isHostPort, parseIdle, readLines } from './fields';
 import type { MessageKey } from './i18n.svelte';
 import { list } from './list';
 import { isFakeFilterDomain } from './fakeIPSettings';
+import { hostsFileOf, sourceDraftFrom, sourceError, type SourceDraft } from './listsSettings';
 import type { DNS, DNSChange, DNSGroup, HostsEntry, Nullable } from './types';
 
 // Where the queries of a DNS go, as the "Ask through" select gives it: the way of the rule that uses it, the one
@@ -145,6 +146,8 @@ export interface DNSGroupDraft {
 	idle: string;
 	// The hosts, one domain per line, see readHosts, and 'on' for the hosts file of the system.
 	hosts: string;
+	// The hosts files, files or URLs, answering after the hosts.
+	hostsFiles: SourceDraft[];
 	systemHosts: '' | 'on';
 }
 
@@ -153,6 +156,8 @@ export interface DNSGroupErrors {
 	servers?: MessageKey;
 	idle?: MessageKey;
 	hosts?: MessageKey;
+	// Of the file or the URL of each hosts file, by SourceDraft.id.
+	hostsFiles?: Record<number, MessageKey>;
 }
 
 // The errors of the rows, by id.
@@ -169,6 +174,7 @@ export const newDNSGroupDraft = (): DNSGroupDraft => ({
 	via: VIA_OWN,
 	idle: '',
 	hosts: '',
+	hostsFiles: [],
 	systemHosts: ''
 });
 
@@ -181,6 +187,7 @@ export const dnsGroupDraftFrom = (group: DNSGroup): DNSGroupDraft => ({
 	via: group.direct ? VIA_DIRECT : group.rule ? viaRule(group.rule) : VIA_OWN,
 	idle: idleText(group.idle),
 	hosts: hostsText(group.hosts),
+	hostsFiles: list(group.hosts_files).map((file, index) => sourceDraftFrom(file, index)),
 	systemHosts: group.system_hosts ? 'on' : ''
 });
 
@@ -196,6 +203,7 @@ export const dnsGroupsNormal = (drafts: readonly DNSGroupDraft[]) =>
 		via: draft.via,
 		idle: parseIdle(draft.idle) ?? draft.idle,
 		hosts: normalHosts(draft.hosts),
+		hostsFiles: draft.hostsFiles.map(hostsFileOf),
 		systemHosts: draft.systemHosts === 'on'
 	}));
 
@@ -207,8 +215,11 @@ export type DNSGroupsReadResult =
 // a whole number of seconds and hosts that read; renamed maps the name each group renamed had to its name now.
 export function readDNSGroups(drafts: readonly DNSGroupDraft[]): DNSGroupsReadResult {
 	const errors: DNSGroupsErrors = {};
-	const mark = (draft: DNSGroupDraft, field: keyof DNSGroupErrors, key: MessageKey) =>
-		((errors[draft.id] ??= {})[field] = key);
+	const mark = (
+		draft: DNSGroupDraft,
+		field: Exclude<keyof DNSGroupErrors, 'hostsFiles'>,
+		key: MessageKey
+	) => ((errors[draft.id] ??= {})[field] = key);
 	const names = new Set<string>();
 	const groups: DNSGroup[] = [];
 	const renamed: Record<string, string> = {};
@@ -225,6 +236,10 @@ export function readDNSGroups(drafts: readonly DNSGroupDraft[]): DNSGroupsReadRe
 		if (idle === null) mark(draft, 'idle', 'idleInvalid');
 		const hosts = readHosts(draft.hosts);
 		if (hosts === null) mark(draft, 'hosts', 'dnsHostsInvalid');
+		for (const file of draft.hostsFiles) {
+			const error = sourceError(file);
+			if (error) ((errors[draft.id] ??= {}).hostsFiles ??= {})[file.id] = error;
+		}
 		const group: DNSGroup = { name };
 		if (draft.isDefault) group.default = true;
 		group.servers = servers;
@@ -233,6 +248,7 @@ export function readDNSGroups(drafts: readonly DNSGroupDraft[]): DNSGroupsReadRe
 		else if (draft.via === VIA_DIRECT) group.direct = true;
 		if (idle) group.idle = idle;
 		if (hosts && Object.keys(hosts).length) group.hosts = hosts;
+		if (draft.hostsFiles.length) group.hosts_files = draft.hostsFiles.map(hostsFileOf);
 		if (draft.systemHosts === 'on') group.system_hosts = true;
 		groups.push(group);
 		if (draft.from !== null && draft.from !== name) renamed[draft.from] = name;

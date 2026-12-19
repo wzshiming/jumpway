@@ -300,6 +300,68 @@
     }
    }
   },
+  "/configs/dns/hosts-files/status": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListHostsFileStatus tells the state of the hosts files of each DNS that has any, by the name of the DNS, sorted by it: how many domains each maps, when it was last read, why that failed, and whether its URL is being downloaded",
+    "description": "ListHostsFileStatus tells the state of the hosts files of each DNS that has any, by the name of the DNS, sorted by it: how many domains each maps, when it was last read, why that failed, and whether its URL is being downloaded\n\n\n#route:\"GET /dns/hosts-files/status\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Status.2"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/dns/{name}/hosts-files/refresh": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "RefreshHostsFiles reads the hosts files of a DNS again, or has their URLs downloaded again without waiting for them; the status tells when it is done",
+    "description": "RefreshHostsFiles reads the hosts files of a DNS again, or has their URLs downloaded again without waiting for them; the status tells when it is done\n\n\n#route:\"POST /dns/{name}/hosts-files/refresh\"#",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/name_path"
+     }
+    ],
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/fake-ip": {
    "get": {
     "tags": [
@@ -490,6 +552,126 @@
     }
    }
   },
+  "/configs/lists": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListLists returns the lists the routes of the forward ways match by name, in their order",
+    "description": "ListLists returns the lists the routes of the forward ways match by name, in their order\n\n\n#route:\"GET /lists\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/List"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateLists replaces the lists, each with its name; a list a route still matches by cannot be left out",
+    "description": "UpdateLists replaces the lists, each with its name; a list a route still matches by cannot be left out\n\n\n#route:\"PUT /lists\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/all_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/lists/status": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "ListListStatus tells the state of each list as it runs, sorted by name: how many entries it holds, when its file or its URL was last read, why that failed, and whether its URL is being downloaded",
+    "description": "ListListStatus tells the state of each list as it runs, sorted by name: how many entries it holds, when its file or its URL was last read, why that failed, and whether its URL is being downloaded\n\n\n#route:\"GET /lists/status\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Status.2"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/lists/{name}/refresh": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "RefreshList reads the file of a list again, or has its URL downloaded again without waiting for it; the status tells when it is done",
+    "description": "RefreshList reads the file of a list again, or has its URL downloaded again without waiting for it; the status tells when it is done\n\n\n#route:\"POST /lists/{name}/refresh\"#",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/name_path"
+     }
+    ],
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/modes/{mode}": {
    "put": {
     "tags": [
@@ -616,6 +798,73 @@
      "$ref": "#/components/requestBodies/raw_body"
     },
     "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/routes/trace": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "TraceRoute tells the path a connection to an address would take along the routes given, saved or not, by the lists and the databases as they run, without dialling anything",
+    "description": "TraceRoute tells the path a connection to an address would take along the routes given, saved or not, by the lists and the databases as they run, without dialling anything\n\n\n#route:\"POST /routes/trace\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RouteTrace"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/routing": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetRouting tells what the routes of the rules and the lists can be made of: the kinds of condition, the actions and the formats of lists",
+    "description": "GetRouting tells what the routes of the rules and the lists can be made of: the kinds of condition, the actions and the formats of lists\n\n\n#route:\"GET /routing\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Routing"
+        }
+       }
+      }
+     },
      "400": {
       "description": "Response code is 400",
       "content": {
@@ -1672,6 +1921,13 @@
       "type": "string",
       "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
      },
+     "lists": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/List.1"
+      },
+      "description": "Lists are the lists of domains and networks the routes of the rules match by name, see List.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
@@ -1790,6 +2046,10 @@
        }
       ],
       "description": "Process identifies the local process that owns a socket.\n"
+     },
+     "route": {
+      "type": "string",
+      "description": "Route is the path of the routes of its rule's forward way it took, see RouteStats.Path; absent where the way\ndoes not fork.\n"
      },
      "started": {
       "type": "string"
@@ -1920,6 +2180,13 @@
       },
       "description": "Hosts maps domains to their addresses, as a hosts file does, answered before the servers: the A and AAAA queries\nof such a domain are answered at once with its addresses of their family, or with no record when it has none,\nand before fake IP, and the PTR query of such an address with the first domain, in order, it is an address of;\nsee package hosts. A domain may be a pattern, in the syntax of the domains of the rules, as *.example.com for\nthose under example.com, with \"*\" for any characters, dots included: it maps the domains no domain of Hosts is,\nthe pattern with the most characters other than \"*\" first. A change takes effect at once, without restarting\nwhat answers by the DNS.\n"
      },
+     "hosts_files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HostsFile"
+      },
+      "description": "HostsFiles are hosts files the DNS answers by as well, after Hosts, the first that maps a domain answering for\nit: files of this machine, read at every reload, and downloads, as the blocklists published as hosts files,\nwhich are kept and downloaded again as the sources of the lists are.\n"
+     },
      "idle": {
       "type": "integer",
       "description": "Idle is the seconds a query waits for its answer, and a DNS session of an entry for queries, before it ends; 0\nmeans 10.\n",
@@ -1942,7 +2209,7 @@
      },
      "system_hosts": {
       "type": "boolean",
-      "description": "SystemHosts answers by the hosts file of the system as well, after Hosts: /etc/hosts, or drivers\\etc\\hosts under\nthe System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
+      "description": "SystemHosts answers by the hosts file of the system as well, after Hosts and HostsFiles: /etc/hosts, or\ndrivers\\etc\\hosts under the System32 folder of Windows, read again when it changes, see hosts.SystemPath.\n"
      }
     },
     "description": "DNSGroup is a DNS of its own, by name: a group of DNS servers, with the hosts that answer before them. The TUN or\nTPROXY entry whose dns names it, or every entry whose dns names none if it is the default, answers the queries it\ncaptures by it; a rule whose forward.dns names it asks it the addresses of the domain of every target it dials\nthrough its way, or from this machine without one, and dials them in its place, so that no domain reaches the way.\n"
@@ -2074,7 +2341,7 @@
     "properties": {
      "dns": {
       "type": "string",
-      "description": "DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through\nWay, or from this machine without one, to the addresses then dialled in its place, see DNSGroup; a target\nno_proxy lets through is dialled as it is. Empty leaves the domains to the way. It is not set with Virtual.\n"
+      "description": "DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through\nWay and the ways of its Routes, or from this machine without one, to the addresses then dialled in its place,\nsee DNSGroup: the routes match a connection by its domain first, and the hops they send it through are asked\nfor the addresses. A target no_proxy, or a route of action direct, lets through is dialled as it is. Empty\nleaves the domains to the way. It is not set with Virtual.\n"
      },
      "host": {
       "type": "string"
@@ -2082,6 +2349,13 @@
      "port": {
       "type": "integer",
       "format": "uint32"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route"
+      },
+      "description": "Routes, of a proxy rule, fork the way after its hops: the first that matches a connection decides how it goes\non from there, through more hops, which may fork again, from this machine or nowhere; a connection none\nmatches leaves after the hops of Way. See Route.\n"
      },
      "virtual": {
       "type": "string"
@@ -2110,6 +2384,7 @@
      },
      "parent_index": {
       "type": "integer",
+      "description": "ParentIndex is the index of the hop this one is dialed through, -1 for this machine.\n",
       "format": "int64"
      },
      "stats": {
@@ -2127,7 +2402,7 @@
       }
      }
     },
-    "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs.\n"
+    "description": "Hop is one hop of a rule's listen or forward way, with the statistics of each of its URLs. The forward hops are\nthose of the way and, after them, those of the ways of its routes, as config.Forward.Tree lists them.\n"
    },
    "HostAddresses": {
     "type": "array",
@@ -2154,6 +2429,28 @@
      }
     },
     "description": "HostsEntry is a domain of a hosts file and its addresses.\n"
+   },
+   "HostsFile": {
+    "type": "object",
+    "properties": {
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way downloads URL; empty downloads it directly.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is the path of the file; a leading tilde is the home directory and a leading dot the config directory.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is an http or https URL of the file, downloaded in the background, kept under the config directory and\ndownloaded again every UpdateInterval; until its first download it maps nothing.\n"
+     }
+    },
+    "description": "HostsFile is a hosts file of a DNS: a file or a URL, exactly one of the two, as a ListSource without a format.\n"
    },
    "IP": {
     "type": "object",
@@ -2305,6 +2602,113 @@
     },
     "description": "LanguageSelection is the language the tray and the web UI show.\n"
    },
+   "List": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are entries given here, as those of a file of the format text: an address, a CIDR or a domain, which\nstands for itself and the domains under it; .example.com the domains under it alone, full:example.com the\ndomain alone, keyword:example the domains with that text in them and regexp:^ads[0-9]*\\. those the regular\nexpression matches. Any of them after \"!\" is an exception: what it stands for is not of the list, whatever else\nit holds, its sources included.\n"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name is what the routes match the list by: lower-case letters, digits, \"-\" and \"_\", see route.CheckListName.\n"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ListSource"
+      },
+      "description": "Sources are the files and URLs of the list, each in its format.\n"
+     }
+    },
+    "description": "List is a list the routes match by its name with the kind list: mostly the domains and the networks of a\ndestination. It holds its Entries and what each of its Sources lists, so that one list gathers the rules of one kind\nfrom several places.\n"
+   },
+   "List.1": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are entries given here, as those of a file of the format text: an address, a CIDR or a domain, which\nstands for itself and the domains under it; .example.com the domains under it alone, full:example.com the\ndomain alone, keyword:example the domains with that text in them and regexp:^ads[0-9]*\\. those the regular\nexpression matches. Any of them after \"!\" is an exception: what it stands for is not of the list, whatever else\nit holds, its sources included.\n"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name is what the routes match the list by: lower-case letters, digits, \"-\" and \"_\", see route.CheckListName.\n"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ListSource"
+      },
+      "description": "Sources are the files and URLs of the list, each in its format.\n"
+     }
+    },
+    "description": "List is a list the routes match by its name with the kind list: mostly the domains and the networks of a\ndestination. It holds its Entries and what each of its Sources lists, so that one list gathers the rules of one kind\nfrom several places.\n"
+   },
+   "ListFormat": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name is what a list names the format by.\n"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Options are the names of the options the format takes.\n"
+     }
+    },
+    "description": "ListFormat is a format of lists.\n"
+   },
+   "ListSource": {
+    "type": "object",
+    "properties": {
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it\ndirectly, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is a file of the list; a leading tilde is the home directory and a leading dot the config directory, as\nfor no_proxy. It is read at every reload.\n"
+     },
+     "format": {
+      "type": "string",
+      "description": "Format names the format of File or URL, one of those package lists has registered; empty, or auto, tells it by\nthe content, and the format told is then written here in its place, see Store.SaveListFormat.\n  - text: one entry per line, written as Entries are, with comments after a hash sign.\n  - abp: the filters of Adblock Plus: a filter of a whole host, as ||example.com^, is that host and the\n    domains under it, and the exceptions, after @@, are not of the list; the filters of a path or of some\n    requests of a host are left out.\n  - autoproxy: the rules of AutoProxy, in base64 or not: the filters of abp, of which one of a path stands\n    for its host.\n  - clash: a rule provider of Clash or mihomo, YAML, text or the binary .mrs; option behavior, domain, ipcidr or\n    classical.\n  - singbox: the JSON source of a rule set of sing-box.\n  - geosite and geoip: geosite.dat and geoip.dat of V2Ray and Xray; option code names the lists of the file to\n    take, and attribute, of geosite, the attributes of the domains to take of them.\n"
+     },
+     "options": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Options are the options of Format, which each format defines for itself; text, abp, autoproxy and singbox take\nnone. Without a format, they are those of the format the content tells.\nAn option with one value may give it without a list.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is an http or https URL of such a file. It is downloaded in the background, kept under the config directory,\nand downloaded again every UpdateInterval; until its first download the source holds nothing. The sources of one\nURL share its download.\n"
+     }
+    },
+    "description": "ListSource is a file or a URL of a list, exactly one of the two.\n"
+   },
    "Listen": {
     "required": [
      "host",
@@ -2399,13 +2803,60 @@
      "status": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Status.2"
+        "$ref": "#/components/schemas/Status.3"
        }
       ],
       "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
      }
     },
     "description": "Location is what is known of one address.\n"
+   },
+   "Match": {
+    "required": [
+     "Kinds"
+    ],
+    "type": "object",
+    "properties": {
+     "Kinds": {
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Values"
+      },
+      "description": "Kinds are the values of each kind the match names, written beside not, and and or.\n"
+     },
+     "and": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nAnd are matches of which the connection matches every one.\n"
+     },
+     "not": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nNot are matches of which the connection matches none; a single one may be given without a list.\n"
+     },
+     "or": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Matches"
+       }
+      ],
+      "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\nOr are matches of which the connection matches one at least.\n"
+     }
+    },
+    "description": "Match is the conditions of a route. It names kinds, each with its values: a connection matches when every kind\nhas a value that matches it. A kind with one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\n  - process: the process of this machine that opened the connection, by the name of its executable, as curl or\n    chrome.exe, or by its whole path; a connection from another machine matches none. It is looked up among the\n    sockets of this machine, which may need administrator rights to see the processes of other users.\nBeside the kinds, not, and and or put matches together, to any depth: a connection matches when it also matches\nnone of not, every one of and, and one of or at least.\n\tmatch:\n\t  network: tcp                          \n\t  not: {geoip: [cn, private]}           \n\t  or:                                   \n\t  - {list: work}                        \n\t  - {domain: \"*.example.com\", port: 443} \nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. A connection is sniffed for a route that matches by protocol or by domain,\nwhether it comes from a proxy listener or the TUN or TPROXY entry: what its client sends first tells them before it\nis dialled, as far as the routes before need it.\n"
+   },
+   "Matches": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Match"
+    },
+    "description": "Matches are matches put together. YAML and JSON read a single match as a list of one.\n"
    },
    "Mode": {
     "required": [
@@ -2647,7 +3098,7 @@
       "type": "string"
      }
     },
-    "description": "PathHop is one hop of a connection's actual route; Dialed is false when a cached transport was reused and URL was inferred (or unknown).\n"
+    "description": "PathHop is one hop of a connection's actual route, from the hop it leaves from back to the one this machine dials;\nDialed is false when a cached transport was reused and URL was inferred (or unknown).\n"
    },
    "Process": {
     "required": [
@@ -2900,6 +3351,84 @@
     "description": "Result maps each queried address, as given, to its location. Host names are left out\nwhile resolving them is turned off, as are addresses that are neither.\n"
    },
    "Route": {
+    "required": [
+     "match"
+    ],
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "description": "Action ends the path instead of Way and Routes: direct dials the connections from this machine, whatever hops\ncome before the fork, and reject refuses them.\n"
+     },
+     "match": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Match"
+       }
+      ],
+      "description": "Match is the conditions of a route. It names kinds, each with its values: a connection matches when every kind\nhas a value that matches it. A kind with one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\n  - process: the process of this machine that opened the connection, by the name of its executable, as curl or\n    chrome.exe, or by its whole path; a connection from another machine matches none. It is looked up among the\n    sockets of this machine, which may need administrator rights to see the processes of other users.\nBeside the kinds, not, and and or put matches together, to any depth: a connection matches when it also matches\nnone of not, every one of and, and one of or at least.\n\tmatch:\n\t  network: tcp                          \n\t  not: {geoip: [cn, private]}           \n\t  or:                                   \n\t  - {list: work}                        \n\t  - {domain: \"*.example.com\", port: 443} \nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. A connection is sniffed for a route that matches by protocol or by domain,\nwhether it comes from a proxy listener or the TUN or TPROXY entry: what its client sends first tells them before it\nis dialled, as far as the routes before need it.\nMatch is the conditions of the route, see Match; without any, every connection matches, as the last route may\nto catch the rest.\n"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route"
+      },
+      "description": "Routes fork the way again after the hops of Way.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule ends the path instead of Way, Routes and Action: the connections go on as the proxy rule of that name\nforwards its own, through its forward way and its routes, from this machine whatever hops come before the fork,\nas for direct. Branches that end in the same hops name one rule that has them. The rule need not run, and is\nnone whose routes come back to this one.\n"
+     },
+     "way": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "description": "Way are the hops the connections go on through after those before the fork, written as those of a forward way\nare: its first hop is the nearest to the destination, and its last is dialed through the hops before the fork.\nWithout hops the connections leave where the fork is, unless Routes send them on.\n"
+     }
+    },
+    "description": "Route is a branch of a fork of the forward way of a proxy rule. A way forks after its hops, where its routes are\ntried in their order for each connection that came that far, from the listener of the rule or from the TUN or\nTPROXY entry: the first that matches decides how the connection goes on, and a connection none matches leaves\nthere, through the hops before the fork, as without routes. The way of a route forks after its own hops by the\nroutes of the route, and so on: the forward way of a rule is a tree, of which each connection takes one path.\n\tforward:\n\t  way:\n\t  - lb: [socks5://gate.example:1080]        \n\t  routes:\n\t  - match: {geoip: [cn, private]}           \n\t  - match: {list: gfw}\n\t    way:\n\t    - lb: [socks5://jp.example:1080]        \n\t    routes:\n\t    - {match: {protocol: quic}, action: reject}\n\t  - way:\n\t    - lb: [socks5://us.example:1080]        \nno_proxy comes first: what it names leaves from this machine whatever the routes.\nThe UDP of a rule with routes is carried one destination at a time, as udp.nat symmetric does, for each to take its\npath; udp.mode direct and block keep deciding it all.\n"
+   },
+   "Route.1": {
+    "required": [
+     "match"
+    ],
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "description": "Action ends the path instead of Way and Routes: direct dials the connections from this machine, whatever hops\ncome before the fork, and reject refuses them.\n"
+     },
+     "match": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Match"
+       }
+      ],
+      "description": "Match is the conditions of a route. It names kinds, each with its values: a connection matches when every kind\nhas a value that matches it. A kind with one value may give it without a list. The kinds, see package route:\n  - domain: the domain the client asked for, as the rules of the capture write them: example.com is that domain\n    alone, *.example.com every domain under it. A client that dialled an address has the domain sniffing found.\n  - ip: the addresses of the destination, as addresses and CIDRs.\n  - geoip: the country of those addresses, as ISO 3166-1 alpha-2 codes such as cn, by the databases of\n    ip_location, or \"private\" for the addresses that are not routed on the Internet.\n  - asn: the autonomous system announcing those addresses, by its number.\n  - list: the lists of the config, by name: the domain by their domains, the addresses by their networks.\n  - protocol: the protocol the client speaks, as sniffing tells it: tls, http, http2, ssh, socks4, socks5, quic\n    or unknown.\n  - network: tcp or udp.\n  - port: the destination port, as ports and ranges of them such as 8000-8999.\n  - source: the address the client connects from, as addresses and CIDRs.\n  - process: the process of this machine that opened the connection, by the name of its executable, as curl or\n    chrome.exe, or by its whole path; a connection from another machine matches none. It is looked up among the\n    sockets of this machine, which may need administrator rights to see the processes of other users.\nBeside the kinds, not, and and or put matches together, to any depth: a connection matches when it also matches\nnone of not, every one of and, and one of or at least.\n\tmatch:\n\t  network: tcp                          \n\t  not: {geoip: [cn, private]}           \n\t  or:                                   \n\t  - {list: work}                        \n\t  - {domain: \"*.example.com\", port: 443} \nA destination given as a domain is matched by ip, geoip, asn and the networks of a list by the addresses it\nresolves to on this machine, asked only when a route before them did not decide, and not at all when\nip_location.resolve_domains is off. A connection is sniffed for a route that matches by protocol or by domain,\nwhether it comes from a proxy listener or the TUN or TPROXY entry: what its client sends first tells them before it\nis dialled, as far as the routes before need it.\nMatch is the conditions of the route, see Match; without any, every connection matches, as the last route may\nto catch the rest.\n"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route"
+      },
+      "description": "Routes fork the way again after the hops of Way.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule ends the path instead of Way, Routes and Action: the connections go on as the proxy rule of that name\nforwards its own, through its forward way and its routes, from this machine whatever hops come before the fork,\nas for direct. Branches that end in the same hops name one rule that has them. The rule need not run, and is\nnone whose routes come back to this one.\n"
+     },
+     "way": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node"
+      },
+      "description": "Way are the hops the connections go on through after those before the fork, written as those of a forward way\nare: its first hop is the nearest to the destination, and its last is dialed through the hops before the fork.\nWithout hops the connections leave where the fork is, unless Routes send them on.\n"
+     }
+    },
+    "description": "Route is a branch of a fork of the forward way of a proxy rule. A way forks after its hops, where its routes are\ntried in their order for each connection that came that far, from the listener of the rule or from the TUN or\nTPROXY entry: the first that matches decides how the connection goes on, and a connection none matches leaves\nthere, through the hops before the fork, as without routes. The way of a route forks after its own hops by the\nroutes of the route, and so on: the forward way of a rule is a tree, of which each connection takes one path.\n\tforward:\n\t  way:\n\t  - lb: [socks5://gate.example:1080]        \n\t  routes:\n\t  - match: {geoip: [cn, private]}           \n\t  - match: {list: gfw}\n\t    way:\n\t    - lb: [socks5://jp.example:1080]        \n\t    routes:\n\t    - {match: {protocol: quic}, action: reject}\n\t  - way:\n\t    - lb: [socks5://us.example:1080]        \nno_proxy comes first: what it names leaves from this machine whatever the routes.\nThe UDP of a rule with routes is carried one destination at a time, as udp.nat symmetric does, for each to take its\npath; udp.mode direct and block keep deciding it all.\n"
+   },
+   "Route.2": {
     "enum": [
      "self",
      "proxied",
@@ -2910,6 +3439,229 @@
     ],
     "type": "string",
     "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
+   },
+   "RouteHandoff": {
+    "required": [
+     "rule",
+     "path"
+    ],
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "Path are the indexes of the routes taken, as RouteTrace.Path.\n"
+     },
+     "rule": {
+      "type": "string"
+     }
+    },
+    "description": "RouteHandoff is a rule a path hands a connection to, and the path it takes along the routes of that rule.\n"
+   },
+   "RouteKind": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Name is the key of the kind in the match of a route.\n"
+     },
+     "sniffs": {
+      "type": "boolean",
+      "description": "Sniffs tells that the kind may need what the client sends first, which every entry of a rule reads for it.\n"
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Values are the values a kind is chosen from, as the protocols or the countries; a kind without them takes what\nis written, as the domains.\n"
+     }
+    },
+    "description": "RouteKind is a kind of condition of a route.\n"
+   },
+   "RouteLocation": {
+    "type": "object",
+    "properties": {
+     "asn": {
+      "type": "integer",
+      "description": "ASN is the number of the autonomous system announcing it, 0 when unknown.\n",
+      "format": "uint32"
+     },
+     "country": {
+      "type": "string",
+      "description": "Country is its ISO 3166-1 alpha-2 code, empty when unknown.\n"
+     },
+     "private": {
+      "type": "boolean",
+      "description": "Private tells that the address is not routed on the Internet.\n"
+     }
+    },
+    "description": "RouteLocation is where an address a route was matched by is.\n"
+   },
+   "RouteStats": {
+    "required": [
+     "path",
+     "stats"
+    ],
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Path is what was taken at each fork on the way to the route, joined by dots: the index of a route, or * for\nnone of them. 2.0 is the first route of the fork after the way of the third, 2.* none of them, and * none of\nthe routes of the rule's own way.\n"
+     },
+     "stats": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Stats"
+       }
+      ],
+      "description": "Stats is the traffic and dial statistics of a rule, hop, URL, target or connection since the last reset.\n"
+     }
+    },
+    "description": "RouteStats is the statistics of the connections that took one route of a rule's forward way, wherever they went\nafter it, or matched none of the routes of one fork.\n"
+   },
+   "RouteTrace": {
+    "required": [
+     "path",
+     "network",
+     "port"
+    ],
+    "type": "object",
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Addresses are the addresses the domain resolved to on this machine, when a route asked for them.\n"
+     },
+     "domain": {
+      "type": "string"
+     },
+     "locations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RouteLocation"
+      },
+      "description": "Locations are where the addresses are, when a route asked for it, in the order of Addresses or for Address.\n"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network, Protocol, Domain, Address and Port are the connection as it was matched: tcp unless udp was asked for\nor the protocol is quic, the protocol as though sniffing told it, empty for none, a destination given as a\ndomain or as an address, and the port given, or else that of the protocol: 80 for http, 22 for ssh, 1080 for\nsocks4 and socks5, 443 for the others and none.\n"
+     },
+     "path": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "format": "int64"
+      },
+      "description": "Path are the indexes of the routes the connection matches, one for each fork it comes to: the first among the\nroutes of the forward way, the next among the routes after the way of that one, and so on. It ends where no\nroute matches, or with a route that forks no more.\n"
+     },
+     "port": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "protocol": {
+      "type": "string"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RouteHandoff"
+      },
+      "description": "Rules are the rules the path hands the connection to, see config.Route.Rule, one after another, each with the\npath it then takes along the routes of that rule; none when the path ends otherwise.\n"
+     }
+    },
+    "description": "RouteTrace is the path a connection takes along the routes of a forward way.\n"
+   },
+   "RouteTraceRequest": {
+    "required": [
+     "routes",
+     "address"
+    ],
+    "type": "object",
+    "properties": {
+     "address": {
+      "type": "string",
+      "description": "Address is the destination: a domain or an address, with or without a port.\n"
+     },
+     "network": {
+      "type": "string",
+      "description": "Network is tcp or udp; empty means tcp, udp for protocol quic.\n"
+     },
+     "protocol": {
+      "type": "string",
+      "description": "Protocol is the protocol the connection is matched by, as though sniffing told it: one of the values of the kind\nprotocol; empty for none, which a route of a protocol does not match.\n"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Route.1"
+      },
+      "description": "Routes are the routes of a forward way, saved or not.\n"
+     }
+    },
+    "description": "RouteTraceRequest is a connection to trace along routes.\n"
+   },
+   "Routing": {
+    "required": [
+     "kinds",
+     "actions",
+     "formats",
+     "default_format",
+     "default_update_interval",
+     "min_update_interval"
+    ],
+    "type": "object",
+    "properties": {
+     "actions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Actions are the actions that end the path of a route instead of a way of its own.\n"
+     },
+     "cache_dir": {
+      "type": "string",
+      "description": "CacheDir is where the lists are downloaded.\n"
+     },
+     "default_format": {
+      "type": "string",
+      "description": "DefaultFormat is the format of a source that names none, auto: the one its content tells.\n"
+     },
+     "default_update_interval": {
+      "type": "string",
+      "description": "DefaultUpdateInterval is how often the URL of a list is downloaded again unless the list says, as a Go duration.\n"
+     },
+     "formats": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ListFormat"
+      },
+      "description": "Formats are the formats of the file or the URL of a list, sorted by name.\n"
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RouteKind"
+      },
+      "description": "Kinds are the kinds of condition a route matches by, sorted by name.\n"
+     },
+     "min_update_interval": {
+      "type": "string",
+      "description": "MinUpdateInterval is the shortest interval a list may say.\n"
+     }
+    },
+    "description": "Routing is what the routes of the rules and the lists of the config can be made of, for the interfaces to offer it:\nwhat package route and package lists have registered, so that one more kind or format shows without a change here.\n"
    },
    "Rule": {
     "required": [
@@ -2985,7 +3737,8 @@
      "forward",
      "targets",
      "connections",
-     "targets_evicted"
+     "targets_evicted",
+     "routes"
     ],
     "type": "object",
     "properties": {
@@ -3009,6 +3762,13 @@
      },
      "name": {
       "type": "string"
+     },
+     "routes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RouteStats"
+      },
+      "description": "Routes are the statistics of the connections by the routes of the forward way they took; see RouteStats.\n"
      },
      "stats": {
       "allOf": [
@@ -3173,7 +3933,7 @@
      "route": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Route"
+        "$ref": "#/components/schemas/Route.2"
        }
       ],
       "description": "Route says how a socket's traffic reaches its peer.\n - \"self\": RouteSelf is a connection jumpway itself made or accepted.\n - \"proxied\": RouteProxied is a rule's connection: one to a jumpway listener, or one the TUN or TPROXY\nentry captured on its way to its target, matched by its local address.\n - \"local\": RouteLocal is a connection to another loopback service.\n - \"listen\": RouteListen is a listening TCP socket or an unconnected UDP socket no captured flow came from.\n - \"jumpway\": RouteJumpway is a connection to a jumpway listener, or one the TUN or TPROXY entry captured, with\nno matching rule connection, such as one to the web UI or one whose rule is still dialing its target.\n - \"direct\": RouteDirect is a connection to a non-loopback peer that bypasses jumpway.\n"
@@ -3183,6 +3943,49 @@
      }
     },
     "description": "Socket is one TCP or UDP socket.\n"
+   },
+   "SourceStatus": {
+    "required": [
+     "entries",
+     "updated"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "integer",
+      "description": "Entries is the number of entries read of it.\n",
+      "format": "int64"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the last read or download failed; the source holds what it held before.\n"
+     },
+     "format": {
+      "type": "string",
+      "description": "Format is the format it was read in, which it told when its source names none.\n"
+     },
+     "ignored": {
+      "type": "integer",
+      "description": "Ignored is the number of its entries that are well written but tell what a connection is not matched by, as the\nrules of a blocker that hide a part of a page, and are left out.\n",
+      "format": "int64"
+     },
+     "loading": {
+      "type": "boolean",
+      "description": "Loading tells that its URL is being downloaded, or is about to be.\n"
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "Skipped is the number of its entries that could not be read.\n",
+      "format": "int64"
+     },
+     "updated": {
+      "example": "2006-01-02T15:04:05+08:00",
+      "type": "string",
+      "description": "This is the time string in RFC3339 format\nUpdated is when its file was read or its URL downloaded; zero before the first time.\n",
+      "format": "data-time"
+     }
+    },
+    "description": "SourceStatus is the state of a source of a list.\n"
    },
    "Sources": {
     "required": [
@@ -3429,6 +4232,31 @@
     "description": "Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at\nstartup, the proxy modes and every enabled rule. The tray and the web UI show the same.\n"
    },
    "Status.2": {
+    "required": [
+     "name",
+     "entries"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "integer",
+      "description": "Entries is the number of entries the list holds: its own and those read of its sources.\n",
+      "format": "int64"
+     },
+     "name": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SourceStatus"
+      },
+      "description": "Sources are the states of its sources, in their order.\n"
+     }
+    },
+    "description": "Status is the state of a list.\n"
+   },
+   "Status.3": {
     "enum": [
      "pending",
      "local",
@@ -3998,6 +4826,13 @@
      }
     },
     "description": "URLStats is the statistics of one redacted proxy URL of a hop.\n"
+   },
+   "Values": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Values are the values of one kind of condition of a route. YAML and JSON read a single value as a list of one, and\na number as its text.\n"
    }
   },
   "responses": {
@@ -4007,6 +4842,19 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Address"
+      }
+     }
+    }
+   },
+   "all_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/List"
+       }
       }
      }
     }
@@ -4219,6 +5067,16 @@
      }
     }
    },
+   "routing_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Routing"
+      }
+     }
+    }
+   },
    "rule_body": {
     "description": "Response code is 200",
     "content": {
@@ -4292,6 +5150,19 @@
      }
     }
    },
+   "statuses_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/Status.2"
+       }
+      }
+     }
+    }
+   },
    "summary_body": {
     "description": "Response code is 200",
     "content": {
@@ -4318,6 +5189,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/TPROXY"
+      }
+     }
+    }
+   },
+   "trace_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/RouteTrace"
       }
      }
     }
@@ -4381,6 +5262,19 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Address"
+      }
+     }
+    }
+   },
+   "all_body": {
+    "description": "\n\n#in:\"body\"#",
+    "content": {
+     "application/json": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/List"
+       }
       }
      }
     }
@@ -4480,6 +5374,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RawConfig"
+      }
+     }
+    }
+   },
+   "request_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/RouteTraceRequest"
       }
      }
     }

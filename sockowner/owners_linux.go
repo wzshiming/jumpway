@@ -232,3 +232,13 @@ func lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
 	recentOwners.add(pids)
 	return found, nil
 }
+
+// executable returns the whole path of the executable of the process pid, as /proc links it.
+func executable(_ context.Context, pid int) (string, error) {
+	path, err := os.Readlink(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	if err != nil {
+		return "", err
+	}
+	// The executable was replaced or removed since the process started it.
+	return strings.TrimSuffix(path, " (deleted)"), nil
+}

@@ -32,6 +32,7 @@ export async function expectNavLabelsFit(page: Page, labels: string[]) {
 
 export const EN_LABELS = [
 	'Rules',
+	'Lists',
 	'Connections',
 	'Traffic by Rule',
 	'Proxy Servers',
@@ -54,6 +55,7 @@ export const EN_LABELS = [
 ];
 export const ZH_LABELS = [
 	'规则',
+	'列表',
 	'活动连接',
 	'规则流量',
 	'代理服务器',

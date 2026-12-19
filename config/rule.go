@@ -134,9 +134,15 @@ type Forward struct {
 	Port    uint32              `yaml:"port,omitempty" json:"port,omitempty"`
 	Virtual string              `yaml:"virtual,omitempty" json:"virtual,omitempty"`
 	Way     []bridgeconfig.Node `yaml:"way,omitempty" json:"way,omitempty"`
+	// Routes, of a proxy rule, fork the way after its hops: the first that matches a connection decides how it goes
+	// on from there, through more hops, which may fork again, from this machine or nowhere; a connection none
+	// matches leaves after the hops of Way. See Route.
+	Routes []Route `yaml:"routes,omitempty" json:"routes,omitempty"`
 	// DNS, unless empty, names the DNS of dns.groups that resolves the domain of every target the rule dials through
-	// Way, or from this machine without one, to the addresses then dialled in its place, see DNSGroup; a target
-	// no_proxy lets through is dialled as it is. Empty leaves the domains to the way. It is not set with Virtual.
+	// Way and the ways of its Routes, or from this machine without one, to the addresses then dialled in its place,
+	// see DNSGroup: the routes match a connection by its domain first, and the hops they send it through are asked
+	// for the addresses. A target no_proxy, or a route of action direct, lets through is dialled as it is. Empty
+	// leaves the domains to the way. It is not set with Virtual.
 	DNS string `yaml:"dns,omitempty" json:"dns,omitempty"`
 }
 

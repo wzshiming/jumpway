@@ -5,7 +5,9 @@
 	import ListBody from '../lib/components/stats/ListBody.svelte';
 	import ListControls from '../lib/components/stats/ListControls.svelte';
 	import StatsToolbar from '../lib/components/stats/StatsToolbar.svelte';
+	import IconX from '~icons/lucide/x';
 	import Button from '../lib/components/ui/Button.svelte';
+	import IconButton from '../lib/components/ui/IconButton.svelte';
 	import ErrorBanner from '../lib/components/ui/ErrorBanner.svelte';
 	import PageHeader from '../lib/components/ui/PageHeader.svelte';
 	import {
@@ -23,6 +25,7 @@
 	import { retainFocus } from '../lib/focus.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { router } from '../lib/router.svelte';
+	import { routeName, tookRoute } from '../lib/routeStats';
 	import { statsRoute } from '../lib/routes';
 	import { disconnectConnection, stats } from '../lib/stats.svelte';
 	import { toasts } from '../lib/toast.svelte';
@@ -68,11 +71,19 @@
 	});
 
 	const all = $derived(currentConnections(stats.data?.rules));
-	const filtered = $derived(filterConnections(all, rule, query, network));
+	// ?route= narrows the connections of the rule to those that took a route of it.
+	const branch = $derived(rule ? route.branch : null);
+	const filtered = $derived(
+		filterConnections(all, rule, query, network).filter(
+			(connection) => branch === null || tookRoute(connection.route, branch)
+		)
+	);
 	const counts = $derived(networkCounts(filtered));
 	const sorted = $derived(sortConnections(filtered, sort));
 	const shown = $derived(sorted.slice(0, limit));
-	const filtering = $derived(rule !== '' || network !== '' || query.trim() !== '');
+	const filtering = $derived(
+		rule !== '' || network !== '' || query.trim() !== '' || branch !== null
+	);
 
 	retainFocus('[data-connection]', () => shown);
 	// A rule named by the query stays selectable even when the snapshot does not know it.
@@ -143,6 +154,21 @@
 				<option value="tcp">TCP</option>
 				<option value="udp">UDP</option>
 			</select>
+			{#if branch !== null}
+				<!-- The route the list was opened for, until it is cleared. -->
+				<span
+					class="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-surface pr-1 pl-2.5 text-sm text-fg"
+					data-route-filter={branch}
+				>
+					{routeName(branch)}
+					<IconButton
+						label={t('clearRouteFilter')}
+						onclick={() => void router.navigate(statsRoute('connections', rule), { replace: true })}
+					>
+						<IconX class="size-3.5" aria-hidden="true" />
+					</IconButton>
+				</span>
+			{/if}
 		{/snippet}
 		{#snippet trailing()}
 			<p class="text-sm text-fg-muted tabular-nums" data-connection-count>

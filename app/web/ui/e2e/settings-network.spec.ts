@@ -511,3 +511,103 @@ test('DNS: stored DNS load, removing them sends an empty object, a 400 keeps the
 		groups: [{ name: 'main', default: true, servers: ['udp://8.8.8.8'] }]
 	});
 });
+
+test('DNS: hosts files, of this machine or downloaded, are added to a DNS, run once saved and are updated on demand', async ({
+	page,
+	api
+}) => {
+	api.dns = { groups: [{ name: 'main', default: true, servers: ['1.1.1.1'] }] };
+	await page.goto('/#/settings/dns');
+	const form = dnsForm(page);
+	const row = form.locator('[data-dns-group="main"]');
+	const files = row.locator('[data-hosts-files]');
+	await expect(files.getByRole('heading', { name: 'Hosts files' })).toBeVisible();
+	await expect(files.locator('[data-source]')).toHaveCount(0);
+
+	// A hosts file added is a URL, focused; what does not read is marked on it.
+	await files.getByRole('button', { name: 'Add a hosts file' }).click();
+	const download = files.locator('[data-source]').nth(0);
+	const url = download.getByRole('textbox', { name: 'URL', exact: true });
+	await expect(url).toBeFocused();
+	// A hosts file is a hosts file: there is no format to choose.
+	await expect(download.getByLabel('Format', { exact: true })).toHaveCount(0);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(url).toHaveAccessibleDescription(/Give an http:\/\/ or https:\/\/ URL\./);
+	expect(api.writes).toEqual([]);
+	await url.fill('https://hosts.example/blocklist');
+	await download.getByLabel('Update', { exact: true }).selectOption({ label: 'Every 12 hours' });
+	await download
+		.getByLabel('Download through', { exact: true })
+		.selectOption({ label: 'Rule office' });
+	await files.getByRole('button', { name: 'Add a hosts file' }).click();
+	const file = files.locator('[data-source]').nth(1);
+	await file.getByRole('radio', { name: 'File', exact: true }).check();
+	await file.getByLabel('File path', { exact: true }).fill('./hosts.d/lan');
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.dns).toEqual({
+		groups: [
+			{
+				name: 'main',
+				default: true,
+				servers: ['1.1.1.1'],
+				hosts_files: [
+					{
+						url: 'https://hosts.example/blocklist',
+						update_interval: '12h',
+						download_rule: 'office'
+					},
+					{ file: './hosts.d/lan' }
+				]
+			}
+		]
+	});
+
+	// Saved, they run: the download shows, then what each maps, and they can be read again.
+	await expect(download.locator('[data-source-state]')).toHaveAttribute(
+		'data-source-state',
+		'loading'
+	);
+	await expect(file.locator('[data-source-state]')).toHaveAttribute('data-source-state', 'ready');
+	const update = files.getByRole('button', { name: 'Update now' });
+	await expect(update).toBeDisabled();
+	const now = new Date().toISOString();
+	api.hostsFileStatus = [
+		{
+			name: 'main',
+			entries: 80002,
+			sources: [
+				{ entries: 80000, skipped: 3, format: 'hosts', updated: now },
+				{ entries: 2, format: 'hosts', updated: now }
+			]
+		}
+	];
+	await expect(files.locator('[data-hosts-files-count]')).toHaveText('Domains: 80002');
+	await expect(download.locator('[data-source-count]')).toHaveText('Domains: 80000');
+	await expect(download.locator('[data-source-skipped]')).toHaveText('Not understood: 3');
+	// The format of a hosts file goes without saying.
+	await expect(download.locator('[data-source-format]')).toHaveCount(0);
+	await expect(update).toBeEnabled();
+	await update.click();
+	await expect(toast(page, 'Updating the hosts files of “main”.')).toBeVisible();
+	expect(api.writes.at(-1)).toEqual({
+		method: 'POST',
+		path: '/apis/configs/dns/main/hosts-files/refresh',
+		body: null
+	});
+
+	// Removed, the other keeps its state; saved, none is left.
+	await download.getByRole('button', { name: 'Remove source 1' }).click();
+	await expect(files.getByRole('button', { name: 'Add a hosts file' })).toBeFocused();
+	await expect(files.locator('[data-source]').nth(0).locator('[data-source-count]')).toHaveText(
+		'Domains: 2'
+	);
+	await files
+		.locator('[data-source]')
+		.nth(0)
+		.getByRole('button', { name: 'Remove source 1' })
+		.click();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.dns).toEqual({ groups: [{ name: 'main', default: true, servers: ['1.1.1.1'] }] });
+});

@@ -13,6 +13,8 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
+	// Lists are the lists of domains and networks the routes of the rules match by name, see List.
+	Lists []List `yaml:"lists,omitempty" json:"lists,omitempty"`
 	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
 	// mode is set, how every rule's SOCKS5 listener carries the UDP of its associations.
 	UDP UDP `yaml:"udp,omitempty" json:"udp,omitempty,omitzero"`
@@ -84,8 +86,8 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 	return Rule{}, false
 }
 
-// RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS and
-// the IP location's download rule, name to instead; the rule itself is renamed by the caller.
+// RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS, the
+// download rules of the IP location and of the lists and the rules routes hand connections to, name to instead; the rule itself is renamed by the caller.
 func (c *Config) RenameRuleReferences(from, to string) {
 	if from == "" {
 		return
@@ -98,5 +100,33 @@ func (c *Config) RenameRuleReferences(from, to string) {
 		if *field == from {
 			*field = to
 		}
+	}
+	for i := range c.Rules {
+		renameRoutedRule(c.Rules[i].Forward.Routes, from, to)
+	}
+	for _, group := range c.DNS.Groups {
+		for i := range group.HostsFiles {
+			if group.HostsFiles[i].DownloadRule == from {
+				group.HostsFiles[i].DownloadRule = to
+			}
+		}
+	}
+	for _, list := range c.Lists {
+		for i := range list.Sources {
+			if list.Sources[i].DownloadRule == from {
+				list.Sources[i].DownloadRule = to
+			}
+		}
+	}
+}
+
+// renameRoutedRule makes the routes, and those after their ways, that hand connections to the rule from hand them to
+// to instead.
+func renameRoutedRule(routes []Route, from, to string) {
+	for i := range routes {
+		if routes[i].Rule == from {
+			routes[i].Rule = to
+		}
+		renameRoutedRule(routes[i].Routes, from, to)
 	}
 }

@@ -52,6 +52,16 @@ func Validate(conf *Config) error {
 	if err := validateCapture("capture", conf.Capture); err != nil {
 		return err
 	}
+	for l, list := range conf.Lists {
+		for i, source := range list.Sources {
+			if err := conf.validateProxyRule(fmt.Sprintf("lists[%d].sources[%d].download_rule", l, i), source.DownloadRule); err != nil {
+				return err
+			}
+		}
+	}
+	if err := validateLists("lists", conf.Lists); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := listenAddresses{webUI: conf.WebUI, rules: make(map[string]string, len(conf.Rules))}
 	for i, rule := range conf.Rules {
@@ -65,6 +75,12 @@ func Validate(conf *Config) error {
 			return err
 		}
 		if err := addresses.claim(i, rule); err != nil {
+			return err
+		}
+	}
+	// Once the lists are known to be some, as the routes name them.
+	for i, rule := range conf.Rules {
+		if err := conf.validateRoutes(i, rule); err != nil {
 			return err
 		}
 	}

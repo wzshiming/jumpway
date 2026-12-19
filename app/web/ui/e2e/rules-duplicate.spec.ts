@@ -33,7 +33,7 @@ test('Duplicate on a card opens a dirty copy named "<name>-copy"; once its port 
 		'Save & Apply',
 		'Cancel'
 	]);
-	expect(await chainStages(page)).toContain('Hop 1 · exit node socks5://hop-a.example:1080');
+	expect(await chainStages(page)).toContain('Hop 1 · exit node hop-a.example socks5');
 
 	// The source still holds 127.0.0.1:18097: nothing is sent until the port changes.
 	await page.getByRole('button', { name: 'Save & Apply' }).click();

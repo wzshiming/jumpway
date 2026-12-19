@@ -3,6 +3,7 @@
 	import VirtualPeers from '../../lib/components/rules/VirtualPeers.svelte';
 	import Disclosure from '../../lib/components/stats/Disclosure.svelte';
 	import HopDetail from '../../lib/components/stats/HopDetail.svelte';
+	import RouteTimeline from '../../lib/components/stats/RouteTimeline.svelte';
 	import RuleTargets from '../../lib/components/stats/RuleTargets.svelte';
 	import TrafficDetail from '../../lib/components/stats/TrafficDetail.svelte';
 	import Address from '../../lib/components/inspect/Address.svelte';
@@ -11,7 +12,8 @@
 	import { t } from '../../lib/i18n.svelte';
 	import { statsRoute } from '../../lib/routes';
 	import { isForward } from '../../lib/rule';
-	import { statsChip, statsWayOf, type StatsRow } from '../../lib/statsRows';
+	import { branchHops, outlineRoutes } from '../../lib/ruleRoutes';
+	import { statsChip, statsForwardOf, statsWayOf, type StatsRow } from '../../lib/statsRows';
 	import { trend } from '../../lib/trend.svelte';
 	import type { Rule } from '../../lib/types';
 	import { normalizeWay } from '../../lib/way';
@@ -43,6 +45,16 @@
 
 	const chip = $derived(statsChip(row));
 	const entry = $derived(row.entry);
+	// The hops of the forward way, and those of the ways of the routes that fork it.
+	const forward = $derived(statsForwardOf(entry?.forward, row.rule?.forward));
+	// The routes that fork it, and where the way of each begins among the hops the server counts.
+	const outline = $derived(outlineRoutes(row.rule?.forward.routes));
+	const firstHops = $derived.by(() => {
+		const first = new Map<string, number>();
+		for (const hop of branchHops(row.rule?.forward))
+			if (!first.has(hop.route)) first.set(hop.route, hop.index);
+		return first;
+	});
 	const remote = $derived(
 		row.runtime?.remote ?? (row.rule ? normalizeWay(row.rule.listen.way).length > 0 : false)
 	);
@@ -50,6 +62,15 @@
 
 {#snippet hopDetail(stage: HopStage)}
 	<HopDetail {entry} {stage} />
+{/snippet}
+{#snippet branches()}
+	<RouteTimeline
+		rule={row.name}
+		{entry}
+		routes={outline}
+		preceded={forward.way.length > 0}
+		hops={firstHops}
+	/>
 {/snippet}
 {#snippet targetsDetail()}
 	<RuleTargets name={row.name} {entry} {target} />
@@ -103,7 +124,8 @@
 	<ChainFlow
 		layout="timeline"
 		listenWay={statsWayOf(entry?.listen, row.rule?.listen.way)}
-		forwardWay={statsWayOf(entry?.forward, row.rule?.forward.way)}
+		forwardWay={forward.way}
+		branches={outline.length ? branches : undefined}
 		{target}
 		{address}
 		hop={hopDetail}

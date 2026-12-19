@@ -84,6 +84,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	const links = Array.from(target.querySelectorAll('nav a')).map((a) => a.getAttribute('href'));
 	expect(links).toEqual([
 		'#/',
+		'#/lists',
 		'#/connections',
 		'#/stats',
 		'#/hosts',
@@ -107,6 +108,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	// The labels say what each page is for, not what it is made of.
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
 		'Rules',
+		'Lists',
 		'Connections',
 		'Traffic by Rule',
 		'Proxy Servers',
@@ -177,13 +179,13 @@ test('the overview shows KPIs and one card per configured rule from status, rule
 	expect(chips).toEqual(['running', 'running', 'retrying', 'disabled']);
 	const office = cards[0].textContent!.replace(/\s+/g, ' ');
 	expect(office).toContain('127.0.0.1:18097');
-	expect(office).toContain('2 hops');
+	expect(office).toContain('bastion.example ssh +1');
 	expect(office).toContain('12.0 KB/s');
 	expect(office).toContain('1.0 MB/s');
 	expect(cards[1].textContent).toContain('10.0.0.5:5432');
 	expect(cards[2].textContent).toContain('Retrying (3)');
 	expect(cards[2].textContent).toContain('connection refused');
-	expect(cards[2].textContent).toContain('Listens on edge.example');
+	expect(cards[2].textContent!.replace(/\s+/g, ' ')).toContain('edge.example ssh');
 	expect(cards[0].querySelector('a[href="#/rules/office"]')).not.toBeNull();
 	expect(cards[0].querySelector('a[href="#/stats?rule=office"]')).not.toBeNull();
 	expect(statsSummary.active).toBe(true);
@@ -273,6 +275,7 @@ test('?lang=zh renders Chinese; the language is chosen under Settings, not in th
 	expect(target.querySelector('h1')?.textContent).toBe('\u89c4\u5219');
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
 		'\u89c4\u5219',
+		'\u5217\u8868',
 		'\u6d3b\u52a8\u8fde\u63a5',
 		'\u89c4\u5219\u6d41\u91cf',
 		'\u4ee3\u7406\u670d\u52a1\u5668',

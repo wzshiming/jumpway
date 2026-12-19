@@ -2,7 +2,7 @@ module github.com/wzshiming/jumpway/tools/gen
 
 go 1.25.0
 
-require github.com/wzshiming/gen v0.2.14
+require github.com/wzshiming/gen v0.2.15
 
 require (
 	github.com/inconshreveable/mousetrap v1.0.0 // indirect

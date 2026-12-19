@@ -17,6 +17,9 @@ import {
 	tproxyFixture,
 	tunFixture,
 	udpFixture,
+	listsFixture,
+	listStatusFixture,
+	routingFixture,
 	fakeIPFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
@@ -31,10 +34,13 @@ import type {
 	DNSChange,
 	IP,
 	IPLocation,
+	Lists,
+	ListStatus,
 	NoProxy,
 	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
+	Rule,
 	StatusLanguage,
 	StatusStartup,
 	SystemHosts,
@@ -71,6 +77,11 @@ export interface SettingsState {
 	defaults: Defaults;
 	privileged: PrivilegedStatus;
 	raw: RawConfig;
+	// GET /rules, which the settings read for the rules that name what they hold.
+	rules: Rule[];
+	lists: Lists;
+	// GET /lists/status.
+	listStatus: ListStatus[];
 	statusAddress: string;
 	statusRunning: boolean;
 	// The language the status tells, which PUT /language changes; undefined as from an older JumpWay.
@@ -150,7 +161,7 @@ export function respond(method: string, url: string, body: unknown): Response {
 		case '/apis/stats/summary':
 			return json(summaryOf(snapshotFixture));
 		case '/apis/configs/rules':
-			return json([]);
+			return json(settings.rules);
 		case '/apis/configs/web-ui': {
 			if (method === 'GET') return json(settings.webUI);
 			const webUI = (settings.webUI = body as Address);
@@ -295,7 +306,16 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.raw);
 			settings.raw = { yaml: settings.rawAfterSave ?? (body as RawConfig).yaml };
 			return answer();
+		case '/apis/configs/lists':
+			if (method === 'GET') return json(settings.lists);
+			settings.lists = body as Lists;
+			return answer();
+		case '/apis/configs/lists/status':
+			return json(settings.listStatus);
+		case '/apis/configs/routing':
+			return json(routingFixture);
 	}
+	if (method === 'POST' && /^\/apis\/configs\/lists\/[^/]+\/refresh$/.test(url)) return answer();
 	return text(404, 'not found');
 }
 
@@ -315,6 +335,9 @@ export function stubApi() {
 	settings.defaults = structuredClone(defaultsFixture);
 	settings.privileged = structuredClone(privilegedFixture);
 	settings.raw = structuredClone(rawFixture);
+	settings.rules = [];
+	settings.lists = structuredClone(listsFixture);
+	settings.listStatus = structuredClone(listStatusFixture);
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
 	settings.language = undefined;

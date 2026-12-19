@@ -70,6 +70,14 @@ func (c *Config) validateDNSGroups(prefix string) error {
 		if err := validateHosts(field+".hosts", group.Hosts); err != nil {
 			return err
 		}
+		for j, file := range group.HostsFiles {
+			if err := c.validateProxyRule(fmt.Sprintf("%s.hosts_files[%d].download_rule", field, j), file.DownloadRule); err != nil {
+				return err
+			}
+		}
+		if _, err := group.HostsList(""); err != nil {
+			return fmt.Errorf("%s.%w", field, err)
+		}
 	}
 	for _, entry := range []struct{ field, name string }{{"tun.dns", c.TUN.DNS}, {"tproxy.dns", c.TPROXY.DNS}} {
 		if _, ok := names[entry.name]; entry.name != "" && !ok {

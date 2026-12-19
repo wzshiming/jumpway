@@ -1,7 +1,7 @@
 import { tick } from 'svelte';
 import { t } from '../../lib/i18n.svelte';
 import { router } from '../../lib/router.svelte';
-import { settingsRoute, type SettingsSection } from '../../lib/routes';
+import { settingsRoute, type FormSection, type SettingsSection } from '../../lib/routes';
 import { status } from '../../lib/status.svelte';
 import { toasts } from '../../lib/toast.svelte';
 import { writeConfig, writeFailure, type WriteFailure } from '../../lib/write';
@@ -10,13 +10,15 @@ import { writeConfig, writeFailure, type WriteFailure } from '../../lib/write';
 export const shownSection = (): SettingsSection => router.route.section || 'web-ui';
 
 // Shows a section, before a save reports on its fields; moving between sections keeps every draft.
-export function showSection(section: SettingsSection) {
-	if (shownSection() !== section) void router.navigate(settingsRoute(section));
+// The lists have a page of their own, which is shown.
+export function showSection(section: FormSection) {
+	if (section !== 'lists' && shownSection() !== section)
+		void router.navigate(settingsRoute(section));
 }
 
 // Shows the section and focuses the first invalid control of its form once the errors just marked
 // render.
-export async function focusInvalid(section: SettingsSection, form: HTMLElement | null) {
+export async function focusInvalid(section: FormSection, form: HTMLElement | null) {
 	showSection(section);
 	await tick();
 	form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();

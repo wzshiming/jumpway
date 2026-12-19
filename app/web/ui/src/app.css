@@ -205,6 +205,76 @@
 	.segment input {
 		@apply absolute inset-0 m-0 appearance-none opacity-0;
 	}
+	/* The routes a way forks into: a line each, leaving one stem. The stem comes down from what the
+	   tree hangs under, or, with branches-side, in at the middle of the left edge, from what it is
+	   drawn beside. Each line turns off it at the middle of its first row, a min-h-6 one. */
+	.branches {
+		--stub: 1rem;
+		@apply flex min-w-0 flex-col;
+	}
+	.branches > li {
+		@apply relative min-w-0 py-1 pl-4;
+	}
+	.branches > li::before {
+		content: '';
+		@apply absolute top-0 left-0 h-full border-l border-line-strong;
+	}
+	.branches > li:last-child::before {
+		height: var(--stub);
+	}
+	.branches.branches-side > li:first-child::before {
+		top: var(--stub);
+		height: calc(100% - var(--stub));
+	}
+	.branches.branches-side > li:only-child::before {
+		@apply hidden;
+	}
+	.branches > li::after {
+		content: '';
+		top: var(--stub);
+		@apply absolute left-0 w-3 border-t border-line-strong;
+	}
+	/* The map a forward way is edited on: a line a way, of the hops and the routes that are picked on
+	   it, a plus between them to add at, and where the line ends. Its rows are a min-h-7. */
+	.way-branches {
+		--stub: 1.125rem;
+	}
+	/* A way is a column: what picks it or names it, then a row a place, strung on the line that
+	   comes down through them, as it does through this machine; a plus is on that line too. Only
+	   the routes of a fork turn off it. */
+	.way-line {
+		@apply flex min-w-0 flex-col items-start;
+	}
+	.way-step {
+		@apply relative flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1;
+	}
+	.way-step::before {
+		content: '';
+		@apply absolute top-0 left-3 h-full border-l border-line-strong;
+	}
+	.way-step:last-child::before {
+		@apply h-1;
+	}
+	.way-step > * {
+		@apply relative;
+	}
+	.way-node {
+		@apply inline-flex min-h-7 max-w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-left text-xs text-fg transition-colors hover:border-line-strong aria-[current=true]:border-accent aria-[current=true]:bg-accent-soft data-invalid:border-danger;
+	}
+	/* The rows a tested destination takes. */
+	.branches > li[data-traced] > .way-line > .way-node {
+		@apply ring-2 ring-accent/60;
+	}
+	/* On a map that is only read nothing is picked. */
+	.way-still {
+		@apply cursor-default hover:border-line;
+	}
+	.way-gap {
+		@apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-dashed border-line-strong bg-surface text-fg-muted transition-colors hover:border-accent hover:text-accent aria-expanded:border-accent aria-expanded:bg-accent-soft aria-expanded:text-accent;
+	}
+	.way-end {
+		@apply inline-flex min-h-7 items-center gap-1 rounded-md px-1 text-xs whitespace-nowrap text-fg data-[way-end=reject]:text-danger;
+	}
 	/* A radio option with a title and a sentence describing it. */
 	.choice-card {
 		@apply flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-accent;

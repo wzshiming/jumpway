@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"sync"
@@ -54,8 +55,13 @@ func (r *Registry) Sync(rules []config.Rule, tunRule string, tunAddresses []neti
 			entry = &Rule{registry: r, name: rule.Name, count: newCounter(r.lastTick), targets: make(map[targetKey]*counter)}
 		}
 		counters := make(map[hopKey]*counter)
-		entry.ways[Listen] = entry.syncWay(Listen, rule.Listen.Way, counters)
-		entry.ways[Forward] = entry.syncWay(Forward, rule.Forward.Way, counters)
+		entry.ways[Listen] = entry.syncWay(Listen, config.Forward{Way: rule.Listen.Way}.Tree(), counters)
+		entry.ways[Forward] = entry.syncWay(Forward, rule.Forward.Tree(), counters)
+		entry.forks = len(rule.Forward.Way) == 0 && len(rule.Forward.Routes) != 0
+		// A path names another route once the routes change: their counts start afresh.
+		if routes := routesOf(rule.Forward.Routes); routes != entry.routesOf {
+			entry.routes, entry.routesOf = nil, routes
+		}
 		entry.counters = counters
 		entry.local = nil
 		if rule.Name == tunRule {
@@ -197,5 +203,20 @@ func (r *Registry) eachCounter(visit func(*counter)) {
 		for _, count := range rule.targets {
 			visit(count)
 		}
+		for _, count := range rule.routes {
+			visit(count)
+		}
 	}
+}
+
+// routesOf is routes as a string that differs for any other routes.
+func routesOf(routes []config.Route) string {
+	if len(routes) == 0 {
+		return ""
+	}
+	data, err := json.Marshal(routes)
+	if err != nil {
+		return fmt.Sprint(routes)
+	}
+	return string(data)
 }

@@ -10,6 +10,7 @@ import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
 import IconLanguages from '~icons/lucide/languages';
+import IconListFilter from '~icons/lucide/list-filter';
 import IconMapPin from '~icons/lucide/map-pin';
 import IconNetwork from '~icons/lucide/network';
 import IconPower from '~icons/lucide/power';
@@ -22,6 +23,7 @@ import IconTarget from '~icons/lucide/target';
 import IconVenetianMask from '~icons/lucide/venetian-mask';
 import { t, type MessageKey } from './i18n.svelte';
 import {
+	LISTS_ROUTE,
 	SETTINGS_SECTIONS,
 	settingsRoute,
 	type PageKind,
@@ -69,6 +71,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
 		icon: IconLayoutDashboard,
 		group: null
 	},
+	// Under the rules, which match by them.
+	{ hash: LISTS_ROUTE, label: 'page.lists', kinds: ['lists'], icon: IconListFilter, group: null },
 	{
 		hash: '#/connections',
 		label: 'page.connections',

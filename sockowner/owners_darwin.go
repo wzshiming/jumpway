@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"strconv"
 )
 
 // runLsof lists the established TCP sockets, and the UDP sockets when selectors ask for them, that
@@ -57,4 +58,17 @@ func lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
 		owners[Socket{socket.network, socket.local}] = socket.process
 	}
 	return pick(owners, sockets), nil
+}
+
+// executable returns the whole path of the executable of the process pid, as ps tells it.
+func executable(ctx context.Context, pid int) (string, error) {
+	output, err := exec.CommandContext(ctx, "/bin/ps", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return "", err
+	}
+	path := string(bytes.TrimSpace(output))
+	if path == "" {
+		return "", errors.New("the process is gone")
+	}
+	return path, nil
 }

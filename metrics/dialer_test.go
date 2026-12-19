@@ -420,3 +420,76 @@ func TestRuleDialerPendingTUNClient(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteCountsTheConnectionsThatLeaveByIt(t *testing.T) {
+	routes := []config.Route{{Match: config.Match{Kinds: map[string]config.Values{"domain": {"a.example"}}}, Action: "direct"}}
+	registry := NewRegistry()
+	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Routes: routes}}}, "", nil)
+	rule := registry.Rule("rule")
+	refused := errors.New("refused")
+	dial := func(path string, err error) (net.Conn, net.Conn, error) {
+		inner, peer := net.Pipe()
+		closeOnCleanup(t, inner)
+		closeOnCleanup(t, peer)
+		wrapped := rule.WrapDialer(bridge.DialFunc(func(ctx context.Context, _, _ string) (net.Conn, error) {
+			SetRoute(ctx, path)
+			if err != nil {
+				return nil, err
+			}
+			return inner, nil
+		}))
+		connected, err := wrapped.DialContext(context.Background(), "tcp", "a.example:443")
+		if err == nil {
+			closeOnCleanup(t, connected)
+			setDeadlines(t, connected, peer)
+		}
+		return connected, peer, err
+	}
+	first, peer, err := dial("0.1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transferBytes(t, first, peer, 3)
+	if _, _, err := dial(RouteNone, refused); !errors.Is(err, refused) {
+		t.Fatalf("dial = %v, want %v", err, refused)
+	}
+	stats := registry.Snapshot().Rules[0]
+	// Each route along a path counts the connection: 0 and 0.1 alike.
+	var paths []string
+	for _, route := range stats.Routes {
+		paths = append(paths, route.Path)
+	}
+	if !reflect.DeepEqual(paths, []string{"*", "0", "0.1"}) {
+		t.Fatalf("routes = %+v, want those of paths *, 0 and 0.1", stats.Routes)
+	}
+	if none := stats.Routes[0].Stats; none.Dials != 1 || none.DialFailures != 1 || none.Total != 0 {
+		t.Fatalf("route * = %+v, want one failed dial", none)
+	}
+	for _, route := range stats.Routes[1:] {
+		if route.Stats.Dials != 1 || route.Stats.Total != 1 || route.Stats.Active != 1 || route.Stats.Up != 3 {
+			t.Fatalf("route %s = %+v, want one open connection with 3 bytes up", route.Path, route.Stats)
+		}
+	}
+	if connections := stats.Connections; len(connections) != 1 || connections[0].Route == nil || *connections[0].Route != "0.1" {
+		t.Fatalf("connections = %+v, want one that took route 0.1", connections)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if route := registry.Snapshot().Rules[0].Routes[1].Stats; route.Active != 0 {
+		t.Fatalf("route 0 after close = %+v, want none active", route)
+	}
+	// The same routes keep their counts; other routes start afresh, as a path names another route.
+	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Routes: routes}}}, "", nil)
+	if got := len(registry.Snapshot().Rules[0].Routes); got != 3 {
+		t.Fatalf("routes after a reload of the same = %d, want 3", got)
+	}
+	registry.Reset()
+	if route := registry.Snapshot().Rules[0].Routes[1].Stats; route.Total != 0 || route.Up != 0 {
+		t.Fatalf("route 0 after reset = %+v, want zero", route)
+	}
+	registry.Sync([]config.Rule{{Name: "rule", Forward: config.Forward{Routes: append(routes, config.Route{Action: "reject"})}}}, "", nil)
+	if got := registry.Snapshot().Rules[0].Routes; len(got) != 0 {
+		t.Fatalf("routes after they changed = %+v, want none", got)
+	}
+}

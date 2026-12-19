@@ -200,6 +200,16 @@
             "translation": "使用代理"
         },
         {
+            "id": "Route",
+            "message": "Route",
+            "translation": "路由"
+        },
+        {
+            "id": "List",
+            "message": "List",
+            "translation": "列表"
+        },
+        {
             "id": "Listen {Address}",
             "message": "Listen {Address}",
             "translation": "监听 {Address}",

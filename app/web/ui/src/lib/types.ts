@@ -200,9 +200,132 @@ export interface Forward {
 	port?: number;
 	virtual?: string;
 	way?: Nullable<WayNode[]>;
+	// Of a proxy rule: the routes that fork the way after its hops.
+	routes?: Nullable<Route[]>;
 	// The DNS of DNS.groups that resolves the domains the rule dials to the addresses dialled in their place; absent
 	// dials them as they are, for the way to resolve. Never set with virtual.
 	dns?: string;
+}
+
+// What a route matches: the values of each kind it names, every kind by one of its values, and
+// beside them matches put together: none of not, every one of and, one of or at least.
+export interface Match {
+	not?: Match | Match[];
+	and?: Match | Match[];
+	or?: Match | Match[];
+	[kind: string]: string | string[] | Match | Match[] | undefined;
+}
+
+// The names that put matches together where a match is written, which no kind takes.
+export const MATCH_OPS = ['not', 'and', 'or'] as const;
+
+// A branch of a fork of the forward way: the connections that match, every kind of match by one of its
+// values, go on through way, the hops after those before the fork, and then by routes, which fork it
+// again; without either they leave where the fork is. action ends the path instead: from this machine
+// or with a refusal, and so does rule: on as the proxy rule of that name forwards its own connections.
+export interface Route {
+	match?: Nullable<Match>;
+	way?: Nullable<WayNode[]>;
+	routes?: Nullable<Route[]>;
+	// direct or reject; a string, as the server may offer more.
+	action?: string;
+	rule?: string;
+}
+
+// The path a connection takes along the routes of a forward way: the index of the route it matches
+// at each fork it comes to, with the connection as it was matched and what the routes asked of it.
+export interface RouteTrace {
+	path: Nullable<number[]>;
+	network: string;
+	// The protocol it was tried as, as though sniffing told it.
+	protocol?: string;
+	domain?: string;
+	address?: string;
+	port: number;
+	// What the domain resolved to on the machine of the server, when a route asked.
+	addresses?: Nullable<string[]>;
+	locations?: Nullable<{ country?: string; asn?: number; private?: boolean }[]>;
+	// The rules the path hands the connection to, one after another, each with the path it then
+	// takes along the routes of that rule.
+	rules?: Nullable<{ rule: string; path: Nullable<number[]> }[]>;
+}
+
+// A list the routes match by name: its manual entries and what each of its sources lists.
+export interface List {
+	// What the routes match it by.
+	name: string;
+	entries?: Nullable<string[]>;
+	sources?: Nullable<ListSource[]>;
+}
+
+// A file or a URL of a list, exactly one of the two.
+export interface ListSource {
+	file?: string;
+	url?: string;
+	// Empty means the default format, auto: the one the content tells.
+	format?: string;
+	options?: Nullable<Record<string, string | string[]>>;
+	// A Go duration; empty means the default interval.
+	update_interval?: string;
+	// The proxy rule whose way downloads the URL; absent downloads it directly.
+	download_rule?: string;
+}
+
+// The lists in the config's order, each with its name.
+export type Lists = List[];
+
+// How a list runs: what it holds, and how the last read of each of its sources went.
+export interface ListStatus {
+	name: string;
+	// Its manual entries and those read of its sources.
+	entries: number;
+	sources?: Nullable<SourceStatus[]>;
+}
+
+// How a source of a list, or a hosts file of a DNS, runs.
+export interface SourceStatus {
+	entries: number;
+	// Entries well written but about what a connection is not matched by, as the rules hiding parts of a page.
+	ignored?: number;
+	// Entries that could not be read.
+	skipped?: number;
+	// The format it was read in, which the content told when it names none.
+	format?: string;
+	// Absent until its file was read or its URL downloaded.
+	updated?: string;
+	error?: string;
+	loading?: boolean;
+}
+
+// A hosts file a DNS answers by: a file or a URL, exactly one of the two.
+export interface HostsFile {
+	file?: string;
+	url?: string;
+	update_interval?: string;
+	download_rule?: string;
+}
+
+export interface RouteKind {
+	name: string;
+	// The only values the kind takes; absent for a kind whose values are typed.
+	values?: Nullable<string[]>;
+	sniffs?: boolean;
+}
+
+export interface ListFormat {
+	name: string;
+	options?: Nullable<string[]>;
+}
+
+// What the routes and the lists can be made of, as the server has them registered.
+export interface Routing {
+	kinds: Nullable<RouteKind[]>;
+	actions: Nullable<string[]>;
+	formats: Nullable<ListFormat[]>;
+	default_format: string;
+	default_update_interval: string;
+	min_update_interval: string;
+	cache_dir?: string;
 }
 
 // A DNS of its own, by name: a group of DNS servers, with the hosts that answer before them.
@@ -222,7 +345,9 @@ export interface DNSGroup {
 	idle?: number;
 	// Domains and their addresses, answered before the servers, written as those of DNS.hosts.
 	hosts?: Nullable<Record<string, Nullable<string[]>>>;
-	// The hosts file of the system answers too, after hosts.
+	// Hosts files, of this machine or downloaded, answer too, after hosts.
+	hosts_files?: Nullable<HostsFile[]>;
+	// The hosts file of the system answers too, after hosts and hosts_files.
 	system_hosts?: boolean;
 }
 
@@ -402,6 +527,8 @@ export interface Connection {
 	host?: string;
 	via: string;
 	path: Nullable<PathHop[]>;
+	// The routes of its rule's forward way it took, see RouteStats.path; absent where it does not fork.
+	route?: string;
 	started: string;
 	stats: Stats;
 }
@@ -418,6 +545,18 @@ export interface RuleStats extends RuleSummary {
 	targets: Nullable<Target[]>;
 	connections: Nullable<Connection[]>;
 	targets_evicted: number;
+	// Absent from a JumpWay that predates it.
+	routes?: Nullable<RouteStats[]>;
+}
+
+// The statistics of the connections that took one route of a rule's forward way, wherever they went
+// after it, or matched none of the routes of one fork.
+export interface RouteStats {
+	// What was taken at each fork on the way there, joined by dots: the index of a route, or * for
+	// none of them. "2.0" is route 3.1, "2.*" none of the routes after the way of route 3, and "*" none
+	// of the routes of the rule's own way.
+	path: string;
+	stats: Stats;
 }
 
 export interface Snapshot {

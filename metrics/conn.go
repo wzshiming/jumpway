@@ -9,10 +9,18 @@ import (
 	"github.com/wzshiming/netflow/addrport"
 )
 
+// routeCount is the counter of a route a conn took, opened at generation.
+type routeCount struct {
+	count      *counter
+	generation uint64
+}
+
 type conn struct {
 	net.Conn
-	count      *counter
-	extra      *counter
+	count *counter
+	extra *counter
+	// routes are the counters of the routes of its rule the conn took, each opened at its generation.
+	routes     []routeCount
 	accepted   bool
 	generation uint64
 	onClose    func()
@@ -47,12 +55,18 @@ func (c *conn) record(size int, read bool) {
 	if c.extra != nil {
 		c.extra.addBytes(up, int64(size), now)
 	}
+	for _, route := range c.routes {
+		route.count.addBytes(up, int64(size), now)
+	}
 }
 
 func (c *conn) Close() error {
 	c.once.Do(func() {
 		c.err = c.Conn.Close()
 		c.count.close(c.generation)
+		for _, route := range c.routes {
+			route.count.close(route.generation)
+		}
 		if c.onClose != nil {
 			c.onClose()
 		}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
+	"github.com/wzshiming/jumpway/lists"
 	"gopkg.in/yaml.v3"
 )
 
@@ -578,5 +579,169 @@ func TestUnmarshalLeavesTheNode(t *testing.T) {
 	}
 	if !conf.FakeIP.Enabled {
 		t.Errorf("config = %+v, want the fake IP of dns", conf)
+	}
+}
+
+func TestStoreSaveListFormat(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	original := `# my lists
+lists:
+  - name: ads # blocked
+    sources:
+      - {url: https://lists.example/ads.txt, update_interval: 12h} # a download
+
+      # by hand
+      - file: ./mine.txt
+        format: auto
+      - url: https://lists.example/geo.dat
+        format: geosite
+        options: {code: cn}
+  - name: other
+    sources: [{file: ./other.txt}]
+  - name: more
+    sources:
+      - url: https://lists.example/more.txt # last
+        update_interval: 12h
+    entries: [more.example]
+`
+	if err := store.SaveRaw([]byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	sourceOf := func(list, index int) lists.Source {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		source, err := conf.Lists[list].Sources[index].Source(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source
+	}
+	download, file, geo, other, more := sourceOf(0, 0), sourceOf(0, 1), sourceOf(0, 2), sourceOf(1, 0), sourceOf(2, 0)
+	for _, refused := range []struct {
+		name   string
+		list   string
+		index  int
+		source lists.Source
+	}{
+		{"a list that is not", "none", 0, download},
+		{"a source that is not", "ads", 3, download},
+		{"a source read from elsewhere since", "ads", 0, file},
+		{"a source changed since", "ads", 0, lists.Source{URL: download.URL}},
+		{"a source that names its format", "ads", 2, geo},
+	} {
+		if saved, err := store.SaveListFormat(refused.list, refused.index, refused.source, lists.FormatABP); saved || err != nil {
+			t.Errorf("%s: saved %v, %v, want nothing written", refused.name, saved, err)
+		}
+	}
+	if raw, _ := store.LoadRaw(); string(raw) != original {
+		t.Fatalf("what was refused changed the config: %q", raw)
+	}
+	for _, told := range []struct {
+		list   string
+		index  int
+		source lists.Source
+	}{{"ads", 0, download}, {"ads", 1, file}, {"other", 0, other}, {"more", 0, more}} {
+		if saved, err := store.SaveListFormat(told.list, told.index, told.source, lists.FormatABP); !saved || err != nil {
+			t.Fatalf("%s source %d: saved %v, %v", told.list, told.index, saved, err)
+		}
+	}
+	// Auto is replaced, or one line, or one entry of a mapping on one line, is added: the rest is as it was written.
+	want := `# my lists
+lists:
+  - name: ads # blocked
+    sources:
+      - {url: https://lists.example/ads.txt, update_interval: 12h, format: abp} # a download
+
+      # by hand
+      - file: ./mine.txt
+        format: abp
+      - url: https://lists.example/geo.dat
+        format: geosite
+        options: {code: cn}
+  - name: other
+    sources: [{file: ./other.txt, format: abp}]
+  - name: more
+    sources:
+      - url: https://lists.example/more.txt # last
+        update_interval: 12h
+        format: abp
+    entries: [more.example]
+`
+	raw, _ := store.LoadRaw()
+	if string(raw) != want {
+		t.Errorf("config = %s, want %s", raw, want)
+	}
+	// Told again, the format is the source's own already.
+	if saved, _ := store.SaveListFormat("ads", 0, download, lists.FormatText); saved {
+		t.Error("the format of a source that names one was replaced")
+	}
+}
+
+func TestStoreSaveListFormatText(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	sourceOf := func(name string, index int) lists.Source {
+		t.Helper()
+		conf, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, _ := conf.ListNamed(name)
+		source, err := list.Sources[index].Source(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source
+	}
+	for _, c := range []struct {
+		name, config, want string
+	}{
+		{
+			"characters of more than one byte before the value",
+			"lists:\n  - name: ads # 例子\n    sources: [{url: \"https://x.example/例.txt\", format: auto}]\n",
+			"lists:\n  - name: ads # 例子\n    sources: [{url: \"https://x.example/例.txt\", format: abp}]\n",
+		},
+		{
+			"characters of more than one byte before the brace",
+			"lists:\n  - name: ads # 例\n    sources: [{file: \"./规则.txt\"}]\n",
+			"lists:\n  - name: ads # 例\n    sources: [{file: \"./规则.txt\", format: abp}]\n",
+		},
+		{
+			"an escaped backslash before a closing quote",
+			"lists:\n  - name: ads\n    sources: [{url: \"https://x.example/a\\\\\", update_interval: 1h}]\n",
+			"lists:\n  - name: ads\n    sources: [{url: \"https://x.example/a\\\\\", update_interval: 1h, format: abp}]\n",
+		},
+		{
+			"a brace and a quote in quotes",
+			"lists:\n  - name: ads\n    sources: [{url: 'https://x.example/{''}', update_interval: 1h}]\n",
+			"lists:\n  - name: ads\n    sources: [{url: 'https://x.example/{''}', update_interval: 1h, format: abp}]\n",
+		},
+	} {
+		if err := store.SaveRaw([]byte(c.config)); err != nil {
+			t.Fatal(err)
+		}
+		if saved, err := store.SaveListFormat("ads", 0, sourceOf("ads", 0), lists.FormatABP); !saved || err != nil {
+			t.Errorf("%s: saved %v, %v", c.name, saved, err)
+			continue
+		}
+		if raw, _ := store.LoadRaw(); string(raw) != c.want {
+			t.Errorf("%s: config = %q, want %q", c.name, raw, c.want)
+		}
+	}
+
+	// A file of more than one document is not written again as one, losing the others.
+	several := "lists:\n  - name: ads\n    sources:\n      - url: https://x.example/a.txt\n        note: |\n          hello\n---\n# second\nfoo: 1\n"
+	if err := store.SaveRaw([]byte(several)); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := store.SaveListFormat("ads", 0, sourceOf("ads", 0), lists.FormatABP); saved || err != nil {
+		t.Errorf("more than one document: saved %v, %v, want nothing written", saved, err)
+	}
+	if raw, _ := store.LoadRaw(); string(raw) != several {
+		t.Errorf("more than one document: config = %q", raw)
 	}
 }

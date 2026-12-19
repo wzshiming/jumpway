@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { i18n } from './i18n.svelte';
-import { statsChip, statsWayOf, type StatsRow } from './statsRows';
+import { statsChip, statsForwardOf, statsWayOf, type StatsRow } from './statsRows';
 import type { Hop, Rule, RuleStatus, Stats } from './types';
 
 afterEach(() => {
@@ -108,5 +108,55 @@ describe('statsWayOf', () => {
 			{ lb: ['socks5://b:1'] }
 		]);
 		expect(statsWayOf([], undefined)).toEqual([]);
+	});
+});
+
+describe('statsForwardOf', () => {
+	// gate is the way of the rule; tokyo and osaka are of the ways of its routes, numbered after it.
+	const forward = {
+		way: ['http://gate:1'],
+		routes: [
+			{ match: { geoip: ['cn'] }, action: 'direct' },
+			{
+				match: { geoip: ['jp'] },
+				way: ['http://tokyo:1'],
+				routes: [{ match: { port: ['22'] }, way: ['ssh://osaka:22'] }]
+			}
+		]
+	};
+
+	test('the hops of the ways of the routes are told apart from those of the way they fork, each with its route', () => {
+		const seen = [
+			hop(2, ['ssh://osaka:22']),
+			hop(0, ['http://gate:1']),
+			hop(1, ['http://tokyo:1'])
+		];
+		const { way, branches } = statsForwardOf(seen, forward);
+		expect(way).toEqual([{ lb: ['http://gate:1'] }]);
+		expect(branches.map((branch) => [branch.hop.index, branch.route])).toEqual([
+			[1, '2'],
+			[2, '2.1']
+		]);
+		// A way without hops of its own forks at this machine: every hop is of a route.
+		const bare = statsForwardOf([hop(0, ['http://gate:1'])], {
+			routes: [{ way: ['http://gate:1'] }]
+		});
+		expect(bare.way).toEqual([]);
+		expect(bare.branches.map((branch) => [branch.hop.index, branch.route])).toEqual([[0, '1']]);
+	});
+
+	test('a way that does not fork, and a rule the configuration no longer has, keep their hops in one way', () => {
+		const seen = [hop(0, ['http://a:1']), hop(1, ['http://b:1'])];
+		for (const known of [{ way: ['http://a:1', 'http://b:1'] }, { routes: [] }, null, undefined]) {
+			expect(statsForwardOf(seen, known)).toEqual({
+				way: [{ lb: ['http://a:1'] }, { lb: ['http://b:1'] }],
+				branches: []
+			});
+		}
+		// Before the server has seen a hop, the configured way stands in.
+		expect(statsForwardOf(null, forward)).toEqual({
+			way: [{ lb: ['http://gate:1'] }],
+			branches: []
+		});
 	});
 });

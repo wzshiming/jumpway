@@ -26,7 +26,7 @@ let webUI: Address;
 let calls: Call[];
 let fail: ApiState['fail'];
 let delay: ApiState['delay'];
-const { field, type, toggle, form, kind, mode, group, bands } = rulesDom(() => target);
+const { field, type, toggle, form, kind, mode, group, bands, chain } = rulesDom(() => target);
 
 function stubApi() {
 	({ rules, webUI, calls, fail, delay } = freshApi());
@@ -81,9 +81,26 @@ test('the editor footer is the shared save area: an iconed Save & Apply submit, 
 	expect(target.querySelectorAll('main [role="status"]')).toHaveLength(1);
 });
 
-test('the editor follows a connection: General with the rule kind, the route, the entry, the forward target and the exit chain', async () => {
+test('the editor follows a connection: General with the rule kind, the entry, the forward target and the route, whose way out a proxy rule forks', async () => {
 	await render('#/rules/office');
-	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Exit chain']);
+	expect(bands()).toEqual(['General', 'Entry', 'Route']);
+	// The route is drawn as a map of the ways of the rule, read down: above this machine the hops
+	// the port is opened through, below it the exit chain, each hop picked on it to be edited
+	// beside it. A plus before a place adds a hop there. The way out of a proxy rule can fork
+	// anywhere along it: beside each of its pluses a fork forks it there. Until a route
+	// forks it there is no fork to show.
+	const pluses = () =>
+		Array.from(group('Route')!.querySelectorAll('[data-way-map] [data-gap]')).map((gap) =>
+			Array.from(gap.querySelectorAll('button')).map((plus) => plus.getAttribute('aria-label'))
+		);
+	expect(pluses()).toEqual([
+		['Add after the clients'],
+		['Add after this machine', 'Fork after this machine'],
+		['Add after hop 2', 'Fork after hop 2'],
+		['Add after hop 1', 'Fork after hop 1']
+	]);
+	expect(group('Route')!.querySelector('[data-routes]')).toBeNull();
+	expect(group('Route')!.querySelector('[data-route]')).toBeNull();
 	const general = group('General')!;
 	expect(
 		Array.from(general.querySelectorAll('input')).map(
@@ -109,30 +126,37 @@ test('the editor follows a connection: General with the rule kind, the route, th
 			input.closest('label')?.textContent?.trim()
 		)
 	).toEqual(['Port on this machine', 'Virtual channel']);
-	expect(group('Exit chain')!.querySelector('input[type="radio"]')).toBeNull();
+	expect(group('Route')!.querySelector('input[type="radio"]')).toBeNull();
 	expect(group('Forward target')).toBeUndefined();
+	// A forward delivers to one address: its way does not fork, and a plus adds a hop.
 	choose(mode('forward'));
-	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Forward target', 'Exit chain']);
+	expect(bands()).toEqual(['General', 'Entry', 'Forward target', 'Route']);
+	expect(pluses()).toEqual([
+		['Add after the clients'],
+		['Add after this machine'],
+		['Add after hop 2'],
+		['Add after hop 1']
+	]);
 	expect(group('Forward target')!.querySelectorAll('input[name="target-kind"]')).toHaveLength(2);
-	// A virtual target hands connections to another rule, so there is no exit chain to set.
+	// A virtual target hands connections to another rule, so no hop leads there; a virtual channel
+	// is not opened through hops either.
 	choose(kind('target', 'virtual'));
-	expect(bands()).toEqual(['General', 'Route', 'Entry', 'Forward target']);
+	expect(bands()).toEqual(['General', 'Entry', 'Forward target', 'Route']);
+	expect(pluses()).toEqual([['Add after the clients']]);
 	choose(kind('listen', 'virtual'));
+	expect(pluses()).toEqual([]);
 	expect(group('Entry')!.querySelector('#listen-virtual')).not.toBeNull();
 	expect(group('Entry')!.querySelector('#listen-port')).toBeNull();
 });
 
-test('remote listening and per-protocol credentials are folded until a rule uses them', async () => {
+test('per-protocol credentials are folded until a rule uses them', async () => {
 	await render('#/rules/office');
 	const folded = (summary: string) =>
 		Array.from(form()!.querySelectorAll('details')).find(
 			(details) => details.querySelector('summary')?.textContent?.trim() === summary
 		);
-	const remote = folded('Listen on a remote machine (advanced)')!;
 	const perProtocol = folded('Different credentials per protocol')!;
-	expect(remote.querySelector('#listen-add-hop')).not.toBeNull();
 	expect(perProtocol.querySelector('#protocol-http-custom')).not.toBeNull();
-	expect(remote.open).toBe(false);
 	expect(perProtocol.open).toBe(false);
 	// Opening or closing is left to the user once rendered.
 	toggle('protocol-http-custom', true);
@@ -207,30 +231,22 @@ test('fields with a default offer a reset: the listen address, the shared and pe
 	).toBeNull();
 });
 
-test('the route preview tags the addresses being typed, and looks one up only once typing stops', async () => {
+test('the map says the target as it is typed, and looks it up once the typing rests', async () => {
 	geo.reset();
 	await render('#/new');
 	const lookups = () =>
 		calls
 			.filter((call) => call.url === '/apis/geo')
 			.flatMap((call) => (call.body as { addresses: string[] }).addresses);
-	const preview = () => target.querySelector<HTMLElement>('main ol[aria-label="Chain"]')!;
 	choose(target.querySelector<HTMLInputElement>('input[name="mode"][value="forward"]')!);
 	type('target-port', '443');
 	for (const value of ['e', 'ex', 'exa', 'example.org']) {
 		type('target-host', value);
 		await vi.advanceTimersByTimeAsync(100);
 	}
-	// Every address in the preview carries its tag, an info mark until it is looked up.
-	const tag = preview().querySelector('[data-geo-unknown]');
-	expect(tag).not.toBeNull();
-	expect(lookups()).not.toContain('e');
-	expect(lookups()).not.toContain('ex');
-	expect(lookups()).not.toContain('example.org');
-	// The placeholder shown before a target is typed is not an address.
-	expect(lookups()).not.toContain('target');
+	expect(chain().at(-1)).toBe('Target example.org:443');
+	expect(lookups().filter((address) => /^e/.test(address))).toEqual([]);
 	await vi.advanceTimersByTimeAsync(GEO_TYPING_DELAY_MS);
-	expect(lookups()).toContain('example.org');
-	expect(lookups().filter((host) => host.startsWith('e'))).toEqual(['example.org']);
+	expect(lookups().filter((address) => /^e/.test(address))).toEqual(['example.org']);
 	geo.reset();
 });

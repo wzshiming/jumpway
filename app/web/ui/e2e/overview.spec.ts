@@ -36,7 +36,7 @@ test('the overview shows KPIs and one card per rule from the API', async ({ page
 	const office = cards.nth(0);
 	await expect(office).toContainText('office');
 	await expect(office).toContainText('127.0.0.1:18097');
-	await expect(office).toContainText('Exit chain · 2 hops');
+	await expect(office).toContainText('bastion.example ssh +1');
 	await expect(office).toContainText('12.0 KB/s');
 	await expect(office.getByRole('link', { name: 'Edit' })).toHaveAttribute(
 		'href',
@@ -202,14 +202,13 @@ test('while the rule list is pending the overview grid holds three card skeleton
 	expect(await overflow()).toBeLessThanOrEqual(0);
 	releasePhone();
 	await expect(page.getByRole('article')).toHaveCount(4);
-	// The first two fixture rules carry no runtime error, so their cards are exactly a placeholder tall.
+	// The first fixture rule has two hops and no runtime error: its card is exactly a placeholder
+	// tall, so the next starts where the second placeholder did.
 	const phoneCards = await boxes(page.getByRole('article'));
-	expect(phoneCards.slice(0, 3).map((box) => box.top)).toEqual(
-		phonePlaceholders.map((box) => box.top)
+	expect(phoneCards.slice(0, 2).map((box) => box.top)).toEqual(
+		phonePlaceholders.slice(0, 2).map((box) => box.top)
 	);
-	expect(phoneCards.slice(0, 2).map((box) => box.height)).toEqual(
-		phonePlaceholders.slice(0, 2).map((box) => box.height)
-	);
+	expect(phoneCards[0].height).toBe(phonePlaceholders[0].height);
 	expect(await overflow()).toBeLessThanOrEqual(0);
 	if (process.env.JW_SHOTS) {
 		await page.addInitScript(() => localStorage.setItem('jumpway.theme', 'dark'));
@@ -489,7 +488,7 @@ test('a card switch re-reads the rule, writes it back with only `disabled` chang
 	await expect(page.getByRole('status').filter({ hasText: 'Saved and applied.' })).toBeVisible();
 	await expect.poll(() => count(api, 'GET /apis/configs/status')).toBeGreaterThan(statusReads);
 	// The card now draws the stored rule: the hop added behind its back is dialed first.
-	await expect(office.locator('[data-route-segment="forward"] [data-route-hop]')).toHaveText([
+	await expect(office.locator('[data-way-line="exit"] [data-hop]')).toHaveText([
 		'third.example ssh',
 		'bastion.example ssh +1',
 		'hop-a.example socks5'

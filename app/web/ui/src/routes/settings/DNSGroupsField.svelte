@@ -2,6 +2,8 @@
 	import { tick } from 'svelte';
 	import IconPlus from '~icons/lucide/plus';
 	import IconTrash from '~icons/lucide/trash-2';
+	import IconRefresh from '~icons/lucide/refresh-cw';
+	import { configsApi, errorMessage } from '../../lib/api';
 	import Button from '../../lib/components/ui/Button.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
@@ -15,6 +17,10 @@
 		type DNSGroupsErrors
 	} from '../../lib/dnsSettings';
 	import { t } from '../../lib/i18n.svelte';
+	import { newSourceDraft, savedSourceStatus } from '../../lib/listsSettings';
+	import { toasts } from '../../lib/toast.svelte';
+	import type { ListStatus } from '../../lib/types';
+	import SourceFields from '../lists/SourceFields.svelte';
 
 	// The DNS, by name, as the DNS form edits them: a row each, added and removed here, one of which may be the default.
 	interface Props {
@@ -23,9 +29,59 @@
 		errors: DNSGroupsErrors;
 		// Proxy rules, whose ways can carry the queries.
 		proxyRules: string[];
+		// How the hosts files of each DNS run, by the name it was saved by.
+		hostsStatus?: Map<string, ListStatus>;
+		// Asks for the state of the hosts files again.
+		onrefreshed?: () => void;
 	}
 
-	let { groups = $bindable(), errors = $bindable(), proxyRules }: Props = $props();
+	let {
+		groups = $bindable(),
+		errors = $bindable(),
+		proxyRules,
+		hostsStatus = new Map(),
+		onrefreshed
+	}: Props = $props();
+
+	// The DNS whose hosts files a refresh was asked for and not answered yet, by saved name.
+	let refreshing = $state<Record<string, boolean>>({});
+
+	async function refresh(name: string) {
+		if (refreshing[name]) return;
+		refreshing[name] = true;
+		try {
+			await configsApi.refreshHostsFiles(name);
+			toasts.success(t('dnsHostsFilesRefreshed', { name }));
+			onrefreshed?.();
+		} catch (reason) {
+			toasts.error(errorMessage(reason));
+		} finally {
+			delete refreshing[name];
+		}
+	}
+
+	const clearFile = (id: number, file: number) => {
+		const row = errors[id];
+		if (row?.hostsFiles?.[file] !== undefined) {
+			const rest = { ...row.hostsFiles };
+			delete rest[file];
+			errors = { ...errors, [id]: { ...row, hostsFiles: rest } };
+		}
+	};
+
+	async function addFile(group: DNSGroupDraft) {
+		const file = newSourceDraft();
+		group.hostsFiles.push(file);
+		await tick();
+		document.getElementById(`dns-group-${group.id}-hosts-file-${file.id}-url`)?.focus();
+	}
+
+	async function removeFile(group: DNSGroupDraft, index: number) {
+		const [file] = group.hostsFiles.splice(index, 1);
+		clearFile(group.id, file.id);
+		await tick();
+		document.getElementById(`dns-group-${group.id}-hosts-file-add`)?.focus();
+	}
 
 	// A rule a group names that is no longer a proxy rule stays selectable, so it is not silently replaced.
 	const rulesFor = (via: string): string[] => {
@@ -64,6 +120,7 @@
 	{#each groups as group (group.id)}
 		{@const rowErrors = errors[group.id] ?? {}}
 		{@const prefix = `dns-group-${group.id}`}
+		{@const status = group.from === null ? undefined : hostsStatus.get(group.from)}
 		<li class="rounded-lg border border-line bg-surface p-3" data-dns-group={group.name}>
 			<div class="flex items-end gap-2">
 				<div class="min-w-0 flex-1">
@@ -205,6 +262,48 @@
 					{/snippet}
 				</Field>
 			</div>
+			<section class="mt-3" aria-labelledby="{prefix}-hosts-files" data-hosts-files>
+				<div class="flex flex-wrap items-center gap-x-3">
+					<h4 id="{prefix}-hosts-files" class="field-label">{t('dnsHostsFiles')}</h4>
+					{#if status && group.hostsFiles.some((file) => file.saved >= 0)}
+						<span class="text-xs text-fg-muted" data-hosts-files-count>
+							{t('dnsHostsFileCount', { count: status.entries })}
+						</span>
+						<Button
+							variant="ghost"
+							disabled={refreshing[status.name] ||
+								(status.sources ?? []).some((source) => source.loading)}
+							onclick={() => void refresh(status.name)}
+						>
+							<IconRefresh class="size-3.5" aria-hidden="true" />
+							{t('lists.refresh')}
+						</Button>
+					{/if}
+				</div>
+				<p class="mb-2 text-xs text-fg-muted">{t('dnsHostsFilesHelp')}</p>
+				{#if group.hostsFiles.length}
+					<ol class="space-y-2">
+						{#each group.hostsFiles as file, index (file.id)}
+							<SourceFields
+								source={file}
+								{index}
+								idPrefix="{prefix}-hosts-file-{file.id}"
+								routing={null}
+								{proxyRules}
+								error={rowErrors.hostsFiles?.[file.id] ?? null}
+								status={savedSourceStatus(status, file)}
+								countKey="dnsHostsFileCount"
+								onclear={() => clearFile(group.id, file.id)}
+								onremove={() => void removeFile(group, index)}
+							/>
+						{/each}
+					</ol>
+				{/if}
+				<Button id="{prefix}-hosts-file-add" variant="ghost" onclick={() => void addFile(group)}>
+					<IconPlus class="size-4" aria-hidden="true" />
+					{t('dnsHostsFileAdd')}
+				</Button>
+			</section>
 		</li>
 	{/each}
 </ul>

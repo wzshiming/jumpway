@@ -32,7 +32,9 @@ var (
 	ruleDescs   = newCounterDescs("rule", []string{"rule"})
 	hopDescs    = newCounterDescs("hop", []string{"rule", "way", "hop", "url"})
 	targetDescs = newCounterDescs("target", []string{"rule", "network", "target", "via"})
-	hopInfo     = prometheus.NewDesc("jumpway_hop_info", "Proxy URL and parent hop for each configured hop.",
+	// The route label is the path of a route, see RouteStats.Path.
+	routeDescs = newCounterDescs("route", []string{"rule", "route"})
+	hopInfo    = prometheus.NewDesc("jumpway_hop_info", "Proxy URL and parent hop for each configured hop.",
 		[]string{"rule", "way", "hop", "url", "parent"}, nil)
 	targetsEvicted = prometheus.NewDesc("jumpway_rule_targets_evicted_total", "Total number of targets evicted from the rule.",
 		[]string{"rule"}, nil)
@@ -73,7 +75,7 @@ func newCounterDescs(level string, labels []string) counterDescs {
 }
 
 func (c *collector) Describe(ch chan<- *prometheus.Desc) {
-	for _, descs := range []counterDescs{ruleDescs, hopDescs, targetDescs} {
+	for _, descs := range []counterDescs{ruleDescs, hopDescs, targetDescs, routeDescs} {
 		for _, desc := range []*prometheus.Desc{
 			descs.bytes, descs.bandwidth, descs.peakBandwidth, descs.lastTransfer, descs.connections, descs.active, descs.dials,
 			descs.dialFailures, descs.dialDuration, descs.lastDial, descs.lastActivity,
@@ -100,6 +102,9 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 		}
 		for key, count := range rule.targets {
 			targetDescs.collect(ch, count, name, key.network, key.address, key.via)
+		}
+		for path, count := range rule.routes {
+			routeDescs.collect(ch, count, name, path)
 		}
 	}
 }

@@ -2,7 +2,11 @@
 // so that the web UI services and the tray depend on it rather than on each other or on the runtime itself.
 package api
 
-import "github.com/wzshiming/jumpway/config"
+import (
+	"context"
+	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/lists"
+)
 
 // Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at
 // startup, the proxy modes and every enabled rule. The tray and the web UI show the same.
@@ -109,6 +113,20 @@ type Runtime interface {
 	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
 	// empty code, as the tray does, saving it in the config, and returns once it applied.
 	SelectLanguage(code string) error
+	// Lists tells the state of the lists of the config as they run, sorted by name: how many entries each holds, when
+	// its file or its URL was last read and why that failed.
+	Lists() []lists.Status
+	// RefreshList reads the file of the list name again, or has its URL downloaded again without waiting for it.
+	RefreshList(name string) error
+	// HostsFiles tells the state of the hosts files of the DNS of the config as they run, by the name of the DNS,
+	// sorted by it, of those that have any.
+	HostsFiles() []lists.Status
+	// RefreshHostsFiles reads the hosts files of the DNS name again, or has their URLs downloaded again.
+	RefreshHostsFiles(name string) error
+	// TraceRoute tells the path a connection of network to address, a domain or an address with or without a port,
+	// of protocol as though sniffing told it, would take along routes, the routes of a forward way, saved or not, by
+	// the lists and the databases as they run, without dialling anything.
+	TraceRoute(ctx context.Context, routes []config.Route, network, address, protocol string) (RouteTrace, error)
 	// SetStartup installs the OS service that launches JumpWay at startup, or removes it, as the tray does, and
 	// returns once it applied, with the error of the service manager.
 	SetStartup(enabled bool) error
@@ -240,4 +258,45 @@ type TPROXYPart struct {
 	Text    string `json:"text"`
 	// Shared tells that every family runs this same part.
 	Shared bool `json:"shared,omitempty"`
+}
+
+// RouteTrace is the path a connection takes along the routes of a forward way.
+type RouteTrace struct {
+	// Path are the indexes of the routes the connection matches, one for each fork it comes to: the first among the
+	// routes of the forward way, the next among the routes after the way of that one, and so on. It ends where no
+	// route matches, or with a route that forks no more.
+	Path []int `json:"path"`
+	// Network, Protocol, Domain, Address and Port are the connection as it was matched: tcp unless udp was asked for
+	// or the protocol is quic, the protocol as though sniffing told it, empty for none, a destination given as a
+	// domain or as an address, and the port given, or else that of the protocol: 80 for http, 22 for ssh, 1080 for
+	// socks4 and socks5, 443 for the others and none.
+	Network  string `json:"network"`
+	Protocol string `json:"protocol,omitempty"`
+	Domain   string `json:"domain,omitempty"`
+	Address  string `json:"address,omitempty"`
+	Port     int    `json:"port"`
+	// Addresses are the addresses the domain resolved to on this machine, when a route asked for them.
+	Addresses []string `json:"addresses,omitempty"`
+	// Locations are where the addresses are, when a route asked for it, in the order of Addresses or for Address.
+	Locations []RouteLocation `json:"locations,omitempty"`
+	// Rules are the rules the path hands the connection to, see config.Route.Rule, one after another, each with the
+	// path it then takes along the routes of that rule; none when the path ends otherwise.
+	Rules []RouteHandoff `json:"rules,omitempty"`
+}
+
+// RouteHandoff is a rule a path hands a connection to, and the path it takes along the routes of that rule.
+type RouteHandoff struct {
+	Rule string `json:"rule"`
+	// Path are the indexes of the routes taken, as RouteTrace.Path.
+	Path []int `json:"path"`
+}
+
+// RouteLocation is where an address a route was matched by is.
+type RouteLocation struct {
+	// Country is its ISO 3166-1 alpha-2 code, empty when unknown.
+	Country string `json:"country,omitempty"`
+	// ASN is the number of the autonomous system announcing it, 0 when unknown.
+	ASN uint32 `json:"asn,omitempty"`
+	// Private tells that the address is not routed on the Internet.
+	Private bool `json:"private,omitempty"`
 }

@@ -2,6 +2,7 @@ package configs
 
 import (
 	"github.com/wzshiming/jumpway/hosts"
+	"github.com/wzshiming/jumpway/lists"
 )
 
 // MaxSystemHostsEntries is the most entries GetSystemHosts returns: a hosts file that blocks domains may map many more.
@@ -49,4 +50,20 @@ func (s *ConfigsService) GetSystemHosts() (systemHosts *SystemHosts, err error) 
 		systemHosts.Entries = append(systemHosts.Entries, HostsEntry{Domain: entry.Domain, Addresses: addresses})
 	}
 	return systemHosts, nil
+}
+
+// ListHostsFileStatus tells the state of the hosts files of each DNS that has any, by the name of the DNS, sorted by it: how many domains each maps, when it was last read, why that failed, and whether its URL is being downloaded
+// #route:"GET /dns/hosts-files/status"#
+func (s *ConfigsService) ListHostsFileStatus() (statuses []lists.Status, err error) {
+	statuses = s.runtime.HostsFiles()
+	if statuses == nil {
+		statuses = []lists.Status{}
+	}
+	return statuses, nil
+}
+
+// RefreshHostsFiles reads the hosts files of a DNS again, or has their URLs downloaded again without waiting for them; the status tells when it is done
+// #route:"POST /dns/{name}/hosts-files/refresh"#
+func (s *ConfigsService) RefreshHostsFiles(name string /* #name:"name"# */) (err error) {
+	return s.runtime.RefreshHostsFiles(name)
 }
