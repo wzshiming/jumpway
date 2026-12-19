@@ -58,11 +58,12 @@ func TestConnDirection(t *testing.T) {
 			if count.active.Load() != 1 || count.total.Load() != 1 || count.lastActive.Load() == 0 {
 				t.Fatal("connection event not recorded")
 			}
-			if _, ok := interface{}(wrapped).(io.ReaderFrom); ok {
-				t.Fatal("wrapper must not implement io.ReaderFrom")
+			// The wrapper copies as io.Copy would, counting, so that a copy between two TCP sockets may splice.
+			if _, ok := interface{}(wrapped).(io.ReaderFrom); !ok {
+				t.Fatal("wrapper must implement io.ReaderFrom")
 			}
-			if _, ok := interface{}(wrapped).(io.WriterTo); ok {
-				t.Fatal("wrapper must not implement io.WriterTo")
+			if _, ok := interface{}(wrapped).(io.WriterTo); !ok {
+				t.Fatal("wrapper must implement io.WriterTo")
 			}
 			var closing sync.WaitGroup
 			for range 8 {
