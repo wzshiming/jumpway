@@ -517,9 +517,16 @@ func TestSniffedStreamKeepsTheWritesOfConcurrentWritersWhole(test *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 	close(target.gate)
 	remote := target.accept(test)
+	// Read while they write: what they write is more than the buffers of a socket of some systems hold, as Windows'.
+	read := make(chan []byte, 1)
+	go func() {
+		remote.SetReadDeadline(time.Now().Add(10 * time.Second))
+		b, _ := io.ReadAll(remote)
+		read <- b
+	}()
 	wg.Wait()
 	conn.(interface{ CloseWrite() error }).CloseWrite()
-	got := readAll(test, remote)
+	got := <-read
 	if !bytes.HasPrefix(got, []byte(sniffRequest)) {
 		test.Fatalf("the target read %q first, want the request", got[:min(len(got), len(sniffRequest))])
 	}
