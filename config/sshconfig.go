@@ -236,11 +236,12 @@ func sshNodeURL(home, alias string, blocks []sshBlock) string {
 	if user := first["user"]; user != "" {
 		u.User = url.User(user)
 	}
-	query := url.Values{}
+	var query []string
+	addKey := func(file string) { query = append(query, "identity_file="+queryValue(file)) }
 	if len(identities) == 0 {
 		for _, name := range sshDefaultIdentities {
 			if file := filepath.Join(home, ".ssh", name); fileExists(file) {
-				query.Add("identity_file", file)
+				addKey(file)
 			}
 		}
 	}
@@ -248,11 +249,27 @@ func sshNodeURL(home, alias string, blocks []sshBlock) string {
 		identity = strings.NewReplacer("%d", home, "%h", host, "%r", first["user"]).Replace(identity)
 		// ssh passes over a key that is not there, as the hop does.
 		if file := sshPath(home, identity); !strings.EqualFold(identity, "none") && fileExists(file) {
-			query.Add("identity_file", file)
+			addKey(file)
 		}
 	}
-	u.RawQuery = query.Encode()
+	u.RawQuery = strings.Join(query, "&")
 	return u.String()
+}
+
+// queryValue escapes value for a query, as url.QueryEscape does, but for the characters a file path is made of
+// that a query takes as they are: "/", ":", "\\" and the like stay, so that the URL reads as the path. What would
+// end or change the value, "&", "#", "+", "%", "=" or a space among them, is escaped; url.Values reads it back.
+func queryValue(value string) string {
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if c >= 0x80 || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || strings.IndexByte("-._~/:@!$'()*,;\\", c) >= 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 func fileExists(file string) bool {

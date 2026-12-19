@@ -183,11 +183,11 @@ Host *
 	if err != nil {
 		t.Fatal(err)
 	}
-	defaultKey := "identity_file=" + url.QueryEscape(filepath.Join(ssh, "id_ed25519"))
+	defaultKey := "identity_file=" + filepath.Join(ssh, "id_ed25519")
 	want := []Node{
 		{Name: "lab", Entries: []string{"ssh://fallback@lab.example:22?" + defaultKey}},
-		{Name: "jump", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + url.QueryEscape(filepath.Join(ssh, "work_key"))}},
-		{Name: "bastion", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + url.QueryEscape(filepath.Join(ssh, "work_key"))}},
+		{Name: "jump", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + filepath.Join(ssh, "work_key")}},
+		{Name: "bastion", Entries: []string{"ssh://alice@bastion.example.com:2222?identity_file=" + filepath.Join(ssh, "work_key")}},
 		{Name: "web-1", Entries: []string{"ssh://deploy@10.0.0.5:22?" + defaultKey}},
 		{Name: "quoted", Entries: []string{"ssh://bob@quoted:22?" + defaultKey}},
 	}
@@ -221,5 +221,21 @@ Host *
 	}
 	if nodes, err := (SSHConfig{Enabled: true}).Load(); err != nil || nodes != nil {
 		t.Errorf("Load() without ~/.ssh/config = %v, %v, want none", nodes, err)
+	}
+}
+
+// A key path reads in the URL as it is, and what would end or change it is escaped, so that the hop reads it back.
+func TestSSHQueryValue(t *testing.T) {
+	for _, file := range []string{"/Users/zsm/.ssh/id_rsa", `C:\Users\me\.ssh\id_ed25519`, "/home/a b/k&e#y+%=?.pem", "/home/张三/.ssh/id_rsa"} {
+		parsed, err := url.Parse("ssh://h:22?identity_file=" + queryValue(file) + "&identity_file=" + queryValue(file))
+		if err != nil {
+			t.Fatalf("%q: %v", file, err)
+		}
+		if got := parsed.Query()["identity_file"]; !reflect.DeepEqual(got, []string{file, file}) {
+			t.Errorf("%q reads back as %q", file, got)
+		}
+	}
+	if got := queryValue("/Users/zsm/.ssh/id_rsa"); got != "/Users/zsm/.ssh/id_rsa" {
+		t.Errorf("queryValue() = %q, want the path as it is", got)
 	}
 }
