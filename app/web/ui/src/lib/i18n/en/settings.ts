@@ -1,4 +1,4 @@
-// Settings: sections, Web UI, language, launch at startup, No proxy, config file and authorization.
+// Settings: sections, Web UI, language, launch at startup, No proxy, defaults, config file and authorization.
 export const settings = {
 	webUI: 'Web UI address',
 	'settingsSection.webUI': 'Web UI',
@@ -12,6 +12,7 @@ export const settings = {
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP location',
+	'settingsSection.defaults': 'Defaults',
 	'settingsSection.authorization': 'Authorization',
 	languageIntro:
 		'The language of the tray menu and of this web UI, kept in the config file. Following the system uses the language of the system JumpWay runs on.',
@@ -53,6 +54,19 @@ export const settings = {
 	envHint: 'One environment variable name per line; each holds a comma-separated bypass list.',
 	filesHint: 'One file path or URL per line; each source lists one bypass entry per line.',
 	yamlSource: 'Configuration YAML',
+	defaultOption: 'Default ({choice})',
+	defaultsIntro:
+		'What the items left on Default follow. An item that chooses otherwise where it is set keeps its own choice.',
+	defaultsDownloadHint:
+		"Followed by the IP location databases, list-source URLs and DNS hosts-file URLs that choose no rule of their own. Through a rule, its forward way with its routes carries the download, even if the rule is not running, and the traffic counts as the rule's. Directly honors HTTP(S)_PROXY.",
+	defaultsIntervalHint:
+		'Followed by the list-source URLs and DNS hosts-file URLs that set no interval of their own. The IP location databases keep their own schedule.',
+	// The "Download through" select of the IP location, of a URL of a list and of a hosts file of a DNS.
+	downloadThrough: 'Download through',
+	downloadThroughHint:
+		"Through a rule, its forward way with its routes carries the download, even if the rule is not running, and the traffic counts as the rule's. Directly honors HTTP(S)_PROXY. Default follows Settings › Defaults.",
+	downloadDirectly: 'Directly',
+	downloadThroughRule: 'Through rule {rule}',
 	authorizationIntro:
 		'Unless JumpWay runs with administrator privileges, the TUN and TPROXY entries need them for their helpers. JumpWay asks for them once per run, and installs the privileged service, which starts the helpers without asking, across restarts of JumpWay and of the machine. The service runs only while a helper does: no process of it is left once JumpWay quits.',
 	privilegedService: 'Privileged service',

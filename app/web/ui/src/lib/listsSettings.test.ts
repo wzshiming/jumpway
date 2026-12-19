@@ -60,6 +60,7 @@ describe('the lists', () => {
 					sources: [
 						{ url: 'https://lists.example/ads.txt', format: 'abp', update_interval: '6h' },
 						{ url: 'https://mirror.example/ads.txt', download_rule: 'proxy' },
+						{ url: 'https://backup.example/ads.txt', download_direct: true },
 						{ file: './more-ads.txt', format: 'abp' }
 					]
 				},
@@ -98,7 +99,7 @@ describe('the lists', () => {
 			format: 'dat',
 			options: { tag: 'cn' },
 			interval: '6h',
-			downloadRule: 'proxy'
+			download: 'proxy'
 		});
 		const draft = one({
 			name: 'mine',

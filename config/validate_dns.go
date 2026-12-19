@@ -71,7 +71,7 @@ func (c *Config) validateDNSGroups(prefix string) error {
 			return err
 		}
 		for j, file := range group.HostsFiles {
-			if err := c.validateProxyRule(fmt.Sprintf("%s.hosts_files[%d].download_rule", field, j), file.DownloadRule); err != nil {
+			if err := c.validateDownload(fmt.Sprintf("%s.hosts_files[%d]", field, j), file.DownloadRule, file.DownloadDirect); err != nil {
 				return err
 			}
 		}

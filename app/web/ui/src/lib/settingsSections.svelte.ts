@@ -16,6 +16,7 @@ export const SECTION_LABELS: Record<FormSection, MessageKey> = {
 	tproxy: 'settingsSection.tproxy',
 	compatibility: 'settingsSection.compatibility',
 	'ip-location': 'settingsSection.ipLocation',
+	defaults: 'settingsSection.defaults',
 	authorization: 'settingsSection.authorization'
 };
 
@@ -51,6 +52,8 @@ export function sectionHelp(section: FormSection, cacheDir = ''): string | null 
 			return (
 				t('ipLocationHint') + (cacheDir ? ' ' + t('ipLocationCacheDir', { dir: cacheDir }) : '')
 			);
+		case 'defaults':
+			return t('defaultsIntro');
 		case 'authorization':
 			return t('authorizationIntro');
 	}

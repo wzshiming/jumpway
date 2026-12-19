@@ -72,6 +72,11 @@ export function around(
 	return [before, after];
 }
 
+// The option that follows a default, named by the label of what the default does: "Default (every day)". The label
+// goes inside the text, so its first letter is in lower case.
+export const defaultOption = (label: string): string =>
+	t('defaultOption', { choice: label.charAt(0).toLowerCase() + label.slice(1) });
+
 export const i18n = {
 	get language() {
 		return language;

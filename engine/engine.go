@@ -58,15 +58,15 @@ type Engine struct {
 	metrics *metrics.Registry
 	// geo locates IP addresses for the web UI, and is where geographic routing will look them up.
 	geo *geoip.Resolver
-	// geoDownload carries the database downloads, through ip_location.download_rule.
+	// geoDownload carries the database downloads, through ip_location.download_rule or else the default download_rule.
 	geoDownload *downloadTransport
 	openTUN     func(context.Context, tun.Config) (*tun.Device, error)
 	// lists are the lists of the config, which the routes of the rules match by name.
 	lists *lists.Manager
 	// hostsFiles are the hosts files of the DNS of the config, by the name of the DNS.
 	hostsFiles *lists.Manager
-	// listDownloads carry the downloads of the lists that name a download_rule, by the name of the rule; listMu
-	// guards it.
+	// listDownloads carry the downloads of the lists and the hosts files that download through a rule, their
+	// download_rule or the default one, by the name of the rule; listMu guards it.
 	listMu sync.Mutex
 	// routedRules are the rules of the config by name, which the routes may hand connections to.
 	routedRules   atomic.Pointer[map[string]config.Rule]

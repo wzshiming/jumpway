@@ -10,12 +10,14 @@ import (
 
 	"github.com/wzshiming/bridge"
 	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/log"
 )
 
 // downloadTransport is the one transport the IP location databases download over. It switches
-// between a direct connection and a rule's forward way behind a stable value, so changing
-// ip_location.download_rule does not reload the databases.
+// between a direct connection and a rule's forward way behind a stable value, so changing the
+// rule they download through, ip_location.download_rule or the default download_rule, does not
+// reload the databases.
 type downloadTransport struct {
 	mu sync.Mutex
 	// key identifies what current dials through; empty for a direct connection.
@@ -93,10 +95,11 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 	d.key, d.current, d.cancel = key, next, cancel
 }
 
-// configureGeoDownload points the database downloads at ip_location.download_rule, rebuilding
-// its chain only when the rule's forward way, with its routes, or the no-proxy list changed.
+// configureGeoDownload points the database downloads at the rule they download through,
+// ip_location.download_rule or else defaults.download_rule, see config.Config.DownloadVia,
+// rebuilding its chain only when its key, see downloadKey, changed.
 func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) error {
-	rule, ok := conf.DownloadRule()
+	rule, ok := conf.IPLocationDownloadRule()
 	key := ""
 	if ok {
 		var err error
@@ -111,35 +114,34 @@ func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) er
 }
 
 // downloadKey tells the way rule downloads through apart: a downloadTransport keeps its chain while the key of its rule
-// is the same, its forward way with its routes, the no-proxy list and whether it is metered.
+// is the same, its forward way with its routes, the no-proxy list, whether it is metered and the capture whose base
+// its first hop dials over.
 func (e *Engine) downloadKey(rule config.Rule, policy rulePolicy) (string, error) {
-	// A rule that starts or stops running gains or loses its traffic counters.
+	// A rule that starts or stops running gains or loses its traffic counters, and a chain built while no capture ran
+	// would dial its first hop into the TUN that starts, or over the escape of a TPROXY entry that stopped.
 	definition, err := json.Marshal(struct {
 		Name    string
 		Forward config.Forward
 		NoProxy []string
 		Metered bool
-	}{rule.Name, rule.Forward, policy.noProxy, e.metrics.Rule(rule.Name) != nil})
+		Capture string
+	}{rule.Name, rule.Forward, policy.noProxy, e.metrics.Rule(rule.Name) != nil, policy.capture})
 	return string(definition), err
 }
 
-// configureListDownloads makes the downloads of the lists of conf that name a download_rule go through the forward way
-// of that rule, rebuilding its chain only when it changed, and drops those of the rules no list names any more.
-func (e *Engine) configureListDownloads(conf *config.Config, policy rulePolicy) error {
+// configureListDownloads makes the downloads of the sources of converted, the lists and the hosts files of the DNS of
+// conf as package lists has them, go through the forward way of the rule each downloads through, see Source.Via, which
+// is its download_rule or else the default download_rule of conf, rebuilding its chain only when it changed, and drops
+// those of the rules no source downloads through any more.
+func (e *Engine) configureListDownloads(conf *config.Config, policy rulePolicy, converted ...map[string]lists.List) error {
 	named := map[string]config.Rule{}
-	use := func(url, via string) {
-		if rule, ok := conf.RuleNamed(via); ok && via != "" && url != "" {
-			named[rule.Name] = rule
-		}
-	}
-	for _, list := range conf.Lists {
-		for _, source := range list.Sources {
-			use(source.URL, source.DownloadRule)
-		}
-	}
-	for _, group := range conf.DNS.Groups {
-		for _, file := range group.HostsFiles {
-			use(file.URL, file.DownloadRule)
+	for _, byName := range converted {
+		for _, list := range byName {
+			for _, source := range list.Sources {
+				if rule, ok := conf.RuleNamed(source.Via); ok {
+					named[rule.Name] = rule
+				}
+			}
 		}
 	}
 	e.closeListDownloads(named)
@@ -180,7 +182,7 @@ func (e *Engine) closeListDownloads(keep map[string]config.Rule) {
 	}
 }
 
-// listTransport is the transport of the lists that download through the rule name, nil while no list names it.
+// listTransport is the transport of the lists that download through the rule name, nil while none does.
 func (e *Engine) listTransport(name string) http.RoundTripper {
 	e.listMu.Lock()
 	defer e.listMu.Unlock()
@@ -191,8 +193,9 @@ func (e *Engine) listTransport(name string) http.RoundTripper {
 }
 
 // configureGeo points the resolver at the configured databases, cached under the config
-// directory and downloaded through ip_location.download_rule. Unchanged settings keep the loaded
-// databases; a changed download rule does not reload them either.
+// directory and downloaded through ip_location.download_rule or else the default download_rule.
+// Unchanged settings keep the loaded databases; a changed download rule does not reload them
+// either.
 func (e *Engine) configureGeo(conf *config.Config, policy rulePolicy) error {
 	e.geo.SetProxyHosts(conf.ProxyHosts())
 	settings, err := conf.IPLocation.Settings(e.store.Dir())

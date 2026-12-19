@@ -18,6 +18,7 @@ import IconPuzzle from '~icons/lucide/puzzle';
 import IconRadio from '~icons/lucide/radio';
 import IconRouteOff from '~icons/lucide/route-off';
 import IconSignpost from '~icons/lucide/signpost';
+import IconSlidersHorizontal from '~icons/lucide/sliders-horizontal';
 import IconSplit from '~icons/lucide/split';
 import IconTarget from '~icons/lucide/target';
 import IconVenetianMask from '~icons/lucide/venetian-mask';
@@ -60,6 +61,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	tproxy: IconSplit,
 	compatibility: IconPuzzle,
 	'ip-location': IconMapPin,
+	defaults: IconSlidersHorizontal,
 	authorization: IconShieldCheck
 };
 

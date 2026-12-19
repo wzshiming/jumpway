@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import type {
 	Address,
 	Defaults,
+	DefaultSettings,
 	DNS,
 	DNSChange,
 	GeoDatabaseStatus,
@@ -32,6 +33,7 @@ import type {
 	FakeIP
 } from '../src/lib/types.ts';
 import {
+	defaultSettingsFixture,
 	defaultsFixture,
 	dnsFixture,
 	geoSourcesFixture,
@@ -80,6 +82,8 @@ export interface MockApi {
 	webUI: Address;
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
+	// GET/PUT /apis/configs/default-settings: what the items that leave a field empty take for it.
+	defaultSettings: DefaultSettings;
 	udp: UDP;
 	dns: DNS;
 	fakeIP: FakeIP;
@@ -308,6 +312,7 @@ export async function installMockApi(
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
 		ipLocation: structuredClone(ipLocationFixture),
+		defaultSettings: structuredClone(defaultSettingsFixture),
 		udp: structuredClone(udpFixture),
 		dns: structuredClone(dnsFixture),
 		fakeIP: structuredClone(fakeIPFixture),
@@ -361,6 +366,26 @@ export async function installMockApi(
 		if (index < 0) return `rule ${JSON.stringify(name)} not found`;
 		api.rules.splice(index, 1);
 		api.status.rules = statusRules().filter((entry) => entry.name !== name);
+		return null;
+	}
+
+	// Like config.Validate: the download rule is empty or a proxy rule, and the update interval empty or a duration of
+	// an hour at least, written here in hours, minutes and seconds.
+	function updateDefaultSettings(defaults: DefaultSettings): string | null {
+		const { download_rule: rule, update_interval: interval } = defaults;
+		const named = api.rules.find((entry) => entry.name === rule);
+		if (rule && !named) return `defaults.download_rule ${JSON.stringify(rule)} is not a rule`;
+		if (named && ((named.forward.port ?? 0) > 0 || named.forward.virtual))
+			return `defaults.download_rule ${JSON.stringify(rule)} forwards to a fixed target, not a proxy rule`;
+		if (interval) {
+			const [, hours, minutes, seconds] =
+				/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(interval) ?? [];
+			if (!hours && !minutes && !seconds)
+				return `defaults.update_interval ${JSON.stringify(interval)} is not a duration such as "24h"`;
+			if (Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds ?? 0) < 3600)
+				return `defaults.update_interval ${interval} is shorter than 1h0m0s`;
+		}
+		api.defaultSettings = structuredClone(defaults);
 		return null;
 	}
 
@@ -555,6 +580,8 @@ export async function installMockApi(
 					return json(api.raw);
 				case '/apis/configs/ip-location':
 					return json(api.ipLocation);
+				case '/apis/configs/default-settings':
+					return json(api.defaultSettings);
 				case '/apis/configs/compatibility':
 					return json(api.compatibility);
 				case '/apis/configs/lists':
@@ -644,8 +671,9 @@ export async function installMockApi(
 		} else if (method === 'PUT' && path === '/apis/configs/ip-location') {
 			api.ipLocation = body as IPLocation;
 			error = null;
-		} else if (method === 'PUT' && path === '/apis/configs/lists')
-			error = updateLists(body as Lists);
+		} else if (method === 'PUT' && path === '/apis/configs/default-settings')
+			error = updateDefaultSettings(body as DefaultSettings);
+		else if (method === 'PUT' && path === '/apis/configs/lists') error = updateLists(body as Lists);
 		else if (method === 'POST' && LIST_REFRESH_PATH.test(path)) {
 			const name = decodeURIComponent(LIST_REFRESH_PATH.exec(path)![1]);
 			error = refreshSources(api.listStatus, name, `list ${JSON.stringify(name)} not found`);

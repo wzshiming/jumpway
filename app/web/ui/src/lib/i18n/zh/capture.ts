@@ -24,6 +24,7 @@ export const capture = {
 	dnsVia: '查询方式',
 	dnsViaOwn: '使用它的规则',
 	dnsViaDirect: '直连（由本机发出）',
+	dnsViaRule: '经由规则 {rule}',
 	dnsIdle: 'DNS 超时（秒）',
 	fakeIP: '假地址',
 	'fakeIP.off': '关闭（真实地址）',

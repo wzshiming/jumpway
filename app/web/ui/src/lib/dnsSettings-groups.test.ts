@@ -172,13 +172,16 @@ describe('the hosts files of a DNS', () => {
 			servers: ['1.1.1.1'],
 			hosts_files: [
 				{ url: 'https://hosts.example/blocklist', update_interval: '12h', download_rule: 'office' },
-				{ file: './hosts.d/lan' }
+				{ file: './hosts.d/lan' },
+				// Downloaded directly whatever the download rule of the configuration.
+				{ url: 'https://hosts.example/lan', download_direct: true }
 			]
 		};
 		const [row] = dnsGroupsDraftFrom([stored]);
 		expect(row.hostsFiles.map((file) => [file.kind, file.saved])).toEqual([
 			['url', 0],
-			['file', 1]
+			['file', 1],
+			['url', 2]
 		]);
 		expect(read([row]).groups).toEqual([stored]);
 		expect(dnsGroupsNormal([row])[0].hostsFiles).toEqual(stored.hosts_files);

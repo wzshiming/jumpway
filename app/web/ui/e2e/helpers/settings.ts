@@ -17,7 +17,16 @@ export const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY
 export const showSection = async (
 	page: Page,
 	section:
-		'web-ui' | 'ip' | 'no-proxy' | 'udp' | 'dns' | 'fake-ip' | 'tun' | 'tproxy' | 'ip-location'
+		| 'web-ui'
+		| 'ip'
+		| 'no-proxy'
+		| 'udp'
+		| 'dns'
+		| 'fake-ip'
+		| 'tun'
+		| 'tproxy'
+		| 'ip-location'
+		| 'defaults'
 ) => {
 	await page.evaluate((hash) => (location.hash = hash), '#/settings/' + section);
 	await expect(page.locator(`[data-settings-panel="${section}"]`)).toBeVisible();

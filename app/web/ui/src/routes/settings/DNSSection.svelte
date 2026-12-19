@@ -2,7 +2,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { configsApi, errorMessage } from '../../lib/api';
 	import BandTitle from '../../lib/components/ui/BandTitle.svelte';
-	import { statusByName, markSourcesSaved } from '../../lib/listsSettings';
+	import { statusByName, markSourcesSaved, type SourceDefaults } from '../../lib/listsSettings';
 	import { createPoller } from '../../lib/polling.svelte';
 	import {
 		dnsDraftFrom,
@@ -26,6 +26,8 @@
 		stored: DNS;
 		// Proxy rules, whose ways can carry the queries.
 		proxyRules: string[];
+		// The defaults as saved, which a hosts file downloaded from a URL follows where it chooses nothing of its own.
+		sourceDefaults: SourceDefaults;
 		family: IPDraft['family'];
 		shown: boolean;
 		dirty?: boolean;
@@ -33,7 +35,15 @@
 		onsaved?: (dns: DNSChange) => void;
 	}
 
-	let { stored, proxyRules, family, shown, dirty = $bindable(false), onsaved }: Props = $props();
+	let {
+		stored,
+		proxyRules,
+		sourceDefaults,
+		family,
+		shown,
+		dirty = $bindable(false),
+		onsaved
+	}: Props = $props();
 
 	const form = createSectionForm({
 		section: 'dns',
@@ -91,6 +101,7 @@
 			bind:groups={form.draft.groups}
 			bind:errors={() => form.errors.dnsGroups ?? {}, (value) => (form.errors.dnsGroups = value)}
 			{proxyRules}
+			{sourceDefaults}
 			{hostsStatus}
 			onrefreshed={() => void hostsPoller.refresh()}
 		/>

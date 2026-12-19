@@ -17,10 +17,12 @@
 		settingsDirty
 	} from '../lib/settingsSections.svelte';
 	import { list } from '../lib/list';
+	import { sourceDefaults } from '../lib/listsSettings';
 	import { status } from '../lib/status.svelte';
 	import type {
 		Address,
 		Defaults,
+		DefaultSettings,
 		DNS,
 		FakeIP,
 		GeoSources,
@@ -36,6 +38,7 @@
 	import { guardUnsaved } from '../lib/unsavedGuard.svelte';
 	import AuthorizationSection from './settings/AuthorizationSection.svelte';
 	import CompatibilitySection from './settings/CompatibilitySection.svelte';
+	import DefaultsSection from './settings/DefaultsSection.svelte';
 	import DNSSection from './settings/DNSSection.svelte';
 	import FakeIPSection from './settings/FakeIPSection.svelte';
 	import IPLocationSection from './settings/IPLocationSection.svelte';
@@ -49,12 +52,13 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Thirteen sections, each a form of its own with an address of its own: saving one never touches
+	// Fourteen sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
 	// between them keeps their drafts. The IP, UDP, fake IP, TUN and TPROXY forms show the defaults in
 	// unset fields and save only what differs. The language and the launch at startup are the
 	// status's, as the tray changes them too: a change of one, from here or from the tray, starts
-	// its form again.
+	// its form again. The IP location and the hosts files of the DNS show the defaults they follow
+	// as saved, which a save of the defaults changes.
 
 	interface Stored {
 		web: Address;
@@ -68,6 +72,9 @@
 		compatibility: CompatibilityOption[];
 		defaults: Defaults;
 		ipLocation: IPLocation;
+		defaultSettings: DefaultSettings;
+		// The server's own update interval of the hosts files, where the defaults set none.
+		defaultUpdateInterval: string;
 		sources: GeoSources;
 		privileged: PrivilegedStatus;
 		proxyRules: string[];
@@ -82,6 +89,9 @@
 	let dnsNames = $state<string[]>([]);
 	let dnsDefault = $state<string | null>(null);
 	let dnsRenamed = $state<Record<string, string>>({});
+	// The defaults as saved, which the IP location and the hosts files that choose nothing of their own follow. The
+	// defaults form tells them as it saves.
+	let defaultSettings = $state<DefaultSettings>({});
 	const groupNames = (dns: DNS) => list(dns.groups).map((group) => group.name);
 	const defaultName = (dns: DNS) => list(dns.groups).find((group) => group.default)?.name ?? null;
 	let container = $state<HTMLElement | null>(null);
@@ -99,6 +109,8 @@
 			compatibility,
 			defaults,
 			ipLocation,
+			savedDefaults,
+			routing,
 			sources,
 			privileged,
 			rules
@@ -114,6 +126,8 @@
 			configsApi.listCompatibility(signal),
 			configsApi.getDefaults(signal),
 			configsApi.getIPLocation(signal),
+			configsApi.getDefaultSettings(signal),
+			configsApi.getRouting(signal),
 			geoApi.sources(signal),
 			privilegedApi.get(signal),
 			configsApi.listRules(signal)
@@ -130,6 +144,8 @@
 			compatibility: list(compatibility),
 			defaults,
 			ipLocation,
+			defaultSettings: savedDefaults ?? {},
+			defaultUpdateInterval: routing.default_update_interval,
 			sources,
 			privileged,
 			proxyRules: list(rules)
@@ -143,8 +159,12 @@
 		dnsNames = groupNames(loaded.dns);
 		dnsDefault = defaultName(loaded.dns);
 		dnsRenamed = {};
+		defaultSettings = loaded.defaultSettings;
 	});
 	const stored = $derived(loader.value);
+	const hostsDefaults = $derived(
+		sourceDefaults(defaultSettings, stored?.defaultUpdateInterval ?? '')
+	);
 
 	const section = $derived(shownSection());
 	const sharedLanguage = $derived(status.data?.language ?? null);
@@ -228,6 +248,7 @@
 		<DNSSection
 			stored={stored.dns}
 			proxyRules={stored.proxyRules}
+			sourceDefaults={hostsDefaults}
 			family={keptFamily}
 			shown={section === 'dns'}
 			bind:dirty={dirtyBy.dns}
@@ -273,8 +294,16 @@
 			stored={stored.ipLocation}
 			sources={stored.sources}
 			proxyRules={stored.proxyRules}
+			downloadDefault={defaultSettings.download_rule ?? ''}
 			shown={section === 'ip-location'}
 			bind:dirty={dirtyBy['ip-location']}
+		/>
+		<DefaultsSection
+			stored={stored.defaultSettings}
+			proxyRules={stored.proxyRules}
+			shown={section === 'defaults'}
+			bind:dirty={dirtyBy.defaults}
+			onsaved={(saved) => (defaultSettings = saved)}
 		/>
 		<AuthorizationSection
 			stored={stored.privileged}

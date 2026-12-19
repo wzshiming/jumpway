@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
 import {
+	defaultSettingsFixture,
 	defaultsFixture,
 	dnsFixture,
 	geoSourcesFixture,
@@ -30,6 +31,7 @@ import { toasts } from '../lib/toast.svelte';
 import type {
 	Address,
 	Defaults,
+	DefaultSettings,
 	DNS,
 	DNSChange,
 	IP,
@@ -66,6 +68,8 @@ export interface SettingsState {
 	webUI: Address;
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
+	// GET/PUT /default-settings.
+	defaultSettings: DefaultSettings;
 	udp: UDP;
 	dns: DNS;
 	fakeIP: FakeIP;
@@ -292,6 +296,10 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.ipLocation);
 			settings.ipLocation = body as IPLocation;
 			return answer();
+		case '/apis/configs/default-settings':
+			if (method === 'GET') return json(settings.defaultSettings);
+			settings.defaultSettings = body as DefaultSettings;
+			return answer();
 		case '/apis/geo/sources':
 			return json(geoSourcesFixture);
 		case '/apis/privileged': {
@@ -324,6 +332,7 @@ export function stubApi() {
 	settings.webUI = structuredClone(webUIFixture);
 	settings.noProxy = structuredClone(noProxyFixture);
 	settings.ipLocation = structuredClone(ipLocationFixture);
+	settings.defaultSettings = structuredClone(defaultSettingsFixture);
 	settings.udp = structuredClone(udpFixture);
 	settings.dns = structuredClone(dnsFixture);
 	settings.fakeIP = structuredClone(fakeIPFixture);

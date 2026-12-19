@@ -316,8 +316,8 @@ func TestUpdateRule(t *testing.T) {
 }
 
 // TestRenameRuleCarriesItsReferences checks that a rename also renames the rule where the config names it: the capture's
-// rule, which would otherwise stop the TUN or TPROXY entry, the DNS rule and the IP location's download rule, which would
-// otherwise refuse the rename.
+// rule, which would otherwise stop the TUN or TPROXY entry, the DNS rule, the default download rule and the IP
+// location's download rule, which would otherwise refuse the rename.
 func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	conf, err := store.Load()
@@ -328,6 +328,7 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	conf.Capture = config.Capture{Mode: config.CaptureTUN, Rule: "a"}
 	conf.DNS.Groups = []config.DNSGroup{{Name: "d", Servers: []string{"1.1.1.1"}, Rule: "a"}}
 	conf.IPLocation.DownloadRule = "a"
+	conf.Defaults.DownloadRule = "a"
 	if err := store.Save(conf); err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +340,8 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" {
-		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule)
+	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" || conf.Defaults.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, defaults.download_rule %q, want each renamed to b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule, conf.Defaults.DownloadRule)
 	}
 
 	// Renaming another rule leaves them alone.
@@ -349,8 +350,8 @@ func TestRenameRuleCarriesItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" {
-		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule)
+	if conf.Capture.Rule != "b" || conf.DNS.Groups[0].Rule != "b" || conf.IPLocation.DownloadRule != "b" || conf.Defaults.DownloadRule != "b" {
+		t.Fatalf("capture.rule %q, dns.groups[0].rule %q, ip_location.download_rule %q, defaults.download_rule %q, want each still b", conf.Capture.Rule, conf.DNS.Groups[0].Rule, conf.IPLocation.DownloadRule, conf.Defaults.DownloadRule)
 	}
 }
 

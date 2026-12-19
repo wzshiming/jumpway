@@ -486,13 +486,15 @@ func (e *Engine) routedRule(name string) (config.Rule, bool) {
 	return rule, ok
 }
 
-// configureLists makes the lists of conf those the routes match by, downloaded under the config directory, those
-// that name a download_rule through the forward way of that rule.
+// configureLists makes the lists of conf those the routes match by, and its hosts files those the DNS answer by,
+// downloaded under the config directory, each through the forward way of the rule it downloads through, its
+// download_rule or else the default download_rule of conf, or directly without one.
 func (e *Engine) configureLists(conf *config.Config, policy rulePolicy) error {
-	err := e.configureListDownloads(conf, policy)
 	dir := e.store.Dir()
-	e.lists.Configure(config.ListCacheDir(dir), conf.ListSources(dir))
-	e.hostsFiles.Configure(config.HostsCacheDir(dir), conf.HostsLists(dir))
+	listSources, hostsLists := conf.ListSources(dir), conf.HostsLists(dir)
+	err := e.configureListDownloads(conf, policy, listSources, hostsLists)
+	e.lists.Configure(config.ListCacheDir(dir), listSources)
+	e.hostsFiles.Configure(config.HostsCacheDir(dir), hostsLists)
 	return err
 }
 

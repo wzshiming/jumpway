@@ -102,19 +102,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 		_routeConfigs.Use(fs...)
 	}
 
-	// Registered routing PUT /configs/web-ui
-	var __operationPutConfigsWebUI http.Handler
-	__operationPutConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigsWebUI(_configsService, w, r)
-	})
-	_routeConfigs.Methods("PUT").Path("/web-ui").Handler(__operationPutConfigsWebUI)
-
 	// Registered routing GET /configs/web-ui
 	var __operationGetConfigsWebUI http.Handler
 	__operationGetConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationGetConfigsWebUI(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("/web-ui").Handler(__operationGetConfigsWebUI)
+
+	// Registered routing PUT /configs/web-ui
+	var __operationPutConfigsWebUI http.Handler
+	__operationPutConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsWebUI(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/web-ui").Handler(__operationPutConfigsWebUI)
 
 	// Registered routing GET /configs/udp
 	var __operationGetConfigsUDP http.Handler
@@ -158,19 +158,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("POST").Path("/tproxy/explain").Handler(__operationPostConfigsTproxyExplain)
 
-	// Registered routing GET /configs/tproxy
-	var __operationGetConfigsTproxy http.Handler
-	__operationGetConfigsTproxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsTproxy(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/tproxy").Handler(__operationGetConfigsTproxy)
-
 	// Registered routing PUT /configs/tproxy
 	var __operationPutConfigsTproxy http.Handler
 	__operationPutConfigsTproxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationPutConfigsTproxy(_configsService, w, r)
 	})
 	_routeConfigs.Methods("PUT").Path("/tproxy").Handler(__operationPutConfigsTproxy)
+
+	// Registered routing GET /configs/tproxy
+	var __operationGetConfigsTproxy http.Handler
+	__operationGetConfigsTproxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsTproxy(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/tproxy").Handler(__operationGetConfigsTproxy)
 
 	// Registered routing GET /configs/system-hosts
 	var __operationGetConfigsSystemHosts http.Handler
@@ -256,19 +256,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/lists/status").Handler(__operationGetConfigsListsStatus)
 
-	// Registered routing GET /configs/lists
-	var __operationGetConfigsLists http.Handler
-	__operationGetConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsLists(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/lists").Handler(__operationGetConfigsLists)
-
 	// Registered routing PUT /configs/lists
 	var __operationPutConfigsLists http.Handler
 	__operationPutConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationPutConfigsLists(_configsService, w, r)
 	})
 	_routeConfigs.Methods("PUT").Path("/lists").Handler(__operationPutConfigsLists)
+
+	// Registered routing GET /configs/lists
+	var __operationGetConfigsLists http.Handler
+	__operationGetConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsLists(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/lists").Handler(__operationGetConfigsLists)
 
 	// Registered routing PUT /configs/language
 	var __operationPutConfigsLanguage http.Handler
@@ -277,19 +277,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/language").Handler(__operationPutConfigsLanguage)
 
-	// Registered routing GET /configs/ip-location
-	var __operationGetConfigsIPLocation http.Handler
-	__operationGetConfigsIPLocation = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsIPLocation(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/ip-location").Handler(__operationGetConfigsIPLocation)
-
 	// Registered routing PUT /configs/ip-location
 	var __operationPutConfigsIPLocation http.Handler
 	__operationPutConfigsIPLocation = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationPutConfigsIPLocation(_configsService, w, r)
 	})
 	_routeConfigs.Methods("PUT").Path("/ip-location").Handler(__operationPutConfigsIPLocation)
+
+	// Registered routing GET /configs/ip-location
+	var __operationGetConfigsIPLocation http.Handler
+	__operationGetConfigsIPLocation = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsIPLocation(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/ip-location").Handler(__operationGetConfigsIPLocation)
 
 	// Registered routing PUT /configs/ip
 	var __operationPutConfigsIP http.Handler
@@ -305,19 +305,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/ip").Handler(__operationGetConfigsIP)
 
-	// Registered routing PUT /configs/fake-ip
-	var __operationPutConfigsFakeIP http.Handler
-	__operationPutConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigsFakeIP(_configsService, w, r)
-	})
-	_routeConfigs.Methods("PUT").Path("/fake-ip").Handler(__operationPutConfigsFakeIP)
-
 	// Registered routing GET /configs/fake-ip
 	var __operationGetConfigsFakeIP http.Handler
 	__operationGetConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationGetConfigsFakeIP(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("/fake-ip").Handler(__operationGetConfigsFakeIP)
+
+	// Registered routing PUT /configs/fake-ip
+	var __operationPutConfigsFakeIP http.Handler
+	__operationPutConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsFakeIP(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/fake-ip").Handler(__operationPutConfigsFakeIP)
 
 	// Registered routing GET /configs/dns/hosts-files/status
 	var __operationGetConfigsDNSHostsFilesStatus http.Handler
@@ -347,6 +347,20 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/defaults").Handler(__operationGetConfigsDefaults)
 
+	// Registered routing GET /configs/default-settings
+	var __operationGetConfigsDefaultSettings http.Handler
+	__operationGetConfigsDefaultSettings = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsDefaultSettings(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/default-settings").Handler(__operationGetConfigsDefaultSettings)
+
+	// Registered routing PUT /configs/default-settings
+	var __operationPutConfigsDefaultSettings http.Handler
+	__operationPutConfigsDefaultSettings = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsDefaultSettings(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/default-settings").Handler(__operationPutConfigsDefaultSettings)
+
 	// Registered routing GET /configs/compatibility
 	var __operationGetConfigsCompatibility http.Handler
 	__operationGetConfigsCompatibility = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -361,13 +375,6 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/compatibility").Handler(__operationPutConfigsCompatibility)
 
-	// Registered routing GET /configs/capture
-	var __operationGetConfigsCapture http.Handler
-	__operationGetConfigsCapture = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsCapture(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/capture").Handler(__operationGetConfigsCapture)
-
 	// Registered routing PUT /configs/capture
 	var __operationPutConfigsCapture http.Handler
 	__operationPutConfigsCapture = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -375,12 +382,12 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/capture").Handler(__operationPutConfigsCapture)
 
-	// Registered routing PUT /configs
-	var __operationPutConfigs http.Handler
-	__operationPutConfigs = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigs(_configsService, w, r)
+	// Registered routing GET /configs/capture
+	var __operationGetConfigsCapture http.Handler
+	__operationGetConfigsCapture = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsCapture(_configsService, w, r)
 	})
-	_routeConfigs.Methods("PUT").Path("").Handler(__operationPutConfigs)
+	_routeConfigs.Methods("GET").Path("/capture").Handler(__operationGetConfigsCapture)
 
 	// Registered routing GET /configs
 	var __operationGetConfigs http.Handler
@@ -388,6 +395,13 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 		_operationGetConfigs(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("").Handler(__operationGetConfigs)
+
+	// Registered routing PUT /configs
+	var __operationPutConfigs http.Handler
+	__operationPutConfigs = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigs(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("").Handler(__operationPutConfigs)
 
 	// Registered routing PUT /configs/rules/{name}
 	var __operationPutConfigsRulesName http.Handler
@@ -634,6 +648,29 @@ func _requestBodyConf(w http.ResponseWriter, r *http.Request) (_conf *githubComW
 	}
 
 	err = json.Unmarshal(__conf, &_conf)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyDefaults Parsing the body for of defaults
+func _requestBodyDefaults(w http.ResponseWriter, r *http.Request) (_defaults *githubComWzshimingJumpwayConfig.Defaults, err error) {
+
+	defer r.Body.Close()
+
+	var __defaults []byte
+	__defaults, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__defaults, &_defaults)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 
@@ -1586,6 +1623,35 @@ func _operationPutConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfig
 
 	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateFakeIP.
 	_err_1 = s.UpdateFakeIP(_fakeIP)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPutConfigsDefaultSettings Is the route of UpdateDefaultSettings
+func _operationPutConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDefaultSettings.defaults
+	var _defaults *githubComWzshimingJumpwayConfig.Defaults
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDefaultSettings.err
+	var _err_1 error
+
+	// Parsing defaults.
+	_defaults, _err_1 = _requestBodyDefaults(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDefaultSettings.
+	_err_1 = s.UpdateDefaultSettings(_defaults)
 
 	// Response code 400 Bad Request for err.
 	if _err_1 != nil {
@@ -2686,17 +2752,17 @@ func _operationGetConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfig
 // _operationGetConfigsDefaults Is the route of GetDefaults
 func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.defaults
-	var _defaults *githubComWzshimingJumpwayEngineApi.Defaults
+	var _defaults_1 *githubComWzshimingJumpwayEngineApi.Defaults
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.err
 	var _err_1 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.
-	_defaults, _err_1 = s.GetDefaults()
+	_defaults_1, _err_1 = s.GetDefaults()
 
 	// Response code 200 OK for defaults.
-	if _defaults != nil {
-		var __defaults []byte
-		__defaults, _err_1 = json.Marshal(_defaults)
+	if _defaults_1 != nil {
+		var __defaults_1 []byte
+		__defaults_1, _err_1 = json.Marshal(_defaults_1)
 		if _err_1 != nil {
 			http.Error(w, _err_1.Error(), 500)
 
@@ -2705,7 +2771,7 @@ func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConf
 
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(200)
-		w.Write(__defaults)
+		w.Write(__defaults_1)
 		return
 	}
 
@@ -2715,8 +2781,8 @@ func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConf
 		return
 	}
 
-	var __defaults []byte
-	__defaults, _err_1 = json.Marshal(_defaults)
+	var __defaults_1 []byte
+	__defaults_1, _err_1 = json.Marshal(_defaults_1)
 	if _err_1 != nil {
 		http.Error(w, _err_1.Error(), 500)
 
@@ -2725,7 +2791,54 @@ func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConf
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
-	w.Write(__defaults)
+	w.Write(__defaults_1)
+
+	return
+}
+
+// _operationGetConfigsDefaultSettings Is the route of GetDefaultSettings
+func _operationGetConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaultSettings.defaults
+	var _defaults_2 *githubComWzshimingJumpwayConfig.Defaults
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaultSettings.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaultSettings.
+	_defaults_2, _err_1 = s.GetDefaultSettings()
+
+	// Response code 200 OK for defaults.
+	if _defaults_2 != nil {
+		var __defaults_2 []byte
+		__defaults_2, _err_1 = json.Marshal(_defaults_2)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__defaults_2)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __defaults_2 []byte
+	__defaults_2, _err_1 = json.Marshal(_defaults_2)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__defaults_2)
 
 	return
 }

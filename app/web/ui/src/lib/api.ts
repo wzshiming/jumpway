@@ -6,6 +6,7 @@ import type {
 	RouteTrace,
 	CompatibilityOption,
 	Defaults,
+	DefaultSettings,
 	DNS,
 	DNSChange,
 	FakeIP,
@@ -167,6 +168,7 @@ const sections = {
 	webUI: resource<Address>(CONFIGS + '/web-ui'),
 	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
 	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
+	defaultSettings: resource<DefaultSettings>(CONFIGS + '/default-settings'),
 	udp: resource<UDP>(CONFIGS + '/udp'),
 	// The DNS is read as it is, and written with the groups it renames, see DNSChange.
 	dns: resource<DNS, DNSChange>(CONFIGS + '/dns'),
@@ -185,6 +187,10 @@ export const configsApi = {
 	updateNoProxy: sections.noProxy.update,
 	getIPLocation: sections.ipLocation.get,
 	updateIPLocation: sections.ipLocation.update,
+	// What the items that leave a field empty take for it, see DefaultSettings; not getDefaults, the defaults of the
+	// absent fields of the settings.
+	getDefaultSettings: sections.defaultSettings.get,
+	updateDefaultSettings: sections.defaultSettings.update,
 	getUDP: sections.udp.get,
 	updateUDP: sections.udp.update,
 	getDNS: sections.dns.get,

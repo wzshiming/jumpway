@@ -9,18 +9,23 @@
 	import {
 		formatChoices,
 		formatsOfOption,
+		intervalChoices,
+		intervalDefaultLabel,
+		intervalLabel,
 		isAutoFormat,
 		LIST_INTERVALS,
 		optionsOf,
 		SOURCE_KINDS,
 		sourceState,
+		type SourceDefaults,
 		type SourceDraft
 	} from '../../lib/listsSettings';
 	import type { Routing, SourceStatus } from '../../lib/types';
+	import DownloadSelect from '../settings/DownloadSelect.svelte';
 
 	// One file or URL of a list, or one hosts file of a DNS: where it is read from, the format it is
-	// written in, unless it is a hosts file, how often a URL is downloaded again and through which
-	// rule, and how its last read went.
+	// written in, unless it is a hosts file, how often a URL is downloaded again and how, and how its
+	// last read went.
 	interface Props {
 		source: SourceDraft;
 		// Its place, from 0, which names it.
@@ -31,6 +36,8 @@
 		routing: Routing | null;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
+		// The defaults as saved, which a URL follows where it chooses nothing of its own.
+		defaults: SourceDefaults;
 		// Why its file or URL does not read.
 		error?: MessageKey | null;
 		// How it ran when it was saved where it is; undefined for one added here.
@@ -47,6 +54,7 @@
 		idPrefix,
 		routing,
 		proxyRules,
+		defaults,
 		error = null,
 		status,
 		countKey = 'lists.count',
@@ -59,20 +67,10 @@
 	const options = $derived(routing ? optionsOf(routing, source.format) : []);
 	const state = $derived(status ? sourceState(status) : null);
 
-	const intervalLabel = (value: string): string =>
-		value === '' ? t('lists.interval.') : tOr('interval.' + value, value);
-	// A saved interval outside the offered ones stays selectable.
-	const intervals = $derived(
-		(LIST_INTERVALS as readonly string[]).includes(source.interval)
-			? [...LIST_INTERVALS]
-			: [...LIST_INTERVALS, source.interval]
-	);
-	// A saved rule that is no proxy rule now stays selectable, so it is not silently replaced.
-	const downloadRules = $derived(
-		source.downloadRule && !proxyRules.includes(source.downloadRule)
-			? [source.downloadRule, ...proxyRules]
-			: proxyRules
-	);
+	// A saved interval outside the offered ones stays selectable; '' names the interval of the defaults it follows.
+	const intervals = $derived(intervalChoices(LIST_INTERVALS, source.interval));
+	const intervalText = (value: string): string =>
+		value === '' ? intervalDefaultLabel(defaults.updateInterval) : intervalLabel(value);
 	const formatLabel = (name: string): string => tOr('lists.format.' + name, name);
 	// An option of auto-detection is labelled as a format that defines it.
 	function optionText(prefix: 'option' | 'optionHint', option: string): string | null {
@@ -259,28 +257,20 @@
 						aria-describedby={describedBy}
 					>
 						{#each intervals as value (value)}
-							<option {value}>{intervalLabel(value)}</option>
+							<option {value}>{intervalText(value)}</option>
 						{/each}
 					</select>
 				{/snippet}
 			</Field>
-			<Field
-				id={id('download')}
-				label={t('lists.downloadThrough')}
-				hint={t('lists.downloadThroughHint')}
-			>
+			<Field id={id('download')} label={t('downloadThrough')} hint={t('downloadThroughHint')}>
 				{#snippet children({ describedBy })}
-					<select
+					<DownloadSelect
 						id={id('download')}
-						class="input"
-						bind:value={source.downloadRule}
-						aria-describedby={describedBy}
-					>
-						<option value="">{t('downloadDirect')}</option>
-						{#each downloadRules as name (name)}
-							<option value={name}>{t('downloadViaRule', { rule: name })}</option>
-						{/each}
-					</select>
+						bind:value={source.download}
+						{proxyRules}
+						inherited={defaults.downloadRule}
+						{describedBy}
+					/>
 				{/snippet}
 			</Field>
 		{/if}

@@ -13,6 +13,9 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
+	// Defaults are what the items of the config that leave a field empty take for it: the rule the downloads go
+	// through and how often the lists and the hosts files are downloaded again, see Defaults.
+	Defaults Defaults `yaml:"defaults,omitempty" json:"defaults,omitempty,omitzero"`
 	// Lists are the lists of domains and networks the routes of the rules match by name, see List.
 	Lists []List `yaml:"lists,omitempty" json:"lists,omitempty"`
 	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
@@ -87,12 +90,13 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 }
 
 // RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS, the
-// download rules of the IP location and of the lists and the rules routes hand connections to, name to instead; the rule itself is renamed by the caller.
+// download rule of the defaults, the download rules of the IP location, of the sources of the lists and of the hosts files of
+// the DNS and the rules routes hand connections to, name to instead; the rule itself is renamed by the caller.
 func (c *Config) RenameRuleReferences(from, to string) {
 	if from == "" {
 		return
 	}
-	fields := []*string{&c.Capture.Rule, &c.IPLocation.DownloadRule}
+	fields := []*string{&c.Capture.Rule, &c.Defaults.DownloadRule, &c.IPLocation.DownloadRule}
 	for i := range c.DNS.Groups {
 		fields = append(fields, &c.DNS.Groups[i].Rule)
 	}

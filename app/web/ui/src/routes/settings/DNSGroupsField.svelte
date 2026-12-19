@@ -17,7 +17,7 @@
 		type DNSGroupsErrors
 	} from '../../lib/dnsSettings';
 	import { t } from '../../lib/i18n.svelte';
-	import { newSourceDraft, savedSourceStatus } from '../../lib/listsSettings';
+	import { newSourceDraft, savedSourceStatus, type SourceDefaults } from '../../lib/listsSettings';
 	import { toasts } from '../../lib/toast.svelte';
 	import type { ListStatus } from '../../lib/types';
 	import SourceFields from '../lists/SourceFields.svelte';
@@ -29,6 +29,8 @@
 		errors: DNSGroupsErrors;
 		// Proxy rules, whose ways can carry the queries.
 		proxyRules: string[];
+		// The defaults as saved, which a hosts file downloaded from a URL follows where it chooses nothing of its own.
+		sourceDefaults: SourceDefaults;
 		// How the hosts files of each DNS run, by the name it was saved by.
 		hostsStatus?: Map<string, ListStatus>;
 		// Asks for the state of the hosts files again.
@@ -39,6 +41,7 @@
 		groups = $bindable(),
 		errors = $bindable(),
 		proxyRules,
+		sourceDefaults,
 		hostsStatus = new Map(),
 		onrefreshed
 	}: Props = $props();
@@ -197,7 +200,7 @@
 							<option value={VIA_OWN}>{t('dnsViaOwn')}</option>
 							<option value={VIA_DIRECT}>{t('dnsViaDirect')}</option>
 							{#each rulesFor(group.via) as name (name)}
-								<option value={viaRule(name)}>{t('downloadViaRule', { rule: name })}</option>
+								<option value={viaRule(name)}>{t('dnsViaRule', { rule: name })}</option>
 							{/each}
 						</select>
 					{/snippet}
@@ -290,6 +293,7 @@
 								idPrefix="{prefix}-hosts-file-{file.id}"
 								routing={null}
 								{proxyRules}
+								defaults={sourceDefaults}
 								error={rowErrors.hostsFiles?.[file.id] ?? null}
 								status={savedSourceStatus(status, file)}
 								countKey="dnsHostsFileCount"

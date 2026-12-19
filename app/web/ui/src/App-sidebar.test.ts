@@ -152,6 +152,7 @@ const NAV_LABELS = [
 	'TPROXY',
 	'Compatibility',
 	'IP location',
+	'Defaults',
 	'Authorization',
 	'Config File'
 ];
@@ -242,6 +243,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		'TPROXY',
 		'\u517c\u5bb9',
 		'IP \u5f52\u5c5e\u5730',
+		'\u9ed8\u8ba4\u8bbe\u7f6e',
 		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);

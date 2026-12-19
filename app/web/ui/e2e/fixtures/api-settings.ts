@@ -1,6 +1,7 @@
 import type {
 	Address,
 	Defaults,
+	DefaultSettings,
 	DNS,
 	FakeIP,
 	GeoSources,
@@ -108,6 +109,10 @@ export const compatibilityFixture: CompatibilityOption[] = [
 
 // Every field empty: the defaults.
 export const ipLocationFixture: IPLocation = {};
+
+// No default set, each field absent as the server leaves an empty one out: what names no rule of its own downloads
+// directly, and what sets no interval is downloaded again every day.
+export const defaultSettingsFixture: DefaultSettings = {};
 
 // The privileged service, installed and running, as JumpWay keeps it by default.
 export const privilegedFixture: PrivilegedStatus = {
