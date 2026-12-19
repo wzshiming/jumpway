@@ -61,7 +61,7 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
 	expect((await main.boundingBox())!.width).toBe(initialMainWidth + 160);
 	expect(await page.evaluate(() => localStorage.getItem('jumpway.sidebarCollapsed'))).toBe('true');
-	await expect(nav(page).getByRole('link')).toHaveCount(22);
+	await expect(nav(page).getByRole('link')).toHaveCount(23);
 	const connections = nav(page).getByRole('link', { name: 'Connections', exact: true });
 	await connections.focus();
 	await expect(page.locator('#tooltip')).toHaveText('Connections');

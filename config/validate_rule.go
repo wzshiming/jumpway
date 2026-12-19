@@ -28,7 +28,7 @@ func validateRuleName(i int, name string, names map[string]struct{}) error {
 }
 
 // validateRule checks the listen and forward sides of the rule at index i on their own.
-func validateRule(i int, rule Rule) error {
+func (c *Config) validateRule(i int, rule Rule) error {
 	listen, forward := ruleField(i, "listen"), ruleField(i, "forward")
 	if err := checkPortRange(listen+".port", rule.Listen.Port); err != nil {
 		return err
@@ -54,10 +54,10 @@ func validateRule(i int, rule Rule) error {
 	if rule.Listen.Virtual != "" && rule.Listen.Virtual == rule.Forward.Virtual {
 		return fmt.Errorf("%s.virtual %q loops back to its own listener", forward, rule.Forward.Virtual)
 	}
-	if err := validateWay(listen+".way", rule.Listen.Way); err != nil {
+	if err := c.validateWay(listen+".way", rule.Listen.Way); err != nil {
 		return err
 	}
-	return validateWay(forward+".way", rule.Forward.Way)
+	return c.validateWay(forward+".way", rule.Forward.Way)
 }
 
 // listenAddresses records the rule bound to each address this machine listens on, so that no two enabled rules, nor
@@ -187,8 +187,8 @@ func validateVirtual(prefix, virtual, host string, port uint32, way []bridgeconf
 	return nil
 }
 
-// validateWay checks that every hop of way lists proxy URLs, each with a scheme.
-func validateWay(prefix string, way []bridgeconfig.Node) error {
+// validateWay checks that every hop of way lists proxy URLs, each with a scheme, or names nodes of the config.
+func (c *Config) validateWay(prefix string, way []bridgeconfig.Node) error {
 	for nodeIndex, node := range way {
 		if len(node.LB) == 0 {
 			return fmt.Errorf("%s[%d] has no proxy URL", prefix, nodeIndex)
@@ -196,6 +196,12 @@ func validateWay(prefix string, way []bridgeconfig.Node) error {
 		for _, proxyURL := range node.LB {
 			if strings.TrimSpace(proxyURL) == "" {
 				return fmt.Errorf("%s[%d] contains an empty proxy URL", prefix, nodeIndex)
+			}
+			if !isProxyURL(proxyURL) {
+				if _, ok := c.NodeNamed(proxyURL); ok {
+					continue
+				}
+				return fmt.Errorf("%s[%d]: proxy URL %q has no scheme (e.g. socks5://host:1080) and names no node of nodes", prefix, nodeIndex, proxyURL)
 			}
 			parsedURL, err := url.Parse(proxyURL)
 			if err != nil {

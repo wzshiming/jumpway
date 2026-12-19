@@ -10,9 +10,9 @@ import { writeConfig, writeFailure, type WriteFailure } from '../../lib/write';
 export const shownSection = (): SettingsSection => router.route.section || 'web-ui';
 
 // Shows a section, before a save reports on its fields; moving between sections keeps every draft.
-// The lists have a page of their own, which is shown.
+// The nodes and the lists have a page of their own each, which is shown.
 export function showSection(section: FormSection) {
-	if (section !== 'lists' && shownSection() !== section)
+	if (section !== 'lists' && section !== 'nodes' && shownSection() !== section)
 		void router.navigate(settingsRoute(section));
 }
 

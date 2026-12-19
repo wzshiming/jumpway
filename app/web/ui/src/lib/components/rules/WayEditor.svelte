@@ -6,6 +6,7 @@
 	import IconSplit from '~icons/lucide/split';
 	import IconTrash from '~icons/lucide/trash-2';
 	import { schemeOf } from '../../format';
+	import { isNodeName } from '../../nodes';
 	import { list } from '../../list';
 	import { t } from '../../i18n.svelte';
 	import { BRANCH_ROLES, EXIT_ROLES, hopHost, hopTitle, LISTEN_ROLES } from '../../rule';
@@ -88,6 +89,9 @@
 	}: Props = $props();
 
 	const kinds = $derived(routeKinds(routing));
+	// What the first entry of a hop is: its scheme, or a node.
+	const hopTag = (entry: string): string =>
+		isNodeName(entry) ? t('nodes.tag.node') : schemeOf(entry) || '?';
 	// What a forward keeps of the routes it had as a proxy shows nowhere.
 	const forked = $derived(forks ? routes : NONE);
 	// The routes the destination tested last takes, marked on the map.
@@ -258,7 +262,7 @@
 					<span class="sr-only">{hopTitle(index, leg.hops.length, rolesOf(leg))}</span>
 					{#if urls.length}
 						<span class="min-w-0 truncate font-mono text-[12px] text-fg">{hopHost(urls[0])}</span>
-						<span class="tag shrink-0 text-fg-muted">{schemeOf(urls[0]) || '?'}</span>
+						<span class="tag shrink-0 text-fg-muted">{hopTag(urls[0])}</span>
 					{:else}
 						<span class="text-fg-subtle italic">{t('routing.blankHop')}</span>
 					{/if}

@@ -84,6 +84,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	const links = Array.from(target.querySelectorAll('nav a')).map((a) => a.getAttribute('href'));
 	expect(links).toEqual([
 		'#/',
+		'#/nodes',
 		'#/lists',
 		'#/connections',
 		'#/stats',
@@ -109,6 +110,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 	// The labels say what each page is for, not what it is made of.
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
 		'Rules',
+		'Nodes',
 		'Lists',
 		'Connections',
 		'Traffic by Rule',
@@ -277,6 +279,7 @@ test('?lang=zh renders Chinese; the language is chosen under Settings, not in th
 	expect(target.querySelector('h1')?.textContent).toBe('\u89c4\u5219');
 	expect(Array.from(target.querySelectorAll('nav a')).map((a) => a.textContent?.trim())).toEqual([
 		'\u89c4\u5219',
+		'\u8282\u70b9',
 		'\u5217\u8868',
 		'\u6d3b\u52a8\u8fde\u63a5',
 		'\u89c4\u5219\u6d41\u91cf',

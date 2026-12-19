@@ -9,8 +9,14 @@ import (
 
 // Config is the whole configuration, as config.yaml holds it.
 type Config struct {
-	WebUI      Address    `yaml:"web_ui" json:"web_ui"`
-	Rules      []Rule     `yaml:"rules" json:"rules"`
+	WebUI Address `yaml:"web_ui" json:"web_ui"`
+	Rules []Rule  `yaml:"rules" json:"rules"`
+	// Nodes are the proxy servers, and groups of them, that the hops of the ways of the rules name, see Node.
+	Nodes []Node `yaml:"nodes,omitempty" json:"nodes,omitempty"`
+	// SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config, beside Nodes, see SSHConfig.
+	SSHConfig SSHConfig `yaml:"ssh_config,omitempty" json:"ssh_config,omitempty,omitzero"`
+	// sshNodes are the nodes SSHConfig loaded, see LoadSSHNodes.
+	sshNodes   []Node
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
 	// Defaults are what the items of the config that leave a field empty take for it: the rule the downloads go

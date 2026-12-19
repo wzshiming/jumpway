@@ -159,7 +159,8 @@ func (e *Engine) reload() error {
 	return err
 }
 
-// loadValidConfig loads the stored config and validates it.
+// loadValidConfig loads the stored config and validates it. The ways of its rules go through the URLs of the nodes
+// they name, see config.Node: a rule that names a node whose URL changed restarts, as its own way changed.
 func (e *Engine) loadValidConfig() (*config.Config, error) {
 	conf, err := e.store.Load()
 	if err == nil {
@@ -168,6 +169,7 @@ func (e *Engine) loadValidConfig() (*config.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	conf.ResolveNodes()
 	return conf, nil
 }
 

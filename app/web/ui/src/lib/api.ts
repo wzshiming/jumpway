@@ -16,6 +16,8 @@ import type {
 	IP,
 	IPLocation,
 	Lists,
+	Nodes,
+	NodesChange,
 	ListStatus,
 	ModeName,
 	NoProxy,
@@ -177,7 +179,10 @@ const sections = {
 	tun: resource<TUN>(CONFIGS + '/tun'),
 	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
 	raw: resource<RawConfig>(CONFIGS + '/raw'),
-	lists: resource<Lists>(CONFIGS + '/lists')
+	lists: resource<Lists>(CONFIGS + '/lists'),
+	// The nodes are read with those of the SSH config and the rules that name each, and written with
+	// the nodes they rename, see NodesChange.
+	nodes: resource<Nodes, NodesChange>(CONFIGS + '/nodes')
 };
 
 export const configsApi = {
@@ -222,6 +227,8 @@ export const configsApi = {
 		request<null>(CONFIGS + '/compatibility', { method: 'PUT', body: switches, signal }),
 	getRaw: sections.raw.get,
 	updateRaw: sections.raw.update,
+	getNodes: sections.nodes.get,
+	updateNodes: sections.nodes.update,
 	getLists: sections.lists.get,
 	updateLists: sections.lists.update,
 	// How the lists run: what each holds and how its last read went.

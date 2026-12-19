@@ -812,6 +812,61 @@
     }
    }
   },
+  "/configs/nodes": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetNodes returns the nodes the hops of the ways of the rules name, those of the SSH config among them, and the rules that name each",
+    "description": "GetNodes returns the nodes the hops of the ways of the rules name, those of the SSH config among them, and the rules that name each\n\n\n#route:\"GET /nodes\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Nodes"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateNodes replaces the nodes and the SSH config they are loaded from (the hops that name a node it renames follow it); a node a hop still names cannot be left out",
+    "description": "UpdateNodes replaces the nodes and the SSH config they are loaded from (the hops that name a node it renames follow it); a node a hop still names cannot be left out\n\n\n#route:\"PUT /nodes\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/nodes_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/raw": {
    "get": {
     "tags": [
@@ -1999,6 +2054,13 @@
       ],
       "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
      },
+     "nodes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node.1"
+      },
+      "description": "Nodes are the proxy servers, and groups of them, that the hops of the ways of the rules name, see Node.\n"
+     },
      "privileged_service": {
       "type": "boolean",
       "description": "PrivilegedService tells whether JumpWay keeps the privileged service installed, which starts the helpers of the\nTUN and TPROXY entries with administrator privileges without the prompt; absent, it does: it installs the service\nthe first time it starts such a helper behind the prompt. With false it installs nothing, and asks once per run.\n"
@@ -2008,6 +2070,14 @@
       "items": {
        "$ref": "#/components/schemas/Rule.1"
       }
+     },
+     "ssh_config": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SSHConfig"
+       }
+      ],
+      "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\nSSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config, beside Nodes, see SSHConfig.\n"
      },
      "tproxy": {
       "allOf": [
@@ -3110,6 +3180,131 @@
      }
     }
    },
+   "Node.1": {
+    "required": [
+     "name",
+     "entries"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are the proxy URLs of the node, e.g. socks5://host:1080, and the names of other nodes, in their order.\n"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
+     }
+    },
+    "description": "Node is a proxy server of the config by name, or several: the hops of the ways of the rules name it among their\nURLs, in place of writing them there, so that rules that go through one server share it, and a change of its URL\nis one change.\n\tnodes:\n\t- name: hk\n\t  entries: [socks5://hk.example:1080]\n\t- name: jp\n\t  entries: [ssh://user@jp.example:22]\n\t- name: overseas        \n\t  entries: [hk, jp, socks5://sg.example:1080]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nEach entry of a node is a proxy URL, as a hop has it, or the name of another node, which stands for the URLs of\nthat one. A hop that names a node goes through the URLs it stands for, which it balances as the URLs of one hop:\nwhat a hop names stands among its URLs where it is named, each URL once.\n"
+   },
+   "Node.2": {
+    "required": [
+     "name",
+     "entries"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Entries are the proxy URLs of the node, e.g. socks5://host:1080, and the names of other nodes, in their order.\n"
+     },
+     "name": {
+      "type": "string",
+      "description": "Name is what the hops name the node by: no whitespace, \":\", \"/\" or \"|\", so that it is told from a URL.\n"
+     }
+    },
+    "description": "Node is a proxy server of the config by name, or several: the hops of the ways of the rules name it among their\nURLs, in place of writing them there, so that rules that go through one server share it, and a change of its URL\nis one change.\n\tnodes:\n\t- name: hk\n\t  entries: [socks5://hk.example:1080]\n\t- name: jp\n\t  entries: [ssh://user@jp.example:22]\n\t- name: overseas        \n\t  entries: [hk, jp, socks5://sg.example:1080]\n\trules:\n\t- name: default\n\t  forward:\n\t    way:\n\t    - lb: [overseas]\n\t    - lb: [socks5://gate.example:1080]\nEach entry of a node is a proxy URL, as a hop has it, or the name of another node, which stands for the URLs of\nthat one. A hop that names a node goes through the URLs it stands for, which it balances as the URLs of one hop:\nwhat a hop names stands among its URLs where it is named, each URL once.\n"
+   },
+   "Nodes": {
+    "required": [
+     "nodes",
+     "ssh_config",
+     "ssh_nodes",
+     "users"
+    ],
+    "type": "object",
+    "properties": {
+     "nodes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node.2"
+      },
+      "description": "Nodes are those of the config, in their order.\n"
+     },
+     "ssh_config": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SSHConfig.1"
+       }
+      ],
+      "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\nSSHConfig tells whether nodes are loaded from an SSH config, and from which.\n"
+     },
+     "ssh_error": {
+      "type": "string",
+      "description": "SSHError is why the SSH config could not be read.\n"
+     },
+     "ssh_nodes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node.2"
+      },
+      "description": "SSHNodes are the nodes the SSH config gives, by its Host, but those Nodes takes the names of.\n"
+     },
+     "ssh_path": {
+      "type": "string",
+      "description": "SSHPath is the file the SSH config is read from.\n"
+     },
+     "users": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "description": "Users are the rules whose hops name each node, by node name.\n"
+     }
+    },
+    "description": "Nodes are the nodes of the config, the proxy servers and the groups of them that the hops of the rules name, and\nthose the SSH config gives.\n"
+   },
+   "NodesChange": {
+    "required": [
+     "nodes",
+     "ssh_config"
+    ],
+    "type": "object",
+    "properties": {
+     "nodes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Node.1"
+      }
+     },
+     "renamed": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Renamed maps the name of each node renamed, as the config has it, to its name among Nodes: the hops of the\nrules that name the node by the first name it by the second. The other nodes of Nodes name it by its new name\nalready.\n"
+     },
+     "ssh_config": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SSHConfig"
+       }
+      ],
+      "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\n"
+     }
+    },
+    "description": "NodesChange replaces the nodes of a config and where it loads more of, see Apply: the web API takes it in place of\nthe nodes alone.\n"
+   },
    "ObservedReport": {
     "required": [
      "targets",
@@ -3961,6 +4156,34 @@
      }
     },
     "description": "RuleSummary is a rule's own statistics.\n"
+   },
+   "SSHConfig": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "description": "Enabled loads the nodes.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is the config to load; empty means ~/.ssh/config. A leading tilde is the home directory, and a relative\npath is under ~/.ssh.\n"
+     }
+    },
+    "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\n"
+   },
+   "SSHConfig.1": {
+    "type": "object",
+    "properties": {
+     "enabled": {
+      "type": "boolean",
+      "description": "Enabled loads the nodes.\n"
+     },
+     "file": {
+      "type": "string",
+      "description": "File is the config to load; empty means ~/.ssh/config. A leading tilde is the home directory, and a relative\npath is under ~/.ssh.\n"
+     }
+    },
+    "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\n"
    },
    "Scope": {
     "enum": [
@@ -5131,6 +5354,16 @@
      }
     }
    },
+   "nodes_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Nodes"
+      }
+     }
+    }
+   },
    "options_body": {
     "description": "Response code is 200",
     "content": {
@@ -5473,6 +5706,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/NoProxy"
+      }
+     }
+    }
+   },
+   "nodes_body": {
+    "description": "\n\n#in:\"body\"#",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/NodesChange"
       }
      }
     }

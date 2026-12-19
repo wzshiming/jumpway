@@ -8,6 +8,7 @@ const KINDS = Object.keys({
 	overview: true,
 	new: true,
 	rule: true,
+	nodes: true,
 	lists: true,
 	stats: true,
 	hosts: true,
@@ -56,6 +57,7 @@ test('every route is current for exactly one navigation entry, and each entry is
 		'#/',
 		'#/new',
 		'#/rules/office',
+		'#/nodes',
 		'#/lists',
 		'#/settings',
 		...SECTION_HASHES
@@ -72,18 +74,20 @@ test('every route is current for exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(22);
+	expect(NAV_ITEMS).toHaveLength(23);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
 	expect(hashFor('new')).toBe('#/');
 	expect(hashFor('lists')).toBe('#/lists');
+	expect(hashFor('nodes')).toBe('#/nodes');
 });
 
 test('pageTitle names ordinary pages by their entry, the new-rule page by itself and the editor by its rule', () => {
 	const titles = (hashes: string[]) => hashes.map((hash) => pageTitle(routeFor(hash)));
 	expect(titles(NAV_ITEMS.map((item) => item.hash))).toEqual([
 		'Rules',
+		'Nodes',
 		'Lists',
 		'Connections',
 		'Traffic by Rule',
@@ -124,7 +128,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 
 test('the sidebar lists rules first, then what is happening, then the configuration', () => {
 	expect(NAV_GROUPS.map(({ group, items }) => [group, items.map((item) => item.hash)])).toEqual([
-		[null, ['#/', '#/lists']],
+		[null, ['#/', '#/nodes', '#/lists']],
 		['observe', ['#/connections', '#/stats', '#/hosts', '#/targets', '#/processes']],
 		['configure', [...SECTION_HASHES, '#/yaml']]
 	]);

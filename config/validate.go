@@ -65,13 +65,19 @@ func Validate(conf *Config) error {
 	if err := validateLists("lists", conf.Lists); err != nil {
 		return err
 	}
+	if err := conf.LoadSSHNodes(); err != nil {
+		return err
+	}
+	if err := conf.validateNodes("nodes"); err != nil {
+		return err
+	}
 	names := make(map[string]struct{}, len(conf.Rules))
 	addresses := listenAddresses{webUI: conf.WebUI, rules: make(map[string]string, len(conf.Rules))}
 	for i, rule := range conf.Rules {
 		if err := validateRuleName(i, rule.Name, names); err != nil {
 			return err
 		}
-		if err := validateRule(i, rule); err != nil {
+		if err := conf.validateRule(i, rule); err != nil {
 			return err
 		}
 		if err := conf.validateRuleDNS(i, rule); err != nil {

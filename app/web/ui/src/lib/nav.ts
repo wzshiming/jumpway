@@ -17,6 +17,7 @@ import IconPower from '~icons/lucide/power';
 import IconPuzzle from '~icons/lucide/puzzle';
 import IconRadio from '~icons/lucide/radio';
 import IconRouteOff from '~icons/lucide/route-off';
+import IconServerCog from '~icons/lucide/server-cog';
 import IconSignpost from '~icons/lucide/signpost';
 import IconSlidersHorizontal from '~icons/lucide/sliders-horizontal';
 import IconSplit from '~icons/lucide/split';
@@ -25,6 +26,7 @@ import IconVenetianMask from '~icons/lucide/venetian-mask';
 import { t, type MessageKey } from './i18n.svelte';
 import {
 	LISTS_ROUTE,
+	NODES_ROUTE,
 	SETTINGS_SECTIONS,
 	settingsRoute,
 	type PageKind,
@@ -73,7 +75,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
 		icon: IconLayoutDashboard,
 		group: null
 	},
-	// Under the rules, which match by them.
+	// Under the rules, whose hops name the nodes and whose routes match by the lists.
+	{ hash: NODES_ROUTE, label: 'page.nodes', kinds: ['nodes'], icon: IconServerCog, group: null },
 	{ hash: LISTS_ROUTE, label: 'page.lists', kinds: ['lists'], icon: IconListFilter, group: null },
 	{
 		hash: '#/connections',

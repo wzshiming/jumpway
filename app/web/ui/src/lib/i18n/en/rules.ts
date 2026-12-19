@@ -89,7 +89,7 @@ export const rules = {
 	usernameColon: 'Usernames must not contain ":".',
 	passwordNeedsUsername: 'Set a username for this password.',
 	hopUrlEmpty: 'Enter a proxy URL.',
-	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080).',
+	hopUrlNoScheme: 'Include the scheme (e.g. socks5://host:1080), or name a node.',
 	idleInvalid: 'Enter a whole number of seconds from 0 to 4294967295.',
 	dnsServersInvalid:
 		'Enter each server on its own line as IP[:port], udp://IP[:port], tcp://host[:port] or tls://host[:port], with an optional ?sni=name for TLS.',

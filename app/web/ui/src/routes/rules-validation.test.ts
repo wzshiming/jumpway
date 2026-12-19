@@ -181,7 +181,7 @@ test('a hop URL without a scheme or left blank is marked on the map and in its f
 	expect(urls()[0]).toBe(target.querySelector('#' + first.id));
 	expect(urls()[0].getAttribute('aria-invalid')).toBe('true');
 	expect(urls()[0].getAttribute('aria-describedby')).toBe(first.id + '-error');
-	expect(errorText(first.id)).toBe('Include the scheme (e.g. socks5://host:1080).');
+	expect(errorText(first.id)).toBe('Include the scheme (e.g. socks5://host:1080), or name a node.');
 	expect(document.activeElement).toBe(urls()[0]);
 	expect(urls()[1].hasAttribute('aria-invalid')).toBe(false);
 	type(first.id, 'socks5://127.0.0.1:1080');

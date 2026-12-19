@@ -85,7 +85,7 @@ export const rules = {
 	usernameColon: '用户名不能包含“:”。',
 	passwordNeedsUsername: '请为该密码设置用户名。',
 	hopUrlEmpty: '请输入代理地址。',
-	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080）。',
+	hopUrlNoScheme: '请包含协议（例如 socks5://host:1080），或填写节点名。',
 	idleInvalid: '请输入 0 到 4294967295 之间的整数秒数。',
 	dnsServersInvalid:
 		'每行写一个服务器，格式为 IP[:port]、udp://IP[:port]、tcp://host[:port] 或 tls://host[:port]，TLS 可加 ?sni=名称。',

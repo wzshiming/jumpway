@@ -1,4 +1,5 @@
 import { ApiError, configsApi, errorMessage, isAborted } from './api';
+import { nodeIndex } from './nodeIndex.svelte';
 import { busy } from './busy.svelte';
 import { confirm } from './confirm';
 import { t } from './i18n.svelte';
@@ -258,6 +259,8 @@ export class RuleEditorPage {
 	// it knows, and a list it does not offer can still be named in the YAML.
 	#loadRouting() {
 		const request = this.#routing.start();
+		// The nodes the hops can name, as they are now.
+		nodeIndex.refresh(request.signal);
 		const quiet = <T>(value: Promise<T>): Promise<T | null> => value.catch(() => null);
 		void Promise.all([
 			quiet(configsApi.getRouting(request.signal)),
