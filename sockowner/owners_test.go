@@ -11,7 +11,7 @@ import (
 )
 
 // dialSelf opens a loopback TCP connection to this process and returns both ends.
-func dialSelf(t *testing.T, network string) (client, server net.Conn) {
+func dialSelf(t testing.TB, network string) (client, server net.Conn) {
 	t.Helper()
 	address := "127.0.0.1:0"
 	if network == "tcp6" {
@@ -44,7 +44,7 @@ func dialSelf(t *testing.T, network string) (client, server net.Conn) {
 	return client, server
 }
 
-func addrPort(t *testing.T, address net.Addr) netip.AddrPort {
+func addrPort(t testing.TB, address net.Addr) netip.AddrPort {
 	t.Helper()
 	return normalize(netip.MustParseAddrPort(address.String()))
 }

@@ -5,6 +5,7 @@ package sockowner
 import (
 	"bytes"
 	"context"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,23 +43,107 @@ func readProcNetUDP() []procSocket {
 	return sockets
 }
 
-// readSockets reads the established TCP and the UDP sockets with sock_diag, or from /proc/net where netlink is
-// unavailable, as in some sandboxes.
-func readSockets() (tcp, udp []procSocket, err error) {
-	if tcp, err = readDiag(unix.IPPROTO_TCP, 1<<tcpEstablished); err == nil {
-		if udp, err = readDiag(unix.IPPROTO_UDP, allStates); err == nil {
-			return tcp, udp, nil
-		}
-	}
-	if tcp, err = readProcNet(); err != nil {
-		return nil, nil, err
-	}
-	return tcp, readProcNetUDP(), nil
+// socketFilter narrows the sockets readSockets reads to those on the local ports of tcp and udp, of the families
+// of families; a nil filter reads them all.
+type socketFilter struct {
+	// tcp and udp are the local ports of the TCP and the UDP sockets wanted: none, and no dump, for a protocol not
+	// asked for.
+	tcp, udp []uint16
+	families []uint8
 }
 
-// readInodes returns the inode of every established TCP and bound UDP socket, keyed by local socket.
-func readInodes() (map[Socket]uint64, error) {
-	tcp, udp, err := readSockets()
+// filterOf is the filter of the sockets that may be those of wanted, as find looks for them: an IPv4 socket may be
+// one of either family, as an IPv6 socket that takes IPv4 too sees it mapped, and an IPv6 socket only one of IPv6.
+func filterOf(wanted []Socket) *socketFilter {
+	filter := &socketFilter{families: []uint8{unix.AF_INET6}}
+	v4 := false
+	for _, socket := range wanted {
+		port := socket.Addr.Port()
+		switch socket.Network {
+		case "tcp":
+			if !slices.Contains(filter.tcp, port) {
+				filter.tcp = append(filter.tcp, port)
+			}
+		case "udp":
+			if !slices.Contains(filter.udp, port) {
+				filter.udp = append(filter.udp, port)
+			}
+		default:
+			continue
+		}
+		v4 = v4 || socket.Addr.Addr().Unmap().Is4()
+	}
+	if v4 {
+		filter.families = []uint8{unix.AF_INET, unix.AF_INET6}
+	}
+	return filter
+}
+
+// onPort reports whether local is on one of ports.
+func onPort(ports []uint16, local netip.AddrPort) bool {
+	return slices.Contains(ports, local.Port())
+}
+
+// readSockets reads the established TCP and the UDP sockets with sock_diag, or from /proc/net where netlink is
+// unavailable, as in some sandboxes. A filter, unless nil, narrows them: sock_diag dumps only the protocols it asks
+// for, and the kernel keeps only the sockets on its ports, unless they are very many; /proc/net is filtered here.
+// A caller still looks for its sockets among those read, as a filter keeps every address on its ports.
+func readSockets(filter *socketFilter) (tcp, udp []procSocket, err error) {
+	if tcp, udp, err = readDiagSockets(filter); err == nil {
+		return tcp, udp, nil
+	}
+	return readProcSockets(filter)
+}
+
+// readDiagSockets reads the sockets of readSockets with sock_diag.
+func readDiagSockets(filter *socketFilter) (tcp, udp []procSocket, err error) {
+	if filter == nil {
+		if tcp, err = readDiag(unix.IPPROTO_TCP, 1<<tcpEstablished); err != nil {
+			return nil, nil, err
+		}
+		if udp, err = readDiag(unix.IPPROTO_UDP, allStates); err != nil {
+			return nil, nil, err
+		}
+		return tcp, udp, nil
+	}
+	// A protocol not asked for has no ports, a nil slice that readDiagFiltered would take for no filter at all: it is
+	// not dumped, as readProcSockets does not read it.
+	if len(filter.tcp) != 0 {
+		if tcp, err = readDiagFiltered(filter.families, unix.IPPROTO_TCP, 1<<tcpEstablished, filter.tcp); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(filter.udp) != 0 {
+		if udp, err = readDiagFiltered(filter.families, unix.IPPROTO_UDP, allStates, filter.udp); err != nil {
+			return nil, nil, err
+		}
+	}
+	return tcp, udp, nil
+}
+
+// readProcSockets reads the sockets of readSockets from /proc/net.
+func readProcSockets(filter *socketFilter) (tcp, udp []procSocket, err error) {
+	if filter == nil {
+		if tcp, err = readProcNet(); err != nil {
+			return nil, nil, err
+		}
+		return tcp, readProcNetUDP(), nil
+	}
+	if len(filter.tcp) != 0 {
+		if tcp, err = readProcNet(); err != nil {
+			return nil, nil, err
+		}
+		tcp = slices.DeleteFunc(tcp, func(socket procSocket) bool { return !onPort(filter.tcp, socket.local) })
+	}
+	if len(filter.udp) != 0 {
+		udp = slices.DeleteFunc(readProcNetUDP(), func(socket procSocket) bool { return !onPort(filter.udp, socket.local) })
+	}
+	return tcp, udp, nil
+}
+
+// readInodes returns the inode of every established TCP and bound UDP socket filter keeps, keyed by local socket.
+func readInodes(filter *socketFilter) (map[Socket]uint64, error) {
+	tcp, udp, err := readSockets(filter)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +173,12 @@ func socketInode(link []byte) (uint64, bool) {
 	return inode, true
 }
 
+// fdBatch is how many descriptors of a process scanSockets reads at a time.
+const fdBatch = 64
+
 // scanSockets calls visit for every socket descriptor of every process it may inspect, those of first before the
-// others, until visit reports that it is done.
+// others, until visit reports that it is done. It reads the descriptors of a process a batch at a time, as it often
+// stops at one of the first of a process that holds very many.
 func scanSockets(ctx context.Context, first []int, visit func(pid int, inode uint64) (done bool)) error {
 	link := make([]byte, 64)
 	scan := func(pid int) (bool, error) {
@@ -101,18 +190,22 @@ func scanSockets(ctx context.Context, first []int, visit func(pid int, inode uin
 			return false, nil
 		}
 		defer dir.Close()
-		names, _ := dir.Readdirnames(-1)
 		fd := int(dir.Fd())
-		for _, name := range names {
-			n, err := unix.Readlinkat(fd, name, link)
-			if err != nil {
-				continue
+		for {
+			names, err := dir.Readdirnames(fdBatch)
+			for _, name := range names {
+				n, err := unix.Readlinkat(fd, name, link)
+				if err != nil {
+					continue
+				}
+				if inode, ok := socketInode(link[:n]); ok && visit(pid, inode) {
+					return true, nil
+				}
 			}
-			if inode, ok := socketInode(link[:n]); ok && visit(pid, inode) {
-				return true, nil
+			if err != nil || len(names) == 0 {
+				return false, nil
 			}
 		}
-		return false, nil
 	}
 	for _, pid := range first {
 		if done, err := scan(pid); done || err != nil {
@@ -193,7 +286,7 @@ func owners(ctx context.Context, wanted map[uint64][]Socket, all bool, first []i
 
 // Owners returns the visible established TCP and bound UDP socket owners, keyed by local socket.
 func Owners(ctx context.Context) (map[Socket]Process, error) {
-	inodes, err := readInodes()
+	inodes, err := readInodes(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -208,10 +301,13 @@ func Owners(ctx context.Context) (map[Socket]Process, error) {
 	return found, nil
 }
 
-// lookup finds the inodes of sockets, and then the processes holding them: those that held the sockets found
-// lately first, stopping once it has them all.
+// lookup finds the inodes of sockets, dumping only the sockets of their protocols and ports, and then the processes
+// holding them: those that held the sockets found lately first, stopping once it has them all.
 func lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
-	inodes, err := readInodes()
+	if len(sockets) == 0 {
+		return map[Socket]Process{}, nil
+	}
+	inodes, err := readInodes(filterOf(sockets))
 	if err != nil {
 		return nil, err
 	}
