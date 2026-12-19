@@ -74,13 +74,17 @@ func (e *Engine) sniffsDial(routes []config.Route) func(context.Context, string,
 }
 
 // sniffedConn is the conn of a dial sniffed before it is dialled: what is written to it goes to the sniffer, and from
-// there to the conn dialled once the sniffer told the protocol; what is read from it comes from that conn.
+// there to the conn dialled once the sniffer told the protocol, or straight to that conn once a TCP dial switched to
+// it; what is read from it comes from that conn.
 type sniffedConn struct {
-	// write writes to the sniffer, and closeWrite ends what is written to it.
+	// write writes to the sniffer, or to the conn dialled once the stream switched, and closeWrite ends what is
+	// written to it.
 	write      func([]byte) (int, error)
 	closeWrite func() error
 	// stop ends the sniffing and the relay to the conn dialled.
 	stop func()
+	// stream is what the sniffer of a TCP dial reads, nil for UDP.
+	stream *streamBuffer
 
 	ready  chan struct{}
 	remote net.Conn
@@ -153,14 +157,27 @@ func (c *sniffedConn) Read(b []byte) (int, error) {
 }
 
 func (c *sniffedConn) Write(b []byte) (int, error) {
+	if err := c.dialError(); err != nil {
+		return 0, err
+	}
+	n, err := c.write(b)
+	if err != nil {
+		// A write held until the dial failed tells why.
+		if dialErr := c.dialError(); dialErr != nil {
+			err = dialErr
+		}
+	}
+	return n, err
+}
+
+// dialError is the error of the dial once it failed, nil while it did not.
+func (c *sniffedConn) dialError() error {
 	select {
 	case <-c.ready:
-		if c.err != nil {
-			return 0, c.err
-		}
+		return c.err
 	default:
+		return nil
 	}
-	return c.write(b)
 }
 
 // CloseWrite ends what the client sends, which the conn dialled is told once it has all of it.
@@ -233,24 +250,19 @@ func (c *sniffedConn) dialledNow() net.Conn {
 }
 
 // newSniffedStream returns the conn of a TCP dial of address that dialer dials once the bytes written to it tell
-// their protocol: the sniffer reads them through a pipe, and then relays them to the conn dialled.
+// their protocol: the sniffer reads them from a streamBuffer, which then relays them to the conn dialled, and hands
+// the conn the client's writes from there on.
 func newSniffedStream(ctx context.Context, dialer bridge.Dialer, network, address string) net.Conn {
 	c := newSniffedConn(network, address)
-	client, sniffer := net.Pipe()
+	target := targetOf(address)
+	buffer := newStreamBuffer(net.TCPAddrFromAddrPort(target), netflow.ClientAddr(ctx), c.writeBy)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	c.write = func(b []byte) (int, error) {
-		if t := c.writeBy.get(); !t.IsZero() {
-			client.SetWriteDeadline(t)
-		}
-		return client.Write(b)
-	}
-	c.closeWrite = client.Close
+	c.stream, c.write, c.closeWrite = buffer, buffer.push, buffer.end
 	c.stop = func() {
 		cancel()
-		client.Close()
-		sniffer.Close()
+		buffer.Close()
 	}
-	flow := streamFlow{&sniffFlow{network: "tcp", target: targetOf(address), client: addrport.Of(netflow.ClientAddr(ctx)), conn: pipeConn{sniffer}}}
+	flow := streamFlow{&sniffFlow{network: "tcp", target: target, client: addrport.Of(netflow.ClientAddr(ctx)), conn: buffer}}
 	go (&sniff.Handler{Handler: netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) {
 		conn, err := netflow.Accept(f)
 		if err != nil {
@@ -261,14 +273,7 @@ func newSniffedStream(ctx context.Context, dialer bridge.Dialer, network, addres
 		if !c.dialled(remote, err) {
 			return
 		}
-		if _, err := io.Copy(remote, conn); err == nil {
-			if cw, ok := remote.(interface{ CloseWrite() error }); ok {
-				cw.CloseWrite()
-				return
-			}
-		}
-		// What the client sent cannot all reach the target: ending the conn tells its reader.
-		remote.Close()
+		buffer.relay(conn, remote)
 	})}).ServeFlow(ctx, flow)
 	return c
 }
@@ -381,11 +386,290 @@ var (
 	_ netflow.UDPFlow = datagramFlow{}
 )
 
-// pipeConn is the end of a pipe the sniffer reads, a TCP conn that cannot half-close and resets by closing.
-type pipeConn struct{ net.Conn }
+// relayBufferSize is the size of the buffers that hold what the client of a sniffed TCP dial writes before it is
+// dialled, and of those that relay it.
+const relayBufferSize = 32 << 10
 
-func (pipeConn) CloseWrite() error { return errors.ErrUnsupported }
-func (c pipeConn) Reset() error    { return c.Close() }
+// relayBuffers are the buffers of relayBufferSize, lent to a sniffed TCP dial while it holds what its client writes.
+var relayBuffers = sync.Pool{New: func() any {
+	b := make([]byte, relayBufferSize)
+	return &b
+}}
+
+// errSwitched ends the relay of a streamBuffer that switched: what its client writes goes to the conn dialled now.
+var errSwitched = errors.New("sniffed stream switched to the conn dialled")
+
+// streamBuffer is the conn the sniffer of a TCP dial reads, a TCP conn that cannot half-close and resets by closing:
+// it holds what the client writes to the dial, as much as a buffer of relayBufferSize takes, a write that finds it
+// full waiting for the sniffer, or the relay to the conn dialled, to read it. The relay switches it once it wrote all
+// of it, the sniffer's first bytes before: what the client writes then goes straight to the conn dialled, and a write
+// that comes while the relay empties it waits for that, so that no byte overtakes one written before it.
+type streamBuffer struct {
+	local, peer net.Addr
+	// readBy is the deadline of the sniffer's reads, and writeBy that of the client's writes.
+	readBy, writeBy *deadline
+
+	// writing has the client's writes take their turns while they are held.
+	writing sync.Mutex
+
+	mu sync.Mutex
+	// lent is the buffer of data, lent from relayBuffers until the stream switches or closes; nil before the client
+	// writes.
+	lent *[]byte
+	data []byte
+	// relaying tells that WriteTo writes data with mu unlocked, while the client may add to it.
+	relaying bool
+	// to is the conn dialled once the relay began, and switched tells that it ended, for the client to write to.
+	to       net.Conn
+	switched bool
+	// ended tells the client ended what it writes, and closed that the stream is closed.
+	ended, closed bool
+	// changed is closed when the state changes, for those that wait for it; nil while none does.
+	changed chan struct{}
+}
+
+func newStreamBuffer(local *net.TCPAddr, peer net.Addr, writeBy *deadline) *streamBuffer {
+	if peer == nil {
+		peer = &net.TCPAddr{}
+	}
+	return &streamBuffer{local: local, peer: peer, readBy: newDeadline(), writeBy: writeBy}
+}
+
+// push writes b of the client: to the conn dialled once the stream switched, else into the buffer, as much as it
+// takes, waiting for room for the rest while the write deadline lets it.
+func (s *streamBuffer) push(b []byte) (int, error) {
+	s.mu.Lock()
+	if s.switched {
+		to := s.to
+		s.mu.Unlock()
+		return to.Write(b)
+	}
+	s.mu.Unlock()
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.writeBy.passed() {
+		return 0, os.ErrDeadlineExceeded
+	}
+	s.mu.Lock()
+	n := 0
+	for {
+		switch {
+		case s.switched:
+			to := s.to
+			s.mu.Unlock()
+			m, err := to.Write(b[n:])
+			return n + m, err
+		case s.closed || s.ended:
+			s.mu.Unlock()
+			return n, net.ErrClosed
+		case n == len(b):
+			s.mu.Unlock()
+			return n, nil
+		case s.to == nil && (s.lent == nil || len(s.data) < cap(s.data)):
+			if s.lent == nil {
+				s.lent = relayBuffers.Get().(*[]byte)
+				s.data = (*s.lent)[:0]
+			}
+			m := copy(s.data[len(s.data):cap(s.data)], b[n:])
+			s.data = s.data[:len(s.data)+m]
+			n += m
+			s.signal()
+			continue
+		}
+		if err := s.wait(s.writeBy); err != nil {
+			s.mu.Unlock()
+			return n, err
+		}
+	}
+}
+
+// end ends what the client writes: the conn dialled is told once the relay wrote all of it, or at once if the stream
+// switched already. A conn dialled that cannot half-close is closed, as all the client sent cannot reach its target
+// otherwise.
+func (s *streamBuffer) end() error {
+	s.mu.Lock()
+	if !s.switched {
+		s.ended = true
+		s.signal()
+		s.mu.Unlock()
+		return nil
+	}
+	to := s.to
+	s.mu.Unlock()
+	if cw, ok := to.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return to.Close()
+}
+
+// relay writes what conn, the conn the sniffer handed on, reads to remote, the conn dialled: the bytes the sniffer
+// read, then those s holds, until s switches once it is empty, or the client ends what it writes, which remote is
+// told then. A relay that fails closes remote, as all the client sent cannot reach its target.
+func (s *streamBuffer) relay(conn, remote net.Conn) {
+	s.mu.Lock()
+	s.to = remote
+	s.signal()
+	s.mu.Unlock()
+	var err error
+	if _, ok := conn.(io.WriterTo); ok {
+		_, err = io.Copy(remote, conn)
+	} else {
+		buf := relayBuffers.Get().(*[]byte)
+		_, err = io.CopyBuffer(struct{ io.Writer }{remote}, struct{ io.Reader }{conn}, *buf)
+		relayBuffers.Put(buf)
+	}
+	if errors.Is(err, errSwitched) {
+		return
+	}
+	if err == nil {
+		if cw, ok := remote.(interface{ CloseWrite() error }); ok {
+			cw.CloseWrite()
+			return
+		}
+	}
+	remote.Close()
+}
+
+// Read reads what the client wrote, io.EOF once it ended what it writes and all was read; errSwitched once the relay
+// began and all was read, which switches the stream.
+func (s *streamBuffer) Read(b []byte) (int, error) {
+	if s.readBy.passed() {
+		return 0, os.ErrDeadlineExceeded
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		switch {
+		case s.closed:
+			return 0, net.ErrClosed
+		case len(s.data) > 0:
+			n := copy(b, s.data)
+			s.data = s.data[:copy(s.data, s.data[n:])]
+			s.signal()
+			return n, nil
+		case s.ended:
+			return 0, io.EOF
+		case s.to != nil:
+			s.switchTo()
+			return 0, errSwitched
+		}
+		if err := s.wait(s.readBy); err != nil {
+			return 0, err
+		}
+	}
+}
+
+// WriteTo writes what the client wrote to w, straight from the buffer, as Read would read it: it returns once the
+// client ended what it writes and all was written, or with errSwitched once the relay began and all was written.
+func (s *streamBuffer) WriteTo(w io.Writer) (int64, error) {
+	var written int64
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for {
+		switch {
+		case s.closed:
+			return written, net.ErrClosed
+		case len(s.data) > 0:
+			// The client only adds to data while it is written, beyond what is written.
+			held := s.data
+			s.relaying = true
+			s.mu.Unlock()
+			n, err := w.Write(held)
+			s.mu.Lock()
+			s.relaying = false
+			written += int64(n)
+			s.data = s.data[:copy(s.data, s.data[n:])]
+			s.signal()
+			s.release()
+			if err != nil {
+				return written, err
+			}
+			continue
+		case s.ended:
+			return written, nil
+		case s.to != nil:
+			s.switchTo()
+			return written, errSwitched
+		}
+		if err := s.wait(s.readBy); err != nil {
+			return written, err
+		}
+	}
+}
+
+// switchTo switches the stream to the conn dialled, with mu locked: the writes of the client that wait go to it.
+func (s *streamBuffer) switchTo() {
+	s.switched = true
+	s.release()
+	s.signal()
+}
+
+// release gives the buffer back to relayBuffers, with mu locked, once the stream switched or closed and no relay
+// writes from it.
+func (s *streamBuffer) release() {
+	if s.lent == nil || s.relaying || !(s.switched || s.closed) {
+		return
+	}
+	relayBuffers.Put(s.lent)
+	s.lent, s.data = nil, nil
+}
+
+// signal wakes those that wait for the state to change, with mu locked.
+func (s *streamBuffer) signal() {
+	if s.changed != nil {
+		close(s.changed)
+		s.changed = nil
+	}
+}
+
+// wait waits, with mu locked, for the state to change, or the deadline d; os.ErrDeadlineExceeded once it passed.
+func (s *streamBuffer) wait(d *deadline) error {
+	wake, passed, stop, err := d.timer()
+	if err != nil {
+		return err
+	}
+	if s.changed == nil {
+		s.changed = make(chan struct{})
+	}
+	changed := s.changed
+	s.mu.Unlock()
+	select {
+	case <-changed:
+	case <-wake:
+	case <-passed:
+	}
+	stop()
+	s.mu.Lock()
+	return nil
+}
+
+// Write would answer the client; the sniffer answers none.
+func (s *streamBuffer) Write(b []byte) (int, error) { return len(b), nil }
+
+// CloseWrite would end what the sniffer answers, which it cannot.
+func (s *streamBuffer) CloseWrite() error { return errors.ErrUnsupported }
+
+// Reset closes the stream, which has no client to reset.
+func (s *streamBuffer) Reset() error { return s.Close() }
+
+// Close closes the stream: the reads and the writes of the client that are held end, those to come fail, until it
+// switched.
+func (s *streamBuffer) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	s.release()
+	s.signal()
+	return nil
+}
+
+func (s *streamBuffer) LocalAddr() net.Addr               { return s.local }
+func (s *streamBuffer) RemoteAddr() net.Addr              { return s.peer }
+func (s *streamBuffer) SetDeadline(t time.Time) error     { return s.SetReadDeadline(t) }
+func (s *streamBuffer) SetReadDeadline(t time.Time) error { s.readBy.set(t); return nil }
+func (s *streamBuffer) SetWriteDeadline(time.Time) error  { return nil }
+
+var _ netflow.TCPConn = (*streamBuffer)(nil)
 
 // datagramQueue is the session of a sniffed UDP dial, as the sniffer reads it: the datagrams written to the dial,
 // each from the client to target.
@@ -484,6 +768,12 @@ func (d *deadline) set(t time.Time) {
 	d.t = t
 	close(d.wake)
 	d.wake = make(chan struct{})
+}
+
+// passed tells whether the deadline passed.
+func (d *deadline) passed() bool {
+	t := d.get()
+	return !t.IsZero() && !time.Now().Before(t)
 }
 
 // timer returns what tells that the deadline changed and that it passed, nil for none, with what stops the timer;
