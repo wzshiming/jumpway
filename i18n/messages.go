@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	locale "github.com/Xuanwo/go-locale"
@@ -25,9 +26,13 @@ var Languages = []string{English, Chinese}
 // current is the printer of the language the messages read in, with its code; SetLanguage replaces it.
 var current atomic.Pointer[translation]
 
+// translation is a language the messages read in: its code, its printer, and the messages with no arguments it has
+// translated already, by their English text, so that a message logged for each connection is translated once.
 type translation struct {
 	code    string
 	printer *message.Printer
+	// constants holds the translated messages with no arguments, by their English text, as strings.
+	constants sync.Map
 }
 
 func init() {
@@ -37,6 +42,22 @@ func init() {
 // printer translates the messages into the current language.
 func printer() *message.Printer {
 	return current.Load().printer
+}
+
+// cached is the message of English text key in the current language, as translate gives it the first time and the
+// translation keeps it for the next. Translate reads the printer itself, so that gotext finds the literal text in it;
+// what it gives is kept only while the language it was read in is still the current one, so that a SetLanguage
+// meanwhile does not leave a message of the language before in the translation after.
+func cached(key string, translate func() string) string {
+	t := current.Load()
+	if text, ok := t.constants.Load(key); ok {
+		return text.(string)
+	}
+	text := translate()
+	if current.Load() == t {
+		t.constants.Store(key, text)
+	}
+	return text
 }
 
 // GetLocale returns the language of the system, or English when it cannot be detected.
@@ -98,39 +119,53 @@ func match(tag language.Tag) string {
 
 // SystemProxy names the system proxy mode, in the tray and its tooltip.
 func SystemProxy() string {
-	return printer().Sprintf("System Proxy")
+	return cached("System Proxy", func() string {
+		return printer().Sprintf("System Proxy")
+	})
 }
 
 // TUN names the TUN capture mode, in the tray, its tooltip and the log.
 func TUN() string {
-	return printer().Sprintf("TUN")
+	return cached("TUN", func() string {
+		return printer().Sprintf("TUN")
+	})
 }
 
 // TPROXY names the TPROXY capture mode, in the tray, its tooltip and the log.
 func TPROXY() string {
-	return printer().Sprintf("TPROXY")
+	return cached("TPROXY", func() string {
+		return printer().Sprintf("TPROXY")
+	})
 }
 
 // Off is the choice that turns a proxy mode off, and the state of a mode that is off.
 func Off() string {
-	return printer().Sprintf("Off")
+	return cached("Off", func() string {
+		return printer().Sprintf("Off")
+	})
 }
 
 // ProxyMode is the log context of a change of the system proxy.
 func ProxyMode() string {
-	return printer().Sprintf("Proxy Mode")
+	return cached("Proxy Mode", func() string {
+		return printer().Sprintf("Proxy Mode")
+	})
 }
 
 // NoLocalRule stands in a menu of rules, and is the error of a copy, when no local rule is enabled.
 func NoLocalRule() string {
-	return printer().Sprintf("No enabled local rule")
+	return cached("No enabled local rule", func() string {
+		return printer().Sprintf("No enabled local rule")
+	})
 }
 
 // Rule states, shown next to each rule in the tray.
 
 // Running is the state of a rule that serves.
 func Running() string {
-	return printer().Sprintf("Running")
+	return cached("Running", func() string {
+		return printer().Sprintf("Running")
+	})
 }
 
 // Retrying is the state of a rule that failed and is started again; attempt counts the tries.
@@ -140,29 +175,39 @@ func Retrying(attempt int) string {
 
 // Stopped is the state of a rule that does not run.
 func Stopped() string {
-	return printer().Sprintf("Stopped")
+	return cached("Stopped", func() string {
+		return printer().Sprintf("Stopped")
+	})
 }
 
 // Remote marks a rule that listens on a remote host, reached through its way.
 func Remote() string {
-	return printer().Sprintf("Remote")
+	return cached("Remote", func() string {
+		return printer().Sprintf("Remote")
+	})
 }
 
 // Tray labels: the menu entries. Each is also the log context of a failure of its action.
 
 // OpenWebUI is the entry that opens the Web UI in the browser.
 func OpenWebUI() string {
-	return printer().Sprintf("Open Web UI")
+	return cached("Open Web UI", func() string {
+		return printer().Sprintf("Open Web UI")
+	})
 }
 
 // Rules is the submenu of the rules.
 func Rules() string {
-	return printer().Sprintf("Rules")
+	return cached("Rules", func() string {
+		return printer().Sprintf("Rules")
+	})
 }
 
 // NoRules stands in the rules submenu, and the header of the menu, when there are no rules.
 func NoRules() string {
-	return printer().Sprintf("No rules")
+	return cached("No rules", func() string {
+		return printer().Sprintf("No rules")
+	})
 }
 
 // RulesRunning sums up, in the header of the menu, how many of the rules run.
@@ -172,114 +217,158 @@ func RulesRunning(running, total int) string {
 
 // CopyProxyCommand is the submenu that copies to the clipboard a command that sets a rule as the proxy.
 func CopyProxyCommand() string {
-	return printer().Sprintf("Copy Proxy Command")
+	return cached("Copy Proxy Command", func() string {
+		return printer().Sprintf("Copy Proxy Command")
+	})
 }
 
 // Settings is the settings submenu.
 func Settings() string {
-	return printer().Sprintf("Settings")
+	return cached("Settings", func() string {
+		return printer().Sprintf("Settings")
+	})
 }
 
 // Language is the submenu of the languages of the tray and the web UI.
 func Language() string {
-	return printer().Sprintf("Language")
+	return cached("Language", func() string {
+		return printer().Sprintf("Language")
+	})
 }
 
 // FollowSystem is the choice of the language of the system, in the language submenu.
 func FollowSystem() string {
-	return printer().Sprintf("Follow System")
+	return cached("Follow System", func() string {
+		return printer().Sprintf("Follow System")
+	})
 }
 
 // OpenConfigFolder is the entry that opens the folder of the config.
 func OpenConfigFolder() string {
-	return printer().Sprintf("Open Config Folder")
+	return cached("Open Config Folder", func() string {
+		return printer().Sprintf("Open Config Folder")
+	})
 }
 
 // OpenLog is the entry that opens the log file.
 func OpenLog() string {
-	return printer().Sprintf("Open Log")
+	return cached("Open Log", func() string {
+		return printer().Sprintf("Open Log")
+	})
 }
 
 // LaunchAtStartup is the checkbox that installs JumpWay as a service started with the system.
 func LaunchAtStartup() string {
-	return printer().Sprintf("Launch at Startup")
+	return cached("Launch at Startup", func() string {
+		return printer().Sprintf("Launch at Startup")
+	})
 }
 
 // EditConfig is the entry that opens the config in an editor.
 func EditConfig() string {
-	return printer().Sprintf("Edit Config")
+	return cached("Edit Config", func() string {
+		return printer().Sprintf("Edit Config")
+	})
 }
 
 // ReloadConfig is the entry that reloads the config, and the log context of a reload.
 func ReloadConfig() string {
-	return printer().Sprintf("Reload Config")
+	return cached("Reload Config", func() string {
+		return printer().Sprintf("Reload Config")
+	})
 }
 
 // WebUI names the Web UI where it cannot be opened, and is the context of its errors.
 func WebUI() string {
-	return printer().Sprintf("Web UI")
+	return cached("Web UI", func() string {
+		return printer().Sprintf("Web UI")
+	})
 }
 
 // About is the entry that opens the project page.
 func About() string {
-	return printer().Sprintf("About")
+	return cached("About", func() string {
+		return printer().Sprintf("About")
+	})
 }
 
 // Quit is the entry that quits JumpWay.
 func Quit() string {
-	return printer().Sprintf("Quit")
+	return cached("Quit", func() string {
+		return printer().Sprintf("Quit")
+	})
 }
 
 // Log and alert contexts: what JumpWay was doing when it logged or alerted.
 
 // RedirectLog is the context of a failure to log to the log file.
 func RedirectLog() string {
-	return printer().Sprintf("Redirect Log")
+	return cached("Redirect Log", func() string {
+		return printer().Sprintf("Redirect Log")
+	})
 }
 
 // InitConfig is the context of a failure to load or create the config.
 func InitConfig() string {
-	return printer().Sprintf("Init Config")
+	return cached("Init Config", func() string {
+		return printer().Sprintf("Init Config")
+	})
 }
 
 // CrashedLastTime is the alert that the run before crashed.
 func CrashedLastTime() string {
-	return printer().Sprintf("Crashed Last Time")
+	return cached("Crashed Last Time", func() string {
+		return printer().Sprintf("Crashed Last Time")
+	})
 }
 
 // WriteClipboard is the context of a failure to copy to the clipboard.
 func WriteClipboard() string {
-	return printer().Sprintf("Write Clipboard")
+	return cached("Write Clipboard", func() string {
+		return printer().Sprintf("Write Clipboard")
+	})
 }
 
 // Args is the log context of the command-line arguments at start.
 func Args() string {
-	return printer().Sprintf("Args")
+	return cached("Args", func() string {
+		return printer().Sprintf("Args")
+	})
 }
 
 // OpenFile is the context of a failure to read a file the config names.
 func OpenFile() string {
-	return printer().Sprintf("Open File")
+	return cached("Open File", func() string {
+		return printer().Sprintf("Open File")
+	})
 }
 
 // Connect is the log context of a connection that a rule makes, through its proxy or not.
 func Connect() string {
-	return printer().Sprintf("Connect")
+	return cached("Connect", func() string {
+		return printer().Sprintf("Connect")
+	})
 }
 
 // UseProxy is the log context of a rule dialing the first proxy of its forward chain.
 func UseProxy() string {
-	return printer().Sprintf("Use Proxy")
+	return cached("Use Proxy", func() string {
+		return printer().Sprintf("Use Proxy")
+	})
 }
 
 // Route is the log context of a connection that a route of a rule sends another way than the rule's own.
 func Route() string {
-	return printer().Sprintf("Route")
+	return cached("Route", func() string {
+		return printer().Sprintf("Route")
+	})
 }
 
 // List is the log context of a list of the routes being read or downloaded.
 func List() string {
-	return printer().Sprintf("List")
+	return cached("List", func() string {
+		return printer().Sprintf("List")
+	})
 }
 
 // Listen is the log context of a rule or the Web UI listening on address.
@@ -296,30 +385,42 @@ func Alert(message string) string {
 
 // TUNDenied tells that the privileges TUN needs were denied; it is not retried.
 func TUNDenied() string {
-	return printer().Sprintf("TUN denied; re-select it in the TUN menu or reload config to retry")
+	return cached("TUN denied; re-select it in the TUN menu or reload config to retry", func() string {
+		return printer().Sprintf("TUN denied; re-select it in the TUN menu or reload config to retry")
+	})
 }
 
 // TUNUnavailable tells that TUN could not start, for a cause that a retry would not fix.
 func TUNUnavailable() string {
-	return printer().Sprintf("TUN unavailable; re-select it in the TUN menu or reload config to retry")
+	return cached("TUN unavailable; re-select it in the TUN menu or reload config to retry", func() string {
+		return printer().Sprintf("TUN unavailable; re-select it in the TUN menu or reload config to retry")
+	})
 }
 
 // TPROXYUnavailable tells that TPROXY could not start, for a cause that a retry would not fix.
 func TPROXYUnavailable() string {
-	return printer().Sprintf("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry")
+	return cached("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry", func() string {
+		return printer().Sprintf("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry")
+	})
 }
 
 // TPROXYDenied tells that the privileges TPROXY needs were denied; it is not retried.
 func TPROXYDenied() string {
-	return printer().Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
+	return cached("TPROXY denied; re-select it in the TPROXY menu or reload config to retry", func() string {
+		return printer().Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
+	})
 }
 
 // TUNFailed tells that TUN failed and is retried.
 func TUNFailed() string {
-	return printer().Sprintf("TUN failed; retrying")
+	return cached("TUN failed; retrying", func() string {
+		return printer().Sprintf("TUN failed; retrying")
+	})
 }
 
 // TPROXYFailed tells that TPROXY failed and is retried.
 func TPROXYFailed() string {
-	return printer().Sprintf("TPROXY failed; retrying")
+	return cached("TPROXY failed; retrying", func() string {
+		return printer().Sprintf("TPROXY failed; retrying")
+	})
 }
