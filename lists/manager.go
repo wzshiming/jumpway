@@ -150,8 +150,13 @@ type Manager struct {
 	// detected, unless nil, is told the format the content of a source that names none was told to be, see OnDetect.
 	detected atomic.Pointer[func(name string, index int, source Source, format string)]
 
+	// lists are the lists by name, a map that is never changed once stored but replaced whole, so that Get, which the
+	// routes ask for every list condition of every connection, waits for no Configure.
+	lists atomic.Pointer[map[string]*list]
+
+	// mu is held by Configure, Refresh and Close all along, which so come one after the other, and guards what follows
+	// and the files read of the sources, see source.read.
 	mu     sync.Mutex
-	lists  map[string]*list
 	closed bool
 	// downloads has the lock of each cache file, held while it is downloaded: the sources of one URL, as those that
 	// take different parts of one file by their options, share its download.
@@ -198,6 +203,12 @@ type source struct {
 	loading atomic.Bool
 	// told tells that the format its content was told to be was told OnDetect, which it is once.
 	told atomic.Bool
+	// read is the file as it was when it was last read into the source, zero when the last read failed: a file that is
+	// still so is not read again but by Refresh. It is guarded by the mu of the Manager.
+	read fileStamp
+	// validators are those of the download the source holds, by which its server is asked whether it changed since,
+	// zero for none. They are guarded by the lock of its cache, but before its downloads start.
+	validators validators
 
 	mu     sync.Mutex
 	status SourceStatus
@@ -209,7 +220,27 @@ func New(client *http.Client, log func(name string, source int, status SourceSta
 	if client == nil {
 		client = http.DefaultClient
 	}
-	return &Manager{client: client, log: log, retry: retryDelay, lists: map[string]*list{}, downloads: map[string]*sync.Mutex{}}
+	m := &Manager{client: client, log: log, retry: retryDelay, downloads: map[string]*sync.Mutex{}}
+	m.lists.Store(&map[string]*list{})
+	return m
+}
+
+// fileStamp is a file as its size and the time it was changed tell it.
+type fileStamp struct {
+	size    int64
+	modTime time.Time
+}
+
+// stampOf returns the stamp of the file info tells of.
+func stampOf(info os.FileInfo) fileStamp {
+	return fileStamp{size: info.Size(), modTime: info.ModTime()}
+}
+
+// validators are what a server told of a download, which it is asked again with to answer that it did not change
+// rather than send it again, see Manager.fetch. They are kept next to the cache file, see metaFile.
+type validators struct {
+	ETag         string `json:"etag,omitempty"`
+	LastModified string `json:"last_modified,omitempty"`
 }
 
 // OnDetect has detected told, once for each source configured, and again after each Configure, the format the
@@ -228,13 +259,19 @@ func (m *Manager) Get(name string) route.Condition {
 	if m == nil {
 		return nil
 	}
-	m.mu.Lock()
-	l := m.lists[name]
-	m.mu.Unlock()
+	l := m.list(name)
 	if l == nil {
 		return nil
 	}
 	return *l.held.Load()
+}
+
+// list returns the list name, nil for none, without waiting for a Configure.
+func (m *Manager) list(name string) *list {
+	if lists := m.lists.Load(); lists != nil {
+		return (*lists)[name]
+	}
+	return nil
 }
 
 // Status returns the state of every list, sorted by name.
@@ -242,9 +279,10 @@ func (m *Manager) Status() []Status {
 	if m == nil {
 		return nil
 	}
-	m.mu.Lock()
-	lists := slices.Collect(maps.Values(m.lists))
-	m.mu.Unlock()
+	var lists []*list
+	if all := m.lists.Load(); all != nil {
+		lists = slices.Collect(maps.Values(*all))
+	}
 	statuses := make([]Status, 0, len(lists))
 	for _, l := range lists {
 		status := Status{Name: l.name, Entries: l.count}
@@ -271,9 +309,10 @@ func (m *Manager) Via(transport func(name string) http.RoundTripper) {
 }
 
 // Configure makes lists, by name, the lists of m, their downloads kept in cacheDir. A list that did not change keeps
-// what it holds and its downloads; its files are read again. The files are read, and the downloads kept from before,
-// before it returns, so that the lists hold them at once; what is to be downloaded is in the background, and a source
-// holds nothing until then.
+// what it holds and its downloads; its files are read again, those that changed since they were read. The files are
+// read, and the downloads kept from before, before it returns, so that the lists hold them at once; what is to be
+// downloaded is in the background, and a source holds nothing until then. Until it returns, Get answers with the lists
+// as they were.
 func (m *Manager) Configure(cacheDir string, lists map[string]List) {
 	if m == nil {
 		return
@@ -283,29 +322,23 @@ func (m *Manager) Configure(cacheDir string, lists map[string]List) {
 	if m.closed {
 		return
 	}
-	for name, l := range m.lists {
-		if _, ok := lists[name]; !ok {
-			l.stop()
-			delete(m.lists, name)
-		}
-	}
+	old := *m.lists.Load()
+	next := make(map[string]*list, len(lists))
 	for name, config := range lists {
 		key, _ := json.Marshal(struct {
 			List List
 			Dir  string
 		}{config, cacheDir})
-		if l, ok := m.lists[name]; ok {
-			if l.key == string(key) {
-				for _, s := range l.sources {
-					// The config may have lost the format told since: it is told again.
-					s.told.Store(false)
-					if s.File != "" && s.decode != nil {
-						m.readFile(s)
-					}
+		if l, ok := old[name]; ok && l.key == string(key) {
+			for _, s := range l.sources {
+				// The config may have lost the format told since: it is told again.
+				s.told.Store(false)
+				if s.File != "" && s.decode != nil {
+					m.readFile(s, false)
 				}
-				continue
 			}
-			l.stop()
+			next[name] = l
+			continue
 		}
 		ctx, stop := context.WithCancel(context.Background())
 		l := &list{name: name, key: string(key), stop: stop, hostsFiles: m.hosts}
@@ -323,7 +356,7 @@ func (m *Manager) Configure(cacheDir string, lists map[string]List) {
 			l.sources = append(l.sources, &source{list: l, index: i, Source: config, now: make(chan struct{}, 1)})
 		}
 		l.compose()
-		m.lists[name] = l
+		next[name] = l
 		for _, s := range l.sources {
 			decode, err := m.decoder(s.Source)
 			if err != nil {
@@ -334,17 +367,31 @@ func (m *Manager) Configure(cacheDir string, lists map[string]List) {
 			s.decode = decode
 			switch {
 			case s.File != "":
-				m.readFile(s)
+				m.readFile(s, true)
 			case s.URL != "":
 				sum := sha256.Sum256([]byte(s.URL))
 				s.cache = filepath.Join(cacheDir, hex.EncodeToString(sum[:16]))
-				if m.downloads[s.cache] == nil {
-					m.downloads[s.cache] = &sync.Mutex{}
+				downloading := m.downloads[s.cache]
+				if downloading == nil {
+					downloading = &sync.Mutex{}
+					m.downloads[s.cache] = downloading
 				}
-				held, _ := m.readCache(s)
+				// The download of another source of the URL is not waited for, which may take long: what is kept is read
+				// all the same, without its validators then, which may be of another download than the one read.
+				locked := downloading.TryLock()
+				held, _ := m.readCache(s, locked)
+				if locked {
+					downloading.Unlock()
+				}
 				s.loading.Store(held.IsZero() || !time.Now().Before(s.due(held)))
-				go m.download(ctx, s, m.downloads[s.cache], held)
+				go m.download(ctx, s, downloading, held)
 			}
+		}
+	}
+	m.lists.Store(&next)
+	for name, l := range old {
+		if next[name] != l {
+			l.stop()
 		}
 	}
 }
@@ -405,7 +452,7 @@ func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = true
-	for _, l := range m.lists {
+	for _, l := range *m.lists.Load() {
 		l.stop()
 	}
 }
@@ -419,7 +466,7 @@ func (m *Manager) Refresh(name string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	l := m.lists[name]
+	l := m.list(name)
 	if l == nil || m.closed {
 		return fmt.Errorf("list %q not found", name)
 	}
@@ -427,7 +474,7 @@ func (m *Manager) Refresh(name string) error {
 		switch {
 		case s.decode == nil:
 		case s.File != "":
-			m.readFile(s)
+			m.readFile(s, true)
 		case s.URL != "":
 			s.loading.Store(true)
 			select {
@@ -518,11 +565,7 @@ func (m *Manager) load(s *source, content []byte, updated time.Time, err error) 
 	s.mu.Unlock()
 	if err == nil {
 		s.list.compose()
-		// A content that held no entry told no format: a file not filled in yet is no text.
-		if detected := m.detected.Load(); detected != nil && !s.list.hostsFiles && format != "" && counted.read != 0 &&
-			(s.Format == "" || s.Format == FormatAuto) && s.told.CompareAndSwap(false, true) {
-			(*detected)(s.list.name, s.index, s.Source, format)
-		}
+		m.tell(s, format, counted.read)
 	}
 	if m.log != nil {
 		m.log(s.list.name, s.index, status)
@@ -530,18 +573,70 @@ func (m *Manager) load(s *source, content []byte, updated time.Time, err error) 
 	return err
 }
 
-// readFile reads the file of s into it.
-func (m *Manager) readFile(s *source) {
-	content, err := os.ReadFile(s.File)
+// tell tells OnDetect the format the content of s was read in, which held read entries, unless it was told since the
+// last Configure or s names its format.
+func (m *Manager) tell(s *source, format string, read int) {
+	// A content that held no entry told no format: a file not filled in yet is no text.
+	if detected := m.detected.Load(); detected != nil && !s.list.hostsFiles && format != "" && read != 0 &&
+		(s.Format == "" || s.Format == FormatAuto) && s.told.CompareAndSwap(false, true) {
+		(*detected)(s.list.name, s.index, s.Source, format)
+	}
+}
+
+// renew makes the content s holds what its URL holds at updated, as its server or another source of the URL told:
+// it is not read again, and its status tells the time alone, and no error.
+func (m *Manager) renew(s *source, updated time.Time) {
+	s.mu.Lock()
+	s.status.Updated, s.status.Error = updated, ""
+	status := s.status
+	s.mu.Unlock()
+	m.tell(s, status.Format, status.Entries)
+	if m.log != nil {
+		m.log(s.list.name, s.index, status)
+	}
+}
+
+// readFile reads the file of s into it: unless force, not when it is as it was when it was last read into s, which
+// then holds what it held, and is told OnDetect again if it is to be. m is locked.
+func (m *Manager) readFile(s *source, force bool) {
+	// Before the file is read, so that a change while it is, is not taken for what was read.
+	info, err := os.Stat(s.File)
+	if err == nil && !force && s.read != (fileStamp{}) && stampOf(info) == s.read {
+		s.mu.Lock()
+		status := s.status
+		s.mu.Unlock()
+		m.tell(s, status.Format, status.Entries)
+		return
+	}
+	var content []byte
+	if err == nil {
+		content, err = os.ReadFile(s.File)
+	}
 	if err == nil && len(content) > maxSize {
 		err = fmt.Errorf("%s is longer than %d bytes", s.File, maxSize)
 	}
-	_ = m.load(s, content, time.Now(), err)
+	s.read = fileStamp{}
+	if m.load(s, content, time.Now(), err) == nil {
+		s.read = stampOf(info)
+	}
+}
+
+// metaFile is the file the validators of the download kept in cache are kept in, next to it.
+func metaFile(cache string) string { return cache + ".meta" }
+
+// readMeta returns the validators kept of the download in cache, zero for none.
+func readMeta(cache string) validators {
+	var meta validators
+	if content, err := os.ReadFile(metaFile(cache)); err == nil {
+		_ = json.Unmarshal(content, &meta)
+	}
+	return meta
 }
 
 // readCache loads into s the download kept of its URL, and returns when it was made, zero when none is kept, and why
-// what is kept could not be loaded.
-func (m *Manager) readCache(s *source) (time.Time, error) {
+// what is kept could not be loaded. Its validators are read with it when withMeta, which the lock of the cache is held
+// for, so that they are those of the download read.
+func (m *Manager) readCache(s *source, withMeta bool) (time.Time, error) {
 	info, err := os.Stat(s.cache)
 	if err != nil {
 		return time.Time{}, err
@@ -550,7 +645,21 @@ func (m *Manager) readCache(s *source) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	return info.ModTime(), m.load(s, content, info.ModTime(), nil)
+	var meta validators
+	if withMeta {
+		meta = readMeta(s.cache)
+	}
+	if err := m.load(s, content, info.ModTime(), nil); err != nil {
+		return info.ModTime(), err
+	}
+	s.validators = meta
+	return info.ModTime(), nil
+}
+
+// holdsCache reports whether s holds the download kept of its URL, as the validators kept with it tell: none tells it
+// does not.
+func (s *source) holdsCache() bool {
+	return s.validators != (validators{}) && readMeta(s.cache) == s.validators
 }
 
 // download keeps s no older than its interval, until ctx ends: it loads a download of its URL whenever the interval
@@ -604,7 +713,12 @@ func (m *Manager) refresh(ctx context.Context, s *source, downloading *sync.Mute
 		return time.Time{}, ctx.Err()
 	}
 	if info, err := os.Stat(s.cache); err == nil && info.ModTime().After(held) && time.Since(info.ModTime()) < fresh {
-		if updated, err := m.readCache(s); !updated.IsZero() {
+		if s.holdsCache() {
+			// What another source of the URL found unchanged, which s holds as it is.
+			m.renew(s, info.ModTime())
+			return info.ModTime(), nil
+		}
+		if updated, err := m.readCache(s, true); !updated.IsZero() {
 			return updated, err
 		}
 	}
@@ -615,31 +729,68 @@ func (m *Manager) refresh(ctx context.Context, s *source, downloading *sync.Mute
 	return time.Now(), nil
 }
 
-// fetch downloads s into it and into its cache.
+// fetch downloads s into it and into its cache. The server is asked whether the download changed since the one s
+// holds, when that one is kept: if it did not, s holds what it holds, and the cache is made as new.
 func (m *Manager) fetch(ctx context.Context, s *source) error {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	content, err := m.get(ctx, s.URL, s.Via)
+	var since validators
+	if _, err := os.Stat(s.cache); err == nil && s.holdsCache() {
+		since = s.validators
+	}
+	content, got, err := m.get(ctx, s.URL, s.Via, since)
 	if ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled) {
 		// The list was dropped or changed meanwhile: its status is no longer anyone's.
 		return ctx.Err()
 	}
+	if errors.Is(err, errNotModified) {
+		// The time of the cache is that of the download, which this is as good as.
+		now := time.Now()
+		if err := os.Chtimes(s.cache, now, now); err != nil && m.log != nil {
+			m.log(s.list.name, s.index, SourceStatus{Error: fmt.Sprintf("keep the download: %v", err)})
+		}
+		m.renew(s, now)
+		return nil
+	}
 	if err := m.load(s, content, time.Now(), err); err != nil {
 		return err
 	}
-	// A cache that cannot be written costs the next start a download, no more.
-	if err := writeFile(s.cache, content); err != nil && m.log != nil {
+	s.validators = got
+	// A cache that cannot be written costs the next start a download, no more. The validators of the download it
+	// held go first, so that they are never taken for those of this one.
+	err = os.Remove(metaFile(s.cache))
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err == nil {
+		err = writeFile(s.cache, content)
+	}
+	if err == nil && got != (validators{}) {
+		meta, _ := json.Marshal(got)
+		err = writeFile(metaFile(s.cache), meta)
+	}
+	if err != nil && m.log != nil {
 		m.log(s.list.name, s.index, SourceStatus{Error: fmt.Sprintf("keep the download: %v", err)})
 	}
 	return nil
 }
 
+// errNotModified is why get returns no body: the server answered that it did not change since the validators asked.
+var errNotModified = errors.New("not modified")
+
 // get returns the body of url, downloaded through the transport via names or with the client of m for none, at most
-// maxSize bytes of it.
-func (m *Manager) get(ctx context.Context, url, via string) ([]byte, error) {
+// maxSize bytes of it, and the validators the server told of it. Unless since is zero, the server is asked whether it
+// changed since the download of those validators, and get fails with errNotModified if it did not.
+func (m *Manager) get(ctx context.Context, url, via string, since validators) ([]byte, validators, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, validators{}, err
+	}
+	if since.ETag != "" {
+		req.Header.Set("If-None-Match", since.ETag)
+	}
+	if since.LastModified != "" {
+		req.Header.Set("If-Modified-Since", since.LastModified)
 	}
 	client := m.client
 	if via != "" {
@@ -648,26 +799,29 @@ func (m *Manager) get(ctx context.Context, url, via string) ([]byte, error) {
 			transport = (*find)(via)
 		}
 		if transport == nil {
-			return nil, fmt.Errorf("download_rule %q is not running", via)
+			return nil, validators{}, fmt.Errorf("download_rule %q is not running", via)
 		}
 		client = &http.Client{Transport: transport, Timeout: m.client.Timeout, CheckRedirect: m.client.CheckRedirect}
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, validators{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified && since != (validators{}) {
+		return nil, validators{}, errNotModified
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status %s for %s", resp.Status, url)
+		return nil, validators{}, fmt.Errorf("unexpected status %s for %s", resp.Status, url)
 	}
 	content, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
 	if err != nil {
-		return nil, err
+		return nil, validators{}, err
 	}
 	if len(content) > maxSize {
-		return nil, fmt.Errorf("%s is longer than %d bytes", url, maxSize)
+		return nil, validators{}, fmt.Errorf("%s is longer than %d bytes", url, maxSize)
 	}
-	return content, nil
+	return content, validators{ETag: resp.Header.Get("ETag"), LastModified: resp.Header.Get("Last-Modified")}, nil
 }
 
 // writeFile replaces the file at path with content at once, through a temporary file of its directory.
