@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os/exec"
 	"strconv"
+
+	"golang.org/x/sys/unix"
 )
 
 // runLsof lists the established TCP sockets, and the UDP sockets when selectors ask for them, that
@@ -60,8 +62,23 @@ func lookup(ctx context.Context, sockets []Socket) (map[Socket]Process, error) {
 	return pick(owners, sockets), nil
 }
 
-// executable returns the whole path of the executable of the process pid, as ps tells it.
+// executable returns the whole path of the executable of the process pid, as the kern.procargs2 sysctl tells it
+// without a process to run, which it tells of the processes of the same user alone without root, as lsof finds; for
+// another it asks ps.
 func executable(ctx context.Context, pid int) (string, error) {
+	if pid <= 0 {
+		return "", errors.New("no such process")
+	}
+	if data, err := unix.SysctlRaw("kern.procargs2", pid); err == nil {
+		if path, err := procArgsPath(data); err == nil {
+			return path, nil
+		}
+	}
+	return psExecutable(ctx, pid)
+}
+
+// psExecutable returns the whole path of the executable of the process pid, as ps tells it.
+func psExecutable(ctx context.Context, pid int) (string, error) {
 	output, err := exec.CommandContext(ctx, "/bin/ps", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
 		return "", err

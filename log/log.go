@@ -1,6 +1,7 @@
 package log
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
@@ -109,7 +110,7 @@ func Close() error {
 func Error(err error, msg string, keysAndValues ...any) {
 	// The line is logged under the lock, in order with the others; the alert, which can block, is shown after.
 	mu.RLock()
-	logger.Error(msg, append([]any{"err", err}, keysAndValues...)...)
+	write(slog.LevelError, msg, "err", err, keysAndValues)
 	quiet := noAlerts
 	mu.RUnlock()
 
@@ -133,7 +134,7 @@ func Warn(msg string, keysAndValues ...any) {
 	mu.RLock()
 	defer mu.RUnlock()
 
-	logger.Warn(msg, keysAndValues...)
+	write(slog.LevelWarn, msg, "", nil, keysAndValues)
 }
 
 // Info logs information.
@@ -141,5 +142,23 @@ func Info(msg string, keysAndValues ...any) {
 	mu.RLock()
 	defer mu.RUnlock()
 
-	logger.Info(msg, keysAndValues...)
+	write(slog.LevelInfo, msg, "", nil, keysAndValues)
+}
+
+// write logs msg at level with the pair key and value first, when key is not empty, then keysAndValues, as
+// slog.Logger would; the caller holds mu. It asks the handler whether the level is enabled before it builds the
+// record, and leaves out the caller's program counter that slog.Logger looks up for each line, as the handler does
+// not show the source.
+func write(level slog.Level, msg string, key string, value any, keysAndValues []any) {
+	ctx := context.Background()
+	handler := logger.Handler()
+	if !handler.Enabled(ctx, level) {
+		return
+	}
+	r := slog.NewRecord(time.Now(), level, msg, 0)
+	if key != "" {
+		r.Add(key, value)
+	}
+	r.Add(keysAndValues...)
+	_ = handler.Handle(ctx, r)
 }

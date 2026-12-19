@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"sync"
@@ -15,6 +16,7 @@ type routeCount struct {
 	generation uint64
 }
 
+// conn counts the bytes read from and written to its net.Conn in its counters, and its life in their connections.
 type conn struct {
 	net.Conn
 	count *counter
@@ -58,6 +60,20 @@ func (c *conn) record(size int, read bool) {
 	for _, route := range c.routes {
 		route.count.addBytes(up, int64(size), now)
 	}
+}
+
+// ReadFrom copies r to the conn until EOF, counting what it writes as Write does, and what it reads as Read does
+// when r is a conn too: io.Copy to the conn takes this way, so that between two TCP sockets the copy splices.
+func (c *conn) ReadFrom(r io.Reader) (int64, error) {
+	from, src := unwrap(r)
+	return countedCopy(c, c.Conn, from, src)
+}
+
+// WriteTo copies the conn to w until EOF, counting what it reads as Read does, and what it writes as Write does when w
+// is a conn too: io.Copy from the conn takes this way, so that between two TCP sockets the copy splices.
+func (c *conn) WriteTo(w io.Writer) (int64, error) {
+	to, dst := unwrapWriter(w)
+	return countedCopy(to, dst, c, c.Conn)
 }
 
 func (c *conn) Close() error {

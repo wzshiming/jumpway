@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"net"
+	"slices"
 
 	"github.com/wzshiming/anyproxy"
 	shadowsocksadapter "github.com/wzshiming/anyproxy/proxies/shadowsocks"
@@ -137,6 +138,17 @@ func newSOCKS4ServeConn(ctx context.Context, scheme, address string, conf *anypr
 }
 
 func newSSHServeConn(ctx context.Context, scheme, address string, conf *anyproxy.Config) (anyproxy.ServeConn, []string, error) {
+	if !hasHostKey(conf.RawQueries) {
+		// Without a host key of its own sshproxy would make an RSA key per listener, slow to make and new to the
+		// clients at every start; the key of the config directory, or of the process, is given in its place.
+		query, err := sshHostKey()
+		if err != nil {
+			return nil, nil, err
+		}
+		withKey := *conf
+		withKey.RawQueries = append(slices.Clip(conf.RawQueries), query)
+		conf = &withKey
+	}
 	host, patterns, err := sshproxyadapter.NewServeConn(ctx, scheme, address, conf)
 	if err != nil {
 		return nil, nil, err

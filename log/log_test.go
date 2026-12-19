@@ -1,10 +1,13 @@
 package log
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -69,5 +72,50 @@ func TestLogPatternMatchesTheStamp(t *testing.T) {
 	name := time.Date(2026, 12, 31, 23, 59, 58, 0, time.Local).Format(stampLayout) + ".log"
 	if matched, err := filepath.Match(logPattern, name); err != nil || !matched {
 		t.Fatalf("%s does not match %s: %v", name, logPattern, err)
+	}
+}
+
+// bufferFile is a log file in memory.
+type bufferFile struct{ bytes.Buffer }
+
+func (*bufferFile) Close() error { return nil }
+
+// Info, Warn and Error write the lines slog.Logger would write, the time aside, whatever the arguments.
+func TestLinesAsSlogWritesThem(t *testing.T) {
+	got := &bufferFile{}
+	install(got)
+	mu.Lock()
+	quiet := noAlerts
+	noAlerts = true
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		noAlerts = quiet
+		mu.Unlock()
+		_ = Close()
+	})
+	var want bytes.Buffer
+	reference := slog.New(slog.NewTextHandler(&want, nil))
+
+	err := errors.New("refused")
+	for _, args := range [][]any{
+		nil,
+		{"proxy", true, "address", "example.com:443", "rule", "a b"},
+		{"lone"},
+		{slog.Int("attempt", 2), slog.Group("route", "to", "direct"), "err", err},
+		{"1", 1, "2", 2, "3", 3, "4", 4, "5", 5, "6", 6},
+	} {
+		Info("Connect", args...)
+		reference.Info("Connect", args...)
+		Warn("List", args...)
+		reference.Warn("List", args...)
+		Error(err, "Listen", args...)
+		reference.Error("Listen", append([]any{"err", err}, args...)...)
+		Error(nil, "Listen", args...)
+		reference.Error("Listen", append([]any{"err", nil}, args...)...)
+	}
+	stamp := regexp.MustCompile(`(?m)^time=\S+ `)
+	if g, w := stamp.ReplaceAllString(got.String(), ""), stamp.ReplaceAllString(want.String(), ""); g != w {
+		t.Fatalf("lines =\n%s\nwant\n%s", g, w)
 	}
 }

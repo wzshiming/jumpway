@@ -60,9 +60,7 @@ func (h managedHosts) current() hosts.Sources {
 	if h.m == nil {
 		return nil
 	}
-	h.m.mu.Lock()
-	l := h.m.lists[h.name]
-	h.m.mu.Unlock()
+	l := h.m.list(h.name)
 	if l == nil {
 		return nil
 	}
