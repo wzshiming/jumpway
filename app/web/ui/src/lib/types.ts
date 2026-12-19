@@ -265,12 +265,12 @@ export interface ListSource {
 	// Empty means the default format, auto: the one the content tells.
 	format?: string;
 	options?: Nullable<Record<string, string | string[]>>;
-	// A Go duration; empty means the default interval.
+	// A Go duration; empty follows the update interval of the defaults, see DefaultSettings.
 	update_interval?: string;
-	// The proxy rule whose way downloads the URL; absent follows the download rule of the configuration, see
-	// DownloadRuleSelection.
+	// The proxy rule whose way downloads the URL; absent follows the download rule of the defaults, see
+	// DefaultSettings.
 	download_rule?: string;
-	// Downloads the URL directly whatever the download rule of the configuration; never with download_rule.
+	// Downloads the URL directly whatever the download rule of the defaults; never with download_rule.
 	download_direct?: boolean;
 }
 
@@ -304,8 +304,8 @@ export interface SourceStatus {
 export interface HostsFile {
 	file?: string;
 	url?: string;
-	update_interval?: string;
 	// As those of a ListSource.
+	update_interval?: string;
 	download_rule?: string;
 	download_direct?: boolean;
 }
@@ -692,16 +692,22 @@ export interface IPLocation {
 	// Unset means true, as for resolve_proxy_hosts.
 	resolve_domains?: boolean;
 	resolve_proxy_hosts?: boolean;
-	// The proxy rule whose forward way downloads the databases; unset follows the download rule of the configuration,
-	// see DownloadRuleSelection.
+	// The proxy rule whose forward way downloads the databases; unset follows the download rule of the defaults, see
+	// DefaultSettings.
 	download_rule?: string;
-	// Downloads the databases directly whatever the download rule of the configuration; never with download_rule.
+	// Downloads the databases directly whatever the download rule of the defaults; never with download_rule.
 	download_direct?: boolean;
 }
 
-// GET/PUT /apis/configs/download-rule: the proxy rule whose forward way, with its routes, downloads the IP location
-// databases, the URLs of the lists and the hosts files of the DNS that name no rule of their own and are not
-// downloaded directly; '' downloads them directly.
-export interface DownloadRuleSelection {
-	rule: string;
+// GET/PUT /apis/configs/default-settings: what the items of the config that leave a field empty take for it. A field
+// left empty here is absent, and leaves each item its own default.
+export interface DefaultSettings {
+	// The proxy rule whose forward way, with its routes, downloads the IP location databases, the URLs of the lists
+	// and the hosts files of the DNS that name no rule of their own and are not downloaded directly; absent downloads
+	// them directly.
+	download_rule?: string;
+	// How often the URLs of the lists and the hosts files of the DNS that set no update_interval are downloaded
+	// again, as a Go duration of an hour at least; absent means Routing.default_update_interval, a day. The IP
+	// location databases keep to their own.
+	update_interval?: string;
 }

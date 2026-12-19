@@ -1,9 +1,10 @@
 import { downloadChoice, downloadFields } from './downloads';
 import { readLines } from './fields';
-import type { MessageKey } from './i18n.svelte';
+import { defaultOption, t, tOr, type MessageKey } from './i18n.svelte';
 import { list } from './list';
 import { eachMatch, eachRoute } from './ruleRoutes';
 import type {
+	DefaultSettings,
 	HostsFile,
 	List,
 	ListFormat,
@@ -23,8 +24,45 @@ export type SourceKind = 'file' | 'url';
 
 export const SOURCE_KINDS: readonly SourceKind[] = ['file', 'url'];
 
-// Update intervals offered for a URL; '' is the server's default, a day.
-export const LIST_INTERVALS = ['', '1h', '6h', '12h', '72h', '168h'] as const;
+// Update intervals offered for a URL: '' follows the update interval of the defaults, see SourceDefaults, and a day
+// is offered too, for when the defaults choose another.
+export const LIST_INTERVALS = ['', '1h', '6h', '12h', '24h', '72h', '168h'] as const;
+
+// Update intervals offered for the defaults: '' is the server's own default, a day.
+export const DEFAULT_INTERVALS = LIST_INTERVALS.filter((value) => value !== '24h');
+
+// The intervals offered, and last the one chosen if it is none of them, so that it is not silently replaced.
+export const intervalChoices = (offered: readonly string[], chosen: string): string[] =>
+	offered.includes(chosen) ? [...offered] : [...offered, chosen];
+
+// The label of an interval as Go writes it or as typed: '24h0m0s', as '24h', and '' are every day.
+export function intervalLabel(value: string): string {
+	const hours = /^(\d+)h(?:0m)?(?:0s)?$/.exec(value);
+	const key = hours ? Number(hours[1]) + 'h' : value;
+	return key === '' || key === '24h' ? t('everyDay') : tOr('interval.' + key, value);
+}
+
+// What the default choice of an interval does, by the interval it follows: "Default (every day)".
+export const intervalDefaultLabel = (interval: string): string =>
+	defaultOption(intervalLabel(interval));
+
+// What a URL of a list or a hosts file of a DNS follows where it chooses nothing of its own: the defaults as saved,
+// and the server's own interval where they set none.
+export interface SourceDefaults {
+	// The rule it downloads through; '' downloads it directly.
+	downloadRule: string;
+	// How often it is downloaded again, a Go duration.
+	updateInterval: string;
+}
+
+// builtInInterval is the server's own, see Routing.default_update_interval.
+export const sourceDefaults = (
+	saved: DefaultSettings | null,
+	builtInInterval: string
+): SourceDefaults => ({
+	downloadRule: saved?.download_rule ?? '',
+	updateInterval: saved?.update_interval || builtInInterval
+});
 
 // A file or a URL of a list, or a hosts file of a DNS, as typed.
 export interface SourceDraft {
@@ -43,9 +81,9 @@ export interface SourceDraft {
 	format: string;
 	// The values of the options of the formats as typed, separated by commas, by option name.
 	options: Record<string, string>;
-	// '' is the default interval.
+	// '' follows the update interval of the defaults.
 	interval: string;
-	// How the URL is downloaded, see DOWNLOAD_DEFAULT: as the download rule of the configuration says, directly, or
+	// How the URL is downloaded, see DOWNLOAD_DEFAULT: as the download rule of the defaults says, directly, or
 	// through a proxy rule of its own.
 	download: string;
 }

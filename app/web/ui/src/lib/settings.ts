@@ -1,9 +1,9 @@
 import { downloadChoice, downloadFields } from './downloads';
 import { parsePort, readLines } from './fields';
 import { list } from './list';
-import type { Address, DownloadRuleSelection, GeoSources, IPLocation, NoProxy } from './types';
+import type { Address, DefaultSettings, GeoSources, IPLocation, NoProxy } from './types';
 
-// The web UI, no-proxy, IP location and download settings as the Settings page edits them.
+// The web UI, no-proxy, IP location and default settings as the Settings page edits them.
 
 // The web UI address and no-proxy lists of the configuration JumpWay writes on its first start
 // (config/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
@@ -65,8 +65,8 @@ export interface IPLocationDraft {
 	country: string;
 	asn: string;
 	interval: string;
-	// How the databases are downloaded, see DOWNLOAD_DEFAULT: as the download rule of the configuration says, directly,
-	// or through a proxy rule of their own.
+	// How the databases are downloaded, see DOWNLOAD_DEFAULT: as the download rule of the defaults says, directly, or
+	// through a proxy rule of their own.
 	download: string;
 }
 
@@ -97,19 +97,25 @@ export function readIPLocation(draft: IPLocationDraft, sources: GeoSources): IPL
 export const ipLocationSnapshot = (draft: IPLocationDraft, sources: GeoSources): string =>
 	JSON.stringify(readIPLocation(draft, sources));
 
-// The download rule of the configuration: the proxy rule the downloads that choose none of their own go through; ''
-// downloads them directly.
-export interface DownloadsDraft {
-	rule: string;
+// The defaults of the configuration, which the items that leave a field empty follow: the proxy rule the downloads
+// go through, '' downloading them directly, and how often the URLs of the lists and the hosts files are downloaded
+// again, '' being a day. Neither is saved empty, see DefaultSettings.
+export interface DefaultsDraft {
+	downloadRule: string;
+	updateInterval: string;
 }
 
-export const downloadsDraftFrom = (stored: DownloadRuleSelection | null): DownloadsDraft => ({
-	rule: stored?.rule ?? ''
+export const defaultsDraftFrom = (stored: DefaultSettings | null): DefaultsDraft => ({
+	downloadRule: stored?.download_rule ?? '',
+	updateInterval: stored?.update_interval ?? ''
 });
 
-export const readDownloads = (draft: DownloadsDraft): DownloadRuleSelection => ({
-	rule: draft.rule
-});
+export function readDefaults(draft: DefaultsDraft): DefaultSettings {
+	const body: DefaultSettings = {};
+	if (draft.downloadRule) body.download_rule = draft.downloadRule;
+	if (draft.updateInterval) body.update_interval = draft.updateInterval;
+	return body;
+}
 
-export const downloadsSnapshot = (draft: DownloadsDraft): string =>
-	JSON.stringify(readDownloads(draft));
+export const defaultsSnapshot = (draft: DefaultsDraft): string =>
+	JSON.stringify(readDefaults(draft));

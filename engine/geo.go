@@ -96,9 +96,8 @@ func (d *downloadTransport) swap(key string, next *http.Transport, cancel contex
 }
 
 // configureGeoDownload points the database downloads at the rule they download through,
-// ip_location.download_rule or else the default download_rule, see config.Config.DownloadVia,
-// rebuilding its chain only when the rule's forward way, with its routes, or the no-proxy list
-// changed.
+// ip_location.download_rule or else defaults.download_rule, see config.Config.DownloadVia,
+// rebuilding its chain only when its key, see downloadKey, changed.
 func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) error {
 	rule, ok := conf.IPLocationDownloadRule()
 	key := ""
@@ -115,15 +114,18 @@ func (e *Engine) configureGeoDownload(conf *config.Config, policy rulePolicy) er
 }
 
 // downloadKey tells the way rule downloads through apart: a downloadTransport keeps its chain while the key of its rule
-// is the same, its forward way with its routes, the no-proxy list and whether it is metered.
+// is the same, its forward way with its routes, the no-proxy list, whether it is metered and the capture whose base
+// its first hop dials over.
 func (e *Engine) downloadKey(rule config.Rule, policy rulePolicy) (string, error) {
-	// A rule that starts or stops running gains or loses its traffic counters.
+	// A rule that starts or stops running gains or loses its traffic counters, and a chain built while no capture ran
+	// would dial its first hop into the TUN that starts, or over the escape of a TPROXY entry that stopped.
 	definition, err := json.Marshal(struct {
 		Name    string
 		Forward config.Forward
 		NoProxy []string
 		Metered bool
-	}{rule.Name, rule.Forward, policy.noProxy, e.metrics.Rule(rule.Name) != nil})
+		Capture string
+	}{rule.Name, rule.Forward, policy.noProxy, e.metrics.Rule(rule.Name) != nil, policy.capture})
 	return string(definition), err
 }
 

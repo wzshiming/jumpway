@@ -41,7 +41,7 @@ const SECTION_HASHES = [
 	'#/settings/tproxy',
 	'#/settings/compatibility',
 	'#/settings/ip-location',
-	'#/settings/downloads',
+	'#/settings/defaults',
 	'#/settings/authorization'
 ];
 
@@ -102,7 +102,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 		'TPROXY',
 		'Compatibility',
 		'IP location',
-		'Downloads',
+		'Defaults',
 		'Authorization',
 		'Config File'
 	]);

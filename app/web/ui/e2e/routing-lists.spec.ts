@@ -182,11 +182,14 @@ test('a list gathers several files and URLs, each in its own format or told by i
 	await expect(first.getByLabel('tag', { exact: true })).toHaveCount(0);
 	await format.selectOption('dat');
 	await first.getByLabel('tag', { exact: true }).fill(' cn, ads ');
-	await first.getByLabel('Update', { exact: true }).selectOption({ label: 'Every 6 hours' });
-	// Downloaded directly unless a proxy rule carries it.
+	// It follows the defaults, none set here, unless it chooses otherwise.
+	const interval = first.getByLabel('Update', { exact: true });
+	await expect(interval.locator('option:checked')).toHaveText('Default (every day)');
+	await interval.selectOption({ label: 'Every 6 hours' });
 	const through = first.getByLabel('Download through', { exact: true });
 	await expect(through).toHaveValue('');
-	await through.selectOption({ label: 'Rule office' });
+	await expect(through.locator('option:checked')).toHaveText('Default (directly)');
+	await through.selectOption({ label: 'Through rule office' });
 
 	// A second source: a file, read as it is, with no interval to choose.
 	await card.getByRole('button', { name: 'Add a file or URL' }).click();
@@ -277,6 +280,69 @@ test('a list gathers several files and URLs, each in its own format or told by i
 			sources: [{ file: './lists/more.txt', format: 'text' }]
 		}
 	]);
+});
+
+test('a URL follows the defaults unless it chooses its own interval, or to download directly or through a rule of its own', async ({
+	page,
+	api
+}) => {
+	api.defaultSettings = { download_rule: 'office', update_interval: '12h' };
+	await page.goto('/#/lists');
+	const form = lists(page);
+	const gfw = cardsOf(form).nth(0);
+	const [download, file] = [sourcesOf(gfw).nth(0), sourcesOf(gfw).nth(1)];
+	const update = download.getByLabel('Update', { exact: true });
+	await expect(update).toHaveValue('');
+	await expect(update.locator('option:checked')).toHaveText('Default (every 12 hours)');
+	// A day can still be chosen, whatever the default.
+	expect(await update.locator('option').allTextContents()).toEqual([
+		'Default (every 12 hours)',
+		'Every hour',
+		'Every 6 hours',
+		'Every 12 hours',
+		'Every day',
+		'Every 3 days',
+		'Weekly'
+	]);
+	const through = download.getByLabel('Download through', { exact: true });
+	await expect(through).toHaveValue('');
+	await expect(through.locator('option:checked')).toHaveText('Default (through rule office)');
+	await expect(through).toHaveAccessibleDescription(
+		"Through a rule, its forward way with its routes carries the download, even if the rule is not running, and the traffic counts as the rule's. Directly honors HTTP(S)_PROXY. Default follows Settings › Defaults."
+	);
+	const offered = await through.locator('option').allTextContents();
+	expect(offered.slice(0, 3)).toEqual([
+		'Default (through rule office)',
+		'Directly',
+		'Through rule office'
+	]);
+	for (const forward of ['mirror', 'db-tunnel', 'lan-entry', 'orphan'])
+		expect(offered).not.toContain('Through rule ' + forward);
+	// A file is read where it is: there is nothing to download.
+	await expect(file.getByLabel('Download through', { exact: true })).toHaveCount(0);
+
+	// The interval left on the default is not written: the source keeps following the defaults.
+	await through.selectOption({ label: 'Directly' });
+	await expect(unsaved(form)).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.lists[0].sources?.[0]).toEqual({
+		url: 'https://lists.example/gfwlist.txt',
+		format: 'autoproxy',
+		download_direct: true
+	});
+
+	// Read again, the choice stays; back to the default, the source names none.
+	await page.reload();
+	await expect(through.locator('option:checked')).toHaveText('Directly');
+	await expect(update.locator('option:checked')).toHaveText('Default (every 12 hours)');
+	await through.selectOption({ label: 'Default (through rule office)' });
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.lists[0].sources?.[0]).toEqual({
+		url: 'https://lists.example/gfwlist.txt',
+		format: 'autoproxy'
+	});
 });
 
 test('a failed download is told with what the source still holds; a list the routing rules match by keeps its name and stays', async ({

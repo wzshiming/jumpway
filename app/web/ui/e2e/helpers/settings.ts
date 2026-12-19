@@ -26,7 +26,7 @@ export const showSection = async (
 		| 'tun'
 		| 'tproxy'
 		| 'ip-location'
-		| 'downloads'
+		| 'defaults'
 ) => {
 	await page.evaluate((hash) => (location.hash = hash), '#/settings/' + section);
 	await expect(page.locator(`[data-settings-panel="${section}"]`)).toBeVisible();

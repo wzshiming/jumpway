@@ -24,7 +24,7 @@ func Validate(conf *Config) error {
 	if _, err := conf.IPLocation.Settings(""); err != nil {
 		return err
 	}
-	if err := conf.validateProxyRule("download_rule", conf.DownloadRule); err != nil {
+	if err := conf.validateDefaults("defaults"); err != nil {
 		return err
 	}
 	if err := conf.validateDownload("ip_location", conf.IPLocation.DownloadRule, conf.IPLocation.DownloadDirect); err != nil {

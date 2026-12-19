@@ -1,9 +1,9 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
 import {
+	defaultSettingsFixture,
 	defaultsFixture,
 	dnsFixture,
-	downloadRuleFixture,
 	geoSourcesFixture,
 	ipFixture,
 	ipLocationFixture,
@@ -31,9 +31,9 @@ import { toasts } from '../lib/toast.svelte';
 import type {
 	Address,
 	Defaults,
+	DefaultSettings,
 	DNS,
 	DNSChange,
-	DownloadRuleSelection,
 	IP,
 	IPLocation,
 	Lists,
@@ -68,8 +68,8 @@ export interface SettingsState {
 	webUI: Address;
 	noProxy: NoProxy;
 	ipLocation: IPLocation;
-	// GET/PUT /download-rule.
-	downloadRule: DownloadRuleSelection;
+	// GET/PUT /default-settings.
+	defaultSettings: DefaultSettings;
 	udp: UDP;
 	dns: DNS;
 	fakeIP: FakeIP;
@@ -296,9 +296,9 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.ipLocation);
 			settings.ipLocation = body as IPLocation;
 			return answer();
-		case '/apis/configs/download-rule':
-			if (method === 'GET') return json(settings.downloadRule);
-			settings.downloadRule = body as DownloadRuleSelection;
+		case '/apis/configs/default-settings':
+			if (method === 'GET') return json(settings.defaultSettings);
+			settings.defaultSettings = body as DefaultSettings;
 			return answer();
 		case '/apis/geo/sources':
 			return json(geoSourcesFixture);
@@ -332,7 +332,7 @@ export function stubApi() {
 	settings.webUI = structuredClone(webUIFixture);
 	settings.noProxy = structuredClone(noProxyFixture);
 	settings.ipLocation = structuredClone(ipLocationFixture);
-	settings.downloadRule = structuredClone(downloadRuleFixture);
+	settings.defaultSettings = structuredClone(defaultSettingsFixture);
 	settings.udp = structuredClone(udpFixture);
 	settings.dns = structuredClone(dnsFixture);
 	settings.fakeIP = structuredClone(fakeIPFixture);

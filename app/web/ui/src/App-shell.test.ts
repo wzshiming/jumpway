@@ -102,7 +102,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'#/settings/tproxy',
 		'#/settings/compatibility',
 		'#/settings/ip-location',
-		'#/settings/downloads',
+		'#/settings/defaults',
 		'#/settings/authorization',
 		'#/yaml'
 	]);
@@ -127,7 +127,7 @@ test('renders the brand with the bundled icon asset and one link per top-level r
 		'TPROXY',
 		'Compatibility',
 		'IP location',
-		'Downloads',
+		'Defaults',
 		'Authorization',
 		'Config File'
 	]);
@@ -295,6 +295,7 @@ test('?lang=zh renders Chinese; the language is chosen under Settings, not in th
 		'TPROXY',
 		'\u517c\u5bb9',
 		'IP \u5f52\u5c5e\u5730',
+		'\u9ed8\u8ba4\u8bbe\u7f6e',
 		'\u7ba1\u7406\u5458\u6388\u6743',
 		'\u914d\u7f6e\u6587\u4ef6'
 	]);

@@ -9,11 +9,15 @@
 	import {
 		formatChoices,
 		formatsOfOption,
+		intervalChoices,
+		intervalDefaultLabel,
+		intervalLabel,
 		isAutoFormat,
 		LIST_INTERVALS,
 		optionsOf,
 		SOURCE_KINDS,
 		sourceState,
+		type SourceDefaults,
 		type SourceDraft
 	} from '../../lib/listsSettings';
 	import type { Routing, SourceStatus } from '../../lib/types';
@@ -32,9 +36,8 @@
 		routing: Routing | null;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
-		// The download rule of the configuration as saved, which a URL follows unless it chooses otherwise; '' downloads
-		// it directly.
-		downloadDefault: string;
+		// The defaults as saved, which a URL follows where it chooses nothing of its own.
+		defaults: SourceDefaults;
 		// Why its file or URL does not read.
 		error?: MessageKey | null;
 		// How it ran when it was saved where it is; undefined for one added here.
@@ -51,7 +54,7 @@
 		idPrefix,
 		routing,
 		proxyRules,
-		downloadDefault,
+		defaults,
 		error = null,
 		status,
 		countKey = 'lists.count',
@@ -64,14 +67,10 @@
 	const options = $derived(routing ? optionsOf(routing, source.format) : []);
 	const state = $derived(status ? sourceState(status) : null);
 
-	const intervalLabel = (value: string): string =>
-		value === '' ? t('lists.interval.') : tOr('interval.' + value, value);
-	// A saved interval outside the offered ones stays selectable.
-	const intervals = $derived(
-		(LIST_INTERVALS as readonly string[]).includes(source.interval)
-			? [...LIST_INTERVALS]
-			: [...LIST_INTERVALS, source.interval]
-	);
+	// A saved interval outside the offered ones stays selectable; '' names the interval of the defaults it follows.
+	const intervals = $derived(intervalChoices(LIST_INTERVALS, source.interval));
+	const intervalText = (value: string): string =>
+		value === '' ? intervalDefaultLabel(defaults.updateInterval) : intervalLabel(value);
 	const formatLabel = (name: string): string => tOr('lists.format.' + name, name);
 	// An option of auto-detection is labelled as a format that defines it.
 	function optionText(prefix: 'option' | 'optionHint', option: string): string | null {
@@ -258,22 +257,18 @@
 						aria-describedby={describedBy}
 					>
 						{#each intervals as value (value)}
-							<option {value}>{intervalLabel(value)}</option>
+							<option {value}>{intervalText(value)}</option>
 						{/each}
 					</select>
 				{/snippet}
 			</Field>
-			<Field
-				id={id('download')}
-				label={t('lists.downloadThrough')}
-				hint={t('lists.downloadThroughHint')}
-			>
+			<Field id={id('download')} label={t('downloadThrough')} hint={t('downloadThroughHint')}>
 				{#snippet children({ describedBy })}
 					<DownloadSelect
 						id={id('download')}
 						bind:value={source.download}
 						{proxyRules}
-						inherited={downloadDefault}
+						inherited={defaults.downloadRule}
 						{describedBy}
 					/>
 				{/snippet}

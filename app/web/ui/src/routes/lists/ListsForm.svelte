@@ -23,7 +23,8 @@
 		type ListDraft,
 		type ListErrors,
 		type ListsDraft,
-		type ListsErrors
+		type ListsErrors,
+		type SourceDefaults
 	} from '../../lib/listsSettings';
 	import { createPoller } from '../../lib/polling.svelte';
 	import { ruleRoute } from '../../lib/routes';
@@ -45,20 +46,12 @@
 		users: Record<string, string[]>;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
-		// The download rule of the configuration as saved, which a URL follows unless it chooses otherwise; '' downloads
-		// it directly.
-		downloadDefault: string;
+		// The defaults as saved, which a URL follows where it chooses nothing of its own.
+		defaults: SourceDefaults;
 		dirty?: boolean;
 	}
 
-	let {
-		stored,
-		routing,
-		users,
-		proxyRules,
-		downloadDefault,
-		dirty = $bindable(false)
-	}: Props = $props();
+	let { stored, routing, users, proxyRules, defaults, dirty = $bindable(false) }: Props = $props();
 
 	const STATUS_POLL_MS = 3_000;
 
@@ -313,7 +306,7 @@
 										idPrefix={fieldId(entry, 'source-' + source.id)}
 										{routing}
 										{proxyRules}
-										{downloadDefault}
+										{defaults}
 										error={errors.sources?.[source.id] ?? null}
 										status={entry.saved ? savedSourceStatus(status, source) : undefined}
 										onclear={() => clearSource(entry, source.id)}

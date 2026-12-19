@@ -55,15 +55,18 @@ test('#/settings/ip-location: IP location picks databases and an update interval
 	await form.getByLabel('AS database', { exact: true }).selectOption('iptoasn-ip2asn-asn');
 	await form.getByLabel('Update interval', { exact: true }).selectOption({ label: 'Weekly' });
 	// Only proxy rules can carry the download; fixed-target forwards are not offered.
-	const download = form.getByLabel('Download databases through', { exact: true });
+	const download = form.getByLabel('Download through', { exact: true });
 	await expect(download).toHaveValue('');
-	await expect(download).toHaveAccessibleDescription(/forward way carries the download/);
+	await expect(download).toHaveAccessibleDescription(
+		"Through a rule, its forward way with its routes carries the download, even if the rule is not running, and the traffic counts as the rule's. Directly honors HTTP(S)_PROXY. Default follows Settings › Defaults."
+	);
 	const offered = await download.locator('option').allTextContents();
-	expect(offered[0]).toBe('Direct (honors HTTP(S)_PROXY)');
-	expect(offered).toContain('Rule office');
+	// The default follows the download rule of the defaults, none here.
+	expect(offered.slice(0, 2)).toEqual(['Default (directly)', 'Directly']);
+	expect(offered).toContain('Through rule office');
 	for (const forward of ['mirror', 'db-tunnel', 'lan-entry', 'orphan'])
-		expect(offered).not.toContain('Rule ' + forward);
-	await download.selectOption({ label: 'Rule office' });
+		expect(offered).not.toContain('Through rule ' + forward);
+	await download.selectOption({ label: 'Through rule office' });
 	await expect(unsaved(form)).toBeVisible();
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(unsaved(form)).toHaveCount(0);
@@ -89,6 +92,123 @@ test('#/settings/ip-location: IP location picks databases and an update interval
 		resolve_domains: false
 	});
 	expect(writes(api)).toEqual(['PUT /apis/configs/ip-location', 'PUT /apis/configs/ip-location']);
+});
+
+test('#/settings/defaults: the defaults are saved, and the IP location and the hosts files that choose nothing of their own follow them', async ({
+	page,
+	api,
+	failures
+}) => {
+	failures.allow = expectedFailure;
+	api.dns = {
+		groups: [
+			{
+				name: 'main',
+				servers: ['1.1.1.1'],
+				hosts_files: [{ url: 'https://hosts.example/blocklist' }]
+			}
+		]
+	};
+	await page.goto('/#/settings/defaults');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Defaults');
+	const nav = page.getByRole('navigation', { name: 'Navigation' });
+	await expect(nav.getByRole('link', { name: 'Defaults' })).toHaveAttribute('aria-current', 'page');
+	const form = page.getByRole('form', { name: 'Defaults', exact: true });
+	await expect(form).toHaveAccessibleDescription(/What the items left on Default follow\./);
+	const rule = form.getByLabel('Download through', { exact: true });
+	await expect(rule).toHaveValue('');
+	await expect(rule).toHaveAccessibleDescription(
+		/^Followed by the IP location databases, list-source URLs and DNS hosts-file URLs that choose no rule of their own\..* Directly honors HTTP\(S\)_PROXY\.$/
+	);
+	// Only proxy rules can carry the downloads; this is the default, which follows none.
+	const offered = await rule.locator('option').allTextContents();
+	expect(offered[0]).toBe('Directly');
+	expect(offered).toContain('Through rule office');
+	expect(offered.filter((label) => label.startsWith('Default'))).toEqual([]);
+	for (const forward of ['mirror', 'db-tunnel', 'lan-entry', 'orphan'])
+		expect(offered).not.toContain('Through rule ' + forward);
+	const interval = form.getByLabel('Update interval', { exact: true });
+	await expect(interval).toHaveValue('');
+	await expect(interval).toHaveAccessibleDescription(
+		/The IP location databases keep their own schedule\./
+	);
+	await expect(interval.locator('option')).toHaveText([
+		'Every day',
+		'Every hour',
+		'Every 6 hours',
+		'Every 12 hours',
+		'Every 3 days',
+		'Weekly'
+	]);
+
+	await rule.selectOption({ label: 'Through rule office' });
+	await interval.selectOption({ label: 'Every 12 hours' });
+	await expect(unsaved(form)).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(form)).toHaveCount(0);
+	expect(api.defaultSettings).toEqual({ download_rule: 'office', update_interval: '12h' });
+	expect(writes(api)).toEqual(['PUT /apis/configs/default-settings']);
+
+	// What chooses nothing of its own shows the defaults it now follows, without a reload.
+	await showSection(page, 'ip-location');
+	const ipLocation = page.getByRole('form', { name: 'IP location' });
+	await expect(
+		ipLocation.getByLabel('Download through', { exact: true }).locator('option:checked')
+	).toHaveText('Default (through rule office)');
+	// The IP location databases keep their own schedule.
+	await expect(
+		ipLocation.getByLabel('Update interval', { exact: true }).locator('option:checked')
+	).toHaveText("Follow each database's schedule");
+	await showSection(page, 'dns');
+	const hostsFile = dnsForm(page).locator('[data-hosts-files] [data-source]').nth(0);
+	const through = hostsFile.getByLabel('Download through', { exact: true });
+	await expect(through.locator('option:checked')).toHaveText('Default (through rule office)');
+	await expect(
+		hostsFile.getByLabel('Update', { exact: true }).locator('option:checked')
+	).toHaveText('Default (every 12 hours)');
+	// One can still download directly, whatever the default; the interval left on it is not written.
+	await through.selectOption({ label: 'Directly' });
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(unsaved(dnsForm(page))).toHaveCount(0);
+	expect(api.dns.groups?.[0].hosts_files).toEqual([
+		{ url: 'https://hosts.example/blocklist', download_direct: true }
+	]);
+
+	// A 400 names the field and keeps the draft.
+	await showSection(page, 'defaults');
+	api.rules = api.rules.filter((entry) => entry.name !== 'lab');
+	await rule.selectOption({ label: 'Through rule lab' });
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(form.getByRole('alert')).toContainText('defaults.download_rule "lab" is not a rule');
+	await expect(unsaved(form)).toBeVisible();
+	expect(api.defaultSettings).toEqual({ download_rule: 'office', update_interval: '12h' });
+	await rule.selectOption({ label: 'Through rule office' });
+	await expect(unsaved(form)).toHaveCount(0);
+
+	// In Chinese too.
+	await page.goto('/?lang=zh#/settings/defaults');
+	const zh = page.getByRole('form', { name: '默认设置', exact: true });
+	await expect(zh.getByLabel('下载方式', { exact: true }).locator('option:checked')).toHaveText(
+		'经由规则 office'
+	);
+	await expect(zh.getByLabel('更新周期', { exact: true }).locator('option:checked')).toHaveText(
+		'每 12 小时'
+	);
+	await showSection(page, 'ip-location');
+	await expect(
+		page
+			.getByRole('form', { name: 'IP 归属地' })
+			.getByLabel('下载方式', { exact: true })
+			.locator('option:checked')
+	).toHaveText('默认（经由规则 office）');
+	await showSection(page, 'dns');
+	await expect(
+		dnsForm(page)
+			.locator('[data-hosts-files] [data-source]')
+			.nth(0)
+			.getByLabel('更新频率', { exact: true })
+			.locator('option:checked')
+	).toHaveText('默认（每 12 小时）');
 });
 
 test('no-proxy: a 400 keeps the draft; "saved, but" persists with a warning; a refused write is never reported saved', async ({
@@ -538,7 +658,7 @@ test('DNS: hosts files, of this machine or downloaded, are added to a DNS, run o
 	await download.getByLabel('Update', { exact: true }).selectOption({ label: 'Every 12 hours' });
 	await download
 		.getByLabel('Download through', { exact: true })
-		.selectOption({ label: 'Rule office' });
+		.selectOption({ label: 'Through rule office' });
 	await files.getByRole('button', { name: 'Add a hosts file' }).click();
 	const file = files.locator('[data-source]').nth(1);
 	await file.getByRole('radio', { name: 'File', exact: true }).check();

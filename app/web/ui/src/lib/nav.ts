@@ -2,7 +2,6 @@ import type { Component } from 'svelte';
 import type { SvelteHTMLElements } from 'svelte/elements';
 import IconCable from '~icons/lucide/cable';
 import IconChartColumn from '~icons/lucide/chart-column';
-import IconCloudDownload from '~icons/lucide/cloud-download';
 import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
@@ -19,6 +18,7 @@ import IconPuzzle from '~icons/lucide/puzzle';
 import IconRadio from '~icons/lucide/radio';
 import IconRouteOff from '~icons/lucide/route-off';
 import IconSignpost from '~icons/lucide/signpost';
+import IconSlidersHorizontal from '~icons/lucide/sliders-horizontal';
 import IconSplit from '~icons/lucide/split';
 import IconTarget from '~icons/lucide/target';
 import IconVenetianMask from '~icons/lucide/venetian-mask';
@@ -61,7 +61,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	tproxy: IconSplit,
 	compatibility: IconPuzzle,
 	'ip-location': IconMapPin,
-	downloads: IconCloudDownload,
+	defaults: IconSlidersHorizontal,
 	authorization: IconShieldCheck
 };
 

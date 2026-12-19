@@ -23,6 +23,7 @@ export const capture = {
 	dnsVia: 'Ask through',
 	dnsViaOwn: 'The rule that uses it',
 	dnsViaDirect: 'Direct (from this machine)',
+	dnsViaRule: 'Rule {rule}',
 	dnsIdle: 'DNS timeout (s)',
 	fakeIP: 'Fake addresses',
 	'fakeIP.off': 'Off (real addresses)',

@@ -1,9 +1,9 @@
-import { t } from './i18n.svelte';
+import { defaultOption, t } from './i18n.svelte';
 
 // How a download that can choose a rule of its own goes, the IP location databases, a URL of a list or a hosts file
-// of a DNS, as its "Download through" select gives it: DOWNLOAD_DEFAULT follows the download rule of the
-// configuration, DOWNLOAD_DIRECT downloads directly whatever that rule, and any other value is the name of the rule it
-// downloads through. A rule's name cannot hold "/", so DOWNLOAD_DIRECT is never one.
+// of a DNS, as its "Download through" select gives it: DOWNLOAD_DEFAULT follows the download rule of the defaults,
+// DOWNLOAD_DIRECT downloads directly whatever that rule, and any other value is the name of the rule it downloads
+// through. A rule's name cannot hold "/", so DOWNLOAD_DIRECT is never one.
 export const DOWNLOAD_DEFAULT = '';
 export const DOWNLOAD_DIRECT = '/direct';
 
@@ -30,6 +30,9 @@ export const downloadRuleChoices = (proxyRules: readonly string[], choice: strin
 		? [choice, ...proxyRules]
 		: [...proxyRules];
 
-// What the default choice of a download does, by the download rule of the configuration; '' downloads directly.
-export const downloadDefaultLabel = (rule: string): string =>
-	rule ? t('downloadDefaultViaRule', { rule }) : t('downloadDefaultDirect');
+// The label of a way to download: through the rule named, or directly for ''.
+export const downloadLabel = (rule: string): string =>
+	rule ? t('downloadThroughRule', { rule }) : t('downloadDirectly');
+
+// What the default choice of a download does, by the download rule of the defaults; '' downloads directly.
+export const downloadDefaultLabel = (rule: string): string => defaultOption(downloadLabel(rule));

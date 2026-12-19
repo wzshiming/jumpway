@@ -162,6 +162,51 @@ func TestTopLevelSections(t *testing.T) {
 	}
 }
 
+// TestDefaultSettings checks that the defaults read and save in their section of the config, which keeps the rest, that
+// a download rule that is not a proxy rule and an update interval under an hour are refused, and that empty defaults
+// leave no section behind.
+func TestDefaultSettings(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/default-settings", "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != `{}` {
+		t.Fatalf("GET = %s, want no defaults", got)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/default-settings", `{"download_rule":"a","update_interval":"12h"}`, http.StatusOK)
+	if fake.reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", fake.reloads)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Defaults != (config.Defaults{DownloadRule: "a", UpdateInterval: "12h"}) || len(conf.Rules) != 1 || conf.Rules[0].Name != "a" || conf.WebUI.Port != 1088 {
+		t.Fatalf("saved config = %#v, want the defaults and unchanged rules and web UI", conf)
+	}
+	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/default-settings", "", http.StatusOK)
+	var defaults config.Defaults
+	if err := json.Unmarshal(response.Body.Bytes(), &defaults); err != nil || defaults != conf.Defaults {
+		t.Fatalf("GET = %s, %v; want the saved defaults", response.Body.String(), err)
+	}
+	for body, message := range map[string]string{
+		`{"download_rule":"gone"}`:   `defaults.download_rule "gone" is not a rule`,
+		`{"update_interval":"30m"}`:  "defaults.update_interval 30m0s is shorter than 1h0m0s",
+		`{"update_interval":"week"}`: `defaults.update_interval "week" is not a duration`,
+	} {
+		response = requestAPI(t, handler, http.MethodPut, "/apis/configs/default-settings", body, http.StatusBadRequest)
+		if !strings.Contains(response.Body.String(), message) || fake.reloads != 1 {
+			t.Fatalf("PUT %s = %q with %d reloads, want %q and no reload", body, response.Body.String(), fake.reloads, message)
+		}
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/default-settings", `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "defaults") || strings.Contains(string(raw), "download_rule") {
+		t.Fatalf("config.yaml after clearing the defaults = %q, want no defaults section", raw)
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
 	response := requestAPI(t, handler, http.MethodGet, "/apis/configs/defaults", "", http.StatusOK)

@@ -52,7 +52,7 @@ test('the settings show field skeletons behind a busy wrapper until every read a
 	expect(busyWrapper()).toBeNull();
 	expect(loadingAnnounced(target)).toBe(false);
 	expect(field('web-ui-host').value).toBe(webUIFixture.host);
-	expect(target.querySelectorAll('main form')).toHaveLength(12);
+	expect(target.querySelectorAll('main form')).toHaveLength(13);
 });
 
 test('the YAML page shows a label, a tall block and a button-sized block until the file answers', async () => {

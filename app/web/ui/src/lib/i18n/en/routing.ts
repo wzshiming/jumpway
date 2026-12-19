@@ -52,10 +52,7 @@ export const routing = {
 		'The lists of the file to take, such as cn or private; one at least. Separated by commas.',
 	'lists.optionHint': 'Values are separated by commas.',
 	'lists.interval': 'Update',
-	'lists.downloadThrough': 'Download through',
-	'lists.downloadThroughHint':
-		'The proxy rule whose way, with its routes, downloads the URL. It need not be running. Default follows the Downloads settings.',
-	'lists.interval.': 'Every day (default)',
+	everyDay: 'Every day',
 	'interval.1h': 'Every hour',
 	'lists.entries': 'Manual entries',
 	'lists.entriesHint':

@@ -50,7 +50,7 @@ export const EN_LABELS = [
 	'TPROXY',
 	'Compatibility',
 	'IP location',
-	'Downloads',
+	'Defaults',
 	'Authorization',
 	'Config File'
 ];
@@ -74,7 +74,7 @@ export const ZH_LABELS = [
 	'TPROXY',
 	'兼容',
 	'IP 归属地',
-	'下载',
+	'默认设置',
 	'管理员授权',
 	'配置文件'
 ];

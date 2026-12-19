@@ -31,11 +31,11 @@ type IPLocation struct {
 	// machine, and no other names. Unset means true.
 	ResolveProxyHosts *bool `yaml:"resolve_proxy_hosts,omitempty" json:"resolve_proxy_hosts,omitempty"`
 	// DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;
-	// empty downloads them through the default download rule of the config, see Config.DownloadVia,
+	// empty downloads them through defaults.download_rule, see Config.DownloadVia,
 	// or directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.
 	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
-	// DownloadDirect downloads the databases directly, even through a default download rule of the
-	// config; it is not set with DownloadRule.
+	// DownloadDirect downloads the databases directly even when defaults.download_rule names a
+	// rule; it is not set with DownloadRule.
 	DownloadDirect bool `yaml:"download_direct,omitempty" json:"download_direct,omitempty"`
 }
 
@@ -68,8 +68,8 @@ func (l IPLocation) Settings(configDir string) (geoip.Settings, error) {
 	return s.Normalize(), nil
 }
 
-// IPLocationDownloadRule returns the rule that downloads the IP location databases, theirs or the
-// default download rule of the config, see DownloadVia; false when they are downloaded directly.
+// IPLocationDownloadRule returns the rule that downloads the IP location databases, theirs or
+// defaults.download_rule, see DownloadVia; false when they are downloaded directly.
 func (c *Config) IPLocationDownloadRule() (Rule, bool) {
 	return c.RuleNamed(c.DownloadVia(c.IPLocation.DownloadRule, c.IPLocation.DownloadDirect))
 }

@@ -26,7 +26,7 @@ const SECTIONS = [
 	['getWebUI', 'updateWebUI', '/apis/configs/web-ui'],
 	['getNoProxy', 'updateNoProxy', '/apis/configs/no-proxy'],
 	['getIPLocation', 'updateIPLocation', '/apis/configs/ip-location'],
-	['getDownloadRule', 'updateDownloadRule', '/apis/configs/download-rule'],
+	['getDefaultSettings', 'updateDefaultSettings', '/apis/configs/default-settings'],
 	['getUDP', 'updateUDP', '/apis/configs/udp'],
 	['getDNS', 'updateDNS', '/apis/configs/dns'],
 	['getIP', 'updateIP', '/apis/configs/ip'],

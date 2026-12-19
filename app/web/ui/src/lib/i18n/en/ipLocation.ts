@@ -13,11 +13,6 @@ export const ipLocation = {
 	asnSource: 'AS database',
 	defaultSource: '{name} (default)',
 	updateInterval: 'Update interval',
-	downloadThrough: 'Download databases through',
-	downloadThroughHint:
-		"A rule's forward way carries the download, whether or not the rule is running; the traffic counts as the rule's. Default follows the Downloads settings.",
-	downloadDirect: 'Direct (honors HTTP(S)_PROXY)',
-	downloadViaRule: 'Rule {rule}',
 	'interval.': "Follow each database's schedule",
 	'interval.6h': 'Every 6 hours',
 	'interval.12h': 'Every 12 hours',

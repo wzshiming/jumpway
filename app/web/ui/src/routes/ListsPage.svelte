@@ -7,7 +7,7 @@
 	import Skeleton from '../lib/components/ui/Skeleton.svelte';
 	import { t } from '../lib/i18n.svelte';
 	import { list } from '../lib/list';
-	import { listUsers } from '../lib/listsSettings';
+	import { listUsers, sourceDefaults, type SourceDefaults } from '../lib/listsSettings';
 	import { createLoader } from '../lib/loader.svelte';
 	import { isForward } from '../lib/rule';
 	import { sectionHelp } from '../lib/settingsSections.svelte';
@@ -23,9 +23,8 @@
 		routing: Routing;
 		// The proxy rules a URL can download through.
 		proxyRules: string[];
-		// The download rule of the configuration, which a URL follows unless it chooses otherwise; '' downloads it
-		// directly.
-		downloadDefault: string;
+		// The defaults, which a URL follows where it chooses nothing of its own.
+		defaults: SourceDefaults;
 		// The rules whose routing matches by each list, by list name.
 		users: Record<string, string[]>;
 	}
@@ -34,11 +33,11 @@
 	let container = $state<HTMLElement | null>(null);
 
 	async function fetchStored(signal: AbortSignal): Promise<Stored> {
-		const [lists, routing, rules, downloadRule] = await Promise.all([
+		const [lists, routing, rules, defaults] = await Promise.all([
 			configsApi.getLists(signal),
 			configsApi.getRouting(signal),
 			configsApi.listRules(signal),
-			configsApi.getDownloadRule(signal)
+			configsApi.getDefaultSettings(signal)
 		]);
 		return {
 			lists: lists ?? {},
@@ -46,7 +45,7 @@
 			proxyRules: list(rules)
 				.filter((rule) => !isForward(rule))
 				.map((rule) => rule.name),
-			downloadDefault: downloadRule?.rule ?? '',
+			defaults: sourceDefaults(defaults, routing.default_update_interval),
 			users: listUsers(list(rules))
 		};
 	}
@@ -82,7 +81,7 @@
 			routing={stored.routing}
 			users={stored.users}
 			proxyRules={stored.proxyRules}
-			downloadDefault={stored.downloadDefault}
+			defaults={stored.defaults}
 			bind:dirty
 		/>
 	{:else}

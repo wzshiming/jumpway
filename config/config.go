@@ -13,11 +13,9 @@ type Config struct {
 	Rules      []Rule     `yaml:"rules" json:"rules"`
 	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
 	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
-	// DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of
-	// its own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts
-	// files of the DNS, see DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY
-	// environment variables if set.
-	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
+	// Defaults are what the items of the config that leave a field empty take for it: the rule the downloads go
+	// through and how often the lists and the hosts files are downloaded again, see Defaults.
+	Defaults Defaults `yaml:"defaults,omitempty" json:"defaults,omitempty,omitzero"`
 	// Lists are the lists of domains and networks the routes of the rules match by name, see List.
 	Lists []List `yaml:"lists,omitempty" json:"lists,omitempty"`
 	// UDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its
@@ -91,28 +89,14 @@ func (c *Config) RuleNamed(name string) (Rule, bool) {
 	return Rule{}, false
 }
 
-// DownloadVia names the rule whose forward way, with its routes, carries a download that names rule as its own
-// download_rule and is download_direct or not: rule, when it names one; else none, when it is direct; else the default,
-// DownloadRule. Empty downloads directly. Every download of the config goes through the rule it tells: the IP location
-// databases, the URL sources of the lists and the URL hosts files of the DNS.
-func (c *Config) DownloadVia(rule string, direct bool) string {
-	switch {
-	case rule != "":
-		return rule
-	case direct:
-		return ""
-	}
-	return c.DownloadRule
-}
-
 // RenameRuleReferences makes the fields that name the rule called from, the capture's rule, the rules of the DNS, the
-// default download rule, the download rules of the IP location, of the sources of the lists and of the hosts files of
+// download rule of the defaults, the download rules of the IP location, of the sources of the lists and of the hosts files of
 // the DNS and the rules routes hand connections to, name to instead; the rule itself is renamed by the caller.
 func (c *Config) RenameRuleReferences(from, to string) {
 	if from == "" {
 		return
 	}
-	fields := []*string{&c.Capture.Rule, &c.DownloadRule, &c.IPLocation.DownloadRule}
+	fields := []*string{&c.Capture.Rule, &c.Defaults.DownloadRule, &c.IPLocation.DownloadRule}
 	for i := range c.DNS.Groups {
 		fields = append(fields, &c.DNS.Groups[i].Rule)
 	}

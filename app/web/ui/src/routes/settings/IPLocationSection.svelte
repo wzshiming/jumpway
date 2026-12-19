@@ -27,8 +27,8 @@
 		sources: GeoSources;
 		// Proxy rules, which can download the databases.
 		proxyRules: string[];
-		// The download rule of the configuration as saved, which the databases follow unless they choose otherwise;
-		// '' downloads them directly.
+		// The download rule of the defaults as saved, which the databases follow unless they choose otherwise; ''
+		// downloads them directly.
 		downloadDefault: string;
 		shown: boolean;
 		dirty?: boolean;

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
 	"github.com/wzshiming/jumpway/lists"
@@ -743,5 +744,65 @@ func TestStoreSaveListFormatText(t *testing.T) {
 	}
 	if raw, _ := store.LoadRaw(); string(raw) != several {
 		t.Errorf("more than one document: config = %q", raw)
+	}
+}
+
+// A source that names no download_rule or update_interval takes the defaults, as the engine has it: the format told of
+// it is saved all the same, while the source as it was before the defaults were set is refused, as one changed since.
+func TestStoreSaveListFormatWithTheDefaultDownloadRule(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	const original = `defaults:
+  download_rule: p
+  update_interval: 12h
+rules:
+  - name: p
+    listen: {port: 1}
+lists:
+  - name: ads
+    sources:
+      - url: https://lists.example/ads.txt
+      - url: https://lists.example/direct.txt
+        download_direct: true
+`
+	if err := store.SaveRaw([]byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configured := conf.ListSources(dir)["ads"].Sources
+	if len(configured) != 2 || configured[0].Via != "p" || configured[1].Via != "" || configured[0].Interval != 12*time.Hour || configured[1].Interval != 12*time.Hour {
+		t.Fatalf("sources = %+v, want both every 12h, the first through the default download rule and the second directly", configured)
+	}
+	if saved, err := store.SaveListFormat("ads", 0, lists.Source{URL: configured[0].URL}, lists.FormatABP); saved || err != nil {
+		t.Fatalf("the source without the defaults: saved %v, %v, want nothing written", saved, err)
+	}
+	if saved, err := store.SaveListFormat("ads", 0, lists.Source{URL: configured[0].URL, Via: "p"}, lists.FormatABP); saved || err != nil {
+		t.Fatalf("the source without the default interval: saved %v, %v, want nothing written", saved, err)
+	}
+	for index, source := range configured {
+		if saved, err := store.SaveListFormat("ads", index, source, lists.FormatABP); !saved || err != nil {
+			t.Fatalf("source %d: saved %v, %v", index, saved, err)
+		}
+	}
+	want := `defaults:
+  download_rule: p
+  update_interval: 12h
+rules:
+  - name: p
+    listen: {port: 1}
+lists:
+  - name: ads
+    sources:
+      - url: https://lists.example/ads.txt
+        format: abp
+      - url: https://lists.example/direct.txt
+        download_direct: true
+        format: abp
+`
+	if raw, _ := store.LoadRaw(); string(raw) != want {
+		t.Errorf("config = %s, want %s", raw, want)
 	}
 }

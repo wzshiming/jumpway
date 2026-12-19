@@ -213,6 +213,61 @@
     }
    }
   },
+  "/configs/default-settings": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetDefaultSettings returns the defaults of the config, what the items that leave a field empty take for it: the rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through, and how often those sources and hosts files are downloaded again",
+    "description": "GetDefaultSettings returns the defaults of the config, what the items that leave a field empty take for it: the rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through, and how often those sources and hosts files are downloaded again\n\n\n#route:\"GET /default-settings\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Defaults"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateDefaultSettings replaces the defaults of the config, what the items that leave a field empty take for it: the rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through, and how often those sources and hosts files are downloaded again",
+    "description": "UpdateDefaultSettings replaces the defaults of the config, what the items that leave a field empty take for it: the rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through, and how often those sources and hosts files are downloaded again\n\n\n#route:\"PUT /default-settings\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/defaults_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/defaults": {
    "get": {
     "tags": [
@@ -226,7 +281,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Defaults"
+         "$ref": "#/components/schemas/Defaults.2"
         }
        }
       }
@@ -347,61 +402,6 @@
       "$ref": "#/components/parameters/name_path"
      }
     ],
-    "responses": {
-     "400": {
-      "description": "Response code is 400",
-      "content": {
-       "text/plain": {
-        "schema": {
-         "type": "string",
-         "format": "error"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/configs/download-rule": {
-   "get": {
-    "tags": [
-     "ConfigsService"
-    ],
-    "summary": "GetDownloadRule returns the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; empty, they download directly",
-    "description": "GetDownloadRule returns the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; empty, they download directly\n\n\n#route:\"GET /download-rule\"#",
-    "responses": {
-     "200": {
-      "description": "Response code is 200",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/DownloadRuleSelection"
-        }
-       }
-      }
-     },
-     "400": {
-      "description": "Response code is 400",
-      "content": {
-       "text/plain": {
-        "schema": {
-         "type": "string",
-         "format": "error"
-        }
-       }
-      }
-     }
-    }
-   },
-   "put": {
-    "tags": [
-     "ConfigsService"
-    ],
-    "summary": "UpdateDownloadRule replaces the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; an empty rule has them download directly",
-    "description": "UpdateDownloadRule replaces the default download rule, the proxy rule the IP location databases, the URL sources of the lists and the URL hosts files of the DNS download through when they choose none of their own; an empty rule has them download directly\n\n\n#route:\"PUT /download-rule\"#",
-    "requestBody": {
-     "$ref": "#/components/requestBodies/downloadRule_body"
-    },
     "responses": {
      "400": {
       "description": "Response code is 400",
@@ -1940,6 +1940,14 @@
       },
       "description": "Compatibility turns the compatibility options, the plugins of package plugin, on, with true, or off, with false,\nby name: they let the TUN and the TPROXY entries coexist with other programs, such as Tailscale. An option it\ndoes not name keeps its default.\n"
      },
+     "defaults": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Defaults.1"
+       }
+      ],
+      "description": "Defaults are what the items of the config that leave a field empty take for it, in place of the default of their\nown: a field of an item always wins over the default here, and a default left empty here leaves each item its own.\nDefaults are what the items of the config that leave a field empty take for it: the rule the downloads go\nthrough and how often the lists and the hosts files are downloaded again, see Defaults.\n"
+     },
      "dns": {
       "allOf": [
        {
@@ -1947,10 +1955,6 @@
        }
       ],
       "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\nDNS are the DNS by name, one of them the default, by which the TUN and TPROXY entries serve the DNS queries they\ncapture, whichever rule carries them, and the rules may resolve the domains they dial.\n"
-     },
-     "download_rule": {
-      "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS, see DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY\nenvironment variables if set.\n"
      },
      "fake_ip": {
       "allOf": [
@@ -2295,6 +2299,34 @@
     "description": "DatabaseStatus is the state of the databases in use.\n"
    },
    "Defaults": {
+    "type": "object",
+    "properties": {
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS, see Config.DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY\nenvironment variables if set.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often the URL sources of the lists and the URL hosts files of the DNS that set no\nupdate_interval of their own are downloaded again, as a Go duration such as \"12h\", an hour at least; empty means\na day. The IP location databases keep to ip_location.update_interval, which follows the schedule of each\ndatabase when empty: one interval for all would fetch a database that changes twice a month every day.\n"
+     }
+    },
+    "description": "Defaults are what the items of the config that leave a field empty take for it, in place of the default of their\nown: a field of an item always wins over the default here, and a default left empty here leaves each item its own.\n"
+   },
+   "Defaults.1": {
+    "type": "object",
+    "properties": {
+     "download_rule": {
+      "type": "string",
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS, see Config.DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY\nenvironment variables if set.\n"
+     },
+     "update_interval": {
+      "type": "string",
+      "description": "UpdateInterval is how often the URL sources of the lists and the URL hosts files of the DNS that set no\nupdate_interval of their own are downloaded again, as a Go duration such as \"12h\", an hour at least; empty means\na day. The IP location databases keep to ip_location.update_interval, which follows the schedule of each\ndatabase when empty: one interval for all would fetch a database that changes twice a month every day.\n"
+     }
+    },
+    "description": "Defaults are what the items of the config that leave a field empty take for it, in place of the default of their\nown: a field of an item always wins over the default here, and a default left empty here leaves each item its own.\n"
+   },
+   "Defaults.2": {
     "required": [
      "udp",
      "ip",
@@ -2346,19 +2378,6 @@
      }
     },
     "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out. IP is deliberately never\nset: both families are on unless the options turn one off, which its zero value already says.\n"
-   },
-   "DownloadRuleSelection": {
-    "required": [
-     "rule"
-    ],
-    "type": "object",
-    "properties": {
-     "rule": {
-      "type": "string",
-      "description": "Rule names the proxy rule whose forward way downloads the IP location databases, the URL sources of the lists\nand the URL hosts files of the DNS that name no download_rule of their own and are not download_direct; empty\ndownloads them directly.\n"
-     }
-    },
-    "description": "DownloadRuleSelection is the default download rule of the config, see config.Config.DownloadRule.\n"
    },
    "FakeIP": {
     "type": "object",
@@ -2507,11 +2526,11 @@
     "properties": {
      "download_direct": {
       "type": "boolean",
-      "description": "DownloadDirect downloads URL directly, even through a default download rule of the config; it is not set with\nDownloadRule, and only with URL.\n"
+      "description": "DownloadDirect downloads URL directly even when defaults.download_rule names a rule; it is not set with\nDownloadRule, and only with URL.\n"
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\nthe default download rule of the config, see Config.DownloadVia, or directly without one.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, see Config.DownloadVia, or directly without one.\n"
      },
      "file": {
       "type": "string",
@@ -2519,7 +2538,7 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, see Config.UpdateIntervalOf, or a day without one.\n"
      },
      "url": {
       "type": "string",
@@ -2573,11 +2592,11 @@
      },
      "download_direct": {
       "type": "boolean",
-      "description": "DownloadDirect downloads the databases directly, even through a default download rule of the\nconfig; it is not set with DownloadRule.\n"
+      "description": "DownloadDirect downloads the databases directly even when defaults.download_rule names a\nrule; it is not set with DownloadRule.\n"
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through the default download rule of the config, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "resolve_domains": {
       "type": "boolean",
@@ -2611,11 +2630,11 @@
      },
      "download_direct": {
       "type": "boolean",
-      "description": "DownloadDirect downloads the databases directly, even through a default download rule of the\nconfig; it is not set with DownloadRule.\n"
+      "description": "DownloadDirect downloads the databases directly even when defaults.download_rule names a\nrule; it is not set with DownloadRule.\n"
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through the default download rule of the config, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "resolve_domains": {
       "type": "boolean",
@@ -2765,11 +2784,11 @@
     "properties": {
      "download_direct": {
       "type": "boolean",
-      "description": "DownloadDirect downloads URL directly, even through a default download rule of the config; it is not set with\nDownloadRule, and only with URL.\n"
+      "description": "DownloadDirect downloads URL directly even when defaults.download_rule names a rule; it is not set with\nDownloadRule, and only with URL.\n"
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\nthe default download rule of the config, see Config.DownloadVia, or directly without one, through the\nHTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, see Config.DownloadVia, or directly without one, through the\nHTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "file": {
       "type": "string",
@@ -2788,7 +2807,7 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans a day.\n"
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, see Config.UpdateIntervalOf, or a day without one.\n"
      },
      "url": {
       "type": "string",
@@ -4972,6 +4991,16 @@
     "content": {
      "application/json": {
       "schema": {
+       "$ref": "#/components/schemas/Defaults.2"
+      }
+     }
+    }
+   },
+   "defaults_body.1": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
        "$ref": "#/components/schemas/Defaults"
       }
      }
@@ -4983,16 +5012,6 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DNS.1"
-      }
-     }
-    }
-   },
-   "downloadRule_body": {
-    "description": "Response code is 200",
-    "content": {
-     "application/json": {
-      "schema": {
-       "$ref": "#/components/schemas/DownloadRuleSelection"
       }
      }
     }
@@ -5395,20 +5414,20 @@
      }
     }
    },
+   "defaults_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Defaults"
+      }
+     }
+    }
+   },
    "dns_body": {
     "content": {
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/DNSChange"
-      }
-     }
-    }
-   },
-   "downloadRule_body": {
-    "content": {
-     "application/json": {
-      "schema": {
-       "$ref": "#/components/schemas/DownloadRuleSelection"
       }
      }
     }

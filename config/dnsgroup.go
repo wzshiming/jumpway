@@ -58,12 +58,12 @@ type HostsFile struct {
 	// downloaded again every UpdateInterval; until its first download it maps nothing.
 	URL string `yaml:"url,omitempty" json:"url,omitempty"`
 	// UpdateInterval is how often URL is downloaded again, as a Go duration such as "24h", an hour at least; empty
-	// means a day.
+	// means defaults.update_interval, see Config.UpdateIntervalOf, or a day without one.
 	UpdateInterval string `yaml:"update_interval,omitempty" json:"update_interval,omitempty"`
 	// DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through
-	// the default download rule of the config, see Config.DownloadVia, or directly without one.
+	// defaults.download_rule, see Config.DownloadVia, or directly without one.
 	DownloadRule string `yaml:"download_rule,omitempty" json:"download_rule,omitempty"`
-	// DownloadDirect downloads URL directly, even through a default download rule of the config; it is not set with
+	// DownloadDirect downloads URL directly even when defaults.download_rule names a rule; it is not set with
 	// DownloadRule, and only with URL.
 	DownloadDirect bool `yaml:"download_direct,omitempty" json:"download_direct,omitempty"`
 }
@@ -74,8 +74,8 @@ func HostsCacheDir(configDir string) string {
 }
 
 // HostsList is the hosts files of the group for package lists, see lists.NewHosts, their files resolved against
-// configDir and their URLs downloaded through the rule each names, or directly; Config.HostsLists has a URL that names
-// none download through the default download rule of the config.
+// configDir and their URLs downloaded through the rule each names, or directly, as often as each tells; Config.HostsLists
+// has a URL that names neither take the defaults of the config, see Config.downloadSource.
 func (group DNSGroup) HostsList(configDir string) (lists.List, error) {
 	return hostsList(group.hostsSources(), configDir)
 }
@@ -106,7 +106,8 @@ func hostsList(sources []ListSource, configDir string) (lists.List, error) {
 }
 
 // HostsLists are the hosts files of the DNS of c for package lists, by the name of the DNS, of those that have any,
-// each URL downloaded through the rule DownloadVia tells; one that Validate would refuse is left out.
+// each URL downloaded through the rule DownloadVia tells, as often as UpdateIntervalOf tells; one that Validate would
+// refuse is left out.
 func (c *Config) HostsLists(configDir string) map[string]lists.List {
 	converted := map[string]lists.List{}
 	for _, group := range c.DNS.Groups {

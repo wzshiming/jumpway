@@ -53,8 +53,12 @@ type rulePolicy struct {
 	// when fake_ip is off, and fakeFilter the domains it answers with real ones, see config.FakeIP.
 	fakeRanges []netip.Prefix
 	fakeFilter []string
-	tun        bool
-	tproxy     bool
+	// capture is the mode, tun or tproxy, of the capture whose base the dials take, which escapes it; empty while none
+	// runs, and they dial from this machine as they are. The ways of the downloads are built over that base too, see
+	// downloadKey.
+	capture string
+	tun     bool
+	tproxy  bool
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -104,9 +108,6 @@ func (e *Engine) reload() error {
 		routedRules[rule.Name] = rule
 	}
 	e.routedRules.Store(&routedRules)
-	// Before the captures and the rules that start route a connection, and in place for those that keep running; once
-	// the policy is known, which the ways of the download rules of the lists are built by.
-	listsErr := e.configureLists(conf, policy)
 	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
 	// The entry that runs answers by the DNS its dns names.
 	mode := ""
@@ -121,6 +122,11 @@ func (e *Engine) reload() error {
 		policy.dnsRule = &rule
 	}
 	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	// Before the captures and the rules that start route a connection, and in place for those that keep running; once
+	// the policy is known, its base that escapes the capture included, which the ways of the download rules of the
+	// lists and the hosts files are built by, as those of the rules are: over the base of no capture, the first hop of
+	// a download through a rule would go into the TUN.
+	listsErr := e.configureLists(conf, policy)
 	enabled, fingerprints := ruleInputs{
 		rules:           conf.Rules,
 		noProxy:         noProxy,
@@ -182,11 +188,13 @@ func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule,
 		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
 		policy.routes = e.tunRoutes.load
 		policy.base = fakeIPBase(bypassBase(policy.routes), e.fakeIP.Load)
+		policy.capture = config.CaptureTUN
 		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
 	case tproxyRule != "":
 		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
 		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
 		policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
+		policy.capture = config.CaptureTPROXY
 		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
 	}
 	return reloadCapture{}

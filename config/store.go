@@ -196,8 +196,8 @@ func (s *Store) SaveListFormat(name string, index int, source lists.Source, form
 	if err := document.Decode(&want); err != nil {
 		return false, err
 	}
-	// The source as package lists has it downloads through the rule the config tells, its default download rule
-	// included, see Config.ListSources.
+	// The source as package lists has it takes the defaults of the config, its download rule and its update interval,
+	// see Config.ListSources.
 	if resolved, err := want.downloadSource(stored).Source(s.dir); err != nil || !reflect.DeepEqual(resolved, source) {
 		return false, nil
 	}
