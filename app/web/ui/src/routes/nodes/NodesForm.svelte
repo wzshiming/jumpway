@@ -2,9 +2,9 @@
 	import { tick, untrack } from 'svelte';
 	import IconPlus from '~icons/lucide/plus';
 	import IconTrash from '~icons/lucide/trash-2';
-	import IconWand from '~icons/lucide/wand-sparkles';
 	import { configsApi } from '../../lib/api';
 	import RuleRef from '../../lib/components/inspect/RuleRef.svelte';
+	import ProxyEntries from '../../lib/components/rules/ProxyEntries.svelte';
 	import UrlBuilderDialog from '../../lib/components/rules/UrlBuilderDialog.svelte';
 	import Button from '../../lib/components/ui/Button.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
@@ -13,14 +13,16 @@
 	import { t } from '../../lib/i18n.svelte';
 	import { list } from '../../lib/list';
 	import { nodeIndex } from '../../lib/nodeIndex.svelte';
+	import { isURLEntry } from '../../lib/nodes';
 	import {
-		entryLines,
+		draftNodes,
 		markNodesSaved,
 		newNodeDraft,
 		nodesDraftFrom,
 		nodesSnapshot,
 		readNodes,
 		removeNode,
+		renamedNodes,
 		type NodeDraft,
 		type NodeErrors,
 		type NodesDraft,
@@ -28,13 +30,13 @@
 	} from '../../lib/nodesSettings';
 	import { ruleRoute } from '../../lib/routes';
 	import { sectionHelp } from '../../lib/settingsSections.svelte';
-	import type { Nodes, NodesChange } from '../../lib/types';
+	import type { Nodes, NodesChange, ProxyNode } from '../../lib/types';
 	import { createSectionForm } from '../settings/sectionForm.svelte';
 	import SettingsForm from '../settings/SettingsForm.svelte';
 
-	// The nodes the hops of the rules name, as the lists page has its lists: each a card with its name
-	// and its entries, proxy URLs and the names of other nodes, one per line; and the SSH config whose
-	// hosts are nodes too. All of them are saved together, as the config holds them.
+	// The nodes the hops of the rules name: each a card with its name and its entries, proxy URLs and
+	// the names of other nodes, edited as the URLs of a hop are; and the SSH config whose hosts are
+	// nodes too. All of them are saved together, as the config holds them.
 	interface Props {
 		stored: Nodes;
 		// Reads the nodes again, for the hosts of the SSH config and the rules that name each as
@@ -76,36 +78,30 @@
 
 	const fieldId = (node: NodeDraft, field: string) => `node-${node.id}-${field}`;
 	const errorsOf = (node: NodeDraft): NodeErrors => form.errors[node.id] ?? {};
-	const clear = (node: NodeDraft, field: keyof NodeErrors) => {
+	const clear = (node: NodeDraft, field: 'name') => {
 		if (form.errors[node.id]) delete form.errors[node.id][field];
+	};
+	const clearEntry = (node: NodeDraft, id: number) => {
+		delete form.errors[node.id]?.urls?.[id];
 	};
 	// The rules that name a saved node by its saved name.
 	const usersOf = (node: NodeDraft): string[] => (node.saved ? (users[node.saved] ?? []) : []);
 
-	// The other nodes an entry can name, those of the SSH config among them, that it does not yet and
-	// that do not lead back to it.
-	function includable(node: NodeDraft): string[] {
-		const lines = entryLines(node);
+	// The nodes an entry can name, as the draft has them now, and those offered to each node: the
+	// others that do not lead back to it.
+	const known = $derived(draftNodes(form.draft, sshNodes));
+	function choices(node: NodeDraft): ProxyNode[] {
 		const own = node.name.trim();
-		const byName = new Map(form.draft.nodes.map((other) => [other.name.trim(), other]));
 		const leadsBack = (name: string, seen: Set<string>): boolean => {
 			if (name === own) return true;
-			const other = byName.get(name);
+			const other = known.get(name);
 			if (!other || seen.has(name)) return false;
 			seen.add(name);
-			return entryLines(other).some((entry) => leadsBack(entry, seen));
+			return list(other.entries).some((entry) => !isURLEntry(entry) && leadsBack(entry, seen));
 		};
-		const names = [...byName.keys(), ...sshNodes.map((other) => other.name)];
-		return [...new Set(names)].filter(
-			(name) => name && !lines.includes(name) && !leadsBack(name, new Set())
+		return [...known.values()].filter(
+			(other) => !leadsBack(other.name, new Set()) && !(other.name in renamedNodes(form.draft))
 		);
-	}
-
-	// Adds a line to the entries of a node.
-	function append(node: NodeDraft, entry: string) {
-		const text = node.entries.replace(/\s+$/, '');
-		node.entries = text ? `${text}\n${entry}` : entry;
-		clear(node, 'entries');
 	}
 
 	async function focus(id: string) {
@@ -127,12 +123,8 @@
 
 	let builder = $state<ReturnType<typeof UrlBuilderDialog>>();
 
-	async function build(node: NodeDraft) {
-		const result = await builder?.open('');
-		if (!result) return;
-		append(node, result);
-		void focus(fieldId(node, 'entries'));
-	}
+	const build = async (current: string): Promise<string | null> =>
+		(await builder?.open(current)) ?? null;
 </script>
 
 <SettingsForm
@@ -205,47 +197,20 @@
 						</div>
 					{/if}
 
-					<div class="mt-3">
-						<Field
-							id={fieldId(node, 'entries')}
-							label={t('nodes.entries')}
-							hint={t('nodes.entriesHint')}
-							error={errors.entries ? t(errors.entries) : null}
-						>
-							{#snippet children({ describedBy, invalid })}
-								<div class="flex items-start gap-1.5">
-									<textarea
-										id={fieldId(node, 'entries')}
-										class="textarea font-mono text-[13px]"
-										rows="3"
-										bind:value={node.entries}
-										oninput={() => clear(node, 'entries')}
-										placeholder={'socks5://user:pass@host:1080\nssh://user@host:22'}
-										aria-invalid={invalid || undefined}
-										aria-describedby={describedBy}
-										spellcheck="false"
-										autocapitalize="none"></textarea>
-									<IconButton label={t('nodes.buildEntry')} onclick={() => void build(node)}>
-										<IconWand class="size-4" aria-hidden="true" />
-									</IconButton>
-								</div>
-							{/snippet}
-						</Field>
-						{#if includable(node).length}
-							<div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" data-node-include>
-								<span class="text-fg-subtle">{t('nodes.include')}</span>
-								{#each includable(node) as name (name)}
-									<button
-										type="button"
-										class="rounded border border-line px-1.5 py-0.5 font-mono text-[12px] text-fg-muted hover:border-accent hover:text-fg"
-										onclick={() => append(node, name)}
-									>
-										+ {name}
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</div>
+					<section class="mt-3" aria-labelledby={fieldId(node, 'entries')} data-node-entries>
+						<h4 id={fieldId(node, 'entries')} class="field-label">{t('nodes.entries')}</h4>
+						<p class="mb-2 text-xs text-fg-muted">{t('nodes.entriesHint')}</p>
+						<ProxyEntries
+							bind:urls={node.entries}
+							errors={errors.urls}
+							onclear={(id) => clearEntry(node, id)}
+							idPrefix={fieldId(node, 'entry')}
+							addId={fieldId(node, 'add-entry')}
+							{known}
+							choices={choices(node)}
+							{build}
+						/>
+					</section>
 				</li>
 			{/each}
 		</ol>

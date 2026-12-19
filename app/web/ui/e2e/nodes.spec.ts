@@ -23,7 +23,8 @@ test('#/nodes, under the rules, adds a server and a node that takes it in with a
 	const hk = form.locator('li').nth(0);
 	await expect(hk.getByLabel('Name', { exact: true })).toBeFocused();
 	await page.keyboard.type('hk');
-	await hk.getByRole('textbox', { name: 'Entries' }).fill('socks5://hk.example:1080');
+	// The entries are edited as the URLs of a hop are: a combobox per row.
+	await hk.getByRole('combobox', { name: /Proxy URL/ }).fill('socks5://hk.example:1080');
 
 	// The SSH config is turned on: its hosts can be named once saved.
 	await form.getByRole('switch', { name: 'Load the hosts of the SSH config as nodes' }).check();
@@ -33,16 +34,24 @@ test('#/nodes, under the rules, adds a server and a node that takes it in with a
 	await form.getByRole('button', { name: 'Add node' }).click();
 	const overseas = form.locator('li[data-node]').nth(1);
 	await page.keyboard.type('overseas');
-	// Without an entry it does not save, nor with a line that names no node.
+	const rows = overseas.getByRole('combobox', { name: /Proxy URL/ });
+	// Without an entry it does not save, nor with a row that names no node.
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect(overseas.getByText('Enter a proxy URL or the name of a node.')).toBeVisible();
-	const entries = overseas.getByRole('textbox', { name: 'Entries' });
-	await entries.fill('nowhere');
-	await page.keyboard.press('ControlOrMeta+s');
-	await expect(overseas.getByText(/A line names no node/)).toBeVisible();
-	await entries.fill('socks5://sg.example:1080');
-	await overseas.locator('[data-node-include]').getByRole('button', { name: '+ hk' }).click();
-	await expect(entries).toHaveValue('socks5://sg.example:1080\nhk');
+	await expect(overseas.locator('[data-proxy-entries] .text-danger')).toBeVisible();
+	await rows.first().fill('nowhere');
+	await expect(overseas.locator('[data-hop-node="unknown"]')).toBeVisible();
+	await rows.first().fill('socks5://sg.example:1080');
+	await overseas.getByRole('button', { name: 'Add URL' }).click();
+	await expect(rows.nth(1)).toBeFocused();
+	// The nodes it can take in are offered as it is typed: hk and the SSH host, not overseas itself.
+	const offered = await overseas
+		.locator('datalist option')
+		.evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+	expect(offered).toEqual(['hk', 'lab']);
+	await page.keyboard.type('hk');
+	await expect(overseas.locator('[data-hop-node="known"]')).toHaveText(
+		'Node: socks5://hk.example:1080'
+	);
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect(toast(page, 'Saved and applied.')).toBeVisible();
 	expect(api.writes.at(-1)).toEqual({

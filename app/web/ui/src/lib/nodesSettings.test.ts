@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { isNodeName, knownNodes, nodeURLs } from './nodes';
 import {
+	draftNodes,
 	markNodesSaved,
 	newNodeDraft,
 	nodesDraftFrom,
@@ -9,6 +10,7 @@ import {
 	removeNode
 } from './nodesSettings';
 import type { Nodes } from './types';
+import { newUrl } from './wayDraft';
 
 const stored: Nodes = {
 	nodes: [
@@ -56,12 +58,16 @@ describe('nodes', () => {
 	});
 });
 
+const values = (node: { entries: { value: string }[] }) => node.entries.map((url) => url.value);
+
 describe('nodesSettings', () => {
-	test('a draft reads back as it was stored, its entries one per line', () => {
+	test('a draft reads back as it was stored, its entries as rows', () => {
 		const draft = nodesDraftFrom(stored);
-		expect(draft.nodes[2].entries).toBe('hk\njp\nlab\nsocks5://sg.example:1080');
-		// Blank lines, spaces and lines twice are left out.
-		draft.nodes[0].entries = '  socks5://hk.example:1080 \n\nsocks5://hk.example:1080\n';
+		expect(values(draft.nodes[2])).toEqual(['hk', 'jp', 'lab', 'socks5://sg.example:1080']);
+		// Blank rows, spaces and entries twice are left out.
+		draft.nodes[0].entries = [' socks5://hk.example:1080 ', '', 'socks5://hk.example:1080'].map(
+			newUrl
+		);
 		expect(readNodes(draft, ['lab'])).toEqual({
 			ok: true,
 			change: { nodes: stored.nodes, ssh_config: { enabled: true } }
@@ -74,6 +80,9 @@ describe('nodesSettings', () => {
 		draft.nodes[0].name = 'hongkong';
 		draft.sshFile = ' ~/.ssh/work ';
 		expect(nodesSnapshot(draft)).not.toBe(before);
+		// Until saved, the old name still tells what it stands for, and is not offered.
+		const known = draftNodes(draft, stored.ssh_nodes ?? []);
+		expect(nodeURLs('hk', known)).toEqual(['socks5://hk.example:1080']);
 		const read = readNodes(draft, ['lab']);
 		if (!read.ok) throw new Error('did not read');
 		expect(read.change.renamed).toEqual({ hk: 'hongkong' });
@@ -86,7 +95,7 @@ describe('nodesSettings', () => {
 		expect(read.change.ssh_config).toEqual({ enabled: true, file: '~/.ssh/work' });
 		const saved = nodesSnapshot(draft);
 		markNodesSaved(draft);
-		expect(draft.nodes[2].entries.split('\n')[0]).toBe('hongkong');
+		expect(values(draft.nodes[2])[0]).toBe('hongkong');
 		expect(nodesSnapshot(draft)).toBe(saved);
 		const again = readNodes(draft, ['lab']);
 		expect(again.ok && again.change.renamed).toBeUndefined();
@@ -95,26 +104,29 @@ describe('nodesSettings', () => {
 	test('a node taken out leaves the entries of the others', () => {
 		const draft = nodesDraftFrom(stored);
 		removeNode(draft, 0);
-		expect(draft.nodes[1].entries).toBe('jp\nlab\nsocks5://sg.example:1080');
+		expect(values(draft.nodes[1])).toEqual(['jp', 'lab', 'socks5://sg.example:1080']);
 	});
 
-	test('what does not read is marked on the node', () => {
+	test('what does not read is marked on the node and on its rows, as on a hop', () => {
 		const draft = nodesDraftFrom({ ...stored, nodes: [], ssh_nodes: [] });
 		const blank = newNodeDraft();
-		const spaced = { ...newNodeDraft(), name: 'a b', entries: 'socks5://a:1' };
-		const first = { ...newNodeDraft(), name: 'x', entries: 'socks5://x:1' };
-		const twin = { ...newNodeDraft(), name: 'x', entries: '1host:1080' };
-		const unknown = { ...newNodeDraft(), name: 'g', entries: 'x\nnowhere' };
-		const self = { ...newNodeDraft(), name: 's', entries: 's' };
+		const spaced = { ...newNodeDraft(['socks5://a:1']), name: 'a b' };
+		const first = { ...newNodeDraft(['socks5://x:1']), name: 'x' };
+		const twin = { ...newNodeDraft(['host']), name: 'x' };
+		const unknown = { ...newNodeDraft(['x', 'nowhere', '1host:1080']), name: 'g' };
+		const self = { ...newNodeDraft(['s']), name: 's' };
 		draft.nodes.push(blank, spaced, first, twin, unknown, self);
+		const [nowhere, noScheme] = unknown.entries.slice(1);
 		expect(readNodes(draft)).toEqual({
 			ok: false,
 			errors: {
-				[blank.id]: { name: 'nodes.nameEmpty', entries: 'nodes.entriesEmpty' },
+				[blank.id]: { name: 'nodes.nameEmpty', urls: { [blank.entries[0].id]: 'hopUrlEmpty' } },
 				[spaced.id]: { name: 'nodes.nameInvalid' },
-				[twin.id]: { name: 'nodes.nameTaken', entries: 'nodes.entryNoScheme' },
-				[unknown.id]: { entries: 'nodes.entryUnknown' },
-				[self.id]: { entries: 'nodes.entrySelf' }
+				[twin.id]: { name: 'nodes.nameTaken', urls: { [twin.entries[0].id]: 'nodes.hopUnknown' } },
+				[unknown.id]: {
+					urls: { [nowhere.id]: 'nodes.hopUnknown', [noScheme.id]: 'hopUrlNoScheme' }
+				},
+				[self.id]: { urls: { [self.entries[0].id]: 'nodes.entrySelf' } }
 			}
 		});
 	});
