@@ -106,11 +106,17 @@ func readDiagSockets(filter *socketFilter) (tcp, udp []procSocket, err error) {
 		}
 		return tcp, udp, nil
 	}
-	if tcp, err = readDiagFiltered(filter.families, unix.IPPROTO_TCP, 1<<tcpEstablished, filter.tcp); err != nil {
-		return nil, nil, err
+	// A protocol not asked for has no ports, a nil slice that readDiagFiltered would take for no filter at all: it is
+	// not dumped, as readProcSockets does not read it.
+	if len(filter.tcp) != 0 {
+		if tcp, err = readDiagFiltered(filter.families, unix.IPPROTO_TCP, 1<<tcpEstablished, filter.tcp); err != nil {
+			return nil, nil, err
+		}
 	}
-	if udp, err = readDiagFiltered(filter.families, unix.IPPROTO_UDP, allStates, filter.udp); err != nil {
-		return nil, nil, err
+	if len(filter.udp) != 0 {
+		if udp, err = readDiagFiltered(filter.families, unix.IPPROTO_UDP, allStates, filter.udp); err != nil {
+			return nil, nil, err
+		}
 	}
 	return tcp, udp, nil
 }

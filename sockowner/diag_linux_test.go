@@ -219,3 +219,29 @@ func TestProcSocketsFiltered(t *testing.T) {
 		t.Errorf("/proc/net sockets of udp port %d = %+v and tcp %+v, want %s alone", bound.Port(), udps, tcp, bound)
 	}
 }
+
+// TestDiagSocketsOneProtocol checks that readDiagSockets dumps only the protocol a filter asks for: a TCP-only filter
+// returns no UDP socket while one is open, and a UDP-only filter no TCP socket while a connection is.
+func TestDiagSocketsOneProtocol(t *testing.T) {
+	_, server := dialSelf(t, "tcp4")
+	udp, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	local := addrPort(t, server.LocalAddr())
+	tcp, udps, err := readDiagSockets(filterOf([]Socket{{"tcp", local}}))
+	if err != nil {
+		t.Skip("no sock_diag:", err)
+	}
+	if len(tcp) != 1 || tcp[0].local != local || len(udps) != 0 {
+		t.Errorf("sock_diag sockets of tcp %s = %+v and udp %+v, want it alone and no UDP dump", local, tcp, udps)
+	}
+	bound := addrPort(t, udp.LocalAddr())
+	if tcp, udps, err = readDiagSockets(filterOf([]Socket{{"udp", bound}})); err != nil {
+		t.Fatal(err)
+	}
+	if len(tcp) != 0 || len(udps) != 1 || udps[0].local != bound {
+		t.Errorf("sock_diag sockets of udp %s = %+v and tcp %+v, want it alone and no TCP dump", bound, udps, tcp)
+	}
+}
