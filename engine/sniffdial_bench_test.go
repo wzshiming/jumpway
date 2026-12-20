@@ -16,7 +16,9 @@ import (
 const sniffBenchRequest = "GET / HTTP/1.1\r\nHost: bench.example\r\n\r\n"
 
 // benchTarget is a TCP listener on the loopback that reads all each connection sends, and tells how much it read
-// once the client ended what it sends, then closes it.
+// once the client ended what it sends, then closes it with a reset, as benchSink does: closed by the client first,
+// each of the many short connections of a benchmark would otherwise hold its port in TIME_WAIT, which on macOS and
+// Windows uses up the ports of the loopback within a run, and stalls the dials of the next.
 func benchTarget(b *testing.B) (address string, read <-chan int64) {
 	b.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -34,6 +36,7 @@ func benchTarget(b *testing.B) (address string, read <-chan int64) {
 			go func() {
 				defer conn.Close()
 				n, _ := io.Copy(io.Discard, conn)
+				conn.(*net.TCPConn).SetLinger(0)
 				counts <- n
 			}()
 		}

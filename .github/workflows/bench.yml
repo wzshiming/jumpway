@@ -23,8 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    # Six rounds of the base and the head each: about 20 minutes on the macOS and Windows runners.
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
       with:
@@ -66,7 +65,7 @@ jobs:
             for package in $packages; do
               test="$RUNNER_TEMP/$side-$(echo "$package" | tr ./ __).test$EXE"
               [ -f "$test" ] || continue
-              (cd "$side/$package" && "$test" -test.run '^$' -test.bench . -test.benchmem -test.benchtime 500ms -test.count 1) >> "$RUNNER_TEMP/$side.txt" ||
+              (cd "$side/$package" && "$test" -test.run '^$' -test.bench . -test.benchmem -test.count 1) >> "$RUNNER_TEMP/$side.txt" ||
                 echo "::warning::the benchmarks of $package failed on $side"
             done
           done
