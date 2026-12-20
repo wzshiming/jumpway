@@ -18,6 +18,7 @@ import type {
 	ListStatus,
 	ModeName,
 	NoProxy,
+	SystemProxy,
 	ObservedReport,
 	CompatibilityOption,
 	ProcessReport,
@@ -85,6 +86,8 @@ export interface MockApi {
 	geoDatabase: GeoDatabaseStatus;
 	webUI: Address;
 	noProxy: NoProxy;
+	// GET/PUT /apis/configs/system-proxy.
+	systemProxy: SystemProxy;
 	ipLocation: IPLocation;
 	// GET/PUT /apis/configs/default-settings: what the items that leave a field empty take for it.
 	defaultSettings: DefaultSettings;
@@ -344,6 +347,7 @@ export async function installMockApi(
 		geoDatabase: { state: 'ready' },
 		webUI: structuredClone(webUIFixture),
 		noProxy: structuredClone(noProxyFixture),
+		systemProxy: {},
 		ipLocation: structuredClone(ipLocationFixture),
 		defaultSettings: structuredClone(defaultSettingsFixture),
 		udp: structuredClone(udpFixture),
@@ -631,6 +635,8 @@ export async function installMockApi(
 					return json(api.webUI);
 				case '/apis/configs/no-proxy':
 					return json(api.noProxy);
+				case '/apis/configs/system-proxy':
+					return json(api.systemProxy);
 				case '/apis/configs/udp':
 					return json(api.udp);
 				case '/apis/configs/dns':
@@ -698,6 +704,9 @@ export async function installMockApi(
 			error = updateWebUI(body as Address);
 		else if (method === 'PUT' && path === '/apis/configs/no-proxy') {
 			api.noProxy = body as NoProxy;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/system-proxy') {
+			api.systemProxy = body as SystemProxy;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/udp') {
 			api.udp = body as UDP;

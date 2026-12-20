@@ -20,6 +20,7 @@ export const showSection = async (
 		| 'web-ui'
 		| 'ip'
 		| 'no-proxy'
+		| 'system-proxy'
 		| 'udp'
 		| 'dns'
 		| 'fake-ip'
