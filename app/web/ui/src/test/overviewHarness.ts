@@ -84,14 +84,12 @@ export function stubOverviewApi(state: () => ApiState) {
 	);
 }
 
-// Runs mode from rule in runtime, as JumpWay does: TUN and TPROXY turn each other off.
+// Runs mode from rule in runtime, as JumpWay does.
 export function selectMode(runtime: Status, mode: ModeName, rule: string) {
 	const modes = runtime.modes;
 	if (!modes) return;
-	const key = mode === 'system-proxy' ? 'system_proxy' : mode;
+	const key = mode === 'system-proxy' ? 'system_proxy' : 'transparent_proxy';
 	modes[key] = { ...modes[key], rule: rule || undefined };
-	const other = mode === 'tun' ? 'tproxy' : mode === 'tproxy' ? 'tun' : null;
-	if (other && rule) modes[other] = { ...modes[other], rule: undefined };
 }
 
 export const settle = () => vi.advanceTimersByTimeAsync(0);

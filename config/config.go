@@ -41,7 +41,8 @@ type Config struct {
 	TUN TUN `yaml:"tun,omitempty" json:"tun,omitempty,omitzero"`
 	// TPROXY is the packet filter capture the TPROXY entry installs.
 	TPROXY TPROXY `yaml:"tproxy,omitempty" json:"tproxy,omitempty,omitzero"`
-	// Capture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.
+	// Capture is the transparent proxy, which captures this machine's traffic through the TUN, the TPROXY entry or both,
+	// and the rule that carries it; absent, it is off.
 	Capture Capture `yaml:"capture,omitempty" json:"capture,omitempty,omitzero"`
 	// Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system
 	// JumpWay runs on. Either of them changes it, and the other follows.

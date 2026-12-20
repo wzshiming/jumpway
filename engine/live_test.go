@@ -134,7 +134,7 @@ func TestAPortForwardCarriesNoCapture(test *testing.T) {
 	app, _ := ttNewTUNApp(test, conf, opener)
 	ttStart(test, app)
 	// A port forward is no proxy: it is not offered, and a selection of it is refused.
-	if rules := app.Status().Modes.TUN.Rules; !slices.Equal(rules, []string{"alpha"}) {
+	if rules := app.Status().Modes.TransparentProxy.Rules; !slices.Equal(rules, []string{"alpha"}) {
 		test.Fatalf("TUN rules = %q, want only alpha", rules)
 	}
 	if err := app.SelectMode(api.ModeTUN, "database"); err == nil || err.Error() != fmt.Sprintf("mode %q cannot run from rule %q", api.ModeTUN, "database") {
@@ -143,7 +143,7 @@ func TestAPortForwardCarriesNoCapture(test *testing.T) {
 	// A config that still names it, as an older one may, starts no capture and fails nothing.
 	app.selectTUN("database")
 	status := app.Status()
-	if status.Modes.TUN.Rule != "" || status.Error != "" || !status.Rules[0].Running || status.Rules[0].Tun != "" {
+	if status.Modes.TransparentProxy.Rule != "" || status.Error != "" || !status.Rules[0].Running || status.Rules[0].Tun != "" {
 		test.Fatalf("status after selecting the TUN of a port forward = %+v", status)
 	}
 	if opened := opener.calls.Load(); opened != 0 {

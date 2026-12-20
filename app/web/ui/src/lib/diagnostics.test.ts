@@ -75,29 +75,38 @@ test('bandwidth is graded and formatted, and an upload moves a fifth of the down
 	expect(uploadSize(1 << 20)).toBe(1 << 20);
 });
 
-test('what takes the traffic of the other processes: the captures that run, and the system proxy', () => {
+test('what takes the traffic of the other processes: the transparent proxy while it runs, and the system proxy', () => {
 	const off = { supported: true, rule: '', rules: [] };
 	const status: Status = {
 		address: '',
 		running: true,
-		modes: { system_proxy: { ...off, rule: 'home' }, tun: { ...off, rule: 'office' }, tproxy: off },
-		// The TUN is chosen, but does not run yet: it takes nothing.
+		modes: {
+			system_proxy: { ...off, rule: 'home' },
+			transparent_proxy: { ...off, rule: 'office' }
+		},
+		// The transparent proxy is chosen, but does not run yet: it takes nothing.
 		rules: [{ name: 'office', address: '', remote: false, running: true }]
 	};
 	expect(takersOf(status)).toEqual([{ mode: 'system_proxy', rule: 'home' }]);
 	status.rules![0].tun = 'jumpway0';
-	expect(takersOf(status)).toEqual([
-		{ mode: 'tun', rule: 'office' },
+	const both = [
+		{ mode: 'transparent_proxy', rule: 'office' },
 		{ mode: 'system_proxy', rule: 'home' }
-	]);
+	];
+	expect(takersOf(status)).toEqual(both);
+	// With both of its entries, as with TPROXY alone, it is one.
+	status.rules![0].tproxy = 'iptables';
+	expect(takersOf(status)).toEqual(both);
+	status.rules![0].tun = undefined;
+	expect(takersOf(status)).toEqual(both);
 	expect(takersOf(null)).toEqual([]);
 });
 
 test('the rule in use is the capture’s, else the system proxy’s', () => {
 	const mode = (rule?: string): Mode => ({ supported: true, rule, rules: [] });
-	expect(activeRule({ system_proxy: mode('web'), tun: mode('office'), tproxy: mode() })).toBe(
+	expect(activeRule({ system_proxy: mode('web'), transparent_proxy: mode('office') })).toBe(
 		'office'
 	);
-	expect(activeRule({ system_proxy: mode('web'), tun: mode(), tproxy: mode() })).toBe('web');
+	expect(activeRule({ system_proxy: mode('web'), transparent_proxy: mode() })).toBe('web');
 	expect(activeRule(undefined)).toBe('');
 });

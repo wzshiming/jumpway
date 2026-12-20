@@ -23,6 +23,8 @@ import (
 	"github.com/wzshiming/jumpway/lists"
 	"github.com/wzshiming/jumpway/metrics"
 	"github.com/wzshiming/jumpway/plugin"
+	"github.com/wzshiming/jumpway/proxy"
+	"github.com/wzshiming/jumpway/tunproxy"
 	tproxyelevated "github.com/wzshiming/tproxy/elevated"
 	"github.com/wzshiming/tun"
 	tunelevated "github.com/wzshiming/tun/elevated"
@@ -77,11 +79,17 @@ type Engine struct {
 	reconfigureTUN func(context.Context, *tun.Device, tun.Config) ([]string, error)
 	// tproxyEscape opens JumpWay's own sockets out of the TPROXY capture while it runs.
 	tproxyEscape tproxyelevated.Escape
+	// captureEpoch counts what may take a socket of JumpWay that was open before: a capture that came up, stopped or
+	// took other rules. The rules start before the capture is up, and a hop that keeps its connection, as one over quic
+	// does, would go on with a socket the capture then takes, and serve nothing until the connection timed out.
+	captureEpoch proxy.Epoch
 	// tunRoutes are the destinations the TUN captures, which every rule's bypass keeps out of it.
 	tunRoutes liveRoutes
 	// fakeIP is the pool of the fake addresses of the running capture, whose addresses the dials of every rule
 	// translate; nil while no capture gives fake addresses.
 	fakeIP atomic.Pointer[fakeip.Pool]
+	// sharedFake is the pool the captures that run share, see openFakeIP.
+	sharedFake sharedFakeIP
 	// hosts are those of each DNS the last reload applied, by the name of the DNS, which the queries the DNS answers are
 	// answered by first, see setHosts; nil before the first.
 	hosts atomic.Pointer[map[string]hosts.Sources]
@@ -142,6 +150,12 @@ type Engine struct {
 	noProxy    []string
 	plugins    []plugin.Plugin
 	fakeRanges []netip.Prefix
+	// tunHosts are the TUN's own addresses the last reload applied, the set config.TUNAddressesSet.
+	tunHosts []netip.Prefix
+	// captureMode is the mode of the transparent proxy the last reload applied, see config.Capture.Mode.
+	captureMode string
+	// captureIP is the IP families the last reload applied, see config.IP.
+	captureIP config.IP
 	// captureFailures counts the failures in a row of the capture of each rule, and captureRetry is the reload that
 	// starts it again; see recover.go.
 	captureFailures map[string]int
@@ -167,8 +181,10 @@ func New(store *config.Store, options Options) *Engine {
 		openTUN: func(ctx context.Context, cfg tun.Config) (*tun.Device, error) {
 			return tunelevated.Open(ctx, options.Launcher, cfg)
 		},
-		runTPROXY: func(ctx context.Context, args []string, out io.Writer, run tproxyelevated.RunFunc) error {
-			return tproxyelevated.Run(ctx, options.Launcher, args, out, run)
+		runTPROXY: func(ctx context.Context, args []string, out io.Writer, _ tproxyelevated.RunFunc) error {
+			// With administrator privileges the helper runs here: JumpWay's own relay, which keeps its sockets off
+			// the TUN that runs beside the capture, as in the capture helper.
+			return tproxyelevated.Run(ctx, options.Launcher, args, out, tunproxy.RunRelay)
 		},
 		noSystemProxy: options.NoSystemProxy,
 		startup:       options.Startup,

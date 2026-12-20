@@ -77,14 +77,10 @@ func (e *Engine) SelectSystemProxy(name string) {
 	e.do(func() { e.selectSystemProxy(name) })
 }
 
-// SelectTUN makes the named rule carry the TUN entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (e *Engine) SelectTUN(name string) {
-	e.do(func() { _ = e.selectTUN(name) })
-}
-
-// SelectTPROXY makes the named rule carry the TPROXY entry, or turns it off for an empty name, saving the selection in the config, on the actions worker.
-func (e *Engine) SelectTPROXY(name string) {
-	e.do(func() { _ = e.selectTPROXY(name) })
+// SelectTransparentProxy makes the named rule carry the transparent proxy, with the share of the traffic of the
+// config, or turns it off for an empty name, saving the selection in the config, on the actions worker.
+func (e *Engine) SelectTransparentProxy(name string) {
+	e.do(func() { _ = e.selectTransparentProxy(name) })
 }
 
 // SelectLanguageAsync is SelectLanguage without waiting, for the tray: a failure is recorded as a reload's.
@@ -107,10 +103,12 @@ func (e *Engine) SelectMode(mode, name string) error {
 	switch mode {
 	case api.ModeSystemProxy:
 		selected, apply = modes.SystemProxy, func() error { e.selectSystemProxy(name); return nil }
+	case api.ModeTransparentProxy:
+		selected, apply = modes.TransparentProxy, func() error { return e.selectTransparentProxy(name) }
 	case api.ModeTUN:
-		selected, apply = modes.TUN, func() error { return e.selectTUN(name) }
+		selected, apply = modes.TransparentProxy, func() error { return e.selectTUN(name) }
 	case api.ModeTPROXY:
-		selected, apply = modes.TPROXY, func() error { return e.selectTPROXY(name) }
+		selected, apply = modes.TransparentProxy, func() error { return e.selectTPROXY(name) }
 	default:
 		return fmt.Errorf("mode %q is unknown", mode)
 	}

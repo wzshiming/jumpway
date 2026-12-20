@@ -10,6 +10,8 @@ export const udpForm = (page: Page) => page.getByRole('form', { name: 'UDP', exa
 export const ipForm = (page: Page) => page.getByRole('form', { name: 'IP', exact: true });
 export const dnsForm = (page: Page) => page.getByRole('form', { name: 'DNS', exact: true });
 export const fakeIPForm = (page: Page) => page.getByRole('form', { name: 'Fake IP', exact: true });
+export const transparentForm = (page: Page) =>
+	page.getByRole('form', { name: 'Transparent proxy', exact: true });
 export const tunForm = (page: Page) => page.getByRole('form', { name: 'TUN', exact: true });
 export const tproxyForm = (page: Page) => page.getByRole('form', { name: 'TPROXY', exact: true });
 // Each settings form is a section with an address of its own; a form is reachable once its
@@ -24,6 +26,7 @@ export const showSection = async (
 		| 'udp'
 		| 'dns'
 		| 'fake-ip'
+		| 'transparent-proxy'
 		| 'tun'
 		| 'tproxy'
 		| 'ip-location'

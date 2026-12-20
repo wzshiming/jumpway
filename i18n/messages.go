@@ -138,6 +138,14 @@ func TPROXY() string {
 	})
 }
 
+// TransparentProxy names the transparent proxy mode, which captures the traffic of the machine through the TUN, the
+// TPROXY entry or both, in the tray, its tooltip and the log.
+func TransparentProxy() string {
+	return cached("Transparent Proxy", func() string {
+		return printer().Sprintf("Transparent Proxy")
+	})
+}
+
 // Off is the choice that turns a proxy mode off, and the state of a mode that is off.
 func Off() string {
 	return cached("Off", func() string {
@@ -385,29 +393,29 @@ func Alert(message string) string {
 
 // TUNDenied tells that the privileges TUN needs were denied; it is not retried.
 func TUNDenied() string {
-	return cached("TUN denied; re-select it in the TUN menu or reload config to retry", func() string {
-		return printer().Sprintf("TUN denied; re-select it in the TUN menu or reload config to retry")
+	return cached("TUN denied; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
+		return printer().Sprintf("TUN denied; re-select it in the Transparent Proxy menu or reload config to retry")
 	})
 }
 
 // TUNUnavailable tells that TUN could not start, for a cause that a retry would not fix.
 func TUNUnavailable() string {
-	return cached("TUN unavailable; re-select it in the TUN menu or reload config to retry", func() string {
-		return printer().Sprintf("TUN unavailable; re-select it in the TUN menu or reload config to retry")
+	return cached("TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
+		return printer().Sprintf("TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry")
 	})
 }
 
 // TPROXYUnavailable tells that TPROXY could not start, for a cause that a retry would not fix.
 func TPROXYUnavailable() string {
-	return cached("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry", func() string {
-		return printer().Sprintf("TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry")
+	return cached("TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
+		return printer().Sprintf("TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry")
 	})
 }
 
 // TPROXYDenied tells that the privileges TPROXY needs were denied; it is not retried.
 func TPROXYDenied() string {
-	return cached("TPROXY denied; re-select it in the TPROXY menu or reload config to retry", func() string {
-		return printer().Sprintf("TPROXY denied; re-select it in the TPROXY menu or reload config to retry")
+	return cached("TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
+		return printer().Sprintf("TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry")
 	})
 }
 

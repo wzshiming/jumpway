@@ -65,16 +65,22 @@ func (c *conn) record(size int, read bool) {
 // ReadFrom copies r to the conn until EOF, counting what it writes as Write does, and what it reads as Read does
 // when r is a conn too: io.Copy to the conn takes this way, so that between two TCP sockets the copy splices.
 func (c *conn) ReadFrom(r io.Reader) (int64, error) {
+	to, dst := unwrap(io.Writer(c))
 	from, src := unwrap(r)
-	return countedCopy(c, c.Conn, from, src)
+	return countedCopy(to, dst, from, src)
 }
 
 // WriteTo copies the conn to w until EOF, counting what it reads as Read does, and what it writes as Write does when w
 // is a conn too: io.Copy from the conn takes this way, so that between two TCP sockets the copy splices.
 func (c *conn) WriteTo(w io.Writer) (int64, error) {
-	to, dst := unwrapWriter(w)
-	return countedCopy(to, dst, c, c.Conn)
+	to, dst := unwrap(w)
+	from, src := unwrap(io.Reader(c))
+	return countedCopy(to, dst, from, src)
 }
+
+// RelayConn returns the conn it counts, which its reads, writes, deadlines and copies go to: the tcp handler of netflow
+// then copies from the conn with io.Copy, as from the socket itself, see WriteTo.
+func (c *conn) RelayConn() net.Conn { return c.Conn }
 
 func (c *conn) Close() error {
 	c.once.Do(func() {

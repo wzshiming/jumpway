@@ -13,15 +13,14 @@ import (
 
 	"github.com/kardianos/service"
 	"github.com/wzshiming/elevate/broker"
-	tproxyelevated "github.com/wzshiming/tproxy/elevated"
-	tunelevated "github.com/wzshiming/tun/elevated"
 
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 )
 
-// helperCommands are the helpers the service starts.
-var helperCommands = []string{tunelevated.Command, tproxyelevated.Command}
+// helperCommands are the helpers the service starts: the capture helper alone, which runs those of the TUN and TPROXY
+// entries in itself.
+var helperCommands = []string{CaptureHelperCommand}
 
 // program runs the broker as the OS service.
 //

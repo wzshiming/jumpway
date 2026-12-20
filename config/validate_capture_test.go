@@ -1,7 +1,10 @@
 package config
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/wzshiming/netflow/rule"
 )
 
 // TestValidateIP covers the ip settings.
@@ -38,8 +41,10 @@ func TestValidateTUN(t *testing.T) {
 		{name: "tun_two_ipv4_addresses", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1/24", "fd00::1/64", "10.0.1.1/24"}}}, wantError: `tun.addresses[2] "10.0.1.1/24" is the second address of its family, one per family is allowed`},
 		{name: "tun_mtu_too_small", conf: &Config{TUN: TUN{MTU: 576}}, wantError: `tun.mtu 576 is out of range (1280-65535)`},
 		{name: "tun_mixed_stack_with_one_peered_family", conf: &Config{TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/32", "fd00::1/126"}}}},
-		{name: "tun_mixed_stack_without_a_peer", conf: &Config{TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/31", "fd00::1/128"}}}, wantError: `tun.stack "mixed" needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider`},
-		{name: "tun_mixed_stack_peered_in_the_disabled_family_only", conf: &Config{IP: IP{DisableIPv4: true}, TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/30", "fd00::1/128"}}}, wantError: `tun.stack "mixed" needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider`},
+		{name: "tun_mixed_stack_without_a_peer", conf: &Config{TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/31", "fd00::1/128"}}}, wantError: `tun.stack "mixed" needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider; stack "gvisor" needs none`},
+		{name: "tun_mixed_stack_peered_in_the_disabled_family_only", conf: &Config{IP: IP{DisableIPv4: true}, TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/30", "fd00::1/128"}}}, wantError: `tun.stack "mixed" needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider; stack "gvisor" needs none`},
+		{name: "tun_default_stack_without_a_peer", conf: &Config{TUN: TUN{Addresses: []string{"10.0.0.1/31", "fd00::1/128"}}}},
+		{name: "tun_gvisor_stack_without_a_peer", conf: &Config{TUN: TUN{Stack: "gvisor", Addresses: []string{"10.0.0.1/32", "fd00::1/128"}}}},
 		{name: "tun_mixed_stack_peered_in_the_kept_family", conf: &Config{IP: IP{DisableIPv4: true}, TUN: TUN{Stack: "mixed", Addresses: []string{"10.0.0.1/32", "fd00::1/64"}}}},
 		{name: "tun_addresses_of_the_disabled_family_only", conf: &Config{IP: IP{DisableIPv6: true}, TUN: TUN{Addresses: []string{"fd00::1/64"}}}, wantError: `tun.addresses has no IPv4 address, the one family ip.disable_ipv6 keeps: the TUN would refuse every flow it captures`},
 		{name: "tun_addresses_of_ipv4_only_without_ipv4", conf: &Config{IP: IP{DisableIPv4: true}, TUN: TUN{Addresses: []string{"10.0.0.1/30"}}}, wantError: `tun.addresses has no IPv6 address, the one family ip.disable_ipv4 keeps: the TUN would refuse every flow it captures`},
@@ -76,7 +81,8 @@ func TestValidateTPROXY(t *testing.T) {
 		{name: "tproxy_rule_of_a_set_named_as_that_of_a_plugin", conf: &Config{Compatibility: map[string]bool{"tailscale": false}, TPROXY: TPROXY{Rules: []string{"tcp->@tailscale"}, Sets: map[string][]string{"tailscale": {"100.100.0.0/16"}}}}},
 		// A rule that a rule of a plugin leaves unreached is left out, as the overlay networks a TUN let through before the plugin did.
 		{name: "tun_rule_a_plugin_leaves_unreached", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TUN: TUN{Rules: []string{"pass->100.64.0.0/10,fd7a:115c:a1e0::/48", "tcp", "udp"}}}},
-		{name: "tun_rules_capturing_only_what_a_plugin_lets_through", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TUN: TUN{Rules: []string{"tcp->100.100.0.0/16"}}}, wantError: `tun.rules after the rules of compatibility [tailscale]: no rule captures or rejects any traffic`},
+		// The rules of a plugin are among the defaults; rules of the user's own are taken as written, without them.
+		{name: "tun_own_rules_take_no_rule_of_a_plugin", conf: &Config{Compatibility: map[string]bool{"tailscale": true}, TUN: TUN{Rules: []string{"tcp->100.100.0.0/16"}}}},
 		{name: "tun_rules_capturing_only_what_a_plugin_off_by_default_lets_through", conf: &Config{TUN: TUN{Rules: []string{"tcp->100.100.0.0/16"}}}},
 		{name: "tproxy_unreachable_rule", conf: &Config{TPROXY: TPROXY{Rules: []string{"udp->53", "capture:udp->53"}}}, wantError: `tproxy.rules: rule 2 "udp->53" is never reached, rule 1 "udp->53" before it matches all of its traffic`},
 		{name: "tproxy_unknown_backend", conf: &Config{TPROXY: TPROXY{Backend: "nft"}}, wantError: `tproxy.backend "nft" is unknown`},
@@ -106,17 +112,55 @@ func TestValidateCapture(t *testing.T) {
 		{
 			name:      "capture_unknown_mode",
 			conf:      &Config{Capture: Capture{Mode: "redirect", Rule: "a"}},
-			wantError: `capture.mode "redirect" is unknown (tun or tproxy)`,
+			wantError: `capture.mode "redirect" is not one of tun, tproxy, auto`,
 		},
 		{
-			name:      "capture_without_rule",
-			conf:      &Config{Capture: Capture{Mode: CaptureTUN}},
-			wantError: "capture.rule is empty",
+			name: "capture_off_keeps_the_mode",
+			conf: &Config{Capture: Capture{Mode: CaptureAuto}},
 		},
 		{
-			name:      "capture_rule_without_mode",
-			conf:      &Config{Capture: Capture{Rule: "a"}},
-			wantError: "capture.rule is set but mode is empty",
+			name: "capture_rule_without_mode",
+			conf: &Config{Capture: Capture{Rule: "a"}},
+		},
+		{
+			name:      "capture_reserved_set",
+			conf:      &Config{TPROXY: TPROXY{Sets: map[string][]string{TUNRoutesSet: {"10.0.0.0/8"}}}},
+			wantError: `tproxy.sets: "tun_routes" is a word of the rules and cannot be defined`,
+		},
+		{
+			name:      "capture_fake_ip_is_reserved",
+			conf:      &Config{TUN: TUN{Sets: map[string][]string{FakeIPSet: {"10.0.0.0/8"}}}},
+			wantError: `tun.sets: "fake_ip" is a word of the rules and cannot be defined`,
+		},
+		{
+			// The rules of the user name the sets of the defaults as the defaults do.
+			name: "capture_own_rules_name_fake_ip",
+			conf: &Config{TPROXY: TPROXY{Rules: []string{"->@fake_ip", "pass<-198.18.0.1", "udp->53", "tcp"}}, Capture: Capture{Mode: CaptureAuto}},
 		},
 	})
+}
+
+// TestCaptureEntries covers which entries each preset runs.
+func TestCaptureEntries(t *testing.T) {
+	for mode, want := range map[string][]string{
+		"":            {CaptureTUN},
+		CaptureTUN:    {CaptureTUN},
+		CaptureTPROXY: {CaptureTPROXY},
+		CaptureAuto:   {CaptureTPROXY, CaptureTUN},
+	} {
+		if got := (Capture{Mode: mode}).Entries(); !slices.Equal(got, want) {
+			t.Errorf("Capture{Mode: %q}.Entries() = %v, want %v", mode, got, want)
+		}
+	}
+	for _, mode := range CapturePresetNames {
+		for _, ip := range []IP{{}, {DisableIPv4: true}, {DisableIPv6: true}} {
+			for _, rules := range [][]string{TUNDefaultRules(mode, nil), TPROXYDefaultRules(mode, ip, nil)} {
+				for _, text := range rules {
+					if _, err := rule.Parse(text); err != nil {
+						t.Errorf("default rule %q of %s with %+v: %v", text, mode, ip, err)
+					}
+				}
+			}
+		}
+	}
 }

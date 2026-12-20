@@ -70,14 +70,13 @@ func TestMenuViewStatus(test *testing.T) {
 		test.Fatalf("web = %q (ready %v), want %q", before.web, before.webReady, want)
 	}
 	off := " \u00b7 " + i18n.Off()
-	if before.proxy != i18n.SystemProxy()+off || before.tunLabel != i18n.TUN()+off || before.tproxyLabel != i18n.TPROXY()+off {
-		test.Fatalf("mode entries = %q / %q / %q", before.proxy, before.tunLabel, before.tproxyLabel)
+	if before.proxy != i18n.SystemProxy()+off || before.transparentLabel != i18n.TransparentProxy()+off {
+		test.Fatalf("mode entries = %q / %q", before.proxy, before.transparentLabel)
 	}
 	wantTooltip := strings.Join([]string{
 		"JumpWay \u00b7 " + i18n.RulesRunning(1, 2),
 		i18n.SystemProxy() + ": " + i18n.Off(),
-		i18n.TUN() + ": " + i18n.Off(),
-		i18n.TPROXY() + ": " + i18n.Off(),
+		i18n.TransparentProxy() + ": " + i18n.Off(),
 	}, "\n")
 	if before.tooltip != wantTooltip {
 		test.Fatalf("tooltip = %q, want %q", before.tooltip, wantTooltip)
@@ -95,10 +94,10 @@ func TestMenuViewStatus(test *testing.T) {
 	if after.rules[0].status != "\u25d0 alpha \u00b7 127.0.0.1:1097 \u00b7 "+i18n.Retrying(4) {
 		test.Fatalf("rule status = %q", after.rules[0].status)
 	}
-	if after.proxy != i18n.SystemProxy()+" \u00b7 alpha" || after.tunLabel != i18n.TUN()+" \u00b7 socks" {
-		test.Fatalf("mode entries = %q / %q", after.proxy, after.tunLabel)
+	if after.proxy != i18n.SystemProxy()+" \u00b7 alpha" || after.transparentLabel != i18n.TransparentProxy()+" \u00b7 socks" {
+		test.Fatalf("mode entries = %q / %q", after.proxy, after.transparentLabel)
 	}
-	if !strings.Contains(after.tooltip, "\n\u26a0 bind failed\n") || !strings.Contains(after.tooltip, i18n.TUN()+": socks") {
+	if !strings.Contains(after.tooltip, "\n\u26a0 bind failed\n") || !strings.Contains(after.tooltip, i18n.TransparentProxy()+": socks") {
 		test.Fatalf("tooltip = %q", after.tooltip)
 	}
 
@@ -136,8 +135,7 @@ func TestUpdateStatusRelabels(test *testing.T) {
 		{items.header, view.header},
 		{items.web, view.web},
 		{items.proxy, i18n.SystemProxy() + " \u00b7 alpha"},
-		{items.tunMenu, i18n.TUN() + " \u00b7 " + i18n.Off()},
-		{items.tproxyMenu, i18n.TPROXY() + " \u00b7 alpha"},
+		{items.transparentMenu, i18n.TransparentProxy() + " \u00b7 alpha"},
 		{items.rules["alpha"], view.rules[0].status},
 	} {
 		if labels[check.item] != check.want {

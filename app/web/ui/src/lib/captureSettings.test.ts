@@ -137,7 +137,7 @@ describe('defaults', () => {
 	const tunDefaults: TUN = {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
-		mtu: 1500,
+		mtu: 9000,
 		rules: ['pass->@reserved,@local,@no_proxy', 'tcp', 'udp'],
 		stack: 'gvisor'
 	};
@@ -147,7 +147,7 @@ describe('defaults', () => {
 		expect(draft).toEqual({
 			name: 'jumpway',
 			addresses: '198.18.0.1/30\nfd00:6a77:7761::1/64',
-			mtu: '1500',
+			mtu: '9000',
 			rules: 'pass->@reserved,@local,@no_proxy\ntcp\nudp',
 			sets: '',
 			strictRoutes: '',
@@ -171,12 +171,12 @@ describe('defaults', () => {
 			dns: false
 		});
 		expect(readTUN(draft, tunDefaults)).toEqual({ ok: true, tun: { name: 'jw', mtu: 1400 } });
-		for (const mtu of ['1500', ' 1500 ', '']) {
+		for (const mtu of ['9000', ' 9000 ', '']) {
 			expect(tunChanged({ ...draft, mtu }, tunDefaults).mtu, mtu).toBe(false);
 		}
 		expect(readTUN({ ...draft, mtu: '', name: '' }, tunDefaults)).toEqual({ ok: true, tun: {} });
 		expect(tunSnapshot({ ...draft, mtu: '' }, tunDefaults)).toBe(
-			tunSnapshot({ ...draft, mtu: '1500' }, tunDefaults)
+			tunSnapshot({ ...draft, mtu: '9000' }, tunDefaults)
 		);
 	});
 
@@ -194,7 +194,7 @@ describe('defaults', () => {
 	});
 
 	test('a stored value equal to its default reads as the default', () => {
-		expect(readTUN(tunDraftFrom({ mtu: 1500, name: 'jumpway' }, tunDefaults), tunDefaults)).toEqual(
+		expect(readTUN(tunDraftFrom({ mtu: 9000, name: 'jumpway' }, tunDefaults), tunDefaults)).toEqual(
 			{
 				ok: true,
 				tun: {}

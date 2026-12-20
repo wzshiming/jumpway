@@ -42,8 +42,7 @@ const SECTION_HASHES = [
 	'#/settings/udp',
 	'#/settings/dns',
 	'#/settings/fake-ip',
-	'#/settings/tun',
-	'#/settings/tproxy',
+	'#/settings/transparent-proxy',
 	'#/settings/compatibility',
 	'#/settings/ip-location',
 	'#/settings/defaults',
@@ -73,6 +72,10 @@ test('every route is current for exactly one navigation entry, and each entry is
 	// The bare settings address opens the first section; the lists, once a section, are under the rules.
 	expect(entriesFor('#/settings')[0].hash).toBe('#/settings/web-ui');
 	expect(entriesFor('#/settings/lists')[0].hash).toBe('#/lists');
+	// The TUN and TPROXY sections are parts of the page of the transparent proxy.
+	for (const hash of ['#/settings/tun', '#/settings/tproxy']) {
+		expect(entriesFor(hash).map((item) => item.hash)).toEqual(['#/settings/transparent-proxy']);
+	}
 	expect(new Set(NAV_ITEMS.map((item) => item.hash)).size).toBe(NAV_ITEMS.length);
 	expect(new Set(NAV_ITEMS.map((item) => item.icon)).size).toBe(NAV_ITEMS.length);
 	for (const item of NAV_ITEMS) {
@@ -80,7 +83,7 @@ test('every route is current for exactly one navigation entry, and each entry is
 		expect(typeof item.icon).toBe('function');
 	}
 	// Rules are managed on the overview, so its entry stays current while one is being edited.
-	expect(NAV_ITEMS).toHaveLength(27);
+	expect(NAV_ITEMS).toHaveLength(26);
 	expect(NAV_ITEMS.map((item) => item.hash)).not.toContain('#/rules');
 	const hashFor = (kind: PageKind) => NAV_ITEMS.find((item) => item.kinds.includes(kind))?.hash;
 	expect(hashFor('rule')).toBe('#/');
@@ -112,8 +115,7 @@ test('pageTitle names ordinary pages by their entry, the new-rule page by itself
 		'UDP',
 		'DNS',
 		'Fake IP',
-		'TUN',
-		'TPROXY',
+		'Transparent proxy',
 		'Compatibility',
 		'IP location',
 		'Defaults',

@@ -27,7 +27,8 @@ export interface Route {
 }
 
 // The settings sections in sidebar order, one form each; #/settings alone opens the first. IP
-// comes early: UDP, DNS, fake IP, TUN and TPROXY follow the IP families it keeps. The defaults
+// comes early: UDP, DNS, fake IP, TUN and TPROXY follow the IP families it keeps. The transparent proxy's
+// share of the traffic comes before the TUN and the TPROXY entries it shares it between. The defaults
 // follow the IP location, whose databases are among what follows them.
 export const SETTINGS_SECTIONS = [
 	'web-ui',
@@ -39,6 +40,7 @@ export const SETTINGS_SECTIONS = [
 	'udp',
 	'dns',
 	'fake-ip',
+	'transparent-proxy',
 	'tun',
 	'tproxy',
 	'compatibility',
@@ -47,6 +49,16 @@ export const SETTINGS_SECTIONS = [
 	'authorization'
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+// The page a section shows on: the TUN and the TPROXY sections are parts of the page of the transparent proxy,
+// which shares the traffic between them; every other section is a page of its own.
+export const pageOfSection = (section: SettingsSection): SettingsSection =>
+	section === 'tun' || section === 'tproxy' ? 'transparent-proxy' : section;
+
+// The settings sections the sidebar lists, one per page.
+export const SETTINGS_PAGES = SETTINGS_SECTIONS.filter(
+	(section) => pageOfSection(section) === section
+);
 
 // A form saved the way a settings section is: the sections, and the nodes and the lists, which have
 // a page of their own each under the rules, as the rules go through the ones and match by the others.

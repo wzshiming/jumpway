@@ -8,7 +8,7 @@ export const diagnostics = {
 	probeProcessTaken: 'Other programs ({by})',
 	probeProcessUntaken: 'Other programs (nothing takes them, direct)',
 	probeProcessHint:
-		'Sent as any other program would send it, not as JumpWay’s own requests, which go around a running capture. TUN and TPROXY take it, UDP too, while one of them is on; the system proxy takes only the HTTP requests; with none of them on it leaves directly, showing this machine’s own address.',
+		'Sent as any other program would send it, not as JumpWay’s own requests, which go around a running capture. The transparent proxy takes it, UDP too, while it is on; the system proxy takes only the HTTP requests; with neither on it leaves directly, showing this machine’s own address.',
 	probeInUse: 'in use',
 	probeRuleNamed: 'Rule {name}',
 	probeNodeNamed: 'Node {name}',

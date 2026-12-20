@@ -19,21 +19,15 @@ test('a proxy rule’s card switches the proxy modes from its footer as the tray
 		'aria-pressed',
 		'true'
 	);
-	await expect(office.getByRole('button', { name: 'TUN' })).toHaveAttribute(
-		'aria-pressed',
-		'false'
-	);
-	await expect(office.getByRole('button', { name: 'TPROXY' })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	const transparent = office.getByRole('button', { name: 'Transparent proxy' });
+	await expect(transparent).toHaveAttribute('aria-pressed', 'true');
+	await expect(office.getByRole('button')).toHaveCount(2);
 	// Port forwards are no proxies; a remote rule and a disabled one run none either.
 	for (const name of ['mirror', 'db-tunnel', 'lab'])
 		await expect(card(name).getByRole('group', { name: 'Proxy modes' })).toHaveCount(0);
 	const sidebar = page.locator('aside [data-runtime-modes]');
-	await expect(sidebar).toHaveText(/System proxy\s*office\s*TUN\s*Off\s*TPROXY\s*office/);
+	await expect(sidebar).toHaveText(/System proxy\s*office\s*Transparent proxy\s*office/);
 
-	const tun = office.getByRole('button', { name: 'TUN' });
 	// A late layout shift, as the polls fill the page in, can move the toggle from under the pointer
 	// and close its tip: hover again until the tip holds.
 	const tipOf = (target: Locator, text: string) =>
@@ -42,21 +36,28 @@ test('a proxy rule’s card switches the proxy modes from its footer as the tray
 			await hover(page, target);
 			await expect(page.locator('#tooltip')).toHaveText(text, { timeout: 1000 });
 		}).toPass();
-	await tipOf(tun, 'Turn on TUN through this rule, turning TPROXY off');
-	await tun.click();
-	await expect(office.getByRole('button', { name: 'TPROXY' })).toHaveAttribute(
-		'aria-pressed',
-		'false'
-	);
+	await tipOf(transparent, 'Transparent proxy: Starting. Click to turn it off.');
+	await transparent.click();
+	await expect(transparent).toHaveAttribute('aria-pressed', 'false');
 	expect(api.writes).toEqual([
-		{ method: 'PUT', path: '/apis/configs/modes/tun', body: { rule: 'office' } }
+		{ method: 'PUT', path: '/apis/configs/modes/transparent-proxy', body: { rule: '' } }
 	]);
-	// Once up, the TUN's interface is in its tooltip, as in the tray.
-	api.status.rules![0] = { ...api.status.rules![0], tun: 'utun5' };
-	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-	await expect(tun).toHaveAttribute('data-state', 'on');
-	await tipOf(tun, 'TUN: On · utun5. Click to turn it off.');
-	await expect(sidebar).toHaveText(/TUN\s*office \(utun5\)\s*TPROXY\s*Off/);
+	// Off keeps the share of the traffic, the rule alone is cleared.
+	expect(api.capture).toEqual({ mode: 'tun' });
+	await tipOf(transparent, 'Turn on Transparent proxy through this rule');
+	await expect(sidebar).toHaveText(/Transparent proxy\s*Off/);
+
+	// On again, with the TUN beside the TPROXY entry: what each runs on is in its tooltip, as in the tray.
+	await transparent.click();
+	await expect(transparent).toHaveAttribute('aria-pressed', 'true');
+	api.status.rules![0] = { ...api.status.rules![0], tun: 'utun5', tproxy: 'iptables' };
+	// A refresh right after the one of the click may be skipped: ask again until the status shows.
+	await expect(async () => {
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+		await expect(transparent).toHaveAttribute('data-state', 'on', { timeout: 1000 });
+	}).toPass();
+	await tipOf(transparent, 'Transparent proxy: On · utun5 + iptables. Click to turn it off.');
+	await expect(sidebar).toHaveText(/Transparent proxy\s*office \(utun5 \+ iptables\)/);
 
 	// The toggles and the rule's actions share one row inside the card, at the narrowest column too.
 	for (const width of [1280, 768, 375]) {

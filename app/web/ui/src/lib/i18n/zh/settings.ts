@@ -11,6 +11,7 @@ export const settings = {
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
 	'settingsSection.fakeIP': 'Fake IP',
+	'settingsSection.transparentProxy': '透明代理',
 	'settingsSection.tun': 'TUN',
 	'settingsSection.tproxy': 'TPROXY',
 	'settingsSection.ipLocation': 'IP 归属地',
@@ -84,7 +85,7 @@ export const settings = {
 	ipFamilyFollows: '按{link}，这里只使用 {family}。',
 	ipFamilyFollowsLink: 'IP 设置',
 	captureIntro:
-		'在托盘菜单或“规则”页的规则卡片上开启 TUN 或 TPROXY 后，本机所有应用的流量都会经由选定的规则发出，应用无需设置代理。TUN 使用虚拟网卡，TPROXY 使用系统防火墙。这里的选项用于调整它们捕获哪些流量。',
+		'在托盘菜单或“规则”页的规则卡片上开启透明代理后，本机所有应用的流量都会经由选定的规则发出，应用无需设置代理。它通过 TUN（虚拟网卡）、TPROXY（系统防火墙）或两者一起捕获流量，分工见“透明代理”设置。这里的选项用于调整各自捕获哪些流量。',
 	webUIHint: '本页面和 REST API 的地址。此处应使用本机地址。',
 	noProxy: '不走代理',
 	hostsCIDRs: '主机 / CIDR',

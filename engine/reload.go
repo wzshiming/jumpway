@@ -30,7 +30,12 @@ type rulePolicy struct {
 	base    permuteproxy.Network
 	// routes, unless nil, returns the destinations the TUN captures as they are now.
 	routes func() netset.Prefixes
-	// plan is what the capture the rule serves takes, see capturePlan.
+	// captures are the entries of the transparent proxy the reload runs, tproxy before tun, and carries tells whether
+	// the rule serves them.
+	captures []captureEntry
+	carries  bool
+	// plan is what the capture the rule serves takes, see capturePlan, and captureDNS and dnsRule what it answers DNS
+	// by: those of one of captures, see forEntry.
 	plan capturePlan
 	// packet, unless nil, opens direct UDP sockets in place of newDirectUDP(routes).
 	packet netflow.PacketListener
@@ -53,12 +58,16 @@ type rulePolicy struct {
 	// when fake_ip is off, and fakeFilter the domains it answers with real ones, see config.FakeIP.
 	fakeRanges []netip.Prefix
 	fakeFilter []string
-	// capture is the mode, tun or tproxy, of the capture whose base the dials take, which escapes it; empty while none
-	// runs, and they dial from this machine as they are. The ways of the downloads are built over that base too, see
-	// downloadKey.
+	// capture is what the transparent proxy captures with, tun, tproxy or both as tun+tproxy, whose base the dials
+	// take, which escapes it; empty while it is off, and they dial from this machine as they are. The ways of the
+	// downloads are built over that base too, see downloadKey.
 	capture string
-	tun     bool
-	tproxy  bool
+}
+
+// forEntry is policy for the capture of entry: its plan and the DNS it answers by.
+func (policy rulePolicy) forEntry(entry captureEntry) rulePolicy {
+	policy.plan, policy.captureDNS, policy.dnsRule = entry.plan, entry.dns, entry.dnsRule
+	return policy
 }
 
 // reload applies the stored config: it restarts the rules whose definition changed, leaves the
@@ -94,7 +103,12 @@ func (e *Engine) reload() error {
 	e.systemProxySettings = conf.SystemProxy
 	e.plugins = plugins
 	e.fakeRanges = fakeRanges
+	e.tunHosts = config.TUNAddressHosts(conf.TUN.Addresses)
+	e.captureMode = conf.Capture.Mode
+	e.captureIP = conf.IP
 	e.mu.Unlock()
+	// A pool kept from a capture that stopped serves the next only while the fake ranges stay its own.
+	e.dropIdleFakeIP(fakeRanges)
 	policy := rulePolicy{noProxy: noProxy, matcher: hostmatcher.NewMatcher(noProxy), base: directBase, udp: conf.UDP, ip: conf.IP,
 		tunnel: plugin.Tunnel(plugins), plugins: plugins,
 		// The hosts of the hops are those this machine dials, and so resolves, itself.
@@ -109,20 +123,8 @@ func (e *Engine) reload() error {
 		routedRules[rule.Name] = rule
 	}
 	e.routedRules.Store(&routedRules)
-	tunRule, tproxyRule := e.syncCapture(conf.Capture, conf.Rules)
-	// The entry that runs answers by the DNS its dns names.
-	mode := ""
-	switch {
-	case tunRule != "":
-		mode = config.CaptureTUN
-	case tproxyRule != "":
-		mode = config.CaptureTPROXY
-	}
-	policy.captureDNS = conf.CaptureDNS(mode)
-	if rule, ok := conf.DNSRule(mode); ok {
-		policy.dnsRule = &rule
-	}
-	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	carrying := e.syncCapture(conf.Capture, conf.Rules)
+	capture := e.capturePolicy(&policy, conf, carrying)
 	e.probe.Store(&probeState{conf: conf, policy: policy})
 	// Before the captures and the rules that start route a connection, and in place for those that keep running; once
 	// the policy is known, its base that escapes the capture included, which the ways of the download rules of the
@@ -134,22 +136,26 @@ func (e *Engine) reload() error {
 		noProxy:         noProxy,
 		udp:             conf.UDP,
 		fakeIP:          conf.FakeIP,
-		captureDNS:      policy.captureDNS,
-		dnsRule:         policy.dnsRule,
+		captures:        policy.captures,
 		dnsGroups:       policy.dnsGroups,
 		ip:              conf.IP,
 		captureRule:     capture.rule,
-		captureMode:     capture.kind.mode,
-		captureSettings: captureSettings(capture.kind.mode, conf),
+		captureMode:     policy.capture,
+		captureSettings: capture.settings(conf),
 	}.enabled()
-	if capture.rule != "" {
-		e.updateCapture(fingerprints, capture.rule, capture.kind.name, policy.plan)
+	for _, entry := range policy.captures {
+		// The TPROXY capture first: it takes the routes of the TUN, new and old, before the TUN takes the new ones.
+		e.updateCapture(fingerprints, capture.rule, entry.kind, entry.plan)
 	}
 	e.stopStaleRules(fingerprints)
 	e.tunRoutes.store(capture.routes)
+	tunRule := ""
+	if conf.Capture.Uses(config.CaptureTUN) {
+		tunRule = capture.rule
+	}
 	rules := e.syncRuleStates(enabled, tunRule, tunAddresses(conf.TUN))
 
-	failures := e.startNewRules(enabled, rules, fingerprints, policy, tunRule, tproxyRule)
+	failures := e.startNewRules(enabled, rules, fingerprints, policy, capture.rule)
 	if err := e.configureGeo(conf, policy); err != nil {
 		failures = append(failures, err)
 	}
@@ -175,38 +181,81 @@ func (e *Engine) loadValidConfig() (*config.Config, error) {
 	return conf, nil
 }
 
-// reloadCapture is the capture a reload selected: the rule serving it, its kind and, for a TUN, the routes it captures.
+// reloadCapture is the transparent proxy a reload selected: the rule serving it, the entries it runs and, for a TUN,
+// the routes it captures.
 type reloadCapture struct {
-	rule   string
-	kind   captureKind
-	routes netset.Prefixes
+	rule    string
+	entries []captureEntry
+	routes  netset.Prefixes
 }
 
-// capturePolicy points policy at the TUN or TPROXY entry that tunRule or tproxyRule selected, if any, and returns it.
-func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, tunRule, tproxyRule string) reloadCapture {
-	switch {
-	case tunRule != "":
-		policy.plan = tunPlan(policy.noProxy, conf.TUN.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
-		routes := netset.PrefixesOf(policy.plan.tun.Routes...)
-		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
-		e.tunRoutes.store(e.tunRoutes.load().Union(routes))
-		policy.routes = e.tunRoutes.load
-		policy.base = fakeIPBase(bypassBase(policy.routes), e.fakeIP.Load)
-		policy.capture = config.CaptureTUN
-		return reloadCapture{rule: tunRule, kind: tunKind, routes: routes}
-	case tproxyRule != "":
-		policy.plan = tproxyPlan(policy.noProxy, conf.TPROXY.WithPlugins(policy.plugins).WithFakeIP(policy.fakeRanges))
-		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
-		policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
-		policy.capture = config.CaptureTPROXY
-		return reloadCapture{rule: tproxyRule, kind: tproxyKind}
+// settings are the settings of the entries of c that they cannot change while they run, see captureSettings.
+func (c reloadCapture) settings(conf *config.Config) string {
+	var settings string
+	for _, entry := range c.entries {
+		settings += captureSettings(entry.kind.mode, conf)
 	}
-	return reloadCapture{}
+	return settings
 }
 
-// startNewRules starts every enabled rule that has no runtime yet, the one named tunRule or tproxyRule serving its
-// capture, and returns the first listen errors they report within firstEventTimeout.
-func (e *Engine) startNewRules(enabled []config.Rule, states []*Rule, fingerprints map[string]string, policy rulePolicy, tunRule, tproxyRule string) []error {
+// capturePolicy points policy at the entries of the transparent proxy that carrying carries, those its mode runs, if
+// any, and returns them. Each takes its rules as they are written, or the defaults of the mode; while both run, the
+// TPROXY capture keeps the sockets of JumpWay off the routes of the TUN as well, and the dials escape both, see
+// splitBase.
+func (e *Engine) capturePolicy(policy *rulePolicy, conf *config.Config, carrying string) reloadCapture {
+	if carrying == "" {
+		return reloadCapture{}
+	}
+	mode, shared := conf.Capture.Mode, conf.Capture.Shared()
+	c := reloadCapture{rule: carrying}
+	var tunEntry *captureEntry
+	if conf.Capture.Uses(config.CaptureTUN) {
+		plan := tunPlan(policy.noProxy, withCaptureSets(conf.TUN.WithDefaults(mode, policy.plugins), policy.fakeRanges, config.TUNAddressHosts(conf.TUN.Addresses)))
+		c.routes = netset.PrefixesOf(plan.tun.Routes...)
+		// Until the TUN holds the new routes, the bypass keeps both the old and the new ones out of it.
+		e.tunRoutes.store(e.tunRoutes.load().Union(c.routes))
+		policy.routes = e.tunRoutes.load
+		tunEntry = &captureEntry{kind: tunKind, plan: plan}
+	}
+	if conf.Capture.Uses(config.CaptureTPROXY) {
+		var tunRoutes []netip.Prefix
+		if shared {
+			tunRoutes = e.tunRoutes.load().Prefixes()
+		}
+		plan := tproxyPlan(policy.noProxy, withCaptureSets(conf.TPROXY.WithDefaults(mode, conf.IP, policy.plugins), policy.fakeRanges, config.TUNAddressHosts(conf.TUN.Addresses)), tunRoutes)
+		c.entries = append(c.entries, captureEntry{kind: tproxyKind, plan: plan})
+	}
+	if tunEntry != nil {
+		c.entries = append(c.entries, *tunEntry)
+	}
+	for i := range c.entries {
+		entry := &c.entries[i]
+		entry.dns = conf.CaptureDNS(entry.kind.mode)
+		if rule, ok := conf.DNSRule(entry.kind.mode); ok {
+			entry.dnsRule = &rule
+		}
+	}
+	policy.captures = c.entries
+	switch {
+	case shared:
+		policy.base, policy.packet = splitBase(&e.tproxyEscape, policy.routes)
+		policy.capture = config.CaptureTUN + "+" + config.CaptureTPROXY
+	case tunEntry != nil:
+		policy.base = bypassBase(policy.routes)
+		policy.capture = config.CaptureTUN
+	default:
+		policy.base, policy.packet = tproxyBase(&e.tproxyEscape)
+		policy.capture = config.CaptureTPROXY
+	}
+	policy.base = fakeIPBase(policy.base, e.fakeIP.Load)
+	// Until a capture runs, the rules answer the DNS by that of its first entry.
+	*policy = policy.forEntry(c.entries[0])
+	return c
+}
+
+// startNewRules starts every enabled rule that has no runtime yet, the one named carrying serving the transparent
+// proxy, and returns the first listen errors they report within firstEventTimeout.
+func (e *Engine) startNewRules(enabled []config.Rule, states []*Rule, fingerprints map[string]string, policy rulePolicy, carrying string) []error {
 	timer := time.NewTimer(firstEventTimeout)
 	defer timer.Stop()
 	firsts := make([]<-chan error, len(enabled))
@@ -215,8 +264,7 @@ func (e *Engine) startNewRules(enabled []config.Rule, states []*Rule, fingerprin
 			continue
 		}
 		forRule := policy
-		forRule.tun = rule.Name == tunRule
-		forRule.tproxy = rule.Name == tproxyRule
+		forRule.carries = rule.Name == carrying && len(policy.captures) != 0
 		firsts[index] = e.startRule(rule, states[index], fingerprints[rule.Name], forRule)
 	}
 	return collectFirstErrors(enabled, firsts, timer.C)
@@ -256,14 +304,13 @@ type ruleInputs struct {
 	udp     config.UDP
 	// fakeIP is the fake IP of the TUN or TPROXY entry.
 	fakeIP config.FakeIP
-	// captureDNS is the DNS the TUN or TPROXY entry answers by, and dnsRule the rule it names, if any.
-	captureDNS config.DNSGroup
-	dnsRule    *config.Rule
+	// captures are the entries of the transparent proxy, with the DNS each answers by and the rule it names, if any.
+	captures []captureEntry
 	// dnsGroups are the DNS groups by name, see rulePolicy.
 	dnsGroups map[string]dnsGroupWay
 	ip        config.IP
-	// captureRule, unless empty, is the rule serving the TUN or TPROXY entry, of captureMode "tun" or "tproxy", and
-	// captureSettings the settings of that capture it cannot change while it runs.
+	// captureRule, unless empty, is the rule serving the transparent proxy, which captures with captureMode, "tun",
+	// "tproxy" or "tun+tproxy", and captureSettings the settings of those captures they cannot change while they run.
 	captureRule     string
 	captureMode     string
 	captureSettings string
@@ -282,22 +329,29 @@ func (in ruleInputs) enabled() ([]config.Rule, map[string]string) {
 	fingerprints := make(map[string]string, len(in.rules))
 	noProxyJSON, _ := json.Marshal(in.noProxy)
 	udpJSON, _ := json.Marshal(in.udp)
-	// The DNS queries go through the way of the rule the DNS the capture answers by names, which changes with it.
-	var dnsForward *config.Forward
-	if in.dnsRule != nil {
-		dnsForward = &in.dnsRule.Forward
-	}
-	// The capture answers by its DNS alone, which it folds in but for the hosts, which change in the capture that
+	// The DNS queries go through the way of the rule the DNS each capture answers by names, which changes with it.
+	// Each capture answers by its DNS alone, which it folds in but for the hosts, which change in the capture that
 	// runs, see Engine.setHosts: the other DNS, and the default one unless it answers by it, are those of the rules.
-	captureDNS := in.captureDNS
-	// Which DNS is the default tells nothing more than which DNS the capture answers by.
-	captureDNS.Hosts, captureDNS.HostsFiles, captureDNS.SystemHosts, captureDNS.Default = nil, nil, false, false
-	dnsJSON, _ := json.Marshal(struct {
+	type entryDNS struct {
 		Capture    config.DNSGroup
-		FakeIP     config.FakeIP
 		DNSForward *config.Forward
-		IP         config.IP
-	}{captureDNS, in.fakeIP, dnsForward, in.ip})
+	}
+	dns := make([]entryDNS, 0, len(in.captures))
+	for _, entry := range in.captures {
+		var dnsForward *config.Forward
+		if entry.dnsRule != nil {
+			dnsForward = &entry.dnsRule.Forward
+		}
+		captureDNS := entry.dns
+		// Which DNS is the default tells nothing more than which DNS the capture answers by.
+		captureDNS.Hosts, captureDNS.HostsFiles, captureDNS.SystemHosts, captureDNS.Default = nil, nil, false, false
+		dns = append(dns, entryDNS{captureDNS, dnsForward})
+	}
+	dnsJSON, _ := json.Marshal(struct {
+		Captures []entryDNS
+		FakeIP   config.FakeIP
+		IP       config.IP
+	}{dns, in.fakeIP, in.ip})
 	for _, rule := range in.rules {
 		if rule.Disabled {
 			continue

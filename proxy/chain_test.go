@@ -52,10 +52,11 @@ func TestNewChainDialerHopOrder(t *testing.T) {
 	var calls []string
 	var built []string
 	var wrapped []hop
-	ctx := context.Background()
+	type key struct{}
+	ctx := context.WithValue(context.Background(), key{}, "forwarded")
 	target := "target.example:443"
 	base := bridge.DialFunc(func(callCtx context.Context, network, address string) (net.Conn, error) {
-		if callCtx != ctx || network != "tcp" || address != target {
+		if callCtx.Value(key{}) != "forwarded" || network != "tcp" || address != target {
 			t.Error("dial arguments were not forwarded to the base dialer")
 		}
 		mu.Lock()
@@ -466,5 +467,238 @@ func TestNewChainDialerStackedLayers(t *testing.T) {
 				t.Fatalf("wrapped hops = %q, want [%q]", wrapped, uri)
 			}
 		})
+	}
+}
+
+// closableHop is a hop whose conns are pipes, and which records that it was closed.
+type closableHop struct {
+	permuteproxy.NetworkFuncs
+	closed chan struct{}
+}
+
+func (h *closableHop) Close() error {
+	close(h.closed)
+	return nil
+}
+
+func (h *closableHop) isClosed() bool {
+	select {
+	case <-h.closed:
+		return true
+	case <-time.After(50 * time.Millisecond):
+		return false
+	}
+}
+
+// TestExtendChainDialerReplacesItsHops builds the hop of a way again once the epoch changed or its context ended, and
+// closes the one before as soon as what it carries is closed, not earlier.
+func TestExtendChainDialerReplacesItsHops(t *testing.T) {
+	var built []*closableHop
+	useTestHop(t, func(permuteproxy.Network, string) (permuteproxy.Network, error) {
+		hop := &closableHop{closed: make(chan struct{})}
+		hop.DialContextFunc = func(context.Context, string, string) (net.Conn, error) {
+			client, server := net.Pipe()
+			t.Cleanup(func() { server.Close() })
+			return client, nil
+		}
+		built = append(built, hop)
+		return hop, nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var epoch Epoch
+	dialer, err := ExtendChainDialer(ctx, &net.Dialer{}, &net.Dialer{}, []config.Node{{LB: []string{"testhop://exit"}}}, &epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := func(hops int) net.Conn {
+		t.Helper()
+		conn, err := dialer.DialContext(context.Background(), "tcp", "target.example:443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(built) != hops {
+			t.Fatalf("%d hops built, want %d", len(built), hops)
+		}
+		return conn
+	}
+
+	first, second := dial(1), dial(1)
+	epoch.Next()
+	third := dial(2)
+	first.Close()
+	first.Close()
+	if built[0].isClosed() {
+		t.Fatal("the replaced hop closed under a conn it still carries")
+	}
+	second.Close()
+	if !built[0].isClosed() {
+		t.Fatal("the replaced hop stayed open with nothing to carry")
+	}
+
+	cancel()
+	if built[1].isClosed() {
+		t.Fatal("the hop closed under a conn when the context ended")
+	}
+	third.Close()
+	if !built[1].isClosed() {
+		t.Fatal("the hop stayed open after the context ended")
+	}
+	// A client that stayed connected still gets through.
+	dial(3).Close()
+	if !built[2].isClosed() {
+		t.Fatal("the hop built after the context ended stayed open")
+	}
+}
+
+// stuckHops has the first hop of testhop keep its dials waiting whatever their ctx says, as one does whose shared
+// connection never comes up, and those after it dial pipes. The hops built are sent to the channel it returns.
+func stuckHops(t *testing.T) <-chan struct{} {
+	built := make(chan struct{}, 10)
+	stuck := make(chan struct{})
+	t.Cleanup(func() { close(stuck) })
+	first := true
+	useTestHop(t, func(permuteproxy.Network, string) (permuteproxy.Network, error) {
+		waits := first
+		first = false
+		built <- struct{}{}
+		return permuteproxy.NetworkFuncs{DialContextFunc: func(context.Context, string, string) (net.Conn, error) {
+			if waits {
+				<-stuck
+				return nil, errors.New("stuck")
+			}
+			client, server := net.Pipe()
+			t.Cleanup(func() { server.Close() })
+			return client, nil
+		}}, nil
+	})
+	return built
+}
+
+// TestExtendChainDialerLeavesAStaleHop has a dial that waits for a hop go on through a new one as the epoch ends, and
+// one whose ctx ends return, whatever the hop does.
+func TestExtendChainDialerLeavesAStaleHop(t *testing.T) {
+	built := stuckHops(t)
+	var epoch Epoch
+	dialer, err := ExtendChainDialer(t.Context(), &net.Dialer{}, &net.Dialer{}, []config.Node{{LB: []string{"testhop://exit"}}}, &epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialed := make(chan error, 1)
+	go func() {
+		conn, err := dialer.DialContext(t.Context(), "tcp", "target.example:443")
+		if err == nil {
+			conn.Close()
+		}
+		dialed <- err
+	}()
+	<-built
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := dialer.DialContext(ctx, "tcp", "target.example:443"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the dial through the stuck hop = %v, want the end of its ctx", err)
+	}
+	epoch.Next()
+	select {
+	case err := <-dialed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the dial still waits for the stale hop")
+	}
+}
+
+// TestBalancerReplacesAStalledHop has a new hop take the place of one that completes no dial.
+func TestBalancerReplacesAStalledHop(t *testing.T) {
+	built := stuckHops(t)
+	dialer, err := ExtendChainDialer(t.Context(), &net.Dialer{}, &net.Dialer{}, []config.Node{{LB: []string{"testhop://exit"}}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialer.(*balancer).stall = 20 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go dialer.DialContext(ctx, "tcp", "target.example:443")
+	<-built
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Millisecond)
+		conn, err := dialer.DialContext(ctx, "tcp", "target.example:443")
+		cancel()
+		if err == nil {
+			conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the stalled hop still takes the dials: %v", err)
+		}
+	}
+}
+
+// TestExtendChainDialerLeavesAStuckSSHConnection has the dials that wait for the one connection of an ssh hop go on
+// through a new one as the epoch ends. A capture that comes up as the connection is made may take it, and send it
+// through that very hop: it then never hears from the server, and every dial through the hop waits for it.
+func TestExtendChainDialerLeavesAStuckSSHConnection(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	server, err := sshproxy.NewSimpleServer("ssh://u:p@" + listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	go server.Server.Serve(listener)
+	target, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { target.Close() })
+
+	taken := make(chan struct{})
+	var once sync.Once
+	base := bridge.DialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+		var conn net.Conn
+		once.Do(func() {
+			var silent net.Conn
+			conn, silent = net.Pipe()
+			t.Cleanup(func() { silent.Close() })
+			go io.Copy(io.Discard, silent)
+			close(taken)
+		})
+		if conn != nil {
+			return conn, nil
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	})
+	var epoch Epoch
+	dialer, err := ExtendChainDialer(t.Context(), base, base, []config.Node{{LB: []string{"ssh://u:p@" + listener.Addr().String()}}}, &epoch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const dials = 5
+	results := make(chan error, dials)
+	for range dials {
+		go func() {
+			conn, err := dialer.DialContext(t.Context(), "tcp", target.Addr().String())
+			if err == nil {
+				conn.Close()
+			}
+			results <- err
+		}()
+	}
+	<-taken
+	epoch.Next()
+	timeout := time.After(5 * time.Second)
+	for range dials {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-timeout:
+			t.Fatal("the dials still wait for the connection that was taken")
+		}
 	}
 }

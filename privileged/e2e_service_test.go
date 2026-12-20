@@ -103,7 +103,7 @@ func TestE2EServiceUse(t *testing.T) {
 	waitNoServiceProcess(t)
 
 	// The next helper starts it again.
-	proc, err = launch(t.Context(), exe, []string{helperCommands[1], "wait", "0s"})
+	proc, err = launch(t.Context(), exe, []string{helperCommands[0], "wait", "0s"})
 	if err != nil {
 		t.Fatalf("the service did not start again for the next helper: %v", err)
 	}

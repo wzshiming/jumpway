@@ -27,6 +27,7 @@ import IconSlidersHorizontal from '~icons/lucide/sliders-horizontal';
 import IconSplit from '~icons/lucide/split';
 import IconTarget from '~icons/lucide/target';
 import IconVenetianMask from '~icons/lucide/venetian-mask';
+import IconWaypoints from '~icons/lucide/waypoints';
 import { t, type MessageKey } from './i18n.svelte';
 import {
 	BANDWIDTH_ROUTE,
@@ -34,11 +35,12 @@ import {
 	LATENCY_ROUTE,
 	LISTS_ROUTE,
 	NODES_ROUTE,
-	SETTINGS_SECTIONS,
 	settingsRoute,
 	type PageKind,
 	type Route,
-	type SettingsSection
+	type SettingsSection,
+	SETTINGS_PAGES,
+	pageOfSection
 } from './routes';
 import { SECTION_LABELS } from './settingsSections.svelte';
 
@@ -67,6 +69,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	udp: IconRadio,
 	dns: IconSignpost,
 	'fake-ip': IconVenetianMask,
+	'transparent-proxy': IconWaypoints,
 	tun: IconEthernetPort,
 	tproxy: IconSplit,
 	compatibility: IconPuzzle,
@@ -137,7 +140,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 		icon: IconRadar,
 		group: 'diagnose'
 	},
-	...SETTINGS_SECTIONS.map((section): NavItem => ({
+	...SETTINGS_PAGES.map((section): NavItem => ({
 		hash: settingsRoute(section),
 		label: SECTION_LABELS[section],
 		kinds: ['settings'],
@@ -155,7 +158,8 @@ export const NAV_GROUPS: readonly { group: NavGroup; items: readonly NavItem[] }
 
 // The entry a route is listed under: a settings route by its section.
 export const navCurrent = (item: NavItem, route: Route): boolean =>
-	item.kinds.includes(route.kind) && (!item.section || item.section === route.section);
+	item.kinds.includes(route.kind) &&
+	(!item.section || (route.section !== '' && item.section === pageOfSection(route.section)));
 
 const navItemFor = (route: Route): NavItem => NAV_ITEMS.find((item) => navCurrent(item, route))!;
 

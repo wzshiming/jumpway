@@ -17,20 +17,20 @@ type menuView struct {
 	// web labels the Web UI entry, webReady tells whether it can be opened.
 	web      string
 	webReady bool
-	// proxy, tunLabel and tproxyLabel label the submenus of the three modes with their selection.
-	proxy, tunLabel, tproxyLabel string
-	tooltip                      string
-	rules                        []ruleEntry
-	// selected, tun and tproxy name the rules the modes run from, empty when off or when the menu does not list it.
-	selected, tun, tproxy string
-	// tunOn and tproxyOn are what the TUN and the TPROXY entries run on once they are up: the TUN's interface and the
-	// packet filter backend.
-	tunOn, tproxyOn string
+	// proxy and transparentLabel label the submenus of the two modes with their selection.
+	proxy, transparentLabel string
+	tooltip                 string
+	rules                   []ruleEntry
+	// selected and transparent name the rules the modes run from, empty when off or when the menu does not list it.
+	selected, transparent string
+	// transparentOn is what the transparent proxy runs on once it is up: the TUN's interface, the packet filter
+	// backend, or both joined by " + ".
+	transparentOn string
 	// language is the language the config sets, empty when the tray follows the system's.
 	language string
 	// startup is whether JumpWay can launch at startup, and whether it does.
 	startup api.Startup
-	// captureRules are the rules the TUN and the TPROXY entries offer.
+	// captureRules are the rules the transparent proxy offers.
 	captureRules []string
 	items        *menuItems
 }
@@ -104,13 +104,9 @@ func (a *App) view() menuView {
 			v.captureRules = append(v.captureRules, rule.Name)
 		}
 	}
-	v.tun = v.listed(state.TUNRule)
-	v.tproxy = v.listed(state.TPROXYRule)
-	if rule, ok := state.Rule(v.tun); ok {
-		v.tunOn = rule.Tun
-	}
-	if rule, ok := state.Rule(v.tproxy); ok {
-		v.tproxyOn = rule.TProxy
+	v.transparent = v.listed(state.TransparentRule())
+	if rule, ok := state.Rule(v.transparent); ok {
+		v.transparentOn = runsOn(rule)
 	}
 	v.language = state.Language
 	v.startup = state.Startup
@@ -119,8 +115,7 @@ func (a *App) view() menuView {
 	v.header = headerLine(summary, state.LastErr)
 	v.web, v.webReady = webLabel(state)
 	v.proxy = i18n.SystemProxy() + sep + orOff(v.selected)
-	v.tunLabel = i18n.TUN() + sep + captureLabel(v.tun, v.tunOn)
-	v.tproxyLabel = i18n.TPROXY() + sep + captureLabel(v.tproxy, v.tproxyOn)
+	v.transparentLabel = i18n.TransparentProxy() + sep + captureLabel(v.transparent, v.transparentOn)
 	v.tooltip = strings.Join(v.tooltipLines(summary, state), "\n")
 	return v
 }
@@ -171,11 +166,8 @@ func (v menuView) tooltipLines(summary string, state engine.Snapshot) []string {
 	if v.hasLocalProxy() {
 		lines = append(lines, i18n.SystemProxy()+": "+orOff(v.selected))
 	}
-	if tunSupported() {
-		lines = append(lines, i18n.TUN()+": "+captureLabel(v.tun, v.tunOn))
-	}
-	if tproxySupported() {
-		lines = append(lines, i18n.TPROXY()+": "+captureLabel(v.tproxy, v.tproxyOn))
+	if transparentSupported() {
+		lines = append(lines, i18n.TransparentProxy()+": "+captureLabel(v.transparent, v.transparentOn))
 	}
 	return lines
 }
@@ -196,7 +188,19 @@ func (v menuView) hasLocalProxy() bool {
 	return slices.ContainsFunc(v.rules, func(rule ruleEntry) bool { return rule.localProxy })
 }
 
-// listed is name when it is a rule the capture entries offer, else empty.
+// runsOn is what the transparent proxy of rule runs on: the TUN's interface and the packet filter backend of those
+// that are up, joined by " + ".
+func runsOn(rule engine.Rule) string {
+	var on []string
+	for _, part := range []string{rule.Tun, rule.TProxy} {
+		if part != "" {
+			on = append(on, part)
+		}
+	}
+	return strings.Join(on, " + ")
+}
+
+// listed is name when it is a rule the transparent proxy offers, else empty.
 func (v menuView) listed(name string) string {
 	if slices.Contains(v.captureRules, name) {
 		return name
@@ -204,8 +208,8 @@ func (v menuView) listed(name string) string {
 	return ""
 }
 
-// captureLabel tells the rule a capture entry runs from, with what it runs on once it is up, the TUN's interface or
-// the packet filter backend, as the web UI shows them; Off when it runs from none.
+// captureLabel tells the rule the transparent proxy runs from, with what it runs on once it is up, see runsOn, as the
+// web UI shows them; Off when it runs from none.
 func captureLabel(name, on string) string {
 	switch {
 	case name == "":

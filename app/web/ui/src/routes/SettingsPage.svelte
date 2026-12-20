@@ -8,7 +8,7 @@
 	import { t } from '../lib/i18n.svelte';
 	import { ipDraftFrom, type IPDraft } from '../lib/ipSettings';
 	import { createLoader } from '../lib/loader.svelte';
-	import { SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
+	import { pageOfSection, SETTINGS_SECTIONS, type SettingsSection } from '../lib/routes';
 	import { isForward } from '../lib/rule';
 	import {
 		cleanSections,
@@ -33,6 +33,7 @@
 		CompatibilityOption,
 		PrivilegedStatus,
 		TPROXY,
+		CaptureShare,
 		TUN,
 		UDP
 	} from '../lib/types';
@@ -50,6 +51,7 @@
 	import { shownSection, showSection } from './settings/save';
 	import StartupSection from './settings/StartupSection.svelte';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
+	import TransparentSection from './settings/TransparentSection.svelte';
 	import TUNSection from './settings/TUNSection.svelte';
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
@@ -72,6 +74,7 @@
 		fakeIP: FakeIP;
 		tun: TUN;
 		tproxy: TPROXY;
+		captureShare: CaptureShare;
 		compatibility: CompatibilityOption[];
 		defaults: Defaults;
 		ipLocation: IPLocation;
@@ -87,6 +90,28 @@
 	let dirtyBy = $state(cleanSections());
 	// The family the saved IP settings keep, which UDP, DNS, TUN and TPROXY follow; '' keeps both.
 	let keptFamily = $state<IPDraft['family']>('');
+	// The share of the traffic and the TUN and TPROXY settings as saved since the page loaded: a save of the share
+	// writes their rules and the mode their defaults follow, which the TUN and TPROXY forms then take again; a save of
+	// either has the share read again. Each version renews the forms it keys.
+	let captureShare = $state<CaptureShare | null>(null);
+	let captureStored = $state<{ tun: TUN; tproxy: TPROXY; defaults: Defaults } | null>(null);
+	let captureVersion = $state(0);
+	let shareVersion = $state(0);
+	async function refreshCapture() {
+		const [tun, tproxy, defaults, share] = await Promise.all([
+			configsApi.getTUN(),
+			configsApi.getTPROXY(),
+			configsApi.getDefaults(),
+			configsApi.getCaptureShare()
+		]);
+		captureStored = { tun, tproxy, defaults };
+		captureShare = share;
+		captureVersion++;
+	}
+	async function refreshShare() {
+		captureShare = await configsApi.getCaptureShare();
+		shareVersion++;
+	}
 	// The names of the DNS other than the default one as saved, which TUN and TPROXY choose from, and those the last
 	// save of the DNS renamed, which they follow; the DNS form tells both as it saves.
 	let dnsNames = $state<string[]>([]);
@@ -110,6 +135,7 @@
 			fakeIP,
 			tun,
 			tproxy,
+			captureShare,
 			compatibility,
 			defaults,
 			ipLocation,
@@ -128,6 +154,7 @@
 			configsApi.getFakeIP(signal),
 			configsApi.getTUN(signal),
 			configsApi.getTPROXY(signal),
+			configsApi.getCaptureShare(signal),
 			configsApi.listCompatibility(signal),
 			configsApi.getDefaults(signal),
 			configsApi.getIPLocation(signal),
@@ -147,6 +174,7 @@
 			fakeIP,
 			tun,
 			tproxy,
+			captureShare,
 			compatibility: list(compatibility),
 			defaults,
 			ipLocation,
@@ -177,7 +205,9 @@
 	const sharedStartup = $derived(status.data?.startup ?? null);
 	const dirty = $derived(SETTINGS_SECTIONS.some((key) => dirtyBy[key]));
 	// Each section is a page of its own: its explanation goes behind the header's question mark.
-	const help = $derived(sectionHelp(section, stored?.sources.cache_dir));
+	// The TUN and TPROXY sections show on the page of the transparent proxy.
+	const page = $derived(pageOfSection(section));
+	const help = $derived(sectionHelp(page, stored?.sources.cache_dir));
 
 	onMount(() => {
 		loader.load();
@@ -212,7 +242,7 @@
 </script>
 
 <div bind:this={container} use:shortcut={{ key: 's', handler: saveFocused }}>
-	<PageHeader title={t(SECTION_LABELS[section])} description={help} />
+	<PageHeader title={t(SECTION_LABELS[page])} description={help} />
 
 	{#if loader.error}
 		<ErrorBanner error={loader.error} onretry={loader.load} />
@@ -276,26 +306,38 @@
 			shown={section === 'fake-ip'}
 			bind:dirty={dirtyBy['fake-ip']}
 		/>
-		<TUNSection
-			stored={stored.tun}
-			defaults={stored.defaults.tun}
-			{dnsNames}
-			{dnsDefault}
-			{dnsRenamed}
-			family={keptFamily}
-			shown={section === 'tun'}
-			bind:dirty={dirtyBy.tun}
-		/>
-		<TPROXYSection
-			stored={stored.tproxy}
-			defaults={stored.defaults.tproxy}
-			{dnsNames}
-			{dnsDefault}
-			{dnsRenamed}
-			family={keptFamily}
-			shown={section === 'tproxy'}
-			bind:dirty={dirtyBy.tproxy}
-		/>
+		{#key [captureVersion, shareVersion].join()}
+			<TransparentSection
+				stored={captureShare ?? stored.captureShare}
+				shown={page === 'transparent-proxy'}
+				bind:dirty={dirtyBy['transparent-proxy']}
+				onsaved={() => void refreshCapture()}
+			/>
+		{/key}
+		{#key captureVersion}
+			<TUNSection
+				stored={captureStored?.tun ?? stored.tun}
+				defaults={captureStored?.defaults.tun ?? stored.defaults.tun}
+				{dnsNames}
+				{dnsDefault}
+				{dnsRenamed}
+				family={keptFamily}
+				shown={page === 'transparent-proxy'}
+				bind:dirty={dirtyBy.tun}
+				onsaved={() => void refreshShare()}
+			/>
+			<TPROXYSection
+				stored={captureStored?.tproxy ?? stored.tproxy}
+				defaults={captureStored?.defaults.tproxy ?? stored.defaults.tproxy}
+				{dnsNames}
+				{dnsDefault}
+				{dnsRenamed}
+				family={keptFamily}
+				shown={page === 'transparent-proxy'}
+				bind:dirty={dirtyBy.tproxy}
+				onsaved={() => void refreshShare()}
+			/>
+		{/key}
 		<CompatibilitySection
 			stored={stored.compatibility}
 			shown={section === 'compatibility'}

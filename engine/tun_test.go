@@ -93,7 +93,7 @@ func TestEnabledRulesFingerprints(test *testing.T) {
 		{name: "tun: stack", before: tunAlpha, after: with(tunAlpha, func(a *args) {
 			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{Stack: config.TUNStackMixed}})
 		}), restarted: []string{"alpha"}},
-		// The empty stack is gVisor's: naming it changes nothing.
+		// The empty stack is gvisor: naming it changes nothing.
 		{name: "tun: default stack named", before: tunAlpha, after: with(tunAlpha, func(a *args) {
 			a.settings = captureSettings(config.CaptureTUN, &config.Config{TUN: config.TUN{Stack: config.TUNStackGVisor}})
 		})},
@@ -150,12 +150,13 @@ func TestSelectTUNOpensDevice(test *testing.T) {
 				Routes: ttTUNRoutes(ttTUNAddresses, "10.0.0.0/8", "192.0.2.7/32", "2001:db8::/32", "3fff::9/128"),
 			},
 		},
-		// The configured rules replace the defaults, after the rule of the plugin tailscale: the TUN routes the IPv4 of its
-		// address but the overlay networks and the networks the first rule of its own lets through, office's and no_proxy's.
+		// The configured rules replace the defaults, the rule of the plugin tailscale among them as they name its set:
+		// the TUN routes the IPv4 of its address but the overlay networks and the networks the next rule lets through,
+		// office's and no_proxy's.
 		{
 			name:    "configured with tailscale",
 			noProxy: []string{"10.0.0.0/8"},
-			tun:     ttConfiguredTUN,
+			tun:     ttConfiguredTUNWithTailscale,
 			plugins: ttTailscaleOn,
 			want: tun.Config{
 				Name: "tt-tun", Addresses: configured, MTU: 1400,
@@ -533,7 +534,7 @@ func TestSelectTUNHandsGlobalUDPDNSAndIPOptions(test *testing.T) {
 				test.Fatalf("the hosts of the TUN map nas.lan to %v, want %v", hosts, scenario.hosts)
 			}
 			opts.DNS.Hosts = nil
-			if rules, sets := tunRules(nil, config.TUN{}.WithPlugins(plugin.Enabled(ttTailscaleOn))); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
+			if rules, sets := tunRules(nil, config.TUN{}.WithDefaults("", plugin.Enabled(ttTailscaleOn))); !reflect.DeepEqual(opts.Rules, rules) || !reflect.DeepEqual(opts.Sets, sets) {
 				test.Fatalf("TUN served with rules %v and sets %v, want the default rules %v", opts.Rules, opts.Sets, rules)
 			}
 			if opts.UDPIdle != scenario.udpIdle || !reflect.DeepEqual(opts.DNS, scenario.dns) || opts.NoIPv4 != scenario.noIPv4 || opts.NoIPv6 != scenario.noIPv6 {
@@ -587,9 +588,18 @@ func TestSelectTUNWithoutPluginsByDefault(test *testing.T) {
 	}
 }
 
+// TestExplainTUNTakesThePluginsOfTheLastReload explains a draft without rules of its own with the defaults of the
+// plugins of the last reload, and one with rules of its own as they are written, the sets of the plugins named.
 func TestExplainTUNTakesThePluginsOfTheLastReload(test *testing.T) {
 	app, _ := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, Compatibility: ttTailscaleOn})
-	explained, err := app.ExplainTUN(config.TUN{Rules: []string{"tcp", "udp"}})
+	own, err := app.ExplainTUN(config.TUN{Rules: []string{"tcp", "udp"}})
+	if err != nil {
+		test.Fatal(err)
+	}
+	if routes := ttParsePrefixes(test, own.Routes...); !routes.Contains(netip.MustParseAddr("100.100.100.100")) {
+		test.Fatalf("ExplainTUN routes of rules of its own %v leave the overlay networks out, as no rule of them does", own.Routes)
+	}
+	explained, err := app.ExplainTUN(config.TUN{})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -622,6 +632,14 @@ var ttConfiguredTUN = config.TUN{
 	Sets:         map[string][]string{"office": {"203.0.113.0/24", "192.0.2.9"}},
 	StrictRoutes: true,
 }
+
+// ttConfiguredTUNWithTailscale is ttConfiguredTUN whose rules let the overlay networks of the plugin tailscale through
+// first, as its defaults do.
+var ttConfiguredTUNWithTailscale = func() config.TUN {
+	t := ttConfiguredTUN
+	t.Rules = append([]string{"pass->@tailscale"}, t.Rules...)
+	return t
+}()
 
 func TestSelectTUNRelaysDNSOverTCPThroughTheRuleWhateverItsUDPMode(test *testing.T) {
 	for _, udpMode := range []string{config.UDPModeDirect, config.UDPModeBlock} {
@@ -898,16 +916,17 @@ func TestSelectTUNSavesTheSelection(test *testing.T) {
 	if capture := stored(); capture != (config.Capture{Mode: config.CaptureTUN, Rule: "alpha"}) {
 		test.Fatalf("stored capture = %+v, want the TUN of alpha", capture)
 	}
-	// Turning the TPROXY entry off leaves the TUN's selection alone.
-	app.selectTPROXY("")
-	if capture, selected := stored(), ttSelectedTUN(app); capture.Rule != "alpha" || selected != "alpha" {
-		test.Fatalf("after turning TPROXY off: stored capture = %+v, selection = %q; want alpha kept", capture, selected)
+	// Selecting another rule with the share of the config keeps the preset.
+	app.selectTransparentProxy("beta")
+	if capture, selected := stored(), ttSelectedTUN(app); capture != (config.Capture{Mode: config.CaptureTUN, Rule: "beta"}) || selected != "beta" {
+		test.Fatalf("after selecting beta: stored capture = %+v, selection = %q; want the TUN of beta", capture, selected)
 	}
-	app.selectTUN("")
+	app.selectTransparentProxy("")
 	if capture, selected := stored(), ttSelectedTUN(app); capture != (config.Capture{}) || selected != "" {
 		test.Fatalf("after turning the TUN off: stored capture = %+v, selection = %q; want none", capture, selected)
 	}
 	ttWaitUntil(test, "alpha's device to close", opener.device(0).isClosed)
+	ttWaitUntil(test, "beta's device to close", opener.device(1).isClosed)
 }
 
 func TestConfigCaptureOpensTheTUN(test *testing.T) {
@@ -1017,8 +1036,8 @@ func TestBypassBaseLeavesStreamListensAndOtherNetworksToLocalNetwork(test *testi
 
 func TestTUNConfigRoutesWhatTheRulesCapture(test *testing.T) {
 	defaults := tun.DefaultConfig()
-	if got := tunConfig(nil, config.TUN{}); got.Name != tunName() || !reflect.DeepEqual(got.Addresses, defaults.Addresses) || got.MTU != defaults.MTU || got.Linux.StrictRoutes {
-		test.Fatalf("tunConfig without settings = %+v, want tun's defaults named %q", got, tunName())
+	if got := tunConfig(nil, config.TUN{}); got.Name != tunName() || !reflect.DeepEqual(got.Addresses, defaults.Addresses) || got.MTU != config.DefaultTUNMTU || got.Linux.StrictRoutes {
+		test.Fatalf("tunConfig without settings = %+v, want tun's defaults named %q with MTU %d", got, tunName(), config.DefaultTUNMTU)
 	}
 	addresses := []string{"198.18.0.1/30", "fd00::1/64"}
 	parse := func(list ...string) netset.Prefixes {

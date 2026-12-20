@@ -3,6 +3,32 @@ import type { capture as en } from '../en/capture';
 export const capture = {
 	tun: 'TUN',
 	tproxy: 'TPROXY',
+	transparentScope:
+		'哪个入口捕获哪部分流量。矩阵会写成下方 TUN 和 TPROXY 的普通规则：每部分旁边显示它的定义，即各入口中第一条决定它的规则。预设会填好矩阵；只用 TUN、只用 TPROXY 或自动这三种预设直接使用默认规则，不写自定义规则。下方手工改过的规则在保存新的分工前保持不变。',
+	capturePreset: '预设',
+	'capturePreset.tun': 'TUN',
+	'capturePreset.tproxy': 'TPROXY',
+	'capturePreset.auto': '自动：TUN 与 TPROXY',
+	'capturePreset.custom': '自定义',
+	captureShare: '流量部分',
+	'captureCell.tcp4': 'IPv4 TCP',
+	'captureCell.tcp6': 'IPv6 TCP',
+	'captureCell.udp4': 'IPv4 UDP',
+	'captureCell.udp6': 'IPv6 UDP',
+	'captureCell.dns': 'DNS 查询（53 端口）',
+	'captureEntry.tun': 'TUN',
+	'captureEntry.tproxy': 'TPROXY',
+	'captureEntry.follow': '跟随其协议和协议族',
+	captureBackstop: 'TPROXY 捕获绕过 TUN 的流量',
+	captureBackstopHelp:
+		'在 TUN 旁同时运行 TPROXY，捕获到不了 TUN 的流量：绑定物理网卡的连接（如 WebRTC），以及发给路由器或本机的 DNS 查询。“自动”预设会开启它。',
+	'captureAction.capture': '捕获',
+	'captureAction.pass': '放行',
+	'captureAction.reject': '拒绝',
+	captureShareHandEdited:
+		'下方 TUN 或 TPROXY 的规则是手工编辑的，没有哪种分工能写出它们。矩阵显示的是当前模式的预设；保存会替换这些规则。',
+	captureShareDefaults: '使用默认规则',
+	captureShareWritten: '写成自定义规则',
 	udp: 'UDP',
 	dns: 'DNS',
 	ip: 'IP',
@@ -62,7 +88,7 @@ export const capture = {
 	'ipFamily.ipv4': '仅 IPv4（禁用 IPv6）',
 	'ipFamily.ipv6': '仅 IPv6（禁用 IPv4）',
 	ipFamilyHelp:
-		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；DNS 应答会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
+		'应用应使用的协议，例如代理或网络没有 IPv6 时：捕获到的另一协议的连接会立即被拒绝，让应用马上回退而不是等待；DNS 应答会去掉该协议的地址。DNS 查询（53 端口）不会被拒绝。使用默认规则时，TPROXY 在包过滤器中直接拒绝该协议族的公网地址，连接建立前即被拒绝。DNS 服务器和 TUN 地址须保留所用协议族的地址。',
 	udpScope:
 		'用于 TUN 和 TPROXY 捕获的 UDP，无论由哪条规则承载；设置模式后也用于每条规则的 SOCKS5 UDP ASSOCIATE。',
 	dnsScope:
@@ -86,7 +112,8 @@ export const capture = {
 	tunAddressesHelp:
 		'网卡自身的地址及前缀长度，每行一个，每个 IP 协议族最多一个。默认：198.18.0.1/30 和 fd00:6a77:7761::1/64。',
 	tunMTU: 'MTU',
-	tunMTUHelp: '网卡的 MTU，1280 到 65535。默认：1500。',
+	tunMTUHelp:
+		'网卡的 MTU，1280 到 65535。它的数据包不会离开本机，因此较大的 MTU 能让 TCP 更快，在 Windows 和 macOS 上尤其明显；如果有应用无法处理大数据包，可调低到 1500。默认：9000。',
 	tunStrictRoutes: '路由优先级',
 	'tunStrictRoutes.off': '保留局域网和 VPN 路由',
 	'tunStrictRoutes.on': '接管全部路由（严格）',
@@ -96,13 +123,13 @@ export const capture = {
 	'tunStack.gvisor': 'gVisor（全部在用户态）',
 	'tunStack.mixed': '混合（系统 TCP）',
 	tunStackHelp:
-		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。混合模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载，大流量传输通常更快），UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：gVisor。',
+		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。混合模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载），UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：gVisor。',
 	tunRules: '规则',
 	tunRulesHelp:
-		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。默认：与 TPROXY 一样放行保留网段（含 Tailscale 等叠加网络）、本机和 no_proxy，捕获其余全部 TCP 和 UDP。在“兼容”中开启的兼容项，其规则排在最前：tailscale 无论这些规则如何，都放行叠加网络 100.64.0.0/10 和 fd7a:115c:a1e0::/48（集合 @tailscale）。',
+		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。这里写的规则按原样生效，不会额外添加。留空时使用默认规则：捕获 Fake IP 地址（@fake_ip），“兼容”中开启的兼容项的规则（tailscale 放行叠加网络，集合 @tailscale），放行保留网段、本机和 no_proxy，在包过滤器中直接拒绝 IP 设置关闭的协议族的公网地址（@public_ipv4 或 @public_ipv6），让应用立刻回退到另一协议族，捕获其余全部 TCP 和 UDP。',
 	tunSets: '集合',
 	tunSetsHelp:
-		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。',
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、tun_routes、public_ipv4 和 public_ipv6 为保留名称。',
 	tunExplain: '预览生成的路由',
 	tunExplainHelp:
 		'按当前设置（含未保存的修改）由规则生成的进入 TUN 的路由，以及 JumpWay 对路由进来的连接仍要按顺序判定的规则。不会应用任何改动。',
@@ -165,8 +192,8 @@ export const capture = {
 	tproxyBackendHelp: '负责重定向流量的包过滤器。默认：本系统所用的那个。',
 	tproxyRules: '规则',
 	tproxyRulesHelp:
-		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）和下方定义的集合。默认：捕获发往任何服务器的 DNS，放行保留网段、本机和 no_proxy，捕获其余全部 TCP 和 UDP。在“兼容”中开启的兼容项会添加其集合，如兼容项 tailscale 的 @tailscale，即叠加网络 100.64.0.0/10 和 fd7a:115c:a1e0::/48。',
+		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）、@fake_ip（Fake IP 地址，关闭时为空）、下方定义的集合，以及“兼容”中开启的兼容项的集合（如 @tailscale）。这里写的规则按原样生效，不会额外添加。留空时使用默认规则：透明代理模式为“自动”时，先把来自 TUN 自身地址的流量（pass<-@tun_addresses，即系统路由进 TUN 的全部流量，含 DNS）放行给 TUN，IPv4 与 IPv6 相同；然后捕获 Fake IP 地址，这些兼容项的规则，捕获发往任何服务器的 DNS，放行保留网段、本机和 no_proxy，在包过滤器中直接拒绝 IP 设置关闭的协议族的公网地址（@public_ipv4 或 @public_ipv6），让应用立刻回退到另一协议族，捕获其余全部 TCP 和 UDP。',
 	tproxySets: '集合',
 	tproxySetsHelp:
-		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local 和 no_proxy 为保留名称。'
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、tun_routes、public_ipv4 和 public_ipv6 为保留名称。'
 } satisfies Record<keyof typeof en, string>;

@@ -92,7 +92,7 @@ export interface TUN {
 	name?: string;
 	// Addresses with their prefix length, at most one per family.
 	addresses?: Nullable<string[]>;
-	// 1280 to 65535; absent or 0 means 1500.
+	// 1280 to 65535; absent or 0 means 9000.
 	mtu?: number;
 	// Rules in the order they apply, written as those of TPROXY; the TUN routes the destinations they may capture or
 	// reject and decides the flows of the routes by them. Absent means the defaults.
@@ -496,12 +496,58 @@ export interface StatusStartup {
 	enabled: boolean;
 }
 
+// Which entries of the transparent proxy run, see Capture.
+export type CaptureMode = 'tun' | 'tproxy' | 'auto';
+
+// The transparent proxy: the rule that carries it, absent while it is off, and which entries run;
+// absent, tun. Each entry captures by its own rules, or the defaults of the mode.
+export interface Capture {
+	mode?: CaptureMode;
+	rule?: string;
+}
+
+// The entry of the transparent proxy that takes a part of the traffic.
+export type CaptureEntry = 'tun' | 'tproxy';
+
+// A part of the traffic: the TCP and the UDP of each IP family, and the DNS queries of both.
+export type CapturePart = 'tcp4' | 'tcp6' | 'udp4' | 'udp6' | 'dns';
+
+// Which entry takes each part; an empty dns follows the entry of its network and family.
+export interface CaptureAssign {
+	tcp4: CaptureEntry;
+	tcp6: CaptureEntry;
+	udp4: CaptureEntry;
+	udp6: CaptureEntry;
+	dns?: CaptureEntry | '';
+	// TPROXY runs beside a TUN that takes every part, for what never reaches the TUN.
+	backstop?: boolean;
+}
+
+// A rule of an entry and the parts of the traffic it is the first to match.
+export interface CaptureRuleRole {
+	rule: string;
+	// fake_ip, the name of a compatibility option, or absent.
+	source?: string;
+	decides?: { part: CapturePart; action: 'capture' | 'pass' | 'reject' }[];
+}
+
+// A share of the traffic and its definition, as GET /apis/configs/capture/share tells it.
+export interface CaptureShare {
+	// null for rules of one's own that no share writes out.
+	assign: CaptureAssign | null;
+	mode: CaptureMode;
+	// The entries take the default rules of the mode.
+	defaults: boolean;
+	tun: CaptureRuleRole[];
+	tproxy: CaptureRuleRole[];
+}
+
 // The proxy modes the tray offers, as PUT /apis/configs/modes/{mode} names them.
-export type ModeName = 'system-proxy' | 'tun' | 'tproxy';
+export type ModeName = 'system-proxy' | 'transparent-proxy';
 
 export interface Mode {
-	// JumpWay offers it here: the headless service leaves the system proxy alone, and TUN and
-	// TPROXY are not on every platform.
+	// JumpWay offers it here: the headless service leaves the system proxy alone, and the
+	// transparent proxy is not on every platform.
 	supported: boolean;
 	// The rule it runs from; absent while off.
 	rule?: string;
@@ -511,8 +557,9 @@ export interface Mode {
 
 export interface Modes {
 	system_proxy: Mode;
-	tun: Mode;
-	tproxy: Mode;
+	// Captures the traffic of the machine with the TUN, the TPROXY entry or both, as the capture
+	// section's share of the traffic says.
+	transparent_proxy: Mode;
 }
 
 export interface Status {

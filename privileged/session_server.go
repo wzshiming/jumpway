@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"slices"
@@ -43,7 +44,7 @@ func RunSession(args []string) int {
 		return sessionFailed(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if err := serveSession(conn, exe, sessionCommands); err != nil {
+	if err := serveSession(conn, exe, sessionCommands, startHelper); err != nil {
 		return sessionFailed(err)
 	}
 	return 0
@@ -55,9 +56,9 @@ func sessionFailed(err error) int {
 	return 1
 }
 
-// serveSession starts exe for each request of conn, with arguments that begin with one of commands, and reports when
-// it started and how it exited, until conn ends; it returns nil then. The helpers outlive it.
-func serveSession(conn io.ReadWriter, exe string, commands []string) error {
+// serveSession starts exe for each request of conn, with arguments that begin with one of commands, with start, which
+// reports when it started and how it exited, until conn ends; it returns nil then.
+func serveSession(conn io.ReadWriter, exe string, commands []string, start func(replies *replyWriter, id uint64, exe string, args []string)) error {
 	self, err := os.Stat(exe)
 	if err != nil {
 		return err
@@ -67,7 +68,7 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 	for {
 		var req sessionRequest
 		if err := dec.Decode(&req); err != nil {
-			if errors.Is(err, io.EOF) {
+			if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			return fmt.Errorf("read a request: %w", err)
@@ -81,12 +82,12 @@ func serveSession(conn io.ReadWriter, exe string, commands []string) error {
 			replies.send(sessionReply{ID: req.ID, Error: fmt.Sprintf("%q is not the executable the session runs", req.Exe)})
 			continue
 		}
-		startHelper(replies, req.ID, exe, req.Args)
+		start(replies, req.ID, exe, req.Args)
 	}
 }
 
-// startHelper starts exe with args for the request of id, and replies that it started, or why not, and then, from
-// the background, how it exited.
+// startHelper starts exe with args for the request of id, as a process of its own that outlives the session, and
+// replies that it started, or why not, and then, from the background, how it exited.
 func startHelper(replies *replyWriter, id uint64, exe string, args []string) {
 	stderr := &tailWriter{limit: sessionStderrLimit}
 	cmd := exec.Command(exe, args...)

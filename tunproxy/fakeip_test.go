@@ -54,7 +54,9 @@ func TestHandlerServesTheFlowsToFakeAddressesByTheirDomain(test *testing.T) {
 	for _, scenario := range []struct {
 		name, network, target string
 		rules                 []string
-		listen                bool
+		// next are the rules of Next, those of the TUN behind a TPROXY capture.
+		next   []string
+		listen bool
 		// via is where the flow goes: through Dialer, through the direct dialer, or nowhere, as it is rejected.
 		via  string
 		want ttDial
@@ -68,6 +70,11 @@ func TestHandlerServesTheFlowsToFakeAddressesByTheirDomain(test *testing.T) {
 		{name: "udp per destination", network: "udp", target: netip.AddrPortFrom(fake, 443).String(), via: "way", want: ttDial{network: "udp", address: "192.0.2.80:443"}},
 		{name: "udp full cone", network: "udp", target: netip.AddrPortFrom(fake, 443).String(), listen: true, via: "way", want: ttDial{network: "udp4", address: ":0"}},
 		{name: "udp let through", network: "udp", target: netip.AddrPortFrom(fake, 443).String(), rules: []string{"pass:udp", "tcp"}, via: "direct", want: ttDial{network: "udp4", address: ":0"}},
+		{name: "udp let through to the next capture", network: "udp", target: netip.AddrPortFrom(fake, 19302).String(), rules: []string{"pass:udp<-" + ttClientAddr.Addr().String(), "udp"}, next: []string{"pass->@reserved", "udp"}, listen: true, via: "way", want: ttDial{network: "udp4", address: ":0"}},
+		{name: "tcp let through to the next capture", network: "tcp", target: netip.AddrPortFrom(fake, 443).String(), rules: []string{"pass->example.com"}, next: []string{"tcp"}, via: "way", want: ttDial{network: "tcp", address: "example.com:443"}},
+		{name: "tcp the next capture rejects", network: "tcp", target: netip.AddrPortFrom(fake, 443).String(), rules: []string{"pass:tcp"}, next: []string{"reject->example.com", "tcp"}},
+		{name: "tcp the next capture lets through", network: "tcp", target: netip.AddrPortFrom(fake, 443).String(), rules: []string{"pass:tcp"}, next: []string{"pass->example.com", "tcp"}, via: "direct", want: ttDial{network: "tcp", address: "192.0.2.80:443"}},
+		{name: "tcp captured before the next capture", network: "tcp", target: netip.AddrPortFrom(fake, 443).String(), rules: []string{"tcp"}, next: []string{"reject"}, via: "way", want: ttDial{network: "tcp", address: "example.com:443"}},
 		{name: "another address", network: "tcp", target: "192.0.2.1:443", rules: []string{"reject->example.com"}, via: "way", want: ttDial{network: "tcp", address: "192.0.2.1:443"}},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
@@ -75,6 +82,9 @@ func TestHandlerServesTheFlowsToFakeAddressesByTheirDomain(test *testing.T) {
 			opts := Options{Dialer: ttRecordingDialer(way), FakeIP: FakeIP{Pool: pool, Direct: ttRecordingDialer(direct), DirectListenConfig: ttRecordingListenConfig(direct)}}
 			if scenario.rules != nil {
 				opts.FakeIP.Rules = ttRules(test, scenario.rules...)
+			}
+			if scenario.next != nil {
+				opts.FakeIP.Next = ttRules(test, scenario.next...)
 			}
 			if scenario.listen {
 				opts.ListenConfig = ttRecordingListenConfig(way)

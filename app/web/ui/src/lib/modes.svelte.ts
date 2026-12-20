@@ -14,8 +14,7 @@ export const MODES: readonly {
 	label: MessageKey;
 }[] = [
 	{ name: 'system-proxy', key: 'system_proxy', label: 'systemProxy' },
-	{ name: 'tun', key: 'tun', label: 'tun' },
-	{ name: 'tproxy', key: 'tproxy', label: 'tproxy' }
+	{ name: 'transparent-proxy', key: 'transparent_proxy', label: 'transparentProxy' }
 ];
 
 export type ModeEntry = (typeof MODES)[number] & { mode: Mode };
@@ -30,8 +29,8 @@ export function offeredModes(current: Status | null | undefined): ModeEntry[] {
 	}));
 }
 
-// off; on, with what it runs on (the system proxy's address, the TUN's interface, the packet
-// filter backend); starting, before the capture is up; failed, with why.
+// off; on, with what it runs on (the system proxy's address; the TUN's interface, the packet
+// filter backend or both); starting, before the capture is up; failed, with why.
 export type ModeState = 'off' | 'on' | 'starting' | 'failed';
 
 export interface ModeRun {
@@ -46,7 +45,7 @@ export function modeRun(name: ModeName, mode: Mode, rules: readonly RuleStatus[]
 	if (!rule) return { state: 'off', rule, detail: '' };
 	const runtime = rules.find((entry) => entry.name === rule);
 	if (name === 'system-proxy') return { state: 'on', rule, detail: runtime?.address ?? '' };
-	const on = name === 'tun' ? runtime?.tun : runtime?.tproxy;
+	const on = [runtime?.tun, runtime?.tproxy].filter(Boolean).join(' + ');
 	if (on) return { state: 'on', rule, detail: on };
 	if (runtime?.error) return { state: 'failed', rule, detail: redactCredentials(runtime.error) };
 	return { state: 'starting', rule, detail: '' };
@@ -70,15 +69,14 @@ export const modeSwitch = {
 	pending(name: ModeName): string | undefined {
 		return pending[name];
 	},
-	// Runs the mode from rule, or turns it off for ''; a failure is told. Turning TUN or TPROXY on
-	// turns the other off, which the status then shows.
+	// Runs the mode from rule, or turns it off for ''; a failure is told.
 	async select(name: ModeName, rule: string) {
 		if (pending[name] !== undefined) return;
 		pending = { ...pending, [name]: rule };
 		try {
 			await busy.run(() => configsApi.selectMode(name, rule));
 		} catch (reason) {
-			const label = MODES.find((entry) => entry.name === name)?.label ?? 'tun';
+			const label = MODES.find((entry) => entry.name === name)?.label ?? 'transparentProxy';
 			toasts.error(t('modeSwitchFailed', { mode: t(label), error: errorMessage(reason) }));
 		}
 		await status.refresh();

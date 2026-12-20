@@ -42,7 +42,7 @@ test('unset fields show the defaults GET /defaults reports; a changed field offe
 	await render('#/settings/tun');
 	expect(field('tun-name').value).toBe('jumpway');
 	expect(field('tun-addresses').value).toBe('198.18.0.1/30\nfd00:6a77:7761::1/64');
-	expect(field('tun-mtu').value).toBe('1500');
+	expect(field('tun-mtu').value).toBe('9000');
 	expect(field('udp-idle').value).toBe('60');
 	expect(target.querySelector<HTMLSelectElement>('#tproxy-backend')!.value).toBe('iptables');
 	const sections = ['udp', 'dns', 'tun', 'tproxy'];
@@ -59,7 +59,7 @@ test('unset fields show the defaults GET /defaults reports; a changed field offe
 	expect(badge(tunForm())).toBe('Unsaved changes');
 	click(button('Reset MTU to its default', tunForm()));
 	await settle();
-	expect(field('tun-mtu').value).toBe('1500');
+	expect(field('tun-mtu').value).toBe('9000');
 	expect(document.activeElement).toBe(field('tun-mtu'));
 	expect(resetButtons(tunForm())).toEqual([]);
 	expect(badge(tunForm())).toBeNull();

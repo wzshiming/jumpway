@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime/debug"
 	_ "time/tzdata"
 
 	// Every network and layer permuteproxy bundles, so a way hop may be any permuteproxy URI:
@@ -23,6 +24,12 @@ func main() {
 	// What runs with administrator privileges, the helpers of the TUN and TPROXY entries and what starts them.
 	if code, ok := privileged.Dispatch(os.Args[1:]); ok {
 		os.Exit(code)
+	}
+	if os.Getenv("GOGC") == "" {
+		// Twice as eager as Go's default: what a burst of traffic left in the heap otherwise lets it grow to twice that before
+		// it is collected. It saves about a fifth of the peak memory of a UDP flood after bulk transfers, for no more
+		// processor time than the measurements vary by.
+		debug.SetGCPercent(50)
 	}
 	log.Info(i18n.Args(), "list", os.Args)
 	if len(os.Args) == 2 {

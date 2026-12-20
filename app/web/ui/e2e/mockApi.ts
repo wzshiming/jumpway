@@ -32,6 +32,8 @@ import type {
 	Status,
 	SystemHosts,
 	TPROXY,
+	Capture,
+	CaptureAssign,
 	TUN,
 	UDP,
 	FakeIP
@@ -60,6 +62,9 @@ import {
 	summaryOf,
 	systemHostsFixture,
 	tproxyFixture,
+	captureFixture,
+	captureAssignFixture,
+	shareFixture,
 	tproxyExplanationFixture,
 	tunExplanationFixture,
 	tunFixture,
@@ -100,6 +105,8 @@ export interface MockApi {
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	capture: Capture;
+	captureAssign: CaptureAssign | null;
 	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	raw: RawConfig;
@@ -358,6 +365,8 @@ export async function installMockApi(
 		ip: structuredClone(ipFixture),
 		tun: structuredClone(tunFixture),
 		tproxy: structuredClone(tproxyFixture),
+		capture: structuredClone(captureFixture),
+		captureAssign: structuredClone(captureAssignFixture),
 		compatibility: structuredClone(compatibilityFixture),
 		defaults: structuredClone(defaultsFixture),
 		raw: structuredClone(rawFixture),
@@ -452,17 +461,15 @@ export async function installMockApi(
 		return null;
 	}
 
-	// Runs a mode from a rule as JumpWay does: one it cannot run from is refused, and TUN and TPROXY
-	// turn each other off.
+	// Runs a mode from a rule as JumpWay does: one it cannot run from is refused.
 	function selectMode(mode: ModeName, rule: string): string | null {
 		const modes = api.status.modes;
-		const key = mode === 'system-proxy' ? 'system_proxy' : mode;
+		const key = mode === 'system-proxy' ? 'system_proxy' : 'transparent_proxy';
 		if (!modes?.[key]?.supported) return `mode ${JSON.stringify(mode)} is not offered here`;
 		if (rule && !(modes[key].rules ?? []).includes(rule))
 			return `mode ${JSON.stringify(mode)} cannot run from rule ${JSON.stringify(rule)}`;
 		modes[key] = { ...modes[key], rule: rule || undefined };
-		const other = mode === 'tun' ? 'tproxy' : mode === 'tproxy' ? 'tun' : null;
-		if (other && rule) modes[other] = { ...modes[other], rule: undefined };
+		if (mode === 'transparent-proxy') api.capture = { ...api.capture, rule: rule || undefined };
 		return null;
 	}
 
@@ -607,6 +614,9 @@ export async function installMockApi(
 		}
 		if (method === 'POST' && path === '/apis/configs/system-proxy/copy-commands')
 			return json(copyCommandsFixture(request.postDataJSON()));
+		if (method === 'POST' && path === '/apis/configs/capture/share/preview') {
+			return json(shareFixture(request.postDataJSON() as CaptureAssign));
+		}
 		if (method === 'POST' && path.endsWith('/explain')) {
 			api.explained.push({ method, path, body: request.postDataJSON() });
 			if (injected !== undefined) return route.fulfill(text(400, injected));
@@ -654,6 +664,10 @@ export async function installMockApi(
 					return json(api.tun);
 				case '/apis/configs/tproxy':
 					return json(api.tproxy);
+				case '/apis/configs/capture':
+					return json(api.capture);
+				case '/apis/configs/capture/share':
+					return json(shareFixture(api.captureAssign));
 				case '/apis/configs/defaults':
 					return json(api.defaults);
 				case '/apis/configs/raw':
@@ -746,6 +760,12 @@ export async function installMockApi(
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/tproxy') {
 			api.tproxy = body as TPROXY;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/capture/share') {
+			api.captureAssign = body as CaptureAssign;
+			error = null;
+		} else if (method === 'PUT' && path === '/apis/configs/capture') {
+			api.capture = body as Capture;
 			error = null;
 		} else if (method === 'PUT' && path === '/apis/configs/compatibility') {
 			const switches = body as Record<string, boolean>;

@@ -16,23 +16,28 @@ import (
 // ExplainTUN tells how a TUN of settings would split its traffic, with the no_proxy list, the plugins and the fake
 // addresses of the last reload, as tun.Explain does.
 func (e *Engine) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
-	noProxy, plugins, fakeRanges := e.lastCapture()
-	return explainTUN(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
+	noProxy, plugins, fakeRanges, tunHosts, mode, _ := e.lastCapture()
+	return explainTUN(noProxy, withCaptureSets(settings.WithDefaults(mode, plugins), fakeRanges, tunHosts))
 }
 
 // ExplainTPROXY tells how a TPROXY capture of settings would split its traffic, with the no_proxy list, the plugins
 // and the fake addresses of the last reload, as tproxy.Explain does.
 func (e *Engine) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
-	noProxy, plugins, fakeRanges := e.lastCapture()
-	return explainTPROXY(noProxy, settings.WithPlugins(plugins).WithFakeIP(fakeRanges))
+	noProxy, plugins, fakeRanges, tunHosts, mode, ip := e.lastCapture()
+	return explainTPROXY(noProxy, withCaptureSets(settings.WithDefaults(mode, ip, plugins), fakeRanges, tunHosts))
 }
 
-// lastCapture is the no_proxy list, the plugins and the ranges of the fake addresses the last reload applied; a list
-// of files or URLs is read again only on reload.
-func (e *Engine) lastCapture() ([]string, []plugin.Plugin, []netip.Prefix) {
+// lastCapture is the no_proxy list, the plugins, the ranges of the fake addresses, the TUN's own addresses and the mode
+// of the transparent proxy the last reload applied, whose default rules a draft without rules of its own takes; a list of files or URLs
+// is read again only on reload.
+func (e *Engine) lastCapture() ([]string, []plugin.Plugin, []netip.Prefix, []netip.Prefix, string, config.IP) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.noProxy, e.plugins, e.fakeRanges
+	tunHosts := e.tunHosts
+	if tunHosts == nil {
+		tunHosts = config.TUNAddressHosts(nil)
+	}
+	return e.noProxy, e.plugins, e.fakeRanges, tunHosts, e.captureMode, e.captureIP
 }
 
 func explainTUN(noProxy []string, settings config.TUN) (api.TUNExplanation, error) {

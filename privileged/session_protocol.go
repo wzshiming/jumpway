@@ -6,8 +6,8 @@ import "time"
 // which JumpWay starts behind the administrator prompt, once, the first time it needs the privileges.
 const SessionCommand = "privileged-session"
 
-// sessionCommands are what the session starts: the helpers of the TUN and TPROXY entries, and the privileged service's
-// install and remove, so that ticking or unticking Keep Administrator Authorization asks for nothing more either.
+// sessionCommands are what the session starts: the capture helper, and the privileged service's install and remove,
+// so that ticking or unticking Keep Administrator Authorization asks for nothing more either.
 var sessionCommands = append([]string{Command}, helperCommands...)
 
 // sessionRequest asks the session to start its executable, which has to be Exe, with Args.

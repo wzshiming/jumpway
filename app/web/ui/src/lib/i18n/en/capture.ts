@@ -2,6 +2,32 @@
 export const capture = {
 	tun: 'TUN',
 	tproxy: 'TPROXY',
+	transparentScope:
+		'Which entry captures which part of the traffic. The matrix is written out as the rules of TUN and TPROXY below, as plain rules: what each part becomes shows beside it, the rule of each entry that decides it first. A preset fills the matrix in; the defaults of TUN alone, TPROXY alone or auto take no rules of their own. Rules edited by hand below stay as they are until a share is saved.',
+	capturePreset: 'Presets',
+	'capturePreset.tun': 'TUN',
+	'capturePreset.tproxy': 'TPROXY',
+	'capturePreset.auto': 'Auto: TUN and TPROXY',
+	'capturePreset.custom': 'Custom',
+	captureShare: 'Part of the traffic',
+	'captureCell.tcp4': 'TCP over IPv4',
+	'captureCell.tcp6': 'TCP over IPv6',
+	'captureCell.udp4': 'UDP over IPv4',
+	'captureCell.udp6': 'UDP over IPv6',
+	'captureCell.dns': 'DNS queries (port 53)',
+	'captureEntry.tun': 'TUN',
+	'captureEntry.tproxy': 'TPROXY',
+	'captureEntry.follow': 'As its network and family',
+	captureBackstop: 'TPROXY captures what bypasses the TUN',
+	captureBackstopHelp:
+		'Runs TPROXY beside the TUN for what never reaches it: connections bound to a physical interface, as WebRTC makes them, and DNS queries to the router or this machine. The preset Auto turns it on.',
+	'captureAction.capture': 'captures',
+	'captureAction.pass': 'lets through',
+	'captureAction.reject': 'rejects',
+	captureShareHandEdited:
+		'The rules of TUN or TPROXY below are edited by hand: no share writes them out. The matrix shows the preset of the mode; saving it replaces those rules.',
+	captureShareDefaults: 'the default rules',
+	captureShareWritten: 'written out as rules of their own',
 	udp: 'UDP',
 	dns: 'DNS',
 	ip: 'IP',
@@ -61,7 +87,7 @@ export const capture = {
 	'ipFamily.ipv4': 'IPv4 only (disable IPv6)',
 	'ipFamily.ipv6': 'IPv6 only (disable IPv4)',
 	ipFamilyHelp:
-		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses. DNS queries (port 53) are never refused. The DNS servers and the TUN addresses must keep an address of the family used.',
+		'The family apps should connect over, as when the proxy or network has no IPv6: captured connections to the other family are refused at once, so apps fall back instead of waiting, and DNS answers lose its addresses. DNS queries (port 53) are never refused. With the default rules, TPROXY rejects the public addresses of the family in the packet filter, before a connection is made. The DNS servers and the TUN addresses must keep an address of the family used.',
 	udpScope:
 		"For the UDP the TUN and TPROXY entries capture, whichever rule carries them, and, once a mode is set, every rule's SOCKS5 UDP ASSOCIATE.",
 	dnsScope:
@@ -86,7 +112,8 @@ export const capture = {
 	tunAddressesHelp:
 		"The interface's own addresses with their prefix length, one per line and at most one per IP family. Default: 198.18.0.1/30 and fd00:6a77:7761::1/64.",
 	tunMTU: 'MTU',
-	tunMTUHelp: 'MTU of the interface, from 1280 to 65535. Default: 1500.',
+	tunMTUHelp:
+		'MTU of the interface, from 1280 to 65535. Its packets never leave this machine, so a large MTU makes TCP faster, on Windows and macOS above all; lower it, to 1500, if an app fails with large packets. Default: 9000.',
 	tunStrictRoutes: 'Route priority',
 	'tunStrictRoutes.off': 'Keep LAN and VPN routes',
 	'tunStrictRoutes.on': 'Take every route (strict)',
@@ -96,13 +123,13 @@ export const capture = {
 	'tunStack.gvisor': 'gVisor (all in userspace)',
 	'tunStack.mixed': "Mixed (system's TCP)",
 	tunStackHelp:
-		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, often faster for bulk transfers, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
+		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
 	tunRules: 'Rules',
 	tunRulesHelp:
-		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Default: pass reserved, overlay networks such as Tailscale among them, local and no_proxy, as TPROXY does, capture all other TCP and UDP. The options turned on under Compatibility put their rules first: tailscale passes its overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48, the set @tailscale, whatever these rules say.',
+		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Rules written here are taken as they are, nothing added. Without any, the defaults: capture the fake addresses (@fake_ip), the rules of the options turned on under Compatibility (tailscale passes its overlay networks, the set @tailscale), pass reserved, local and no_proxy, capture all other TCP and UDP.',
 	tunSets: 'Sets',
 	tunSetsHelp:
-		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.',
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, tun_routes, public_ipv4 and public_ipv6 are taken.',
 	tunExplain: 'Generated routes',
 	tunExplainHelp:
 		'What these settings, unsaved edits included, route into the TUN, generated from the rules, and the rules JumpWay still decides the routed flows by. Nothing is applied.',
@@ -167,8 +194,8 @@ export const capture = {
 	tproxyBackendHelp: 'Packet filter that redirects the traffic. Default: the one of this system.',
 	tproxyRules: 'Rules',
 	tproxyRulesHelp:
-		'One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy) and those below. Default: capture DNS to every server, pass reserved, local and no_proxy, capture all other TCP and UDP. The options turned on under Compatibility add their sets, such as @tailscale, the overlay networks 100.64.0.0/10 and fd7a:115c:a1e0::/48 of the option tailscale.',
+		"One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy), @fake_ip (the fake addresses, none while Fake IP is off), those below and those of the options turned on under Compatibility, such as @tailscale. Rules written here are taken as they are, nothing added. Without any, the defaults: when the mode of the transparent proxy is auto, first pass everything from the TUN's own addresses (pass<-@tun_addresses), which is what the system routes into the TUN, DNS included, to TUN, for IPv4 and IPv6 alike; then capture the fake addresses, the rules of those options, capture DNS to every server, pass reserved, local and no_proxy, reject the public addresses of a family the IP settings turn off (@public_ipv4 or @public_ipv6) in the packet filter, so that apps fall back to the other family at once, and capture all other TCP and UDP.",
 	tproxySets: 'Sets',
 	tproxySetsHelp:
-		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local and no_proxy are taken.'
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, tun_routes, public_ipv4 and public_ipv6 are taken.'
 };

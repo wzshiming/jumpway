@@ -133,8 +133,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'UDP',
 		'DNS',
 		'Fake IP',
-		'TUN',
-		'TPROXY',
+		'Transparent proxy',
 		'Compatibility',
 		'IP location',
 		'Defaults',
@@ -153,7 +152,9 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 	// A section is named by its form's heading, which the page header shows instead, with what it
 	// is for behind the question mark.
 	expect(panel('tun').getAttribute('aria-labelledby')).toBe('tun-heading');
-	expect(panel('tun').querySelector('legend')?.className).toBe('sr-only');
+	expect(panel('udp').querySelector('legend')?.className).toBe('sr-only');
+	// The TUN and TPROXY forms are parts of the page of the transparent proxy, which name themselves.
+	expect(panel('tun').querySelector('legend')?.className).not.toBe('sr-only');
 
 	await open('no-proxy');
 	expect(location.hash).toBe('#/settings/no-proxy');
@@ -170,8 +171,8 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 	type('no-proxy-env', 'NO_PROXY');
 	expect(entry('no-proxy').textContent).toContain('(Unsaved changes)');
 	expect(entry('web-ui').textContent).not.toContain('Unsaved');
-	await open('tproxy');
-	expect(current()).toEqual(['tproxy']);
+	await open('transparent-proxy');
+	expect(current()).toEqual(['transparent-proxy']);
 	expect(field('no-proxy-env').value).toBe('NO_PROXY');
 	expect(entry('no-proxy').textContent).toContain('(Unsaved changes)');
 

@@ -14,7 +14,7 @@ import (
 func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 	device := tun.DefaultConfig()
 	for _, goos := range []string{"linux", "windows", "darwin"} {
-		got := defaults(goos)
+		got := defaults(goos, "", config.IP{}, nil)
 		if got.UDP != (config.UDP{Idle: 60}) {
 			test.Errorf("%s: udp defaults = %+v, want only the idle", goos, got.UDP)
 		}
@@ -24,7 +24,7 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		if got.IP != (config.IP{}) {
 			test.Errorf("%s: ip defaults = %+v, want both families", goos, got.IP)
 		}
-		if got.TPROXY.Backend != tproxy.DefaultBackend || !slices.Equal(got.TPROXY.Rules, config.DefaultTPROXYRules) || got.TPROXY.Sets != nil {
+		if got.TPROXY.Backend != tproxy.DefaultBackend || !slices.Equal(got.TPROXY.Rules, config.TPROXYDefaultRules("", config.IP{}, nil)) || got.TPROXY.Sets != nil {
 			test.Errorf("%s: tproxy defaults = %+v, want the platform's backend and the default rules", goos, got.TPROXY)
 		}
 		wantName := tunName()
@@ -35,9 +35,13 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		for _, address := range device.Addresses {
 			addresses = append(addresses, address.String())
 		}
-		want := config.TUN{Name: wantName, Addresses: addresses, MTU: uint32(device.MTU), Rules: config.DefaultTUNRules, Stack: config.TUNStackGVisor}
+		want := config.TUN{Name: wantName, Addresses: addresses, MTU: 9000, Rules: config.TUNDefaultRules("", nil), Stack: config.TUNStackGVisor}
 		if !reflect.DeepEqual(got.TUN, want) {
 			test.Errorf("%s: tun defaults = %+v, want %+v", goos, got.TUN, want)
+		}
+		// The defaults of auto leave the UDP but the DNS to the TUN.
+		if got := defaults(goos, config.CaptureAuto, config.IP{}, nil).TPROXY.Rules; !slices.Equal(got, config.TPROXYDefaultRules(config.CaptureAuto, config.IP{}, nil)) {
+			test.Errorf("%s: tproxy defaults of auto = %v", goos, got)
 		}
 		// The defaults, stored, open the same device as none.
 		stored := got.TUN

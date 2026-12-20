@@ -74,9 +74,8 @@ func TestStatusModesAndLanguage(t *testing.T) {
 		Language: api.Language{Current: "zh", System: "zh"},
 		Startup:  api.Startup{Supported: true, Enabled: true},
 		Modes: api.Modes{
-			SystemProxy: api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}},
-			TUN:         api.Mode{Supported: true, Rules: []string{"a"}},
-			TPROXY:      api.Mode{Rules: []string{}},
+			SystemProxy:      api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}},
+			TransparentProxy: api.Mode{Supported: true, Rules: []string{"a"}},
 		},
 		Rules: []api.RuleStatus{},
 	}
@@ -97,9 +96,8 @@ func TestStatusModesAndLanguage(t *testing.T) {
 		t.Fatalf("startup = %#v, want %#v", status.Startup, want)
 	}
 	want := map[string]any{
-		"system_proxy": map[string]any{"supported": true, "rule": "a", "rules": []any{"a"}},
-		"tun":          map[string]any{"supported": true, "rules": []any{"a"}},
-		"tproxy":       map[string]any{"supported": false, "rules": []any{}},
+		"system_proxy":      map[string]any{"supported": true, "rule": "a", "rules": []any{"a"}},
+		"transparent_proxy": map[string]any{"supported": true, "rules": []any{"a"}},
 	}
 	if !reflect.DeepEqual(status.Modes, want) {
 		t.Fatalf("modes = %#v, want %#v", status.Modes, want)

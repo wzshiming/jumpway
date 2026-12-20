@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 
@@ -34,8 +36,25 @@ type captureKind struct {
 	selected func(*Engine) *string
 	// setState records on state what the capture runs on, the TUN's interface or the TPROXY backend; "" once it stopped.
 	setState func(state *Rule, on string)
-	// rules are the rules and sets plan has the capture decide its flows by.
-	rules func(plan capturePlan) ([]rule.Rule, rule.Sets)
+}
+
+// rules are the rules and sets of plan of the entry of kind: what the DNS servers asked from this machine and the flows
+// to the fake addresses are decided by.
+func (kind captureKind) rules(plan capturePlan) ([]rule.Rule, rule.Sets) {
+	if kind.mode == config.CaptureTPROXY {
+		return plan.tproxy.Rules, plan.tproxy.Sets
+	}
+	return plan.rules, plan.sets
+}
+
+// captureEntry is an entry of the transparent proxy a reload runs, and what its rule serves it with.
+type captureEntry struct {
+	kind captureKind
+	plan capturePlan
+	// dns is the DNS the entry answers the DNS queries it captures by, the one its dns names, and dnsRule the rule that
+	// DNS names, if any, see config.Config.DNSRule.
+	dns     config.DNSGroup
+	dnsRule *config.Rule
 }
 
 var tunKind = captureKind{
@@ -48,7 +67,6 @@ var tunKind = captureKind{
 	failed:        i18n.TUNFailed,
 	selected:      func(e *Engine) *string { return &e.tunRule },
 	setState:      func(state *Rule, on string) { state.Tun = on },
-	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.rules, plan.sets },
 }
 
 var tproxyKind = captureKind{
@@ -61,10 +79,9 @@ var tproxyKind = captureKind{
 	failed:        i18n.TPROXYFailed,
 	selected:      func(e *Engine) *string { return &e.tproxyRule },
 	setState:      func(state *Rule, on string) { state.TProxy = on },
-	rules:         func(plan capturePlan) ([]rule.Rule, rule.Sets) { return plan.tproxy.Rules, plan.tproxy.Sets },
 }
 
-// captureKindOf is the kind of the capture mode; ok is false for none.
+// captureKindOf is the kind of the capture entry, tun or tproxy; ok is false for none.
 func captureKindOf(mode string) (_ captureKind, ok bool) {
 	switch mode {
 	case config.CaptureTUN:
@@ -75,24 +92,27 @@ func captureKindOf(mode string) (_ captureKind, ok bool) {
 	return captureKind{}, false
 }
 
-// selectCapture makes name the rule of the capture entry of kind, turning the other entry off, saves the selection in
-// the config, and reloads; a selection the config refuses is not saved. The error is the reload's, recorded as such.
-func (e *Engine) selectCapture(kind captureKind, name string) error {
+// selectCapture makes name the rule that carries the transparent proxy, with the preset mode unless it is empty, saves
+// the selection in the config, and reloads; an empty name turns the transparent proxy off, keeping its share of the
+// traffic, and a selection the config refuses is not saved. The error is the reload's, recorded as such.
+func (e *Engine) selectCapture(mode, name string) error {
 	if e.Stopped() {
 		return nil
 	}
-	log.Info(kind.label(), "rule", name)
+	log.Info(i18n.TransparentProxy(), "rule", name, "mode", mode)
 	conf, err := e.loadValidConfig()
 	if err != nil {
 		// Nothing is saved or applied, as a reload of this config would apply nothing.
 		return e.failReload(err)
 	}
 	capture := conf.Capture
-	switch {
-	case name != "":
-		capture = config.Capture{Mode: kind.mode, Rule: name}
-	case capture.Mode == kind.mode:
-		capture = config.Capture{}
+	capture.Rule = name
+	if name != "" && mode != "" {
+		capture.Mode = mode
+	}
+	if name == "" && capture.Mode == config.CaptureTUN {
+		// The preset of the default: an empty section says as much.
+		capture.Mode = ""
 	}
 	if capture != conf.Capture {
 		if err := e.store.SaveCapture(capture); err != nil {
@@ -106,38 +126,39 @@ func (e *Engine) selectCapture(kind captureKind, name string) error {
 	return e.reload()
 }
 
-// syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, and returns them. A
-// selection whose rule is not enabled or runs elsewhere selects neither; once it served its entry, it stays off until
-// the config's capture changes or it is selected again.
-func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) (tunRule, tproxyRule string) {
+// syncCapture makes the capture of the config the selection of the TUN and the TPROXY entries, those its mode runs, and
+// returns the rule that carries them. A selection whose rule is not
+// enabled or runs elsewhere selects neither; once it served the transparent proxy, it stays off until the config's
+// capture changes or it is selected again.
+func (e *Engine) syncCapture(capture config.Capture, rules []config.Rule) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	kind, ok := captureKindOf(capture.Mode)
-	previous := ""
-	if ok {
-		previous = *kind.selected(e)
-	}
+	previous := cmp.Or(e.tunRule, e.tproxyRule)
 	e.tunRule, e.tproxyRule = "", ""
 	if capture != e.dropped {
 		e.dropped = config.Capture{}
 	}
-	// !ok is no mode: Validate refuses any other.
-	if !ok || capture == e.dropped {
-		return "", ""
+	if capture.Rule == "" || capture == e.dropped {
+		return ""
 	}
 	if !slices.ContainsFunc(rules, func(rule config.Rule) bool {
 		return rule.Name == capture.Rule && !rule.Disabled && newRule(rule).TUNCapable()
 	}) {
 		if previous == capture.Rule {
-			log.Info(kind.name+" rule removed", "rule", capture.Rule)
+			log.Info("Transparent proxy rule removed", "rule", capture.Rule)
 			e.dropped = capture
 		} else {
-			log.Info(kind.name+" rule cannot carry the entry", "rule", capture.Rule)
+			log.Info("Transparent proxy rule cannot carry it", "rule", capture.Rule)
 		}
-		return "", ""
+		return ""
 	}
-	*kind.selected(e) = capture.Rule
-	return e.tunRule, e.tproxyRule
+	if capture.Uses(config.CaptureTUN) {
+		e.tunRule = capture.Rule
+	}
+	if capture.Uses(config.CaptureTPROXY) {
+		e.tproxyRule = capture.Rule
+	}
+	return capture.Rule
 }
 
 // captureRun is what startRule serves a capture entry of its rule with.
@@ -168,7 +189,7 @@ func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 	up := false
 	direct := newLiveDNSDirect(kind.rules(run.policy.plan))
 	rules, sets := kind.rules(run.policy.plan)
-	fake, err := e.openFakeIP(run.policy, rules, sets)
+	fake, err := e.openFakeIP(kind, run.policy, rules, sets)
 	if err != nil {
 		return captureError(kind, false, err)
 	}
@@ -181,7 +202,10 @@ func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 	err = serve(opts, captureHooks{
 		started: func(update func(context.Context, capturePlan) error) {
 			run.live.up(func(ctx context.Context, plan capturePlan) error {
-				if err := update(ctx, plan); err != nil {
+				err := update(ctx, plan)
+				// A failed update may have applied a part of plan.
+				e.captureEpoch.Next()
+				if err != nil {
 					return err
 				}
 				direct.set(kind.rules(plan))
@@ -192,6 +216,7 @@ func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 		},
 		up: func(on string) {
 			up = true
+			e.captureEpoch.Next()
 			e.mu.Lock()
 			kind.setState(run.state, on)
 			e.mu.Unlock()
@@ -200,6 +225,7 @@ func (e *Engine) serveCapture(ctx context.Context, kind captureKind, run capture
 	})
 	run.live.down()
 	if up {
+		e.captureEpoch.Next()
 		e.mu.Lock()
 		kind.setState(run.state, "")
 		e.mu.Unlock()
@@ -221,7 +247,7 @@ func captureError(kind captureKind, up bool, err error) error {
 }
 
 // captureRules parses the validated rules of the TUN or the TPROXY entry, skipping any that does not parse, with the sets they
-// name: those of sets, and the set no_proxy of the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
+// name: those of sets, and the set no_proxy of the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutSet; fake_ip as well.
 // A rule that one before it leaves unreached, such as a rule of the entry's own after that of a plugin deciding the same
 // traffic, is left out as well, see config.Reachable.
 func captureRules(noProxy, texts []string, sets map[string][]string) ([]rule.Rule, rule.Sets) {
@@ -247,20 +273,36 @@ func captureRules(noProxy, texts []string, sets map[string][]string) ([]rule.Rul
 		}
 		if len(noProxySet) == 0 {
 			var ok bool
-			if r, ok = withoutNoProxy(r); !ok {
+			if r, ok = withoutSet(r, config.NoProxySet); !ok {
+				continue
+			}
+		}
+		if len(parsed[config.FakeIPSet]) == 0 {
+			var ok bool
+			if r, ok = withoutSet(r, config.FakeIPSet); !ok {
 				continue
 			}
 		}
 		rules = append(rules, r)
 	}
+	// The TUN's addresses are there for the rules that name them alone.
+	if !slices.ContainsFunc(rules, func(r rule.Rule) bool {
+		return slices.Contains(r.Sets, config.TUNAddressesSet) || slices.Contains(r.SourceSets, config.TUNAddressesSet)
+	}) {
+		delete(parsed, config.TUNAddressesSet)
+		if len(parsed) == 0 {
+			parsed = nil
+		}
+	}
 	return config.Reachable(rules, parsed), parsed
 }
 
-// withoutNoProxy returns rule without the set no_proxy among its destinations and its sources, for want of no_proxy
-// networks; ok is false when the rule named no other destination, or no other source, which it would then match all.
-func withoutNoProxy(r rule.Rule) (_ rule.Rule, ok bool) {
-	isNoProxy := func(name string) bool { return name == config.NoProxySet }
-	if slices.Contains(r.Sets, config.NoProxySet) {
+// withoutSet returns rule without the set name among its destinations and its sources, for want of its networks, as
+// of no_proxy or fake_ip; ok is false when the rule named no other destination, or no other source, which it would
+// then match all.
+func withoutSet(r rule.Rule, name string) (_ rule.Rule, ok bool) {
+	isNoProxy := func(set string) bool { return set == name }
+	if slices.Contains(r.Sets, name) {
 		r.Sets = slices.DeleteFunc(slices.Clone(r.Sets), isNoProxy)
 		if len(r.Sets) == 0 {
 			if len(r.Destinations) == 0 && len(r.Domains) == 0 && !r.Local {
@@ -269,7 +311,7 @@ func withoutNoProxy(r rule.Rule) (_ rule.Rule, ok bool) {
 			r.Sets = nil
 		}
 	}
-	if slices.Contains(r.SourceSets, config.NoProxySet) {
+	if slices.Contains(r.SourceSets, name) {
 		r.SourceSets = slices.DeleteFunc(slices.Clone(r.SourceSets), isNoProxy)
 		if len(r.SourceSets) == 0 {
 			if len(r.Sources) == 0 {
@@ -298,4 +340,56 @@ func networks(list []string, parse func(string) (netip.Prefix, error)) []netip.P
 		}
 	}
 	return prefixes
+}
+
+// withCaptureSets returns settings, of the TUN or the TPROXY entry, with the sets the rules name that the engine fills:
+// fake_ip holding ranges, those of the fake addresses, none while fake IP is off; and tun_addresses holding tunHosts,
+// the TUN's own addresses, see config.TUNAddressesSet; and public_ipv4 and public_ipv6, see config.PublicSets.
+func withCaptureSets[S interface {
+	config.TUN | config.TPROXY
+}](settings S, ranges, tunHosts []netip.Prefix) S {
+	var rules []string
+	set := func(sets map[string][]string) map[string][]string {
+		sets = maps.Clone(sets)
+		if sets == nil {
+			sets = map[string][]string{}
+		}
+		put := func(name string, prefixes []netip.Prefix) {
+			if len(prefixes) == 0 {
+				delete(sets, name)
+				return
+			}
+			texts := make([]string, 0, len(prefixes))
+			for _, p := range prefixes {
+				texts = append(texts, p.String())
+			}
+			sets[name] = texts
+		}
+		put(config.FakeIPSet, ranges)
+		put(config.TUNAddressesSet, tunHosts)
+		// The public sets only for rules that name them, as the defaults that reject a disabled family do.
+		for name, prefixes := range config.PublicSets() {
+			if ruleNamesSet(rules, name) {
+				put(name, prefixes)
+			}
+		}
+		return sets
+	}
+	switch s := any(&settings).(type) {
+	case *config.TUN:
+		rules = s.Rules
+		s.Sets = set(s.Sets)
+	case *config.TPROXY:
+		rules = s.Rules
+		s.Sets = set(s.Sets)
+	}
+	return settings
+}
+
+// ruleNamesSet reports whether one of rules names the set name, as @name.
+func ruleNamesSet(rules []string, name string) bool {
+	return slices.ContainsFunc(rules, func(text string) bool {
+		r, err := rule.Parse(text)
+		return err == nil && (slices.Contains(r.Sets, name) || slices.Contains(r.SourceSets, name))
+	})
 }

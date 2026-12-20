@@ -1,5 +1,5 @@
 import { t, type MessageKey } from './i18n.svelte';
-import { SETTINGS_SECTIONS, type FormSection, type SettingsSection } from './routes';
+import { pageOfSection, SETTINGS_SECTIONS, type FormSection, type SettingsSection } from './routes';
 
 // The names of the settings sections, and of the lists, in the sidebar and the page title.
 export const SECTION_LABELS: Record<FormSection, MessageKey> = {
@@ -14,6 +14,7 @@ export const SECTION_LABELS: Record<FormSection, MessageKey> = {
 	udp: 'settingsSection.udp',
 	dns: 'settingsSection.dns',
 	'fake-ip': 'settingsSection.fakeIP',
+	'transparent-proxy': 'settingsSection.transparentProxy',
 	tun: 'settingsSection.tun',
 	tproxy: 'settingsSection.tproxy',
 	compatibility: 'settingsSection.compatibility',
@@ -48,6 +49,8 @@ export function sectionHelp(section: FormSection, cacheDir = ''): string | null 
 			return t('dnsScope');
 		case 'fake-ip':
 			return t('fakeIPScope');
+		case 'transparent-proxy':
+			return t('captureIntro') + ' ' + t('transparentScope');
 		case 'tun':
 			return t('captureIntro') + ' ' + t('tunScope');
 		case 'tproxy':
@@ -77,8 +80,10 @@ let dirty = $state(cleanSections());
 // Which sections hold unsaved edits, for the sidebar's dots; the settings page reports them while
 // it is open and clears them when it closes.
 export const settingsDirty = {
+	// A page is dirty while any of its sections is, as the TUN and TPROXY sections of the page of the
+	// transparent proxy.
 	has(section: SettingsSection): boolean {
-		return dirty[section];
+		return SETTINGS_SECTIONS.some((key) => pageOfSection(key) === section && dirty[key]);
 	},
 	report(next: Record<SettingsSection, boolean>) {
 		dirty = next;

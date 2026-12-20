@@ -127,6 +127,33 @@ jobs:
           grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tproxy-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
         done
 
+    # The transparent proxy on one rule: the preset auto, with the TPROXY capture and the TUN side by side; each preset
+    # against every kind of traffic, which must all go through the rule; and a real Chrome gathering WebRTC candidates,
+    # whose public address must be the one the rule's proxy answers STUN with. It runs with the defaults, with the TUN's
+    # other stack, mixed, and on Linux with the other TPROXY backend, nftables.
+    - name: Tray transparent proxy
+      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        variants=(default JUMPWAY_E2E_TUN_STACK=mixed)
+        if [ "$RUNNER_OS" = Linux ]; then
+          command -v nft || { sudo apt-get update -q && sudo apt-get install -y -q nftables; }
+          variants+=(JUMPWAY_E2E_TPROXY_BACKEND=nftables)
+        fi
+        failed=0
+        for variant in "${variants[@]}"; do
+          echo "=== $variant"
+          log="$RUNNER_TEMP/transparent-e2e-${variant#*=}.log"
+          vars=(JUMPWAY_TUN_E2E=1 JUMPWAY_TPROXY_E2E=1)
+          if [ "$variant" != default ]; then vars+=("$variant"); fi
+          $SUDO env "${vars[@]}" "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 10m -test.run '^TestE2ETransparent' | tee "$log" || failed=1
+          for test in TestE2ETransparentAutoThroughRule TestE2ETransparentNoLeak TestE2ETransparentRejectsDisabledFamily TestE2ETransparentWebRTC; do
+            grep -qF -- "--- PASS: $test (" "$log" || { echo "::error::$test did not pass with $variant"; failed=1; }
+          done
+        done
+        exit "$failed"
+
     - name: Network state
       if: ${{ failure() && runner.os != 'Windows' }}
       run: |
@@ -200,4 +227,3 @@ jobs:
         path: app/web/ui/test-results
         retention-days: 7
         if-no-files-found: ignore
-

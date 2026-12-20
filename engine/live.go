@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -40,31 +41,39 @@ type capturePlan struct {
 func tunPlan(noProxy []string, settings config.TUN) capturePlan {
 	rules, sets := tunRules(noProxy, settings)
 	return capturePlan{
-		key: planKey(noProxy, orDefault(settings.Rules, config.DefaultTUNRules), settings.Sets),
+		key: planKey(noProxy, settings.Rules, settings.Sets, nil),
 		tun: tunConfig(noProxy, settings), stack: tunStack(settings), rules: rules, sets: sets,
 	}
 }
 
-// tproxyPlan is the plan of a TPROXY capture of settings with the no_proxy list noProxy.
-func tproxyPlan(noProxy []string, settings config.TPROXY) capturePlan {
-	return capturePlan{
-		key:    planKey(noProxy, orDefault(settings.Rules, config.DefaultTPROXYRules), settings.Sets),
-		tproxy: tproxyConfig(noProxy, settings),
+// tproxyPlan is the plan of a TPROXY capture of settings with the no_proxy list noProxy; the set config.TUNRoutesSet
+// holds tunRoutes, the routes of the TUN that runs beside it, unless there are none, which the helper takes out.
+func tproxyPlan(noProxy []string, settings config.TPROXY, tunRoutes []netip.Prefix) capturePlan {
+	cfg := tproxyConfig(noProxy, settings)
+	if len(tunRoutes) != 0 {
+		cfg.Sets = maps.Clone(cfg.Sets)
+		if cfg.Sets == nil {
+			cfg.Sets = rule.Sets{}
+		}
+		cfg.Sets[config.TUNRoutesSet] = tunRoutes
 	}
+	return capturePlan{key: planKey(noProxy, settings.Rules, settings.Sets, tunRoutes), tproxy: cfg}
 }
 
-// planKey is what the rules of a capture are made of: their texts, the sets they name and the networks of no_proxy.
-func planKey(noProxy, rules []string, sets map[string][]string) string {
+// planKey is what the rules of a capture are made of: their texts, the sets they name and the networks of no_proxy,
+// and for a TPROXY capture beside a TUN the routes of the TUN.
+func planKey(noProxy, rules []string, sets map[string][]string, tunRoutes []netip.Prefix) string {
 	key, _ := json.Marshal(struct {
-		Rules   []string
-		Sets    map[string][]string
-		NoProxy []netip.Prefix
-	}{rules, sets, tunproxy.BypassPrefixes(noProxy)})
+		Rules     []string
+		Sets      map[string][]string
+		NoProxy   []netip.Prefix
+		TUNRoutes []netip.Prefix `json:",omitempty"`
+	}{rules, sets, tunproxy.BypassPrefixes(noProxy), tunRoutes})
 	return string(key)
 }
 
-// captureSettings are the settings of the capture of mode that it cannot change while it runs: a change restarts it.
-// The rules and the sets the plugins add are in the plan, which the capture takes in place.
+// captureSettings are the settings of the capture of mode, tun or tproxy, that it cannot change while it runs: a change
+// restarts it. The rules and the sets the plugins add are in the plan, which the capture takes in place.
 func captureSettings(mode string, conf *config.Config) string {
 	var settings any
 	// The plugins that tell the UDP of VPN tunnels apart, for it to leave the capture, are set when the capture opens.
@@ -130,12 +139,13 @@ func (c *liveCapture) apply(ctx context.Context, plan capturePlan) (ok bool, err
 	return true, nil
 }
 
-// updateCapture has the running capture of captureRule take plan in place when its rule keeps running, its
+// updateCapture has the running capture of kind of captureRule take plan in place when its rule keeps running, its
 // fingerprint unchanged. When it cannot, the rule is marked to restart, which opens the capture again with plan as a
 // change of its settings did before: a failed update thus leaves the capture as a reload applying its config would.
-func (e *Engine) updateCapture(fingerprints map[string]string, captureRule, label string, plan capturePlan) {
+func (e *Engine) updateCapture(fingerprints map[string]string, captureRule string, kind captureKind, plan capturePlan) {
+	label := kind.name
 	runtime, ok := e.runtimes[captureRule]
-	if !ok || runtime.capture == nil || fingerprints[captureRule] != runtime.fingerprint {
+	if !ok || runtime.captures[kind.mode] == nil || fingerprints[captureRule] != runtime.fingerprint {
 		return
 	}
 	e.mu.Lock()
@@ -146,7 +156,7 @@ func (e *Engine) updateCapture(fingerprints map[string]string, captureRule, labe
 	}
 	ctx, cancel := context.WithTimeout(e.root, captureUpdateTimeout)
 	defer cancel()
-	applied, err := runtime.capture.apply(ctx, plan)
+	applied, err := runtime.captures[kind.mode].apply(ctx, plan)
 	switch {
 	case applied:
 		return

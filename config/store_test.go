@@ -430,8 +430,8 @@ func TestStoreSaveCapture(t *testing.T) {
 		t.Fatalf("config after turning the capture off = %+v, %q", conf.Capture, raw)
 	}
 	// A selection the config refuses is not written.
-	if err := store.SaveCapture(Capture{Mode: CaptureTUN}); err == nil {
-		t.Fatal("saved a capture without a rule")
+	if err := store.SaveCapture(Capture{Mode: "redirect", Rule: "home"}); err == nil {
+		t.Fatal("saved a capture of an unknown mode")
 	}
 	if _, after := load(); after != raw {
 		t.Fatalf("a refused selection changed the config: %q", after)

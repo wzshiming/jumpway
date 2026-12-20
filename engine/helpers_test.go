@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -306,20 +307,31 @@ func (e *Engine) ruleAddress(name string) string {
 
 // enabledRules is ruleInputs.enabled with the inputs as separate arguments.
 func enabledRules(rules []config.Rule, noProxy []string, udp config.UDP, dns config.DNS, ip config.IP, captureRule, captureMode, captureSettings string) ([]config.Rule, map[string]string) {
-	conf := &config.Config{Rules: rules, DNS: dns}
-	var dnsRule *config.Rule
-	if rule, ok := conf.DNSRule(captureMode); ok {
-		dnsRule = &rule
-	}
 	return ruleInputs{
 		rules:           rules,
 		noProxy:         noProxy,
 		udp:             udp,
-		captureDNS:      conf.CaptureDNS(captureMode),
-		dnsRule:         dnsRule,
+		captures:        ttCaptureEntries(&config.Config{Rules: rules, DNS: dns}, captureMode),
 		ip:              ip,
 		captureRule:     captureRule,
 		captureMode:     captureMode,
 		captureSettings: captureSettings,
 	}.enabled()
+}
+
+// ttCaptureEntries are the entries of the transparent proxy of conf that capture with mode, "tun", "tproxy" or
+// "tun+tproxy", with the DNS each answers by.
+func ttCaptureEntries(conf *config.Config, mode string) []captureEntry {
+	var entries []captureEntry
+	for _, kind := range []captureKind{tproxyKind, tunKind} {
+		if !strings.Contains(mode, kind.mode) {
+			continue
+		}
+		entry := captureEntry{kind: kind, dns: conf.CaptureDNS(kind.mode)}
+		if rule, ok := conf.DNSRule(kind.mode); ok {
+			entry.dnsRule = &rule
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }

@@ -96,20 +96,9 @@ func TestFakeIPFilter(t *testing.T) {
 	}
 }
 
-func TestWithFakeIP(t *testing.T) {
-	ranges := []netip.Prefix{netip.MustParsePrefix("198.19.0.0/16"), netip.MustParsePrefix("fd00:1::/64")}
-	const fakeRule = "->198.19.0.0/16,fd00:1::/64"
-	if tun := (TUN{MTU: 1400}).WithFakeIP(ranges); !slices.Equal(tun.Rules, append([]string{fakeRule}, DefaultTUNRules...)) || tun.MTU != 1400 {
-		t.Errorf("TUN.WithFakeIP = %+v, want the fake rule before the default rules", tun)
-	}
-	if tproxy := (TPROXY{Rules: []string{"tcp"}}).WithFakeIP(ranges); !slices.Equal(tproxy.Rules, []string{fakeRule, "tcp"}) {
-		t.Errorf("TPROXY.WithFakeIP = %+v, want the fake rule before its own", tproxy)
-	}
-	if tproxy := (TPROXY{}).WithFakeIP(nil); tproxy.Rules != nil {
-		t.Errorf("TPROXY.WithFakeIP without ranges = %+v, want it as it is", tproxy)
-	}
-	r, err := rule.Parse(fakeRule)
-	if err != nil || r.Action != rule.Capture || r.Network != rule.AnyNetwork || !slices.Equal(r.Destinations, ranges) {
-		t.Errorf("rule.Parse(%q) = %+v, %v, want the capture of both networks to the ranges", fakeRule, r, err)
+func TestFakeIPRuleNamesItsSet(t *testing.T) {
+	r, err := rule.Parse(FakeIPRule)
+	if err != nil || r.Action != rule.Capture || r.Network != rule.AnyNetwork || !slices.Equal(r.Sets, []string{FakeIPSet}) {
+		t.Errorf("rule.Parse(%q) = %+v, %v, want the capture of both networks to the set fake_ip", FakeIPRule, r, err)
 	}
 }

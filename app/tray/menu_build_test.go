@@ -104,9 +104,9 @@ func TestBuildMenuNoLocalProxy(test *testing.T) {
 	}
 }
 
-func TestBuildMenuTUNItems(test *testing.T) {
+func TestBuildMenuTransparentProxyItems(test *testing.T) {
 	ttForceCaptureSupported(test)
-	tunSupported = func() bool { return false }
+	transparentSupported = func() bool { return false }
 	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
@@ -116,46 +116,26 @@ func TestBuildMenuTUNItems(test *testing.T) {
 	}, TUNRule: "socks"}}
 	app := ttMenuApp(state)
 	app.buildMenu()
-	if items := app.menuItems; items.tunOff != nil || len(items.tun) != 0 {
-		test.Fatalf("unsupported platform: TUN Off = %v, TUN items = %v; want none", items.tunOff, items.tun)
+	if items := app.menuItems; items.transparentOff != nil || len(items.transparent) != 0 {
+		test.Fatalf("unsupported platform: Off = %v, items = %v; want none", items.transparentOff, items.transparent)
 	}
-	tunSupported = func() bool { return true }
+	transparentSupported = func() bool { return true }
 	app.buildMenu()
-	// Remote and virtual rules cannot carry the TUN, nor a port forward, which is no proxy.
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "socks", "alpha", "socks")
-	state.set(func(s *engine.Snapshot) { s.TUNRule = "" })
+	// Remote and virtual rules cannot carry the transparent proxy, nor a port forward, which is no proxy.
+	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "socks", "alpha", "socks")
+	// The rule of the TPROXY entry alone, as of the preset tproxy, is that of the transparent proxy as well.
+	state.set(func(s *engine.Snapshot) { s.TUNRule, s.TPROXYRule = "", "alpha" })
 	app.updateStatus()
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "socks")
+	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "alpha", "alpha", "socks")
+	state.set(func(s *engine.Snapshot) { s.TPROXYRule = "" })
+	app.updateStatus()
+	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "", "alpha", "socks")
 	// A selection the menu does not list checks Off.
 	for _, unlisted := range []string{"remote", "database"} {
 		state.set(func(s *engine.Snapshot) { s.TUNRule = unlisted })
 		app.updateStatus()
-		ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "socks")
+		ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "", "alpha", "socks")
 	}
-}
-
-func TestBuildMenuTPROXYItems(test *testing.T) {
-	ttForceCaptureSupported(test)
-	tproxySupported = func() bool { return false }
-	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
-		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
-		{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
-		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true},
-	}, TPROXYRule: "beta"}}
-	app := ttMenuApp(state)
-	app.buildMenu()
-	if items := app.menuItems; items.tproxyOff != nil || len(items.tproxy) != 0 {
-		test.Fatalf("unsupported platform: TPROXY Off = %v, TPROXY items = %v; want none", items.tproxyOff, items.tproxy)
-	}
-	tproxySupported = func() bool { return true }
-	app.buildMenu()
-	ttAssertCaptureMenu(test, "TPROXY", app.menuItems.tproxyOff, app.menuItems.tproxy, "beta", "alpha", "beta")
-	// The TUN entry's selection leaves the TPROXY entry's alone.
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "", "alpha", "beta")
-	state.set(func(s *engine.Snapshot) { s.TPROXYRule, s.TUNRule = "", "alpha" })
-	app.updateStatus()
-	ttAssertCaptureMenu(test, "TPROXY", app.menuItems.tproxyOff, app.menuItems.tproxy, "", "alpha", "beta")
-	ttAssertCaptureMenu(test, "TUN", app.menuItems.tunOff, app.menuItems.tun, "alpha", "alpha", "beta")
 }
 
 // ttAssertCaptureMenu fails unless the submenu of a capture entry holds exactly an item per name, with only selected
@@ -230,22 +210,26 @@ func TestMenuViewCaptureUp(test *testing.T) {
 	}}
 	app := ttMenuApp(state)
 	// Selected, but not up yet: the rule alone.
-	if label := app.view().tunLabel; label != i18n.TUN()+" \u00b7 alpha" {
-		test.Fatalf("TUN entry before it is up = %q", label)
+	if label := app.view().transparentLabel; label != i18n.TransparentProxy()+" \u00b7 alpha" {
+		test.Fatalf("Transparent Proxy entry before it is up = %q", label)
 	}
 	state.set(func(s *engine.Snapshot) { s.Rules[0].Tun = "utun4" })
 	view := app.view()
-	if want := i18n.TUN() + " \u00b7 alpha (utun4)"; view.tunLabel != want {
-		test.Fatalf("TUN entry once up = %q, want %q", view.tunLabel, want)
+	if want := i18n.TransparentProxy() + " \u00b7 alpha (utun4)"; view.transparentLabel != want {
+		test.Fatalf("Transparent Proxy entry once up = %q, want %q", view.transparentLabel, want)
 	}
-	if !strings.Contains(view.tooltip, i18n.TUN()+": alpha (utun4)") || !strings.Contains(view.tooltip, i18n.TPROXY()+": "+i18n.Off()) {
+	if !strings.Contains(view.tooltip, i18n.TransparentProxy()+": alpha (utun4)") {
 		test.Fatalf("tooltip = %q", view.tooltip)
 	}
+	// Both entries up: what each runs on.
+	state.set(func(s *engine.Snapshot) { s.Rules[0].TProxy, s.TPROXYRule = "nftables", "alpha" })
+	if want := i18n.TransparentProxy() + " \u00b7 alpha (utun4 + nftables)"; app.view().transparentLabel != want {
+		test.Fatalf("Transparent Proxy entry with both up = %q, want %q", app.view().transparentLabel, want)
+	}
 	state.set(func(s *engine.Snapshot) {
-		s.Rules[0].Tun, s.TUNRule = "", ""
-		s.Rules[1].TProxy, s.TPROXYRule = "nftables", "beta"
+		s.Rules[0].Tun, s.Rules[0].TProxy, s.TUNRule, s.TPROXYRule = "", "", "", ""
 	})
-	if view = app.view(); view.tproxyLabel != i18n.TPROXY()+" \u00b7 beta (nftables)" || view.tunLabel != i18n.TUN()+" \u00b7 "+i18n.Off() {
-		test.Fatalf("entries = %q / %q", view.tunLabel, view.tproxyLabel)
+	if view = app.view(); view.transparentLabel != i18n.TransparentProxy()+" \u00b7 "+i18n.Off() {
+		test.Fatalf("Transparent Proxy entry once off = %q", view.transparentLabel)
 	}
 }

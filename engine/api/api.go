@@ -47,30 +47,32 @@ type Startup struct {
 	Enabled bool `json:"enabled"`
 }
 
-// The proxy modes, as SelectMode names them.
+// The proxy modes, as SelectMode names them. ModeTUN and ModeTPROXY are the transparent proxy with the preset of
+// that name, see config.Capture.Mode.
 const (
-	ModeSystemProxy = "system-proxy"
-	ModeTUN         = "tun"
-	ModeTPROXY      = "tproxy"
+	ModeSystemProxy      = "system-proxy"
+	ModeTransparentProxy = "transparent-proxy"
+	ModeTUN              = "tun"
+	ModeTPROXY           = "tproxy"
 )
 
-// Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and
-// TPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.
+// Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the
+// transparent proxy, which captures the traffic of this machine through a rule with the TUN, the TPROXY entry or both,
+// as its share of the traffic says, see config.Capture.
 type Modes struct {
-	SystemProxy Mode `json:"system_proxy"`
-	TUN         Mode `json:"tun"`
-	TPROXY      Mode `json:"tproxy"`
+	SystemProxy      Mode `json:"system_proxy"`
+	TransparentProxy Mode `json:"transparent_proxy"`
 }
 
 // Mode is a proxy mode and the rule it runs from.
 type Mode struct {
-	// Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the TUN
-	// and TPROXY entries are not on every platform.
+	// Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the
+	// transparent proxy is not on every platform.
 	Supported bool `json:"supported"`
 	// Rule names the rule the mode runs from; empty while it is off.
 	Rule string `json:"rule,omitempty"`
 	// Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system
-	// proxy, the rules on this machine for the TUN and TPROXY entries.
+	// proxy, the rules on this machine for the transparent proxy.
 	Rules []string `json:"rules"`
 }
 
@@ -110,9 +112,9 @@ type Runtime interface {
 	ExplainTUN(settings config.TUN) (TUNExplanation, error)
 	// ExplainTPROXY tells how a TPROXY capture of the settings would split its traffic, see TPROXYExplanation.
 	ExplainTPROXY(settings config.TPROXY) (TPROXYExplanation, error)
-	// SelectMode makes the named rule the one the mode, ModeSystemProxy, ModeTUN or ModeTPROXY, runs from, or turns the
-	// mode off for an empty name, as the tray does, and returns once it applied. Selecting an entry turns the other
-	// off and is saved in the config; the system proxy is not.
+	// SelectMode makes the named rule the one the mode, ModeSystemProxy or ModeTransparentProxy, runs from, or turns
+	// the mode off for an empty name, as the tray does, and returns once it applied; ModeTUN and ModeTPROXY select the
+	// transparent proxy with that preset. The transparent proxy is saved in the config; the system proxy is not.
 	SelectMode(mode, name string) error
 	// SelectLanguage makes the tray and the web UI show the language of code, en or zh, or that of the system for an
 	// empty code, as the tray does, saving it in the config, and returns once it applied.

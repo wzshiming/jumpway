@@ -13,7 +13,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	await expect(form).toHaveAccessibleDescription(/virtual network interface the TUN entry opens/);
 	const mtu = form.getByLabel('MTU', { exact: true });
 	await expect(form.getByLabel('Interface name', { exact: true })).toHaveValue('jumpway');
-	await expect(mtu).toHaveValue('1500');
+	await expect(mtu).toHaveValue('9000');
 	await expect(form.getByLabel('Interface addresses', { exact: true })).toHaveValue(
 		'198.18.0.1/30\nfd00:6a77:7761::1/64'
 	);
@@ -55,7 +55,7 @@ test('TUN: the defaults of this machine load filled in; edits are saved alone an
 	const reset = form.getByRole('button', { name: 'Reset MTU to its default' });
 	await expect(reset).toHaveText('Reset');
 	await reset.click();
-	await expect(mtu).toHaveValue('1500');
+	await expect(mtu).toHaveValue('9000');
 	await expect(mtu).toBeFocused();
 	await expect(reset).toHaveCount(0);
 	await expect(unsaved(form)).toBeVisible();

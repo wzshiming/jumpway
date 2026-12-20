@@ -32,8 +32,8 @@ func TestRunWithoutUserFails(t *testing.T) {
 	}
 }
 
-func TestHelperCommandsAreTheCaptureHelpers(t *testing.T) {
-	if !slices.Contains(helperCommands, "tun-helper") || !slices.Contains(helperCommands, "tproxy-elevated") || len(helperCommands) != 2 {
-		t.Errorf("helperCommands = %q, want tun-helper and tproxy-elevated alone", helperCommands)
+func TestHelperCommandsAreTheCaptureHelper(t *testing.T) {
+	if !slices.Equal(helperCommands, []string{"capture-helper"}) {
+		t.Errorf("helperCommands = %q, want capture-helper alone", helperCommands)
 	}
 }
