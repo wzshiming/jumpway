@@ -400,6 +400,18 @@ export interface Rule {
 	forward: Forward;
 }
 
+export interface CopyCommand {
+	name: string;
+	command: string;
+}
+
+// How the system proxy is set to a rule, and what Copy Proxy Command of the tray copies, see config.SystemProxy.
+export interface SystemProxy {
+	protocols?: Nullable<string[]>;
+	bypass?: boolean;
+	copy_commands?: Nullable<CopyCommand[]>;
+}
+
 export interface NoProxy {
 	list: Nullable<string[]>;
 	from_env: Nullable<string[]>;

@@ -1226,6 +1226,61 @@
     }
    }
   },
+  "/configs/system-proxy": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetSystemProxy returns how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies",
+    "description": "GetSystemProxy returns how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies\n\n\n#route:\"GET /system-proxy\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SystemProxy"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateSystemProxy replaces how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies",
+    "description": "UpdateSystemProxy replaces how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies\n\n\n#route:\"PUT /system-proxy\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/systemProxy_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/tproxy": {
    "get": {
     "tags": [
@@ -2079,6 +2134,14 @@
       ],
       "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\nSSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config, beside Nodes, see SSHConfig.\n"
      },
+     "system_proxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SystemProxy.1"
+       }
+      ],
+      "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\nSystemProxy is how the system proxy is set to a rule, and what Copy Proxy Command copies, see SystemProxy.\n"
+     },
      "tproxy": {
       "allOf": [
        {
@@ -2203,6 +2266,22 @@
      }
     },
     "description": "Connection is a live connection or UDP session of a rule.\n"
+   },
+   "CopyCommand": {
+    "required": [
+     "name",
+     "command"
+    ],
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "description": "CopyCommand is an item of Copy Proxy Command: its name in the menu, and the text it copies, in which {address},\n{host} and {port} stand for the address of the rule, its host and its port.\n"
    },
    "Counts": {
     "required": [
@@ -4647,6 +4726,54 @@
     },
     "description": "SystemHosts is the hosts file of the system, by which a DNS with system_hosts answers before its servers, as JumpWay\nreads it.\n"
    },
+   "SystemProxy": {
+    "type": "object",
+    "properties": {
+     "bypass": {
+      "type": "boolean",
+      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
+     },
+     "copy_commands": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CopyCommand"
+      },
+      "description": "CopyCommands are what Copy Proxy Command offers for each local HTTP proxy rule, in order; absent, the commands\nof DefaultCopyCommands.\n"
+     },
+     "protocols": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Protocols are the proxies of the system set to the rule: http, https and socks; absent, http and https. SOCKS is\nset only for a rule that serves SOCKS5 too. The proxies it leaves out keep what the system had.\n"
+     }
+    },
+    "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\n"
+   },
+   "SystemProxy.1": {
+    "type": "object",
+    "properties": {
+     "bypass": {
+      "type": "boolean",
+      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
+     },
+     "copy_commands": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CopyCommand"
+      },
+      "description": "CopyCommands are what Copy Proxy Command offers for each local HTTP proxy rule, in order; absent, the commands\nof DefaultCopyCommands.\n"
+     },
+     "protocols": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Protocols are the proxies of the system set to the rule: http, https and socks; absent, http and https. SOCKS is\nset only for a rule that serves SOCKS5 too. The proxies it leaves out keep what the system had.\n"
+     }
+    },
+    "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\n"
+   },
    "TPROXY": {
     "type": "object",
     "properties": {
@@ -5533,6 +5660,16 @@
      }
     }
    },
+   "systemProxy_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/SystemProxy"
+      }
+     }
+    }
+   },
    "tproxy_body": {
     "description": "Response code is 200",
     "content": {
@@ -5791,6 +5928,15 @@
        "additionalProperties": {
         "type": "boolean"
        }
+      }
+     }
+    }
+   },
+   "systemProxy_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/SystemProxy"
       }
      }
     }

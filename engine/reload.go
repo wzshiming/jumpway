@@ -91,6 +91,7 @@ func (e *Engine) reload() error {
 	fakeRanges := conf.FakeIP.FakeIPRanges()
 	e.mu.Lock()
 	e.noProxy = noProxy
+	e.systemProxySettings = conf.SystemProxy
 	e.plugins = plugins
 	e.fakeRanges = fakeRanges
 	e.mu.Unlock()

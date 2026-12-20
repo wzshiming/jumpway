@@ -39,6 +39,7 @@ import type {
 	Lists,
 	ListStatus,
 	NoProxy,
+	SystemProxy,
 	CompatibilityOption,
 	PrivilegedStatus,
 	RawConfig,
@@ -67,6 +68,8 @@ export interface SettingsState {
 	calls: Call[];
 	webUI: Address;
 	noProxy: NoProxy;
+	// GET/PUT /system-proxy.
+	systemProxy: SystemProxy;
 	ipLocation: IPLocation;
 	// GET/PUT /default-settings.
 	defaultSettings: DefaultSettings;
@@ -189,6 +192,10 @@ export function respond(method: string, url: string, body: unknown): Response {
 		case '/apis/configs/no-proxy':
 			if (method === 'GET') return json(settings.noProxy);
 			settings.noProxy = body as NoProxy;
+			return answer();
+		case '/apis/configs/system-proxy':
+			if (method === 'GET') return json(settings.systemProxy);
+			settings.systemProxy = body as SystemProxy;
 			return answer();
 		case '/apis/configs/udp':
 			if (method === 'GET') return json(settings.udp);
@@ -331,6 +338,7 @@ export function stubApi() {
 	settings.calls = [];
 	settings.webUI = structuredClone(webUIFixture);
 	settings.noProxy = structuredClone(noProxyFixture);
+	settings.systemProxy = {};
 	settings.ipLocation = structuredClone(ipLocationFixture);
 	settings.defaultSettings = structuredClone(defaultSettingsFixture);
 	settings.udp = structuredClone(udpFixture);
@@ -410,6 +418,7 @@ const form = (heading: string) =>
 	settings.target.querySelector(`form[aria-labelledby="${heading}-heading"]`)!;
 export const addressForm = () => form('web-ui');
 export const bypassForm = () => form('no-proxy');
+export const systemProxyForm = () => form('system-proxy');
 export const ipForm = () => form('ip');
 export const udpForm = () => form('udp');
 export const fakeIPForm = () => form('fake-ip');

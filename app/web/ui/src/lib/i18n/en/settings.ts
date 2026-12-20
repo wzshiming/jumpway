@@ -6,6 +6,7 @@ export const settings = {
 	'settingsSection.startup': 'Launch at startup',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': 'No proxy',
+	'settingsSection.systemProxy': 'System proxy',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
 	'settingsSection.fakeIP': 'Fake IP',
@@ -37,6 +38,20 @@ export const settings = {
 	dnsGroupIdleHelp: 'Seconds a lookup waits for the servers before it fails; empty means 10.',
 	dnsGroupAdd: 'Add DNS',
 	dnsGroupRemove: 'Remove DNS {name}',
+	'systemProxy.intro':
+		'How the system proxy is set when the tray or a rule card points it at a local HTTP proxy rule, and what Copy Proxy Command in the tray copies for such a rule. The settings the system had before are put back when the system proxy is turned off.',
+	'systemProxy.protocols': 'Proxies to set',
+	'systemProxy.protocolsHelp':
+		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5. The ones left out keep what the system had. Default: HTTP and HTTPS.',
+	'systemProxy.protocolsEmpty': 'Choose at least one proxy.',
+	'systemProxy.bypass': 'Bypass the No proxy list',
+	'systemProxy.bypassHelp':
+		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there, but wildcards such as 192.168.*.",
+	'systemProxy.commands': 'Copy Proxy Command',
+	'systemProxy.commandsHelp':
+		'The items of Copy Proxy Command in the tray, one per line as name = command. In the command {address} stands for the address of the rule, {host} for its host and {port} for its port.',
+	'systemProxy.commandsInvalid': 'Each line needs a name, an = and a command.',
+	'systemProxy.commandsDuplicate': 'Each name can be used only once.',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

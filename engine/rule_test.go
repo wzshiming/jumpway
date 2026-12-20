@@ -509,7 +509,8 @@ func TestReloadProtocolSelection(test *testing.T) {
 	var mu sync.Mutex
 	var calls []string
 	previous := setSystemProxy
-	setSystemProxy = func(address string) {
+	setSystemProxy = func(want systemProxyWant) {
+		address := want.Address
 		mu.Lock()
 		defer mu.Unlock()
 		calls = append(calls, address)

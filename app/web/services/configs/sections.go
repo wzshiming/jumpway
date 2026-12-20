@@ -51,6 +51,18 @@ func (s *ConfigsService) UpdateNoProxy(noProxy *config.NoProxy) (err error) {
 	return setSection(s, "no-proxy", noProxy, func(conf *config.Config) *config.NoProxy { return &conf.NoProxy })
 }
 
+// GetSystemProxy returns how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies
+// #route:"GET /system-proxy"#
+func (s *ConfigsService) GetSystemProxy() (systemProxy *config.SystemProxy, err error) {
+	return getSection(s, func(conf *config.Config) *config.SystemProxy { return &conf.SystemProxy })
+}
+
+// UpdateSystemProxy replaces how the system proxy is set to a rule, and what Copy Proxy Command of the tray copies
+// #route:"PUT /system-proxy"#
+func (s *ConfigsService) UpdateSystemProxy(systemProxy *config.SystemProxy) (err error) {
+	return setSection(s, "system_proxy", systemProxy, func(conf *config.Config) *config.SystemProxy { return &conf.SystemProxy })
+}
+
 // GetIPLocation returns the IP location databases and update interval
 // #route:"GET /ip-location"#
 func (s *ConfigsService) GetIPLocation() (ipLocation *config.IPLocation, err error) {

@@ -21,6 +21,7 @@ import type {
 	ListStatus,
 	ModeName,
 	NoProxy,
+	SystemProxy,
 	ObservedReport,
 	PrivilegedStatus,
 	ProcessReport,
@@ -169,6 +170,7 @@ function resource<T, W = T>(path: string) {
 const sections = {
 	webUI: resource<Address>(CONFIGS + '/web-ui'),
 	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
+	systemProxy: resource<SystemProxy>(CONFIGS + '/system-proxy'),
 	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
 	defaultSettings: resource<DefaultSettings>(CONFIGS + '/default-settings'),
 	udp: resource<UDP>(CONFIGS + '/udp'),
@@ -190,6 +192,8 @@ export const configsApi = {
 	updateWebUI: sections.webUI.update,
 	getNoProxy: sections.noProxy.get,
 	updateNoProxy: sections.noProxy.update,
+	getSystemProxy: sections.systemProxy.get,
+	updateSystemProxy: sections.systemProxy.update,
 	getIPLocation: sections.ipLocation.get,
 	updateIPLocation: sections.ipLocation.update,
 	// What the items that leave a field empty take for it, see DefaultSettings; not getDefaults, the defaults of the

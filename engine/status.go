@@ -31,7 +31,8 @@ func (e *Engine) snapshot() Snapshot {
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
 		Language: e.language, Startup: e.startupState,
-		Rules: make([]Rule, 0, len(e.rules)),
+		Rules:        make([]Rule, 0, len(e.rules)),
+		CopyCommands: e.systemProxySettings.CopyCommandsOrDefault(),
 	}
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)

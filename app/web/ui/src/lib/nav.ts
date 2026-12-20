@@ -5,6 +5,7 @@ import IconChartColumn from '~icons/lucide/chart-column';
 import IconFileCode from '~icons/lucide/file-code';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
+import IconMonitorUp from '~icons/lucide/monitor-up';
 import IconServer from '~icons/lucide/server';
 import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
@@ -56,6 +57,7 @@ const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	startup: IconPower,
 	ip: IconNetwork,
 	'no-proxy': IconRouteOff,
+	'system-proxy': IconMonitorUp,
 	udp: IconRadio,
 	dns: IconSignpost,
 	'fake-ip': IconVenetianMask,

@@ -538,3 +538,38 @@ func TestDNSRenamesGroupsForTheRules(t *testing.T) {
 		t.Fatalf("body = %q, want %q", response.Body.String(), want)
 	}
 }
+
+// TestSystemProxySection checks that the system proxy settings read and save in their section of the config, that
+// unknown protocols are refused, and that empty settings leave no section behind.
+func TestSystemProxySection(t *testing.T) {
+	handler, fake, store, _ := setupConfigAPI(t)
+	if err := store.SaveRaw([]byte(testConfigYAML + "system_proxy:\n  protocols: [socks]\n")); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/apis/configs/system-proxy"
+	response := requestAPI(t, handler, http.MethodGet, path, "", http.StatusOK)
+	if got := strings.TrimSpace(response.Body.String()); got != `{"protocols":["socks"]}` {
+		t.Fatalf("GET = %s, want the seeded settings", got)
+	}
+	const put = `{"protocols":["http","socks"],"bypass":true,"copy_commands":[{"name":"curl","command":"curl -x http://{address}"}]}`
+	requestAPI(t, handler, http.MethodPut, path, put, http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := json.Marshal(conf.SystemProxy); err != nil || string(saved) != put || fake.reloads != 1 {
+		t.Fatalf("saved system_proxy = %s, %v with %d reloads; want %s", saved, err, fake.reloads, put)
+	}
+	response = requestAPI(t, handler, http.MethodPut, path, `{"protocols":["ftp"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `system_proxy.protocols[0] "ftp" is unknown`) || fake.reloads != 1 {
+		t.Fatalf("invalid system_proxy = %q with %d reloads", response.Body.String(), fake.reloads)
+	}
+	requestAPI(t, handler, http.MethodPut, path, `{}`, http.StatusOK)
+	raw, err := store.LoadRaw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "system_proxy:") {
+		t.Fatalf("config.yaml after clearing = %q, want no system_proxy key", raw)
+	}
+}

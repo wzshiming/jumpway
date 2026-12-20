@@ -43,6 +43,9 @@ func newRule(rule config.Rule) *Rule {
 		HTTP: rule.Forward.IsProxy() && slices.ContainsFunc(rule.Listen.Schemes(), func(protocol config.Protocol) bool {
 			return protocol.Type == config.ProtocolHTTP
 		}),
+		SOCKS: rule.Forward.IsProxy() && slices.ContainsFunc(rule.Listen.Schemes(), func(protocol config.Protocol) bool {
+			return protocol.Type == config.ProtocolSOCKS5
+		}),
 	}
 }
 

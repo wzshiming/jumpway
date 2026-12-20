@@ -30,6 +30,9 @@ func Validate(conf *Config) error {
 	if err := conf.validateDownload("ip_location", conf.IPLocation.DownloadRule, conf.IPLocation.DownloadDirect); err != nil {
 		return err
 	}
+	if err := validateSystemProxy("system_proxy", conf.SystemProxy); err != nil {
+		return err
+	}
 	if err := validateUDP("udp", conf.UDP); err != nil {
 		return err
 	}

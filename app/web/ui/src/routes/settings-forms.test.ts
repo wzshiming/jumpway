@@ -129,6 +129,7 @@ test('each settings form is a section of its own: a sidebar entry with its own a
 		'Launch at startup',
 		'IP',
 		'No proxy',
+		'System proxy',
 		'UDP',
 		'DNS',
 		'Fake IP',

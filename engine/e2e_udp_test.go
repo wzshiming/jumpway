@@ -31,7 +31,7 @@ var (
 func TestE2ETrayTUNUDPThroughRule(t *testing.T) {
 	ttE2EGate(t)
 	previousProxy := setSystemProxy
-	setSystemProxy = func(string) {}
+	setSystemProxy = func(systemProxyWant) {}
 	t.Cleanup(func() { setSystemProxy = previousProxy })
 	previousNoProxy, previousOnlyProxy := chain.NoProxy, chain.OnlyProxy
 	chain.NoProxy, chain.OnlyProxy = nil, nil

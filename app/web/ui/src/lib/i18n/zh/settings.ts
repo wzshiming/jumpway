@@ -7,6 +7,7 @@ export const settings = {
 	'settingsSection.startup': '开机启动',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': '不走代理',
+	'settingsSection.systemProxy': '系统代理',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
 	'settingsSection.fakeIP': 'Fake IP',
@@ -36,6 +37,20 @@ export const settings = {
 	dnsGroupIdleHelp: '一次解析等待服务器的秒数，超时即失败；留空为 10。',
 	dnsGroupAdd: '添加 DNS',
 	dnsGroupRemove: '删除 DNS {name}',
+	'systemProxy.intro':
+		'通过托盘或规则卡片把系统代理指向本机 HTTP 代理规则时如何设置系统代理，以及托盘“复制代理命令”为这类规则复制的内容。关闭系统代理时恢复系统原有的设置。',
+	'systemProxy.protocols': '设置的代理',
+	'systemProxy.protocolsHelp':
+		'设为该规则的系统代理类型。只有同时提供 SOCKS5 的规则才会设置 SOCKS。未选的类型保持系统原有设置。默认：HTTP 和 HTTPS。',
+	'systemProxy.protocolsEmpty': '至少选择一种代理。',
+	'systemProxy.bypass': '绕过“不走代理”列表',
+	'systemProxy.bypassHelp':
+		'系统代理开启期间，用“不走代理”中的主机和网段替换系统自身的绕过列表。Windows 不支持 CIDR，可使用 192.168.* 这样的通配符。',
+	'systemProxy.commands': '复制代理命令',
+	'systemProxy.commandsHelp':
+		'托盘“复制代理命令”中的各项，每行一个，格式为 名称 = 命令。命令中的 {address} 代表规则的地址，{host} 代表其主机，{port} 代表其端口。',
+	'systemProxy.commandsInvalid': '每行需要名称、= 和命令。',
+	'systemProxy.commandsDuplicate': '名称不能重复。',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',

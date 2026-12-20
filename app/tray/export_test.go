@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/engine"
 )
 
@@ -23,14 +24,20 @@ func captureClipboard(test *testing.T) *[]string {
 	return &written
 }
 
+// exportKind is the default command of Copy Proxy Command named label, with command expanding it for an address.
+type exportKind struct {
+	config.CopyCommand
+	command func(address string) string
+}
+
 func exportKindByLabel(test *testing.T, label string) exportKind {
 	test.Helper()
-	for _, kind := range exportKinds {
-		if kind.label == label {
-			return kind
+	for _, kind := range config.DefaultCopyCommands {
+		if kind.Name == label {
+			return exportKind{kind, kind.Expand}
 		}
 	}
-	test.Fatalf("export kind %q missing from %+v", label, exportKinds)
+	test.Fatalf("export kind %q missing from %+v", label, config.DefaultCopyCommands)
 	return exportKind{}
 }
 
@@ -60,15 +67,15 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	app := ttMenuApp(state)
 	shell := exportKindByLabel(test, "Shell")
 	for _, name := range []string{"remote", "database", "socks", "missing"} {
-		app.exportCommand(shell, name)
+		app.exportCommand(shell.CopyCommand, name)
 	}
 	if len(*written) != 0 {
 		test.Fatalf("non-local or non-HTTP rule exported: %q", *written)
 	}
-	app.exportCommand(shell, "wildcard")
-	app.exportCommand(shell, "alpha")
+	app.exportCommand(shell.CopyCommand, "wildcard")
+	app.exportCommand(shell.CopyCommand, "alpha")
 	state.set(func(s *engine.Snapshot) { s.Rules[0].Address = "127.0.0.1:1199" })
-	app.exportCommand(shell, "alpha")
+	app.exportCommand(shell.CopyCommand, "alpha")
 	want := []string{
 		"export http_proxy=http://127.0.0.1:1197 https_proxy=http://127.0.0.1:1197; ",
 		"export http_proxy=http://127.0.0.1:1097 https_proxy=http://127.0.0.1:1097; ",
@@ -78,7 +85,7 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 		test.Fatalf("clipboard = %q, want %q", *written, want)
 	}
 	writeClipboard = func(string) error { return errors.New("clipboard unavailable") }
-	app.exportCommand(shell, "alpha")
+	app.exportCommand(shell.CopyCommand, "alpha")
 }
 
 func TestExportCommandKinds(test *testing.T) {
@@ -90,15 +97,15 @@ func TestExportCommandKinds(test *testing.T) {
 		{"PowerShell", "$env:http_proxy='http://127.0.0.1:1097'; $env:https_proxy='http://127.0.0.1:1097'; "},
 		{"PowerShell git", `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S 127.0.0.1:1097 %h %p"'; $env:http_proxy='http://127.0.0.1:1097'; $env:https_proxy='http://127.0.0.1:1097'; `},
 	}
-	if len(exportKinds) != len(want) {
-		test.Fatalf("%d export kinds, want %d", len(exportKinds), len(want))
+	if len(config.DefaultCopyCommands) != len(want) {
+		test.Fatalf("%d export kinds, want %d", len(config.DefaultCopyCommands), len(want))
 	}
-	for index, kind := range exportKinds {
-		if kind.label != want[index].label {
-			test.Errorf("export kind %d = %q, want %q", index, kind.label, want[index].label)
+	for index, kind := range config.DefaultCopyCommands {
+		if kind.Name != want[index].label {
+			test.Errorf("export kind %d = %q, want %q", index, kind.Name, want[index].label)
 		}
-		if got := kind.command("127.0.0.1:1097"); got != want[index].command {
-			test.Errorf("%s:\n got %q\nwant %q", kind.label, got, want[index].command)
+		if got := kind.Expand("127.0.0.1:1097"); got != want[index].command {
+			test.Errorf("%s:\n got %q\nwant %q", kind.Name, got, want[index].command)
 		}
 	}
 }
@@ -147,5 +154,19 @@ func TestExportCommandGitProxyCommands(test *testing.T) {
 		if got, want := runGitSSH(test, gitSSHCommand, record), []string{"-S", address, "example.invalid", "2222"}; !reflect.DeepEqual(got, want) {
 			test.Fatalf("%s connect argv = %q, want %q", label, got, want)
 		}
+	}
+}
+
+func TestExportCommandsFromConfig(test *testing.T) {
+	commands := []config.CopyCommand{{Name: "curl", Command: "curl -x http://{address} --noproxy {host}:{port}"}}
+	state := &ttState{Snapshot: engine.Snapshot{CopyCommands: commands, Rules: []engine.Rule{
+		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+	}}}
+	app := ttMenuApp(state)
+	app.buildMenu()
+	written := captureClipboard(test)
+	app.exportCommand(commands[0], "alpha")
+	if want := []string{"curl -x http://127.0.0.1:1097 --noproxy 127.0.0.1:1097"}; !reflect.DeepEqual(*written, want) {
+		test.Fatalf("clipboard = %q, want %q", *written, want)
 	}
 }
