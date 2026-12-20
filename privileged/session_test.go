@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 		sessionCommands = []string{testHelperCommand}
 		os.Exit(RunSession(os.Args[2:]))
 	case len(os.Args) >= 2 && os.Args[1] == Command:
-		// The privileged service, which the e2e tests install with the test binary as its copy of jumpway.
+		// The privileged service, which the e2e tests install with the test binary as the jumpway it runs.
 		os.Exit(Main(os.Args[2:]))
 	}
 	os.Exit(m.Run())

@@ -3,7 +3,10 @@
 package privileged
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unsafe"
@@ -11,16 +14,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// serviceProcesses counts the processes of the service's copy of jumpway: the service and the helpers it started.
+// serviceProcesses counts the processes of the test binary, which the service runs where it is, but this one: the
+// service and the helpers it started.
 func serviceProcesses(t *testing.T) int {
 	t.Helper()
-	out, err := exec.Command("tasklist", "/FI", "IMAGENAME eq "+executableName(), "/FO", "CSV", "/NH").Output()
+	image := filepath.Base(testExecutable(t))
+	out, err := exec.Command("tasklist", "/FI", "IMAGENAME eq "+image, "/FO", "CSV", "/NH").Output()
 	if err != nil {
 		t.Fatalf("tasklist: %v", err)
 	}
+	self := `"` + strconv.Itoa(os.Getpid()) + `"`
 	n := 0
 	for line := range strings.Lines(string(out)) {
-		if strings.HasPrefix(line, `"`+executableName()+`"`) {
+		fields := strings.Split(strings.TrimSpace(line), ",")
+		if strings.EqualFold(fields[0], `"`+image+`"`) && len(fields) > 1 && fields[1] != self {
 			n++
 		}
 	}

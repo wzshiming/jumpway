@@ -6,7 +6,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// installDir is the directory, under Program Files, where only administrators can write, of the service's copy of jumpway.
+// installDir is the directory, under Program Files, where only administrators can write, of what the service keeps,
+// and the copy of jumpway of earlier builds.
 func installDir() (string, error) {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {

@@ -2,7 +2,7 @@ package privileged
 
 import "path/filepath"
 
-// installDir is the directory, only root can write to, of the service's copy of jumpway.
+// installDir is the directory, only root can write to, of what the service keeps: its socket, and the copy of jumpway of earlier builds.
 func installDir() (string, error) { return "/Library/PrivilegedHelperTools/JumpWayHelper", nil }
 
 // socketPath is where launchd listens for the service: in its install directory, which lasts across boots, unlike

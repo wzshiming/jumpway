@@ -36,6 +36,16 @@ var (
 	}
 )
 
+// serviceInstalled reports whether the service is installed: its unit with systemd, and otherwise as kardianos/service
+// installed it.
+func serviceInstalled() bool {
+	if !isSystemd() {
+		return kardianosInstalled()
+	}
+	_, err := os.Stat(filepath.Join(systemdUnitDir, systemdServiceUnit))
+	return err == nil
+}
+
 // listenFDsStart is the first descriptor systemd hands a service, see sd_listen_fds(3).
 const listenFDsStart = 3
 

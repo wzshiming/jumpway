@@ -22,8 +22,9 @@ const serviceName = jumpway.AppName + "Helper"
 // isElevated reports whether the process has administrator privileges; tests replace it.
 var isElevated = elevate.IsElevated
 
-// installedExecutable is the path of the service's copy of jumpway, in a directory of its own.
-func installedExecutable() (string, error) {
+// legacyExecutable is where earlier builds copied jumpway for the service to run, in its install directory: this build
+// runs it where it is installed, and removes the copy.
+func legacyExecutable() (string, error) {
 	dir, err := installDir()
 	if err != nil {
 		return "", err
@@ -99,8 +100,7 @@ func serviceArguments(user string) []string {
 	return []string{Command, "run", "-user", user}
 }
 
-// installHere copies this executable to where the service runs it from and (re)installs the service for user, in this
-// process, which must have administrator privileges: Install asks for them. Where the service manager can, it starts
+// installHere (re)installs the service for user, which runs this executable where it is installed, in this process, which must have administrator privileges: Install asks for them. Where the service manager can, it starts
 // the service on demand, when JumpWay connects to its socket or, on Windows, asks it to start; elsewhere it runs from
 // boot.
 func installHere(user string) error {
@@ -110,21 +110,25 @@ func installHere(user string) error {
 	if !isElevated() {
 		return errors.New("installing the privileged service needs administrator privileges")
 	}
-	self, err := selfExecutable()
+	exe, err := selfExecutable()
 	if err != nil {
 		return err
 	}
-	exe, err := installedExecutable()
+	dir, err := installDir()
 	if err != nil {
 		return err
 	}
-	// An earlier service stops first, so that its copy can be replaced.
+	// An earlier service stops first, as one this build replaces, or one an earlier build installed with a copy.
 	uninstallService(exe)
+	if legacy, err := legacyExecutable(); err == nil {
+		removeLegacyExecutable(legacy)
+	}
 	// This build starts afresh: the failures of the earlier one do not hold it back from listening.
-	if err := keepalive.End(filepath.Dir(exe)); err != nil {
+	if err := keepalive.End(dir); err != nil {
 		log.Warn("Forget the failures of the earlier privileged service", "err", err)
 	}
-	if err := copyExecutable(self, exe); err != nil {
+	// The install directory keeps what the service records, where only administrators can write.
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	if err := installService(exe, user); err != nil {
@@ -161,17 +165,22 @@ func waitAnswers(socket string, d time.Duration) bool {
 	}
 }
 
-// removeHere stops and removes the service and its copy of the executable, in this process, which must have
-// administrator privileges: Remove asks for them.
+// removeHere stops and removes the service and its install directory, in this process, which must have administrator
+// privileges: Remove asks for them. The executable it ran stays where it is installed.
 func removeHere() error {
-	exe, err := installedExecutable()
+	exe, err := selfExecutable()
+	if err != nil {
+		return err
+	}
+	dir, err := installDir()
 	if err != nil {
 		return err
 	}
 	uninstallService(exe)
-	// The directory is the service's own; a helper still running from it on Windows keeps its file until it exits.
-	if err := os.RemoveAll(filepath.Dir(exe)); err != nil {
-		log.Warn("Remove the privileged service's copy of JumpWay", "err", err)
+	// The directory is the service's own; a helper still running from an earlier build's copy in it on Windows keeps its
+	// file until it exits.
+	if err := os.RemoveAll(dir); err != nil {
+		log.Warn("Remove the install directory of the privileged service", "err", err)
 	}
 	log.Info("Privileged service removed")
 	return nil
@@ -195,6 +204,16 @@ func installAlwaysRunning(exe, user string) error {
 		return fmt.Errorf("start the service: %w", err)
 	}
 	return nil
+}
+
+// kardianosInstalled reports whether kardianos/service installed the service.
+func kardianosInstalled() bool {
+	svc, err := service.New(nil, serviceConfig("", ""))
+	if err != nil {
+		return false
+	}
+	_, err = svc.Status()
+	return !errors.Is(err, service.ErrNotInstalled)
 }
 
 // uninstallKardianos stops and uninstalls the service that kardianos/service installed, if any.

@@ -9,15 +9,8 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
-// IsInstalled reports whether the service's copy of jumpway is installed.
-func IsInstalled() bool {
-	exe, err := installedExecutable()
-	if err != nil {
-		return false
-	}
-	_, err = os.Stat(exe)
-	return err == nil
-}
+// IsInstalled reports whether the service is installed.
+func IsInstalled() bool { return serviceInstalled() }
 
 // State is what Status reports of the privileged service.
 type State struct {
@@ -25,7 +18,7 @@ type State struct {
 	Supported bool
 	// Elevated tells whether JumpWay has administrator privileges itself, and needs neither the service nor the prompt.
 	Elevated bool
-	// Installed tells whether the service's copy of jumpway is installed.
+	// Installed tells whether the service is installed.
 	Installed bool
 	// Ready tells whether the service starts helpers when JumpWay asks: where the service manager starts it on demand,
 	// whether it is ready to, and otherwise whether it answers on its socket, as it does while it runs.

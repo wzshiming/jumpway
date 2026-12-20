@@ -17,6 +17,12 @@ import (
 // On macOS, launchd listens on the socket of the service once it loads its job, at boot, and starts the service when
 // JumpWay connects to it; the service stops itself once idle.
 
+// serviceInstalled reports whether the launch daemon of the service is installed.
+func serviceInstalled() bool {
+	_, err := os.Stat(launchdPlistPath)
+	return err == nil
+}
+
 // launchdPlistPath is the plist of the service's launch daemon.
 var launchdPlistPath = filepath.Join("/Library/LaunchDaemons", launchdLabel+".plist")
 
