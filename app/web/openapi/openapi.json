@@ -2281,7 +2281,7 @@
       "type": "string"
      }
     },
-    "description": "CopyCommand is an item of Copy Proxy Command: its name in the menu, and the text it copies, in which {address},\n{host} and {port} stand for the address of the rule, its host and its port.\n"
+    "description": "CopyCommand is an item of Copy Proxy Command: its name in the menu, and the text it copies, in which {address},\n{host} and {port} stand for the address of the rule, its host and its port, {no_proxy} for the no_proxy list,\nseparated by commas, and {pac} for the PAC URL of SystemProxy.PAC.\n"
    },
    "Counts": {
     "required": [
@@ -4729,6 +4729,10 @@
    "SystemProxy": {
     "type": "object",
     "properties": {
+     "auto_detect": {
+      "type": "boolean",
+      "description": "AutoDetect turns on the automatic detection of the proxy (WPAD) while the system proxy is on; false keeps the\nsystem's own, unless Exclusive. On Linux the desktop has one of the proxies, the PAC and the automatic detection\nin effect, the first of them that is set.\n"
+     },
      "bypass": {
       "type": "boolean",
       "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
@@ -4740,12 +4744,20 @@
       },
       "description": "CopyCommands are what Copy Proxy Command offers for each local HTTP proxy rule, in order; absent, the commands\nof DefaultCopyCommands.\n"
      },
+     "exclusive": {
+      "type": "boolean",
+      "description": "Exclusive turns off, while the system proxy is on, every proxy setting of the system the fields above do not\nset: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is off.\n"
+     },
+     "pac": {
+      "type": "string",
+      "description": "PAC is the URL of a proxy auto-config file the system proxy sets while it is on, in which {address}, {host} and\n{port} stand for those of the rule; empty keeps the system's own, unless Exclusive.\n"
+     },
      "protocols": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Protocols are the proxies of the system set to the rule: http, https and socks; absent, http and https. SOCKS is\nset only for a rule that serves SOCKS5 too. The proxies it leaves out keep what the system had.\n"
+      "description": "Protocols are the proxies of the system set to the rule: http, https, socks and ftp; absent, http and https.\nSOCKS is set only for a rule that serves SOCKS5 too; macOS has no FTP proxy. The proxies it leaves out keep what\nthe system had, unless Exclusive.\n"
      }
     },
     "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\n"
@@ -4753,6 +4765,10 @@
    "SystemProxy.1": {
     "type": "object",
     "properties": {
+     "auto_detect": {
+      "type": "boolean",
+      "description": "AutoDetect turns on the automatic detection of the proxy (WPAD) while the system proxy is on; false keeps the\nsystem's own, unless Exclusive. On Linux the desktop has one of the proxies, the PAC and the automatic detection\nin effect, the first of them that is set.\n"
+     },
      "bypass": {
       "type": "boolean",
       "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
@@ -4764,12 +4780,20 @@
       },
       "description": "CopyCommands are what Copy Proxy Command offers for each local HTTP proxy rule, in order; absent, the commands\nof DefaultCopyCommands.\n"
      },
+     "exclusive": {
+      "type": "boolean",
+      "description": "Exclusive turns off, while the system proxy is on, every proxy setting of the system the fields above do not\nset: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is off.\n"
+     },
+     "pac": {
+      "type": "string",
+      "description": "PAC is the URL of a proxy auto-config file the system proxy sets while it is on, in which {address}, {host} and\n{port} stand for those of the rule; empty keeps the system's own, unless Exclusive.\n"
+     },
      "protocols": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Protocols are the proxies of the system set to the rule: http, https and socks; absent, http and https. SOCKS is\nset only for a rule that serves SOCKS5 too. The proxies it leaves out keep what the system had.\n"
+      "description": "Protocols are the proxies of the system set to the rule: http, https, socks and ftp; absent, http and https.\nSOCKS is set only for a rule that serves SOCKS5 too; macOS has no FTP proxy. The proxies it leaves out keep what\nthe system had, unless Exclusive.\n"
      }
     },
     "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\n"

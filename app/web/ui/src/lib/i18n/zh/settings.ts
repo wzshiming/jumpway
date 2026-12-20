@@ -41,14 +41,24 @@ export const settings = {
 		'通过托盘或规则卡片把系统代理指向本机 HTTP 代理规则时如何设置系统代理，以及托盘“复制代理命令”为这类规则复制的内容。关闭系统代理时恢复系统原有的设置。',
 	'systemProxy.protocols': '设置的代理',
 	'systemProxy.protocolsHelp':
-		'设为该规则的系统代理类型。只有同时提供 SOCKS5 的规则才会设置 SOCKS。未选的类型保持系统原有设置。默认：HTTP 和 HTTPS。',
+		'设为该规则的系统代理类型。只有同时提供 SOCKS5 的规则才会设置 SOCKS；macOS 没有 FTP 代理。未选的类型保持系统原有设置，除非开启“关闭其余设置”。默认：HTTP 和 HTTPS。',
 	'systemProxy.protocolsEmpty': '至少选择一种代理。',
 	'systemProxy.bypass': '绕过“不走代理”列表',
 	'systemProxy.bypassHelp':
 		'系统代理开启期间，用“不走代理”中的主机和网段替换系统自身的绕过列表。Windows 不支持 CIDR，可使用 192.168.* 这样的通配符。',
+	'systemProxy.pac': 'PAC 地址',
+	'systemProxy.pacHelp':
+		'系统代理开启期间设置的代理自动配置文件 URL，例如 http://{address}/proxy.pac，其中 {address}、{host} 和 {port} 代表规则的地址、主机和端口。留空则保持系统原有设置。',
+	'systemProxy.pacInvalid': '请输入完整的 URL，例如 http://host/proxy.pac。',
+	'systemProxy.autoDetect': '自动检测',
+	'systemProxy.autoDetectHelp':
+		'系统代理开启期间开启代理自动检测（WPAD）。Linux 桌面只会使用代理、PAC 和自动检测中的一种，按此顺序优先。',
+	'systemProxy.exclusive': '关闭其余设置',
+	'systemProxy.exclusiveHelp':
+		'系统代理开启期间，关闭这里未设置的所有系统代理设置：其他代理、PAC、自动检测和绕过列表。关闭系统代理时恢复。',
 	'systemProxy.commands': '复制代理命令',
 	'systemProxy.commandsHelp':
-		'托盘“复制代理命令”中的各项，每行一个，格式为 名称 = 命令。命令中的 {address} 代表规则的地址，{host} 代表其主机，{port} 代表其端口。',
+		'托盘“复制代理命令”中的各项，每行一个，格式为 名称 = 命令。命令中的 {address} 代表规则的地址，{host} 代表其主机，{port} 代表其端口，{no_proxy} 代表逗号分隔的“不走代理”列表，{pac} 代表 PAC 地址。',
 	'systemProxy.commandsInvalid': '每行需要名称、= 和命令。',
 	'systemProxy.commandsDuplicate': '名称不能重复。',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',

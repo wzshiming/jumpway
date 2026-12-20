@@ -34,7 +34,7 @@ func exportKindByLabel(test *testing.T, label string) exportKind {
 	test.Helper()
 	for _, kind := range config.DefaultCopyCommands {
 		if kind.Name == label {
-			return exportKind{kind, kind.Expand}
+			return exportKind{kind, func(address string) string { return kind.Expand(config.CopyValues{Address: address}) }}
 		}
 	}
 	test.Fatalf("export kind %q missing from %+v", label, config.DefaultCopyCommands)
@@ -104,7 +104,7 @@ func TestExportCommandKinds(test *testing.T) {
 		if kind.Name != want[index].label {
 			test.Errorf("export kind %d = %q, want %q", index, kind.Name, want[index].label)
 		}
-		if got := kind.Expand("127.0.0.1:1097"); got != want[index].command {
+		if got := kind.Expand(config.CopyValues{Address: "127.0.0.1:1097"}); got != want[index].command {
 			test.Errorf("%s:\n got %q\nwant %q", kind.Name, got, want[index].command)
 		}
 	}
@@ -158,15 +158,16 @@ func TestExportCommandGitProxyCommands(test *testing.T) {
 }
 
 func TestExportCommandsFromConfig(test *testing.T) {
-	commands := []config.CopyCommand{{Name: "curl", Command: "curl -x http://{address} --noproxy {host}:{port}"}}
-	state := &ttState{Snapshot: engine.Snapshot{CopyCommands: commands, Rules: []engine.Rule{
-		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
-	}}}
+	commands := []config.CopyCommand{{Name: "curl", Command: "curl -x http://{address} --noproxy {no_proxy} # {host}:{port} {pac}"}}
+	state := &ttState{Snapshot: engine.Snapshot{SystemProxy: config.SystemProxy{CopyCommands: commands, PAC: "http://{address}/p.pac"},
+		NoProxy: []string{"localhost", "10.0.0.0/8"}, Rules: []engine.Rule{
+			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
+		}}}
 	app := ttMenuApp(state)
 	app.buildMenu()
 	written := captureClipboard(test)
 	app.exportCommand(commands[0], "alpha")
-	if want := []string{"curl -x http://127.0.0.1:1097 --noproxy 127.0.0.1:1097"}; !reflect.DeepEqual(*written, want) {
+	if want := []string{"curl -x http://127.0.0.1:1097 --noproxy localhost,10.0.0.0/8 # 127.0.0.1:1097 http://127.0.0.1:1097/p.pac"}; !reflect.DeepEqual(*written, want) {
 		test.Fatalf("clipboard = %q, want %q", *written, want)
 	}
 }

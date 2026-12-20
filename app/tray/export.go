@@ -22,19 +22,21 @@ func (a *App) addExportCommands(menu *systray.Menu, rule ruleEntry) *systray.Men
 // addExportKinds adds an item per command of Copy Proxy Command for the named rule, each copying it to the clipboard;
 // the config's system_proxy.copy_commands tells them.
 func (a *App) addExportKinds(menu *systray.Menu, name string) {
-	commands := config.SystemProxy{CopyCommands: a.snapshot().CopyCommands}.CopyCommandsOrDefault()
-	for _, command := range commands {
+	for _, command := range a.snapshot().SystemProxy.CopyCommandsOrDefault() {
 		menu.Add(command.Name, func() { a.do(func() { a.exportCommand(command, name) }) })
 	}
 }
 
 func (a *App) exportCommand(command config.CopyCommand, name string) {
-	address := a.snapshot().LocalProxyAddress(name)
+	snapshot := a.snapshot()
+	address := snapshot.LocalProxyAddress(name)
 	if address == "" {
 		log.Error(errors.New(i18n.NoLocalRule()), i18n.CopyProxyCommand())
 		return
 	}
-	err := writeClipboard(command.Expand(address))
+	err := writeClipboard(command.Expand(config.CopyValues{
+		Address: address, NoProxy: snapshot.NoProxy, PAC: snapshot.SystemProxy.PAC,
+	}))
 	if err != nil {
 		log.Error(err, i18n.WriteClipboard())
 	}

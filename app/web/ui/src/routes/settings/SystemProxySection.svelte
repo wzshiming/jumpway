@@ -44,10 +44,38 @@
 	const LABELS: Record<(typeof SYSTEM_PROXY_PROTOCOLS)[number], string> = {
 		http: 'HTTP',
 		https: 'HTTPS',
-		socks: 'SOCKS'
+		socks: 'SOCKS',
+		ftp: 'FTP'
 	};
+	// The switches of the settings the system proxy turns on, or off, beside its proxies.
+	const SWITCHES = [
+		{
+			key: 'bypass',
+			id: 'system-proxy-bypass',
+			label: 'systemProxy.bypass',
+			help: 'systemProxy.bypassHelp'
+		},
+		{
+			key: 'autoDetect',
+			id: 'system-proxy-auto-detect',
+			label: 'systemProxy.autoDetect',
+			help: 'systemProxy.autoDetectHelp'
+		},
+		{
+			key: 'exclusive',
+			id: 'system-proxy-exclusive',
+			label: 'systemProxy.exclusive',
+			help: 'systemProxy.exclusiveHelp'
+		}
+	] as const;
 	// The placeholders of the commands, which the help names as they are written.
-	const PLACEHOLDERS = { address: '{address}', host: '{host}', port: '{port}' };
+	const PLACEHOLDERS = {
+		address: '{address}',
+		host: '{host}',
+		port: '{port}',
+		no_proxy: '{no_proxy}',
+		pac: '{pac}'
+	};
 </script>
 
 <SettingsForm
@@ -91,23 +119,49 @@
 			{/snippet}
 		</Field>
 		<Field
-			id="system-proxy-bypass"
-			changed={mods.bypass}
-			onreset={() => reset('bypass')}
-			label={t('systemProxy.bypass')}
-			help={t('systemProxy.bypassHelp')}
+			id="system-proxy-pac"
+			changed={mods.pac}
+			onreset={() => reset('pac')}
+			label={t('systemProxy.pac')}
+			help={t('systemProxy.pacHelp', PLACEHOLDERS)}
+			error={form.errors.pac ? t(form.errors.pac) : null}
 		>
-			{#snippet children({ describedBy })}
+			{#snippet children({ describedBy, invalid })}
 				<input
-					id="system-proxy-bypass"
-					type="checkbox"
-					role="switch"
-					class="switch"
-					bind:checked={form.draft.bypass}
+					id="system-proxy-pac"
+					class="input font-mono text-[13px]"
+					type="text"
+					placeholder="http://{'{address}'}/proxy.pac"
+					bind:value={form.draft.pac}
+					oninput={() => (form.errors.pac = undefined)}
+					aria-invalid={invalid || undefined}
 					aria-describedby={describedBy}
+					spellcheck="false"
 				/>
 			{/snippet}
 		</Field>
+	</div>
+	<div class="grid items-start gap-4 sm:grid-cols-3">
+		{#each SWITCHES as item (item.key)}
+			<Field
+				id={item.id}
+				changed={mods[item.key]}
+				onreset={() => reset(item.key)}
+				label={t(item.label)}
+				help={t(item.help)}
+			>
+				{#snippet children({ describedBy })}
+					<input
+						id={item.id}
+						type="checkbox"
+						role="switch"
+						class="switch"
+						bind:checked={form.draft[item.key]}
+						aria-describedby={describedBy}
+					/>
+				{/snippet}
+			</Field>
+		{/each}
 	</div>
 	<Field
 		id="system-proxy-commands"

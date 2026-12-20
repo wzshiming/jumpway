@@ -551,7 +551,7 @@ func TestSystemProxySection(t *testing.T) {
 	if got := strings.TrimSpace(response.Body.String()); got != `{"protocols":["socks"]}` {
 		t.Fatalf("GET = %s, want the seeded settings", got)
 	}
-	const put = `{"protocols":["http","socks"],"bypass":true,"copy_commands":[{"name":"curl","command":"curl -x http://{address}"}]}`
+	const put = `{"protocols":["http","socks","ftp"],"bypass":true,"pac":"http://{address}/proxy.pac","auto_detect":true,"exclusive":true,"copy_commands":[{"name":"curl","command":"curl -x http://{address}"}]}`
 	requestAPI(t, handler, http.MethodPut, path, put, http.StatusOK)
 	conf, err := store.Load()
 	if err != nil {
@@ -560,8 +560,8 @@ func TestSystemProxySection(t *testing.T) {
 	if saved, err := json.Marshal(conf.SystemProxy); err != nil || string(saved) != put || fake.reloads != 1 {
 		t.Fatalf("saved system_proxy = %s, %v with %d reloads; want %s", saved, err, fake.reloads, put)
 	}
-	response = requestAPI(t, handler, http.MethodPut, path, `{"protocols":["ftp"]}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), `system_proxy.protocols[0] "ftp" is unknown`) || fake.reloads != 1 {
+	response = requestAPI(t, handler, http.MethodPut, path, `{"protocols":["gopher"]}`, http.StatusBadRequest)
+	if !strings.Contains(response.Body.String(), `system_proxy.protocols[0] "gopher" is unknown`) || fake.reloads != 1 {
 		t.Fatalf("invalid system_proxy = %q with %d reloads", response.Body.String(), fake.reloads)
 	}
 	requestAPI(t, handler, http.MethodPut, path, `{}`, http.StatusOK)

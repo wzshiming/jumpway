@@ -409,6 +409,9 @@ export interface CopyCommand {
 export interface SystemProxy {
 	protocols?: Nullable<string[]>;
 	bypass?: boolean;
+	pac?: string;
+	auto_detect?: boolean;
+	exclusive?: boolean;
 	copy_commands?: Nullable<CopyCommand[]>;
 }
 

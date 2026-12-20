@@ -109,3 +109,29 @@ test('the system proxy reads what the config saved, and reset puts the defaults 
 	await settle();
 	expect(writes().map((call) => call.body)).toEqual([{}]);
 });
+
+test('the system proxy saves the FTP proxy, the PAC, the automatic detection and turning off the rest', async () => {
+	await render('#/settings/system-proxy');
+	expect(protocol('ftp').checked).toBe(false);
+	toggle(protocol('ftp'));
+	toggle(field('system-proxy-auto-detect') as HTMLInputElement);
+	toggle(field('system-proxy-exclusive') as HTMLInputElement);
+	type('system-proxy-pac', 'http:///proxy.pac');
+	click(button('Save & Apply', systemProxyForm()));
+	await settle();
+	expect(requested('PUT /apis/configs/system-proxy')).toBe(0);
+	expect(systemProxyForm().textContent).toContain('Enter an absolute URL');
+
+	type('system-proxy-pac', ' http://{address}/proxy.pac ');
+	click(button('Save & Apply', systemProxyForm()));
+	await settle();
+	expect(writes().map((call) => call.body)).toEqual([
+		{
+			protocols: ['http', 'https', 'ftp'],
+			pac: 'http://{address}/proxy.pac',
+			auto_detect: true,
+			exclusive: true
+		}
+	]);
+	expect(systemProxy).toEqual(writes()[0].body);
+});

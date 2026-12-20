@@ -42,14 +42,24 @@ export const settings = {
 		'How the system proxy is set when the tray or a rule card points it at a local HTTP proxy rule, and what Copy Proxy Command in the tray copies for such a rule. The settings the system had before are put back when the system proxy is turned off.',
 	'systemProxy.protocols': 'Proxies to set',
 	'systemProxy.protocolsHelp':
-		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5. The ones left out keep what the system had. Default: HTTP and HTTPS.',
+		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5; macOS has no FTP proxy. The ones left out keep what the system had, unless Turn off the rest is on. Default: HTTP and HTTPS.',
 	'systemProxy.protocolsEmpty': 'Choose at least one proxy.',
 	'systemProxy.bypass': 'Bypass the No proxy list',
 	'systemProxy.bypassHelp':
 		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there, but wildcards such as 192.168.*.",
+	'systemProxy.pac': 'PAC URL',
+	'systemProxy.pacHelp':
+		"The URL of a proxy auto-config file set while the system proxy is on, such as http://{address}/proxy.pac, in which {address}, {host} and {port} stand for those of the rule. Empty keeps the system's own.",
+	'systemProxy.pacInvalid': 'Enter an absolute URL, such as http://host/proxy.pac.',
+	'systemProxy.autoDetect': 'Detect automatically',
+	'systemProxy.autoDetectHelp':
+		'Turns on the automatic detection of the proxy (WPAD) while the system proxy is on. On Linux the desktop uses one of the proxies, the PAC and the automatic detection, in that order of precedence.',
+	'systemProxy.exclusive': 'Turn off the rest',
+	'systemProxy.exclusiveHelp':
+		'While the system proxy is on, turns off every proxy setting of the system that is not set here: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is turned off.',
 	'systemProxy.commands': 'Copy Proxy Command',
 	'systemProxy.commandsHelp':
-		'The items of Copy Proxy Command in the tray, one per line as name = command. In the command {address} stands for the address of the rule, {host} for its host and {port} for its port.',
+		'The items of Copy Proxy Command in the tray, one per line as name = command. In the command {address} stands for the address of the rule, {host} for its host, {port} for its port, {no_proxy} for the No proxy list separated by commas and {pac} for the PAC URL.',
 	'systemProxy.commandsInvalid': 'Each line needs a name, an = and a command.',
 	'systemProxy.commandsDuplicate': 'Each name can be used only once.',
 	noProxyIntro:

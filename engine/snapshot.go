@@ -62,8 +62,9 @@ type Snapshot struct {
 	// Startup tells whether JumpWay can launch at startup here, and whether it does, see Options.Startup.
 	Startup api.Startup
 	Rules   []Rule
-	// CopyCommands are what Copy Proxy Command offers for a local HTTP proxy, see config.SystemProxy.CopyCommands.
-	CopyCommands []config.CopyCommand
+	// SystemProxy are the system_proxy settings, by which Copy Proxy Command copies, and NoProxy the no_proxy list.
+	SystemProxy config.SystemProxy
+	NoProxy     []string
 }
 
 // Rule is the rule called name, false when no enabled rule is.
