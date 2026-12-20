@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// The e2e tests of the privileged service install it on this machine as JumpWay does, with the test binary as its copy
-// of jumpway, start helpers through it as the user it was installed for, and remove it. They run in three steps, each a
+// The e2e tests of the privileged service install it on this machine as JumpWay does, with the test binary as the jumpway
+// it runs, start helpers through it as the user it was installed for, and remove it. They run in three steps, each a
 // run of the test binary of its own with JUMPWAY_SERVICE_E2E=1: TestE2EServiceInstall and then TestE2EServiceRemove with
 // administrator privileges, and between them TestE2EServiceUse as the user, the one sudo names on Unix.
 //

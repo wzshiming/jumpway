@@ -199,13 +199,17 @@ func runBroker(user string) error {
 	if err != nil {
 		return err
 	}
+	// The install directory of the service, where only administrators can write.
+	runDir, err := installDir()
+	if err != nil {
+		runDir = filepath.Dir(exe)
+	}
 	p := &program{
 		server:    &broker.Server{Executable: exe, Commands: helperCommands, Users: []string{user}},
 		socket:    socket,
 		activated: activated,
-		// The directory of the service's copy of jumpway, where only administrators can write.
-		runDir:   filepath.Dir(exe),
-		idleDone: make(chan struct{}),
+		runDir:    runDir,
+		idleDone:  make(chan struct{}),
 	}
 	if startedOnDemand(activated != nil) {
 		p.idle = idleTimeout

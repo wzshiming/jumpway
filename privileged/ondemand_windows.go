@@ -16,6 +16,9 @@ import (
 // On Windows, which cannot start a service when a socket is connected to, the service starts on demand: JumpWay starts
 // it, as the user it was installed for, whom it lets start it, and the service stops itself once idle.
 
+// serviceInstalled reports whether the service is installed.
+func serviceInstalled() bool { return kardianosInstalled() }
+
 // startWait bounds how long startOnDemand waits for the service it starts to answer.
 const startWait = 10 * time.Second
 

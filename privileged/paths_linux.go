@@ -1,6 +1,6 @@
 package privileged
 
-// installDir is the directory, only root can write to, of the service's copy of jumpway.
+// installDir is the directory, only root can write to, of what the service records, and the copy of jumpway of earlier builds.
 func installDir() (string, error) { return "/usr/local/libexec/jumpway-helper", nil }
 
 // socketPath is where the service listens.
