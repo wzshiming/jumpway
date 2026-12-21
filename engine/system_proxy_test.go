@@ -160,6 +160,10 @@ func TestStopWaitsForPendingSystemProxy(test *testing.T) {
 }
 
 func TestSystemProxyWantOf(test *testing.T) {
+	// The bypass list is written as is on every system but Windows, which
+	// TestSystemBypass covers.
+	defer func(goos string) { systemProxyGOOS = goos }(systemProxyGOOS)
+	systemProxyGOOS = "linux"
 	noProxy := []string{"localhost", "10.0.0.0/8"}
 	httpOnly, both := Rule{HTTP: true}, Rule{HTTP: true, SOCKS: true}
 	for _, scenario := range []struct {
