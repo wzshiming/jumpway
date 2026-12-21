@@ -21,6 +21,8 @@ import type {
 	ListStatus,
 	ModeName,
 	NoProxy,
+	SystemProxy,
+	CopyCommands,
 	ObservedReport,
 	PrivilegedStatus,
 	ProcessReport,
@@ -169,6 +171,7 @@ function resource<T, W = T>(path: string) {
 const sections = {
 	webUI: resource<Address>(CONFIGS + '/web-ui'),
 	noProxy: resource<NoProxy>(CONFIGS + '/no-proxy'),
+	systemProxy: resource<SystemProxy>(CONFIGS + '/system-proxy'),
 	ipLocation: resource<IPLocation>(CONFIGS + '/ip-location'),
 	defaultSettings: resource<DefaultSettings>(CONFIGS + '/default-settings'),
 	udp: resource<UDP>(CONFIGS + '/udp'),
@@ -190,6 +193,16 @@ export const configsApi = {
 	updateWebUI: sections.webUI.update,
 	getNoProxy: sections.noProxy.get,
 	updateNoProxy: sections.noProxy.update,
+	getSystemProxy: sections.systemProxy.get,
+	updateSystemProxy: sections.systemProxy.update,
+	// Expands the copy commands of the settings, saved or not, as the tray would copy them for the
+	// local HTTP proxy rule called rule, or for the system proxy's, else the first, without it.
+	copyCommands: (systemProxy: SystemProxy, rule: string, signal?: AbortSignal) =>
+		request<CopyCommands>(CONFIGS + '/system-proxy/copy-commands', {
+			method: 'POST',
+			body: { rule: rule || undefined, system_proxy: systemProxy },
+			signal
+		}),
 	getIPLocation: sections.ipLocation.get,
 	updateIPLocation: sections.ipLocation.update,
 	// What the items that leave a field empty take for it, see DefaultSettings; not getDefaults, the defaults of the

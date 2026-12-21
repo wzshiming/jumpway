@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
@@ -31,7 +32,9 @@ func (e *Engine) snapshot() Snapshot {
 		WebAddress: e.webAddress, WebErr: e.webErr, LastErr: e.lastErr,
 		SystemProxyRule: e.systemProxyRule, TUNRule: e.tunRule, TPROXYRule: e.tproxyRule,
 		Language: e.language, Startup: e.startupState,
-		Rules: make([]Rule, 0, len(e.rules)),
+		Rules:       make([]Rule, 0, len(e.rules)),
+		SystemProxy: e.systemProxySettings,
+		NoProxy:     e.noProxy,
 	}
 	for _, rule := range e.rules {
 		snapshot.Rules = append(snapshot.Rules, *rule)
@@ -44,6 +47,7 @@ func (s Snapshot) status(listening bool) api.Status {
 	status := api.Status{
 		Address:  s.WebAddress,
 		Running:  listening && s.WebErr == nil,
+		OS:       runtime.GOOS,
 		Language: api.Language{Current: i18n.CurrentLanguage(), Setting: s.Language, System: i18n.SystemLanguage()},
 		Startup:  s.Startup,
 		Rules:    make([]api.RuleStatus, 0, len(s.Rules)),

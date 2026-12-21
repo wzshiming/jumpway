@@ -35,7 +35,7 @@ require (
 	github.com/wzshiming/sshd v0.5.0
 	github.com/wzshiming/sshproxy v0.9.0
 	github.com/wzshiming/sysnotify v0.0.2
-	github.com/wzshiming/sysproxy v0.2.2
+	github.com/wzshiming/sysproxy v0.3.0
 	github.com/wzshiming/systheme v0.0.1
 	github.com/wzshiming/tproxy v0.0.0-20261215144109-65c82e8db75a
 	github.com/wzshiming/tun v0.0.0-20261216134508-f0f18399f592

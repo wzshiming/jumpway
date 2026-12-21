@@ -400,6 +400,29 @@ export interface Rule {
 	forward: Forward;
 }
 
+export interface CopyCommand {
+	name: string;
+	command: string;
+}
+
+// How the system proxy is set to a rule, and what Copy Proxy Command of the tray copies, see config.SystemProxy.
+export interface SystemProxy {
+	protocols?: Nullable<string[]>;
+	bypass?: boolean;
+	pac?: string;
+	auto_detect?: boolean;
+	exclusive?: boolean;
+	copy_commands?: Nullable<CopyCommand[]>;
+}
+
+// The copy commands of Copy Proxy Command as the tray would copy them for a rule, see api.CopyCommands; rule is
+// absent when there is no local HTTP proxy rule to expand them for.
+export interface CopyCommands {
+	rule?: string;
+	address?: string;
+	commands: Nullable<CopyCommand[]>;
+}
+
 export interface NoProxy {
 	list: Nullable<string[]>;
 	from_env: Nullable<string[]>;
@@ -496,6 +519,8 @@ export interface Status {
 	address: string;
 	running: boolean;
 	error?: string;
+	// The system JumpWay runs on, as Go names it: linux, darwin, windows and so on.
+	os?: string;
 	// Absent from a backend that does not share them with the tray.
 	language?: StatusLanguage;
 	startup?: StatusStartup;

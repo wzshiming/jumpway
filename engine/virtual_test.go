@@ -351,8 +351,8 @@ func TestReloadVirtualProxyExit(test *testing.T) {
 	app.mu.Lock()
 	app.systemProxyRule = "exit"
 	app.mu.Unlock()
-	if address, _, removed := app.syncSystemProxySelection(); address != "" || removed != "exit" {
-		test.Fatalf("virtual proxy listener kept as system proxy: %q, removed %q", address, removed)
+	if want, _, removed := app.syncSystemProxySelection(); want.Address != "" || removed != "exit" {
+		test.Fatalf("virtual proxy listener kept as system proxy: %q, removed %q", want.Address, removed)
 	}
 	for _, scenario := range []struct {
 		name        string

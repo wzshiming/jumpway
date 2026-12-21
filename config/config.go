@@ -16,9 +16,11 @@ type Config struct {
 	// SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config, beside Nodes, see SSHConfig.
 	SSHConfig SSHConfig `yaml:"ssh_config,omitempty" json:"ssh_config,omitempty,omitzero"`
 	// sshNodes are the nodes SSHConfig loaded, see LoadSSHNodes.
-	sshNodes   []Node
-	NoProxy    NoProxy    `yaml:"no_proxy" json:"no_proxy"`
-	IPLocation IPLocation `yaml:"ip_location,omitempty" json:"ip_location"`
+	sshNodes []Node
+	NoProxy  NoProxy `yaml:"no_proxy" json:"no_proxy"`
+	// SystemProxy is how the system proxy is set to a rule, and what Copy Proxy Command copies, see SystemProxy.
+	SystemProxy SystemProxy `yaml:"system_proxy,omitempty" json:"system_proxy,omitempty,omitzero"`
+	IPLocation  IPLocation  `yaml:"ip_location,omitempty" json:"ip_location"`
 	// Defaults are what the items of the config that leave a field empty take for it: the rule the downloads go
 	// through and how often the lists and the hosts files are downloaded again, see Defaults.
 	Defaults Defaults `yaml:"defaults,omitempty" json:"defaults,omitempty,omitzero"`

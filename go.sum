@@ -137,8 +137,8 @@ github.com/wzshiming/sshproxy v0.9.0 h1:1ebapGtxUbYJIrzp9Ph+z2toqaS68V5CMVBi1RMM
 github.com/wzshiming/sshproxy v0.9.0/go.mod h1:8mUTX88blPEcc3d2WoNXH+lWLU+y06Dp4pkhqWbMWqI=
 github.com/wzshiming/sysnotify v0.0.2 h1:a5h1lm2D35Sof8MaM0htjwFRNNqkx42o3pgsoARRcEo=
 github.com/wzshiming/sysnotify v0.0.2/go.mod h1:wV51YHA43Y1rhnhTi4qdpyPMoyG+sB1bAGORkANLW5I=
-github.com/wzshiming/sysproxy v0.2.2 h1:OOZ7jRier8qA5U5hnzHwJCLlZleWqdqiNKEhJY+0H1E=
-github.com/wzshiming/sysproxy v0.2.2/go.mod h1:Epx6hex0nK1YhLHDnIhrhusgCtBQFR2NQPhM8WlMDTc=
+github.com/wzshiming/sysproxy v0.3.0 h1:XsBWZc03Y5uhgDJCcexsaQ10o2moXRLrChd4vZHovSg=
+github.com/wzshiming/sysproxy v0.3.0/go.mod h1:Epx6hex0nK1YhLHDnIhrhusgCtBQFR2NQPhM8WlMDTc=
 github.com/wzshiming/systheme v0.0.1 h1:mRjzxaHyAQJ+b9TEZtrTF4ImVdEat9SMDaV5pWs5U1c=
 github.com/wzshiming/systheme v0.0.1/go.mod h1:8kRlfe8xyQbCBtzVIhz4ClScn41pDqQLT7QevwaK1cY=
 github.com/wzshiming/tproxy v0.0.0-20261215144109-65c82e8db75a h1:zXozXEp3djbppBNLDlSbybIcJsDwZReFu6WdqK6gLLw=

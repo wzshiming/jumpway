@@ -119,9 +119,11 @@ type Engine struct {
 	lastErr  error
 	rules    []*Rule
 	runtimes map[string]*ruleRuntime
-	// systemProxyRule names the rule the system proxy points at, and systemProxyAddress the address it was set to.
+	// systemProxyRule names the rule the system proxy points at, and systemProxyApplied is what it was last set to.
 	systemProxyRule    string
-	systemProxyAddress string
+	systemProxyApplied systemProxyWant
+	// systemProxySettings are the system_proxy settings the last reload applied.
+	systemProxySettings config.SystemProxy
 	// tunRule and tproxyRule are the rules the TUN and the TPROXY entries run from, as the config's capture selects them.
 	tunRule    string
 	tproxyRule string
@@ -246,12 +248,12 @@ func (e *Engine) stop() {
 	e.mu.Lock()
 	cancel, server, fallback := e.cancel, e.webServer, e.webFallbackServer
 	metricsCancel := e.metricsCancel
-	systemProxyAddress := e.systemProxyAddress
-	e.systemProxyRule, e.systemProxyAddress = "", ""
+	systemProxyAddress := e.systemProxyApplied.Address
+	e.systemProxyRule, e.systemProxyApplied = "", systemProxyWant{}
 	e.tunRule, e.tproxyRule = "", ""
 	e.mu.Unlock()
 	if systemProxyAddress != "" {
-		setSystemProxy("")
+		setSystemProxy(systemProxyWant{})
 	}
 	e.proxyMu.Unlock()
 	if cancel != nil {

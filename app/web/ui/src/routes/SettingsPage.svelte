@@ -29,6 +29,7 @@
 		IP,
 		IPLocation,
 		NoProxy,
+		SystemProxy,
 		CompatibilityOption,
 		PrivilegedStatus,
 		TPROXY,
@@ -45,6 +46,7 @@
 	import IPSection from './settings/IPSection.svelte';
 	import LanguageSection from './settings/LanguageSection.svelte';
 	import NoProxySection from './settings/NoProxySection.svelte';
+	import SystemProxySection from './settings/SystemProxySection.svelte';
 	import { shownSection, showSection } from './settings/save';
 	import StartupSection from './settings/StartupSection.svelte';
 	import TPROXYSection from './settings/TPROXYSection.svelte';
@@ -52,7 +54,7 @@
 	import UDPSection from './settings/UDPSection.svelte';
 	import WebUISection from './settings/WebUISection.svelte';
 
-	// Fourteen sections, each a form of its own with an address of its own: saving one never touches
+	// Fifteen sections, each a form of its own with an address of its own: saving one never touches
 	// another's draft or dirty state. Every section stays mounted while the page is open, so moving
 	// between them keeps their drafts. The IP, UDP, fake IP, TUN and TPROXY forms show the defaults in
 	// unset fields and save only what differs. The language and the launch at startup are the
@@ -63,6 +65,7 @@
 	interface Stored {
 		web: Address;
 		noProxy: NoProxy;
+		systemProxy: SystemProxy;
 		ip: IP;
 		udp: UDP;
 		dns: DNS;
@@ -100,6 +103,7 @@
 		const [
 			web,
 			noProxy,
+			systemProxy,
 			ip,
 			udp,
 			dns,
@@ -117,6 +121,7 @@
 		] = await Promise.all([
 			configsApi.getWebUI(signal),
 			configsApi.getNoProxy(signal),
+			configsApi.getSystemProxy(signal),
 			configsApi.getIP(signal),
 			configsApi.getUDP(signal),
 			configsApi.getDNS(signal),
@@ -135,6 +140,7 @@
 		return {
 			web,
 			noProxy,
+			systemProxy: systemProxy ?? {},
 			ip,
 			udp,
 			dns,
@@ -237,6 +243,11 @@
 			stored={stored.noProxy}
 			shown={section === 'no-proxy'}
 			bind:dirty={dirtyBy['no-proxy']}
+		/>
+		<SystemProxySection
+			stored={stored.systemProxy}
+			shown={section === 'system-proxy'}
+			bind:dirty={dirtyBy['system-proxy']}
 		/>
 		<UDPSection
 			stored={stored.udp}

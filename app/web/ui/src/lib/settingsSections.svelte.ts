@@ -8,6 +8,7 @@ export const SECTION_LABELS: Record<FormSection, MessageKey> = {
 	startup: 'settingsSection.startup',
 	ip: 'settingsSection.ip',
 	'no-proxy': 'settingsSection.noProxy',
+	'system-proxy': 'settingsSection.systemProxy',
 	nodes: 'page.nodes',
 	lists: 'settingsSection.lists',
 	udp: 'settingsSection.udp',
@@ -35,6 +36,8 @@ export function sectionHelp(section: FormSection, cacheDir = ''): string | null 
 			return t('ipIntro');
 		case 'no-proxy':
 			return t('noProxyIntro');
+		case 'system-proxy':
+			return t('systemProxy.intro');
 		case 'nodes':
 			return t('nodes.intro');
 		case 'lists':

@@ -7,6 +7,7 @@ export const settings = {
 	'settingsSection.startup': '开机启动',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': '不走代理',
+	'settingsSection.systemProxy': '系统代理',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
 	'settingsSection.fakeIP': 'Fake IP',
@@ -36,6 +37,47 @@ export const settings = {
 	dnsGroupIdleHelp: '一次解析等待服务器的秒数，超时即失败；留空为 10。',
 	dnsGroupAdd: '添加 DNS',
 	dnsGroupRemove: '删除 DNS {name}',
+	'systemProxy.intro':
+		'通过托盘或规则卡片把系统代理指向本机 HTTP 代理规则时如何设置系统代理，以及托盘“复制代理命令”为这类规则复制的内容。关闭系统代理时恢复系统原有的设置。',
+	'systemProxy.protocols': '设置的代理',
+	'systemProxy.protocolsHelp':
+		'设为该规则的系统代理类型。只有同时提供 SOCKS5 的规则才会设置 SOCKS；macOS 没有 FTP 代理。未选的类型保持系统原有设置，除非开启“只保留这里的设置”。默认：HTTP 和 HTTPS。',
+	'systemProxy.protocolsEmpty': '至少选择一种代理。',
+	'systemProxy.bypass': '把“不走代理”写入系统',
+	'systemProxy.bypassHelp':
+		'系统代理开启期间，用“不走代理”中的主机和网段替换系统自身的绕过列表。Windows 不支持 CIDR：IPv4 网段会写成通配符（如 192.168.0.0/16 写成 192.168.*），域名连同其子域名写入，并加上 <local>；IPv6 网段和需要超过 16 个通配符的网段会被略过。',
+	'systemProxy.pac': 'PAC 地址',
+	'systemProxy.pacHelp':
+		'系统代理开启期间设置的代理自动配置文件 URL，例如 http://{address}/proxy.pac，其中 {address}、{host} 和 {port} 代表规则的地址、主机和端口。留空则保持系统原有设置。',
+	'systemProxy.pacInvalid': '请输入完整的 URL，例如 http://host/proxy.pac。',
+	'systemProxy.autoDetect': '自动检测',
+	'systemProxy.autoDetectHelp':
+		'系统代理开启期间开启代理自动检测（WPAD）。Linux 桌面只会使用代理、PAC 和自动检测中的一种，按此顺序优先。',
+	'systemProxy.exclusive': '只保留这里的设置',
+	'systemProxy.exclusiveHelp':
+		'系统代理开启期间，关闭这里未设置的所有系统代理设置：其他代理、PAC、自动检测和绕过列表。关闭系统代理时恢复。',
+	'systemProxy.commands': '复制代理命令',
+	'systemProxy.commandsHelp':
+		'托盘“复制代理命令”中的各项，每项包括名称和要复制的命令，按此顺序列出。命令中的 {address} 代表规则的地址，{host} 代表其主机，{port} 代表其端口，{no_proxy} 代表逗号分隔的“不走代理”列表，{pac} 代表 PAC 地址。没有任何项时，托盘提供默认的各项。',
+	'systemProxy.commandName': '名称',
+	'systemProxy.commandText': '命令',
+	'systemProxy.commandNameOf': '命令 {index} 的名称',
+	'systemProxy.commandTextOf': '{name} 的命令',
+	'systemProxy.commandRemove': '删除命令 {name}',
+	'systemProxy.commandAdd': '添加命令',
+	'systemProxy.commandsNone': '没有命令：托盘提供默认的各项。',
+	'systemProxy.commandNameEmpty': '请输入名称。',
+	'systemProxy.commandEmpty': '请输入命令。',
+	'systemProxy.commandsDuplicate': '该名称已被使用。',
+	'systemProxy.bypassLink': '编辑“不走代理”列表',
+	'systemProxy.linuxPrecedence':
+		'在 Linux 上，桌面只使用代理、PAC 和自动检测中的一种，且代理优先：这里设置的 PAC 和自动检测不会生效。',
+	'systemProxy.insert': '插入',
+	'systemProxy.insertPlaceholder': '插入 {placeholder}',
+	'systemProxy.unknownPlaceholders': '未知的占位符 {names}：将按原样复制。',
+	'systemProxy.previewRule': '预览所用规则',
+	'systemProxy.previewNone': '添加一条本机 HTTP 代理规则后，即可预览命令复制出的内容。',
+	'systemProxy.previewOf': '{name} 复制出的内容',
 	noProxyIntro: '这里列出的地址由本机直接访问，不经过任何规则的代理。',
 	ipIntro:
 		'JumpWay 对 TUN 和 TPROXY 捕获的流量使用哪些 IP 协议族。UDP、DNS、TUN 和 TPROXY 都以此为准：只保留一种时，另一种不会被捕获和解析。',

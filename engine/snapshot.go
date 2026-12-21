@@ -1,6 +1,9 @@
 package engine
 
-import "github.com/wzshiming/jumpway/engine/api"
+import (
+	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/engine/api"
+)
 
 // Rule is what the engine knows of an enabled rule, running or not, and what a user interface shows of it. The
 // engine's own, which a rule's runtime updates, are guarded by Engine.mu; Snapshot hands out copies.
@@ -15,7 +18,9 @@ type Rule struct {
 	Remote  bool
 	Virtual bool
 	// HTTP tells that the rule serves the HTTP proxy protocol.
-	HTTP    bool
+	HTTP bool
+	// SOCKS tells that the rule serves the SOCKS5 proxy protocol.
+	SOCKS   bool
 	Running bool
 	Attempt int
 	Err     error
@@ -57,6 +62,9 @@ type Snapshot struct {
 	// Startup tells whether JumpWay can launch at startup here, and whether it does, see Options.Startup.
 	Startup api.Startup
 	Rules   []Rule
+	// SystemProxy are the system_proxy settings, by which Copy Proxy Command copies, and NoProxy the no_proxy list.
+	SystemProxy config.SystemProxy
+	NoProxy     []string
 }
 
 // Rule is the rule called name, false when no enabled rule is.

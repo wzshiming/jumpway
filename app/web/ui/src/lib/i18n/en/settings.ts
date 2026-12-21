@@ -6,6 +6,7 @@ export const settings = {
 	'settingsSection.startup': 'Launch at startup',
 	'settingsSection.ip': 'IP',
 	'settingsSection.noProxy': 'No proxy',
+	'settingsSection.systemProxy': 'System proxy',
 	'settingsSection.udp': 'UDP',
 	'settingsSection.dns': 'DNS',
 	'settingsSection.fakeIP': 'Fake IP',
@@ -37,6 +38,47 @@ export const settings = {
 	dnsGroupIdleHelp: 'Seconds a lookup waits for the servers before it fails; empty means 10.',
 	dnsGroupAdd: 'Add DNS',
 	dnsGroupRemove: 'Remove DNS {name}',
+	'systemProxy.intro':
+		'How the system proxy is set when the tray or a rule card points it at a local HTTP proxy rule, and what Copy Proxy Command in the tray copies for such a rule. The settings the system had before are put back when the system proxy is turned off.',
+	'systemProxy.protocols': 'Proxies to set',
+	'systemProxy.protocolsHelp':
+		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5; macOS has no FTP proxy. The ones left out keep what the system had, unless Use only these settings is on. Default: HTTP and HTTPS.',
+	'systemProxy.protocolsEmpty': 'Choose at least one proxy.',
+	'systemProxy.bypass': 'Write No proxy to the system',
+	'systemProxy.bypassHelp':
+		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there: its IPv4 networks are written as wildcards, such as 192.168.* for 192.168.0.0/16, its domains with their subdomains, and <local> is added; IPv6 networks and those too wide for 16 wildcards are left out.",
+	'systemProxy.pac': 'PAC URL',
+	'systemProxy.pacHelp':
+		"The URL of a proxy auto-config file set while the system proxy is on, such as http://{address}/proxy.pac, in which {address}, {host} and {port} stand for those of the rule. Empty keeps the system's own.",
+	'systemProxy.pacInvalid': 'Enter an absolute URL, such as http://host/proxy.pac.',
+	'systemProxy.autoDetect': 'Detect automatically',
+	'systemProxy.autoDetectHelp':
+		'Turns on the automatic detection of the proxy (WPAD) while the system proxy is on. On Linux the desktop uses one of the proxies, the PAC and the automatic detection, in that order of precedence.',
+	'systemProxy.exclusive': 'Use only these settings',
+	'systemProxy.exclusiveHelp':
+		'While the system proxy is on, turns off every proxy setting of the system that is not set here: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is turned off.',
+	'systemProxy.commands': 'Copy Proxy Command',
+	'systemProxy.commandsHelp':
+		'The items of Copy Proxy Command in the tray, each a name and the command it copies, in this order. In the command {address} stands for the address of the rule, {host} for its host, {port} for its port, {no_proxy} for the No proxy list separated by commas and {pac} for the PAC URL. With no item the tray offers the default ones.',
+	'systemProxy.commandName': 'Name',
+	'systemProxy.commandText': 'Command',
+	'systemProxy.commandNameOf': 'Name of command {index}',
+	'systemProxy.commandTextOf': 'Command of {name}',
+	'systemProxy.commandRemove': 'Remove command {name}',
+	'systemProxy.commandAdd': 'Add command',
+	'systemProxy.commandsNone': 'No command: the tray offers the default ones.',
+	'systemProxy.commandNameEmpty': 'Enter a name.',
+	'systemProxy.commandEmpty': 'Enter a command.',
+	'systemProxy.commandsDuplicate': 'This name is already used.',
+	'systemProxy.bypassLink': 'Edit the No proxy list',
+	'systemProxy.linuxPrecedence':
+		'On Linux the desktop uses only one of the proxies, the PAC and the automatic detection, and the proxies come first: the PAC and the automatic detection set here take no effect.',
+	'systemProxy.insert': 'Insert',
+	'systemProxy.insertPlaceholder': 'Insert {placeholder}',
+	'systemProxy.unknownPlaceholders': 'Unknown placeholder {names}: it is copied as written.',
+	'systemProxy.previewRule': 'Preview for',
+	'systemProxy.previewNone': 'Add a local HTTP proxy rule to preview what the commands copy.',
+	'systemProxy.previewOf': 'What {name} copies',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

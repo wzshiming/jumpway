@@ -40,7 +40,7 @@ func ttE2ETPROXYGate(t *testing.T) {
 func ttE2ETPROXYApp(t *testing.T, conf *config.Config) *Engine {
 	t.Helper()
 	previousProxy := setSystemProxy
-	setSystemProxy = func(string) {}
+	setSystemProxy = func(systemProxyWant) {}
 	t.Cleanup(func() { setSystemProxy = previousProxy })
 	previousNoProxy, previousOnlyProxy := chain.NoProxy, chain.OnlyProxy
 	chain.NoProxy, chain.OnlyProxy = nil, nil

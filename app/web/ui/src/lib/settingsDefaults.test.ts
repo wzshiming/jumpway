@@ -15,7 +15,8 @@ function items(section: string, key: string): string[] {
 			continue;
 		}
 		const item = /^\s+- (.+)$/.exec(line);
-		if (inside && item) values.push(item[1].trim());
+		// A quoted item, such as "*.local", which YAML would read as an alias unquoted.
+		if (inside && item) values.push(item[1].trim().replace(/^(["'])(.*)\1$/, '$2'));
 		else if (inside && line.trim()) break;
 	}
 	return values;

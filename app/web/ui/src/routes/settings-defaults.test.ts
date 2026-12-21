@@ -93,9 +93,18 @@ test('the web UI address, the no-proxy lists and the IP location choices reset t
 
 	click(bypassForm().querySelector('[data-reset]'));
 	expect(field('no-proxy-list').value).toBe(
-		['127.0.0.1', 'localhost', '192.168.0.0/16', '10.0.0.0/8', 'FE80::/64', '::1', 'FD00::/8'].join(
-			'\n'
-		)
+		[
+			'127.0.0.0/8',
+			'::1',
+			'localhost',
+			'*.local',
+			'10.0.0.0/8',
+			'172.16.0.0/12',
+			'192.168.0.0/16',
+			'169.254.0.0/16',
+			'fe80::/10',
+			'fc00::/7'
+		].join('\n')
 	);
 	expect(resetButtons(bypassForm())).toEqual([]);
 	expect(badge(bypassForm())).toBe('Unsaved changes');
