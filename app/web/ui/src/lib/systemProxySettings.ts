@@ -177,3 +177,29 @@ export function pacValid(pac: string): boolean {
 
 export const systemProxySnapshot = (draft: SystemProxyDraft): string =>
 	JSON.stringify(normal(draft));
+
+// The placeholders of the commands, as config.CopyCommand.Expand fills them in.
+export const COPY_PLACEHOLDERS = ['address', 'host', 'port', 'no_proxy', 'pac'] as const;
+
+// The placeholders of command the commands do not know, each once, written with their braces: a
+// lowercase name in braces, unless a $ comes first, which shells and PowerShell read as their own.
+export function unknownPlaceholders(command: string): string[] {
+	const known: readonly string[] = COPY_PLACEHOLDERS;
+	const unknown = new Set<string>();
+	for (const match of command.matchAll(/(?<!\$)\{([a-z_]+)\}/g))
+		if (!known.includes(match[1])) unknown.add(match[0]);
+	return [...unknown];
+}
+
+// text with insertion in place of what start to end selects, and where the caret goes after it.
+export function insertText(
+	text: string,
+	start: number,
+	end: number,
+	insertion: string
+): { text: string; caret: number } {
+	return {
+		text: text.slice(0, start) + insertion + text.slice(end),
+		caret: start + insertion.length
+	};
+}

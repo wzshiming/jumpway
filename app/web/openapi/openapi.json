@@ -1281,6 +1281,41 @@
     }
    }
   },
+  "/configs/system-proxy/copy-commands": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "CopyCommands returns the copy commands of the settings, saved or not, as Copy Proxy Command of the tray would copy them for a local HTTP proxy rule, with its address and the no_proxy list as it runs",
+    "description": "CopyCommands returns the copy commands of the settings, saved or not, as Copy Proxy Command of the tray would copy them for a local HTTP proxy rule, with its address and the no_proxy list as it runs\n\n\n#route:\"POST /system-proxy/copy-commands\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.1"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CopyCommands"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/configs/tproxy": {
    "get": {
     "tags": [
@@ -2282,6 +2317,67 @@
      }
     },
     "description": "CopyCommand is an item of Copy Proxy Command: its name in the menu, and the text it copies, in which {address},\n{host} and {port} stand for the address of the rule, its host and its port, {no_proxy} for the no_proxy list,\nseparated by commas, and {pac} for the PAC URL of SystemProxy.PAC.\n"
+   },
+   "CopyCommand.1": {
+    "required": [
+     "name",
+     "command"
+    ],
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "description": "CopyCommand is an item of Copy Proxy Command: its name in the menu, and the text it copies, in which {address},\n{host} and {port} stand for the address of the rule, its host and its port, {no_proxy} for the no_proxy list,\nseparated by commas, and {pac} for the PAC URL of SystemProxy.PAC.\n"
+   },
+   "CopyCommands": {
+    "required": [
+     "commands"
+    ],
+    "type": "object",
+    "properties": {
+     "address": {
+      "type": "string",
+      "description": "Address is the address of the rule.\n"
+     },
+     "commands": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CopyCommand.1"
+      },
+      "description": "Commands are the commands, expanded, in the order of the settings.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule names the local HTTP proxy rule they were expanded for; empty when there is none, which leaves Commands\nempty.\n"
+     }
+    },
+    "description": "CopyCommands are the copy commands of Copy Proxy Command as the tray would copy them for a rule.\n"
+   },
+   "CopyCommandsRequest": {
+    "required": [
+     "system_proxy"
+    ],
+    "type": "object",
+    "properties": {
+     "rule": {
+      "type": "string",
+      "description": "Rule names a local HTTP proxy rule; empty takes the rule the system proxy is on, else the first such rule.\n"
+     },
+     "system_proxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SystemProxy"
+       }
+      ],
+      "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\nSystemProxy are the settings whose copy commands and PAC are expanded.\n"
+     }
+    },
+    "description": "CopyCommandsRequest is the settings, saved or not, to expand the copy commands of, and the rule to expand them for.\n"
    },
    "Counts": {
     "required": [
@@ -4591,6 +4687,7 @@
     "required": [
      "address",
      "running",
+     "os",
      "language",
      "startup",
      "modes",
@@ -4619,6 +4716,10 @@
        }
       ],
       "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and\nTPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.\nModes are the proxy modes, as the tray offers them.\n"
+     },
+     "os": {
+      "type": "string",
+      "description": "OS is the system JumpWay runs on, as Go names it: linux, darwin, windows and so on.\n"
      },
      "rules": {
       "type": "array",
@@ -5350,6 +5451,16 @@
      }
     }
    },
+   "commands_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/CopyCommands"
+      }
+     }
+    }
+   },
    "conf_body": {
     "description": "Response code is 200",
     "content": {
@@ -5913,6 +6024,15 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/RouteTraceRequest"
+      }
+     }
+    }
+   },
+   "request_body.1": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/CopyCommandsRequest"
       }
      }
     }

@@ -573,3 +573,15 @@ func TestSystemProxySection(t *testing.T) {
 		t.Fatalf("config.yaml after clearing = %q, want no system_proxy key", raw)
 	}
 }
+
+func TestSystemProxyCopyCommands(t *testing.T) {
+	handler, _, _, _ := setupConfigAPI(t)
+	const path = "/apis/configs/system-proxy/copy-commands"
+	response := requestAPI(t, handler, http.MethodPost, path,
+		`{"rule":"web","system_proxy":{"pac":"http://{address}/p.pac","copy_commands":[{"name":"curl","command":"curl -x {address} --noproxy {no_proxy} {pac}"}]}}`,
+		http.StatusOK)
+	const want = `{"rule":"web","address":"127.0.0.1:1087","commands":[{"name":"curl","command":"curl -x 127.0.0.1:1087 --noproxy localhost http://127.0.0.1:1087/p.pac"}]}`
+	if got := strings.TrimSpace(response.Body.String()); got != want {
+		t.Fatalf("POST = %s, want %s", got, want)
+	}
+}

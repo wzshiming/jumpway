@@ -42,9 +42,9 @@ export const settings = {
 		'How the system proxy is set when the tray or a rule card points it at a local HTTP proxy rule, and what Copy Proxy Command in the tray copies for such a rule. The settings the system had before are put back when the system proxy is turned off.',
 	'systemProxy.protocols': 'Proxies to set',
 	'systemProxy.protocolsHelp':
-		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5; macOS has no FTP proxy. The ones left out keep what the system had, unless Turn off the rest is on. Default: HTTP and HTTPS.',
+		'The proxies of the system set to the rule. SOCKS is set only for a rule that also serves SOCKS5; macOS has no FTP proxy. The ones left out keep what the system had, unless Use only these settings is on. Default: HTTP and HTTPS.',
 	'systemProxy.protocolsEmpty': 'Choose at least one proxy.',
-	'systemProxy.bypass': 'Bypass the No proxy list',
+	'systemProxy.bypass': 'Write No proxy to the system',
 	'systemProxy.bypassHelp':
 		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there: its IPv4 networks are written as wildcards, such as 192.168.* for 192.168.0.0/16, its domains with their subdomains, and <local> is added; IPv6 networks and those too wide for 16 wildcards are left out.",
 	'systemProxy.pac': 'PAC URL',
@@ -54,7 +54,7 @@ export const settings = {
 	'systemProxy.autoDetect': 'Detect automatically',
 	'systemProxy.autoDetectHelp':
 		'Turns on the automatic detection of the proxy (WPAD) while the system proxy is on. On Linux the desktop uses one of the proxies, the PAC and the automatic detection, in that order of precedence.',
-	'systemProxy.exclusive': 'Turn off the rest',
+	'systemProxy.exclusive': 'Use only these settings',
 	'systemProxy.exclusiveHelp':
 		'While the system proxy is on, turns off every proxy setting of the system that is not set here: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is turned off.',
 	'systemProxy.commands': 'Copy Proxy Command',
@@ -70,6 +70,15 @@ export const settings = {
 	'systemProxy.commandNameEmpty': 'Enter a name.',
 	'systemProxy.commandEmpty': 'Enter a command.',
 	'systemProxy.commandsDuplicate': 'This name is already used.',
+	'systemProxy.bypassLink': 'Edit the No proxy list',
+	'systemProxy.linuxPrecedence':
+		'On Linux the desktop uses only one of the proxies, the PAC and the automatic detection, and the proxies come first: the PAC and the automatic detection set here take no effect.',
+	'systemProxy.insert': 'Insert',
+	'systemProxy.insertPlaceholder': 'Insert {placeholder}',
+	'systemProxy.unknownPlaceholders': 'Unknown placeholder {names}: it is copied as written.',
+	'systemProxy.previewRule': 'Preview for',
+	'systemProxy.previewNone': 'Add a local HTTP proxy rule to preview what the commands copy.',
+	'systemProxy.previewOf': 'What {name} copies',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:

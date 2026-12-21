@@ -95,6 +95,19 @@ func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplan
 	}, nil
 }
 
+func (fake *fakeRuntime) CopyCommands(settings config.SystemProxy, name string) api.CopyCommands {
+	if name == "" {
+		name = "local"
+	}
+	commands := []config.CopyCommand{}
+	for _, command := range settings.CopyCommandsOrDefault() {
+		commands = append(commands, config.CopyCommand{Name: command.Name, Command: command.Expand(config.CopyValues{
+			Address: "127.0.0.1:1087", NoProxy: []string{"localhost"}, PAC: settings.PAC,
+		})})
+	}
+	return api.CopyCommands{Rule: name, Address: "127.0.0.1:1087", Commands: commands}
+}
+
 func (fake *fakeRuntime) Reload() error {
 	fake.reloads++
 	return fake.err

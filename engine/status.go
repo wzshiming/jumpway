@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/wzshiming/jumpway/engine/api"
 	"github.com/wzshiming/jumpway/i18n"
@@ -46,6 +47,7 @@ func (s Snapshot) status(listening bool) api.Status {
 	status := api.Status{
 		Address:  s.WebAddress,
 		Running:  listening && s.WebErr == nil,
+		OS:       runtime.GOOS,
 		Language: api.Language{Current: i18n.CurrentLanguage(), Setting: s.Language, System: i18n.SystemLanguage()},
 		Startup:  s.Startup,
 		Rules:    make([]api.RuleStatus, 0, len(s.Rules)),

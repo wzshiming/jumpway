@@ -36,6 +36,7 @@ import type {
 	UDP,
 	FakeIP
 } from '../src/lib/types.ts';
+import { copyCommandsFixture } from './fixtures/copyCommands.ts';
 import {
 	defaultSettingsFixture,
 	defaultsFixture,
@@ -604,6 +605,8 @@ export async function installMockApi(
 				traceRoute(asked.routes, asked.address.trim(), asked.network || 'tcp', asked.protocol ?? '')
 			);
 		}
+		if (method === 'POST' && path === '/apis/configs/system-proxy/copy-commands')
+			return json(copyCommandsFixture(request.postDataJSON()));
 		if (method === 'POST' && path.endsWith('/explain')) {
 			api.explained.push({ method, path, body: request.postDataJSON() });
 			if (injected !== undefined) return route.fulfill(text(400, injected));

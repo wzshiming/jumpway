@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { DEFAULT_COPY_COMMANDS } from '../lib/systemProxySettings';
 import type { SystemProxy } from '../lib/types';
 import {
@@ -14,6 +14,7 @@ import {
 	systemProxyForm,
 	type,
 	useSettingsHarness,
+	settings,
 	writes
 } from '../test/settingsHarness';
 
@@ -36,13 +37,17 @@ const protocol = (name: string) =>
 // The items of Copy Proxy Command as the form shows them, name and command.
 const commands = () =>
 	Array.from(systemProxyForm().querySelectorAll('[data-copy-command]')).map((item) =>
-		Array.from(item.querySelectorAll('input')).map((input) => input.value)
+		Array.from(
+			item.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
+		).map((input) => input.value)
 	);
 const commandInputs = (index: number) =>
 	Array.from(
-		systemProxyForm().querySelectorAll('[data-copy-command]')[index].querySelectorAll('input')
+		systemProxyForm()
+			.querySelectorAll('[data-copy-command]')
+			[index].querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')
 	);
-const edit = (input: HTMLInputElement, value: string) => {
+const edit = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
 	input.value = value;
 	input.dispatchEvent(new Event('input', { bubbles: true }));
 	flushSync();
@@ -183,4 +188,79 @@ test('removing every command leaves the defaults to the tray, and saves none', a
 	click(button('Save & Apply', systemProxyForm()));
 	await settle();
 	expect(writes().map((call) => call.body)).toEqual([{}]);
+});
+
+// What each item copies, as the form previews it.
+const previews = () =>
+	Array.from(systemProxyForm().querySelectorAll('[data-copy-command]')).map(
+		(item) => item.querySelector('[data-copy-preview] code')?.textContent ?? null
+	);
+
+test('each command previews what it copies for a local rule, and warns of placeholders it does not know', async () => {
+	systemProxy = {
+		pac: 'http://{address}/p.pac',
+		copy_commands: [
+			{ name: 'curl', command: 'curl -x {address} --noproxy {no_proxy}' },
+			{ name: 'pac', command: 'echo {pac} ${HOME} {adress}' }
+		]
+	};
+	await render('#/settings/system-proxy');
+	await vi.advanceTimersByTimeAsync(300);
+	expect(previews()).toEqual([
+		'curl -x 127.0.0.1:18097 --noproxy localhost,127.0.0.0/8',
+		'echo http://127.0.0.1:18097/p.pac ${HOME} {adress}'
+	]);
+	const warnings = Array.from(systemProxyForm().querySelectorAll('[data-unknown-placeholders]'));
+	expect(warnings.map((warning) => warning.textContent?.trim())).toEqual([
+		'Unknown placeholder {adress}: it is copied as written.'
+	]);
+	// The preview follows the draft, and changes nothing.
+	edit(commandInputs(0)[1], 'curl {port}');
+	await vi.advanceTimersByTimeAsync(300);
+	expect(previews()[0]).toBe('curl 18097');
+	expect(writes()).toEqual([]);
+});
+
+test('the placeholders go where the caret is in the command last focused, else at the end of the last one', async () => {
+	systemProxy = {
+		copy_commands: [
+			{ name: 'a', command: 'curl -x ' },
+			{ name: 'b', command: 'wget' }
+		]
+	};
+	await render('#/settings/system-proxy');
+	const chip = (name: string) =>
+		systemProxyForm().querySelector<HTMLButtonElement>(`[data-placeholder="${name}"]`)!;
+	click(chip('host'));
+	await settle();
+	expect(commands()[1]).toEqual(['b', 'wget{host}']);
+	const first = commandInputs(0)[1] as HTMLTextAreaElement;
+	first.focus();
+	first.setSelectionRange(5, 5);
+	click(chip('address'));
+	await settle();
+	expect(commands()[0]).toEqual(['a', 'curl {address}-x ']);
+	expect(document.activeElement).toBe(first);
+	expect(first.selectionStart).toBe(14);
+});
+
+test('the bypass links to the no_proxy list, and on Linux a PAC or the automatic detection says it takes no effect', async () => {
+	settings.statusExtra = { os: 'linux' };
+	await render('#/settings/system-proxy');
+	expect(systemProxyForm().querySelector('[data-no-proxy-link]')?.getAttribute('href')).toBe(
+		'#/settings/no-proxy'
+	);
+	expect(systemProxyForm().querySelector('[data-linux-precedence]')).toBeNull();
+	toggle(field('system-proxy-auto-detect') as HTMLInputElement);
+	expect(systemProxyForm().querySelector('[data-linux-precedence]')).not.toBeNull();
+	toggle(field('system-proxy-auto-detect') as HTMLInputElement);
+	type('system-proxy-pac', 'http://{address}/proxy.pac');
+	expect(systemProxyForm().querySelector('[data-linux-precedence]')).not.toBeNull();
+});
+
+test('elsewhere than Linux a PAC with the proxies says nothing', async () => {
+	settings.statusExtra = { os: 'windows' };
+	systemProxy = { pac: 'http://{address}/proxy.pac', auto_detect: true };
+	await render('#/settings/system-proxy');
+	expect(systemProxyForm().querySelector('[data-linux-precedence]')).toBeNull();
 });

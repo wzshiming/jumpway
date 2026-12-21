@@ -1,5 +1,12 @@
 import { expect, test } from 'vitest';
-import { commandDraft, commandErrors, pacValid, readCommands } from './systemProxySettings';
+import {
+	commandDraft,
+	commandErrors,
+	insertText,
+	pacValid,
+	readCommands,
+	unknownPlaceholders
+} from './systemProxySettings';
 
 test('pacValid takes absolute URLs as the server does, after filling in the placeholders', () => {
 	for (const pac of [
@@ -37,4 +44,20 @@ test('commandErrors marks a missing name or command and a name used before, by i
 		[noCommand.id]: { command: 'systemProxy.commandEmpty' },
 		[again.id]: { name: 'systemProxy.commandsDuplicate' }
 	});
+});
+
+test('unknownPlaceholders names each placeholder the commands do not know once, but no $ ones', () => {
+	expect(unknownPlaceholders('curl -x {address} {port}{no_proxy}{pac}{host}')).toEqual([]);
+	expect(unknownPlaceholders('{adress} {adress} ${HOME} ${env} {Address} {pac_url}')).toEqual([
+		'{adress}',
+		'{pac_url}'
+	]);
+});
+
+test('insertText puts the insertion in place of the selection and the caret after it', () => {
+	expect(insertText('curl -x ', 8, 8, '{address}')).toEqual({
+		text: 'curl -x {address}',
+		caret: 17
+	});
+	expect(insertText('a XX b', 2, 4, '{host}')).toEqual({ text: 'a {host} b', caret: 8 });
 });

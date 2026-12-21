@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import IconTriangleAlert from '~icons/lucide/triangle-alert';
 	import IconPlus from '~icons/lucide/plus';
 	import IconTrash from '~icons/lucide/trash-2';
 	import { configsApi } from '../../lib/api';
 	import Button from '../../lib/components/ui/Button.svelte';
 	import Field from '../../lib/components/ui/Field.svelte';
 	import IconButton from '../../lib/components/ui/IconButton.svelte';
+	import CopyButton from '../../lib/components/inspect/CopyButton.svelte';
 	import { t } from '../../lib/i18n.svelte';
+	import { list } from '../../lib/list';
+	import { settingsRoute } from '../../lib/routes';
+	import { status } from '../../lib/status.svelte';
 	import {
 		commandDraft,
+		COPY_PLACEHOLDERS,
+		insertText,
+		unknownPlaceholders,
 		readSystemProxy,
 		SYSTEM_PROXY_PROTOCOLS,
 		systemProxyChanged,
@@ -107,13 +115,87 @@
 		}
 	] as const;
 	// The placeholders of the commands, which the help names as they are written.
-	const PLACEHOLDERS = {
-		address: '{address}',
-		host: '{host}',
-		port: '{port}',
-		no_proxy: '{no_proxy}',
-		pac: '{pac}'
-	};
+	const PLACEHOLDERS = Object.fromEntries(COPY_PLACEHOLDERS.map((name) => [name, `{${name}}`]));
+
+	// The command field a placeholder goes into: the one last focused, else the last one.
+	let lastCommand = $state<number | null>(null);
+	async function insertPlaceholder(placeholder: string) {
+		const command =
+			form.draft.commands.find((item) => item.id === lastCommand) ?? form.draft.commands.at(-1);
+		if (!command) return;
+		const field = document.getElementById(commandId(command.id, 'command')) as HTMLTextAreaElement;
+		const focused = command.id === lastCommand && field;
+		const start = focused ? field.selectionStart : command.command.length;
+		const end = focused ? field.selectionEnd : command.command.length;
+		const inserted = insertText(command.command, start, end, placeholder);
+		command.command = inserted.text;
+		clearCommandError(command.id, 'command');
+		await tick();
+		field?.focus();
+		field?.setSelectionRange(inserted.caret, inserted.caret);
+	}
+
+	// A command field grows with its text, as wide as the row lets it be.
+	function autosize(node: HTMLTextAreaElement, _value: string) {
+		const fit = () => {
+			if (!node.offsetWidth) return;
+			node.style.height = 'auto';
+			node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
+		};
+		const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+		observer?.observe(node);
+		fit();
+		return { update: fit, destroy: () => observer?.disconnect() };
+	}
+
+	// The local HTTP proxy rules the preview can expand the commands for; empty leaves the server to
+	// take the system proxy's, else the first.
+	const localRules = $derived(list(status.data?.modes?.system_proxy.rules).join('\n'));
+	let previewRule = $state('');
+	// What each command copies, by the id of its item, and the rule it is for: '' for none, null
+	// before the first answer.
+	let previews = $state<Record<number, string>>({});
+	let previewed = $state<string | null>(null);
+	$effect(() => {
+		if (!shown) return;
+		const items = form.draft.commands
+			.filter((item) => item.command.trim())
+			.map((item) => ({ id: item.id, name: item.name, command: item.command }));
+		const pac = form.draft.pac.trim();
+		const rule = localRules.split('\n').includes(previewRule) ? previewRule : '';
+		const controller = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const result = await configsApi.copyCommands(
+					{
+						pac: pac || undefined,
+						copy_commands: items.map(({ name, command }) => ({ name, command }))
+					},
+					rule,
+					controller.signal
+				);
+				const expanded = list(result.commands);
+				previews = items.length
+					? Object.fromEntries(
+							items.map((item, index) => [item.id, expanded[index]?.command ?? ''])
+						)
+					: {};
+				previewed = result.rule ?? '';
+			} catch {
+				// Aborted for a newer draft, or the server is away: the preview stays as it was.
+			}
+		}, 250);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	});
+
+	// On Linux the desktop takes one of the proxies, the PAC and the automatic detection, the proxies
+	// first, and the form always sets a proxy.
+	const linuxPrecedence = $derived(
+		status.data?.os === 'linux' && (form.draft.pac.trim() !== '' || form.draft.autoDetect)
+	);
 </script>
 
 <SettingsForm
@@ -198,10 +280,26 @@
 							bind:checked={form.draft[item.key]}
 							aria-describedby={describedBy}
 						/>
+						{#if item.key === 'bypass'}
+							<a
+								href={settingsRoute('no-proxy')}
+								class="mt-2 block text-xs text-link hover:underline"
+								data-no-proxy-link>{t('systemProxy.bypassLink')}</a
+							>
+						{/if}
 					{/snippet}
 				</Field>
 			{/each}
 		</div>
+		{#if linuxPrecedence}
+			<p
+				class="-mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs"
+				data-linux-precedence
+			>
+				<IconTriangleAlert class="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+				{t('systemProxy.linuxPrecedence')}
+			</p>
+		{/if}
 		<Field
 			id={form.draft.commands.length
 				? commandId(form.draft.commands[0].id, 'name')
@@ -212,52 +310,110 @@
 			help={t('systemProxy.commandsHelp', PLACEHOLDERS)}
 		>
 			{#snippet children()}
-				<ul class="grid gap-2" data-copy-commands>
+				<div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-fg-muted">
+					<div class="flex flex-wrap items-center gap-1.5" data-placeholders>
+						<span>{t('systemProxy.insert')}</span>
+						{#each COPY_PLACEHOLDERS as name (name)}
+							<button
+								type="button"
+								class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-fg-muted hover:border-accent hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
+								aria-label={t('systemProxy.insertPlaceholder', { placeholder: PLACEHOLDERS[name] })}
+								disabled={!form.draft.commands.length}
+								data-placeholder={name}
+								onmousedown={(event) => event.preventDefault()}
+								onclick={() => void insertPlaceholder(PLACEHOLDERS[name])}
+								>{PLACEHOLDERS[name]}</button
+							>
+						{/each}
+					</div>
+					{#if localRules.includes('\n')}
+						<label class="ml-auto flex items-center gap-2">
+							{t('systemProxy.previewRule')}
+							<select
+								id="system-proxy-preview-rule"
+								class="input h-7 w-auto py-0 text-xs"
+								value={previewed ?? ''}
+								onchange={(event) => (previewRule = event.currentTarget.value)}
+							>
+								{#each localRules.split('\n') as rule (rule)}
+									<option value={rule}>{rule}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+				</div>
+				{#if previewed === ''}
+					<p class="mb-3 text-xs text-fg-subtle" data-preview-none>
+						{t('systemProxy.previewNone')}
+					</p>
+				{/if}
+				<ul class="grid gap-3" data-copy-commands>
 					{#each form.draft.commands as command, index (command.id)}
 						{@const error = commandError(command.id)}
-						<li class="grid gap-1" data-copy-command>
-							<div class="flex items-start gap-2">
-								<input
-									id={commandId(command.id, 'name')}
-									class="input w-40 shrink-0 sm:w-48"
-									type="text"
-									placeholder={t('systemProxy.commandName')}
-									aria-label={t('systemProxy.commandNameOf', { index: index + 1 })}
-									aria-invalid={error?.name ? true : undefined}
-									bind:value={command.name}
-									oninput={() => clearCommandError(command.id, 'name')}
-									spellcheck="false"
-								/>
-								<input
-									id={commandId(command.id, 'command')}
-									class="input min-w-0 flex-1 font-mono text-[13px]"
-									type="text"
-									placeholder={t('systemProxy.commandText')}
-									aria-label={t('systemProxy.commandTextOf', {
-										name: command.name.trim() || String(index + 1)
-									})}
-									aria-invalid={error?.command ? true : undefined}
-									bind:value={command.command}
-									oninput={() => clearCommandError(command.id, 'command')}
-									spellcheck="false"
-								/>
-								<IconButton
-									id="system-proxy-command-{command.id}-remove"
-									label={t('systemProxy.commandRemove', {
-										name: command.name.trim() || String(index + 1)
-									})}
-									onclick={() => void removeCommand(command.id)}
-								>
-									<IconTrash class="size-4" aria-hidden="true" />
-								</IconButton>
-							</div>
+						{@const unknown = unknownPlaceholders(command.command)}
+						{@const preview = command.command.trim() ? previews[command.id] : undefined}
+						{@const label = command.name.trim() || String(index + 1)}
+						<li
+							class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 sm:grid-cols-[12rem_minmax(0,1fr)_auto]"
+							data-copy-command
+						>
+							<input
+								id={commandId(command.id, 'name')}
+								class="input col-span-2 sm:col-span-1"
+								type="text"
+								placeholder={t('systemProxy.commandName')}
+								aria-label={t('systemProxy.commandNameOf', { index: index + 1 })}
+								aria-invalid={error?.name ? true : undefined}
+								bind:value={command.name}
+								oninput={() => clearCommandError(command.id, 'name')}
+								spellcheck="false"
+							/>
+							<textarea
+								id={commandId(command.id, 'command')}
+								class="input min-h-0 resize-none overflow-hidden font-mono text-[13px] leading-5"
+								rows="1"
+								placeholder={t('systemProxy.commandText')}
+								aria-label={t('systemProxy.commandTextOf', { name: label })}
+								aria-invalid={error?.command ? true : undefined}
+								bind:value={command.command}
+								use:autosize={command.command}
+								onfocus={() => (lastCommand = command.id)}
+								oninput={() => clearCommandError(command.id, 'command')}
+								spellcheck="false"></textarea>
+							<IconButton
+								id="system-proxy-command-{command.id}-remove"
+								label={t('systemProxy.commandRemove', { name: label })}
+								onclick={() => void removeCommand(command.id)}
+							>
+								<IconTrash class="size-4" aria-hidden="true" />
+							</IconButton>
 							{#if error?.name || error?.command}
-								<p class="text-xs text-danger">
+								<p class="col-span-2 text-xs text-danger sm:col-start-2 sm:col-end-4">
 									{[error.name, error.command]
 										.filter((key) => key !== undefined)
 										.map((key) => t(key))
 										.join(' ')}
 								</p>
+							{/if}
+							{#if unknown.length}
+								<p
+									class="col-span-2 text-xs text-warning sm:col-start-2 sm:col-end-4"
+									data-unknown-placeholders
+								>
+									{t('systemProxy.unknownPlaceholders', { names: unknown.join(' ') })}
+								</p>
+							{/if}
+							{#if preview}
+								<div
+									class="col-span-2 flex items-start gap-1 rounded-md bg-surface-2 py-1 pr-1 pl-2 sm:col-start-2 sm:col-end-4"
+									data-copy-preview
+								>
+									<code
+										class="min-w-0 flex-1 py-0.5 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-fg-muted"
+										aria-label={t('systemProxy.previewOf', { name: label })}>{preview}</code
+									>
+									<CopyButton value={preview} />
+								</div>
 							{/if}
 						</li>
 					{:else}

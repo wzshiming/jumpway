@@ -14,6 +14,8 @@ type Status struct {
 	Address string `json:"address"`
 	Running bool   `json:"running"`
 	Error   string `json:"error,omitempty"`
+	// OS is the system JumpWay runs on, as Go names it: linux, darwin, windows and so on.
+	OS string `json:"os"`
 	// Language is the language the tray and the web UI show.
 	Language Language `json:"language"`
 	// Startup is whether JumpWay launches at startup.
@@ -127,9 +129,24 @@ type Runtime interface {
 	// of protocol as though sniffing told it, would take along routes, the routes of a forward way, saved or not, by
 	// the lists and the databases as they run, without dialling anything.
 	TraceRoute(ctx context.Context, routes []config.Route, network, address, protocol string) (RouteTrace, error)
+	// CopyCommands expands the copy commands of settings as Copy Proxy Command of the tray would for the local HTTP
+	// proxy rule called name, or, for an empty name, for the rule the system proxy is on, else the first such rule:
+	// with its address, the no_proxy list as it runs and the PAC of settings.
+	CopyCommands(settings config.SystemProxy, name string) CopyCommands
 	// SetStartup installs the OS service that launches JumpWay at startup, or removes it, as the tray does, and
 	// returns once it applied, with the error of the service manager.
 	SetStartup(enabled bool) error
+}
+
+// CopyCommands are the copy commands of Copy Proxy Command as the tray would copy them for a rule.
+type CopyCommands struct {
+	// Rule names the local HTTP proxy rule they were expanded for; empty when there is none, which leaves Commands
+	// empty.
+	Rule string `json:"rule,omitempty"`
+	// Address is the address of the rule.
+	Address string `json:"address,omitempty"`
+	// Commands are the commands, expanded, in the order of the settings.
+	Commands []config.CopyCommand `json:"commands"`
 }
 
 // TUNExplanation is how a TUN splits its traffic between the system and JumpWay: the routes its rules generate,

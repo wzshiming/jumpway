@@ -24,6 +24,7 @@ import {
 	fakeIPFixture,
 	webUIFixture
 } from '../../e2e/fixtures/api';
+import { copyCommandsFixture } from '../../e2e/fixtures/copyCommands';
 import App from '../App.svelte';
 import { SAVED_PREFIX } from '../lib/api';
 import { moved } from '../lib/moved.svelte';
@@ -91,6 +92,8 @@ export interface SettingsState {
 	listStatus: ListStatus[];
 	statusAddress: string;
 	statusRunning: boolean;
+	// More of GET /status, such as the system and the modes.
+	statusExtra: Record<string, unknown>;
 	// The language the status tells, which PUT /language changes; undefined as from an older JumpWay.
 	language: StatusLanguage | undefined;
 	// Whether the status tells JumpWay launches at startup, which PUT /startup changes; undefined
@@ -142,7 +145,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 				address: settings.statusAddress,
 				running: settings.statusRunning,
 				language: settings.language,
-				startup: settings.startup
+				startup: settings.startup,
+				...settings.statusExtra
 			});
 		case '/apis/configs/language': {
 			if (injected !== undefined) return text(400, injected);
@@ -193,6 +197,8 @@ export function respond(method: string, url: string, body: unknown): Response {
 			if (method === 'GET') return json(settings.noProxy);
 			settings.noProxy = body as NoProxy;
 			return answer();
+		case '/apis/configs/system-proxy/copy-commands':
+			return json(copyCommandsFixture(body as Parameters<typeof copyCommandsFixture>[0]));
 		case '/apis/configs/system-proxy':
 			if (method === 'GET') return json(settings.systemProxy);
 			settings.systemProxy = body as SystemProxy;
@@ -357,6 +363,7 @@ export function stubApi() {
 	settings.listStatus = structuredClone(listStatusFixture);
 	settings.statusAddress = location.host;
 	settings.statusRunning = true;
+	settings.statusExtra = {};
 	settings.language = undefined;
 	settings.startup = undefined;
 	settings.rawAfterSave = null;
@@ -384,9 +391,14 @@ export function stubApi() {
 }
 
 export const settle = () => vi.advanceTimersByTimeAsync(0);
-// POST /apis/geo only reads locations.
+// POST /apis/geo only reads locations, and the preview of the copy commands changes nothing.
 export const writes = () =>
-	settings.calls.filter((call) => call.method !== 'GET' && call.url !== '/apis/geo');
+	settings.calls.filter(
+		(call) =>
+			call.method !== 'GET' &&
+			call.url !== '/apis/geo' &&
+			call.url !== '/apis/configs/system-proxy/copy-commands'
+	);
 export const requested = (entry: string) =>
 	settings.calls.filter((call) => `${call.method} ${call.url}` === entry).length;
 

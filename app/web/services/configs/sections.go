@@ -63,6 +63,24 @@ func (s *ConfigsService) UpdateSystemProxy(systemProxy *config.SystemProxy) (err
 	return setSection(s, "system_proxy", systemProxy, func(conf *config.Config) *config.SystemProxy { return &conf.SystemProxy })
 }
 
+// CopyCommandsRequest is the settings, saved or not, to expand the copy commands of, and the rule to expand them for.
+type CopyCommandsRequest struct {
+	// Rule names a local HTTP proxy rule; empty takes the rule the system proxy is on, else the first such rule.
+	Rule string `json:"rule,omitempty"`
+	// SystemProxy are the settings whose copy commands and PAC are expanded.
+	SystemProxy config.SystemProxy `json:"system_proxy"`
+}
+
+// CopyCommands returns the copy commands of the settings, saved or not, as Copy Proxy Command of the tray would copy them for a local HTTP proxy rule, with its address and the no_proxy list as it runs
+// #route:"POST /system-proxy/copy-commands"#
+func (s *ConfigsService) CopyCommands(request *CopyCommandsRequest) (commands *api.CopyCommands, err error) {
+	if request == nil {
+		return nil, errors.New("request is nil")
+	}
+	expanded := s.runtime.CopyCommands(request.SystemProxy, request.Rule)
+	return &expanded, nil
+}
+
 // GetIPLocation returns the IP location databases and update interval
 // #route:"GET /ip-location"#
 func (s *ConfigsService) GetIPLocation() (ipLocation *config.IPLocation, err error) {
