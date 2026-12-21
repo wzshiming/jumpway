@@ -58,13 +58,40 @@ var DefaultSystemProxyProtocols = []string{SystemProxyHTTP, SystemProxyHTTPS}
 // case-insensitive as on Windows, since some programs read only one of them. The list is quoted, as *.local would be a
 // pattern of the shell.
 var DefaultCopyCommands = []CopyCommand{
-	{Name: "Shell", Command: "export http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; "},
-	{Name: "Shell git", Command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `},
-	{Name: "Cmd", Command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`},
-	{Name: "Cmd git", Command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`},
-	{Name: "PowerShell", Command: "$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; "},
-	{Name: "PowerShell git", Command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `},
+	{Name: "Shell", Command: statements(shellProxy...)},
+	{Name: "Shell git", Command: statements(append([]string{`export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"'`}, shellProxy...)...)},
+	{Name: "Cmd", Command: statements(cmdProxy...)},
+	{Name: "Cmd git", Command: statements(append([]string{`set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'"`}, cmdProxy...)...)},
+	{Name: "PowerShell", Command: statements(powerShellProxy...)},
+	{Name: "PowerShell git", Command: statements(append([]string{`$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'`}, powerShellProxy...)...)},
 }
+
+// The statements of the default commands that set the proxy variables, one variable each. A shell reads both cases
+// of the names, as programs differ in which they look up; Windows has a single case for both.
+var (
+	shellProxy = []string{
+		"export http_proxy=http://{address}",
+		"export https_proxy=http://{address}",
+		"export no_proxy='{no_proxy}'",
+		"export HTTP_PROXY=http://{address}",
+		"export HTTPS_PROXY=http://{address}",
+		"export NO_PROXY='{no_proxy}'",
+	}
+	cmdProxy = []string{
+		`set "http_proxy=http://{address}"`,
+		`set "https_proxy=http://{address}"`,
+		`set "no_proxy={no_proxy}"`,
+	}
+	powerShellProxy = []string{
+		"$env:http_proxy='http://{address}'",
+		"$env:https_proxy='http://{address}'",
+		"$env:no_proxy='{no_proxy}'",
+	}
+)
+
+// statements is a command of the statements, a line each, as sh, cmd and PowerShell all run them pasted; the last
+// has no line end, so that pasting leaves it to Enter.
+func statements(lines ...string) string { return strings.Join(lines, "\n") }
 
 // ProtocolsOrDefault are the proxies of the system to set, see Protocols.
 func (s SystemProxy) ProtocolsOrDefault() []string {

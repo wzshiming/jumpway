@@ -77,9 +77,9 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	state.set(func(s *engine.Snapshot) { s.Rules[0].Address = "127.0.0.1:1199" })
 	app.exportCommand(shell.CopyCommand, "alpha")
 	want := []string{
-		"export http_proxy=http://127.0.0.1:1197 https_proxy=http://127.0.0.1:1197 no_proxy='' HTTP_PROXY=http://127.0.0.1:1197 HTTPS_PROXY=http://127.0.0.1:1197 NO_PROXY=''; ",
-		"export http_proxy=http://127.0.0.1:1097 https_proxy=http://127.0.0.1:1097 no_proxy='' HTTP_PROXY=http://127.0.0.1:1097 HTTPS_PROXY=http://127.0.0.1:1097 NO_PROXY=''; ",
-		"export http_proxy=http://127.0.0.1:1199 https_proxy=http://127.0.0.1:1199 no_proxy='' HTTP_PROXY=http://127.0.0.1:1199 HTTPS_PROXY=http://127.0.0.1:1199 NO_PROXY=''; ",
+		"export http_proxy=http://127.0.0.1:1197\nexport https_proxy=http://127.0.0.1:1197\nexport no_proxy=''\nexport HTTP_PROXY=http://127.0.0.1:1197\nexport HTTPS_PROXY=http://127.0.0.1:1197\nexport NO_PROXY=''",
+		"export http_proxy=http://127.0.0.1:1097\nexport https_proxy=http://127.0.0.1:1097\nexport no_proxy=''\nexport HTTP_PROXY=http://127.0.0.1:1097\nexport HTTPS_PROXY=http://127.0.0.1:1097\nexport NO_PROXY=''",
+		"export http_proxy=http://127.0.0.1:1199\nexport https_proxy=http://127.0.0.1:1199\nexport no_proxy=''\nexport HTTP_PROXY=http://127.0.0.1:1199\nexport HTTPS_PROXY=http://127.0.0.1:1199\nexport NO_PROXY=''",
 	}
 	if !reflect.DeepEqual(*written, want) {
 		test.Fatalf("clipboard = %q, want %q", *written, want)
@@ -90,12 +90,12 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 
 func TestExportCommandKinds(test *testing.T) {
 	want := []struct{ label, command string }{
-		{"Shell", "export http_proxy=http://127.0.0.1:1097 https_proxy=http://127.0.0.1:1097 no_proxy='localhost,*.local' HTTP_PROXY=http://127.0.0.1:1097 HTTPS_PROXY=http://127.0.0.1:1097 NO_PROXY='localhost,*.local'; "},
-		{"Shell git", `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x 127.0.0.1:1097 %h %p"' http_proxy=http://127.0.0.1:1097 https_proxy=http://127.0.0.1:1097 no_proxy='localhost,*.local' HTTP_PROXY=http://127.0.0.1:1097 HTTPS_PROXY=http://127.0.0.1:1097 NO_PROXY='localhost,*.local'; `},
-		{"Cmd", `set "http_proxy=http://127.0.0.1:1097" && set "https_proxy=http://127.0.0.1:1097" && set "no_proxy=localhost,*.local"`},
-		{"Cmd git", `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S 127.0.0.1:1097 %h %p'" && set "http_proxy=http://127.0.0.1:1097" && set "https_proxy=http://127.0.0.1:1097" && set "no_proxy=localhost,*.local"`},
-		{"PowerShell", "$env:http_proxy='http://127.0.0.1:1097'; $env:https_proxy='http://127.0.0.1:1097'; $env:no_proxy='localhost,*.local'; "},
-		{"PowerShell git", `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S 127.0.0.1:1097 %h %p"'; $env:http_proxy='http://127.0.0.1:1097'; $env:https_proxy='http://127.0.0.1:1097'; $env:no_proxy='localhost,*.local'; `},
+		{"Shell", "export http_proxy=http://127.0.0.1:1097\nexport https_proxy=http://127.0.0.1:1097\nexport no_proxy='localhost,*.local'\nexport HTTP_PROXY=http://127.0.0.1:1097\nexport HTTPS_PROXY=http://127.0.0.1:1097\nexport NO_PROXY='localhost,*.local'"},
+		{"Shell git", "export GIT_SSH_COMMAND='ssh -o ProxyCommand=\"nc -x 127.0.0.1:1097 %h %p\"'\nexport http_proxy=http://127.0.0.1:1097\nexport https_proxy=http://127.0.0.1:1097\nexport no_proxy='localhost,*.local'\nexport HTTP_PROXY=http://127.0.0.1:1097\nexport HTTPS_PROXY=http://127.0.0.1:1097\nexport NO_PROXY='localhost,*.local'"},
+		{"Cmd", "set \"http_proxy=http://127.0.0.1:1097\"\nset \"https_proxy=http://127.0.0.1:1097\"\nset \"no_proxy=localhost,*.local\""},
+		{"Cmd git", "set \"GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S 127.0.0.1:1097 %h %p'\"\nset \"http_proxy=http://127.0.0.1:1097\"\nset \"https_proxy=http://127.0.0.1:1097\"\nset \"no_proxy=localhost,*.local\""},
+		{"PowerShell", "$env:http_proxy='http://127.0.0.1:1097'\n$env:https_proxy='http://127.0.0.1:1097'\n$env:no_proxy='localhost,*.local'"},
+		{"PowerShell git", "$env:GIT_SSH_COMMAND='ssh -o ProxyCommand=\"connect -S 127.0.0.1:1097 %h %p\"'\n$env:http_proxy='http://127.0.0.1:1097'\n$env:https_proxy='http://127.0.0.1:1097'\n$env:no_proxy='localhost,*.local'"},
 	}
 	if len(config.DefaultCopyCommands) != len(want) {
 		test.Fatalf("%d export kinds, want %d", len(config.DefaultCopyCommands), len(want))
@@ -136,7 +136,7 @@ func TestExportCommandGitProxyCommands(test *testing.T) {
 	dir := stubCommands(test, "printf '%s\\0' \"$@\" > \"$(dirname \"$0\")/argv\"\nexit 1\n", "nc", "connect")
 	record := filepath.Join(dir, "argv")
 	shellGit := exportKindByLabel(test, "Shell git").command(address)
-	shellGitSSH, err := exec.Command("sh", "-c", shellGit+`printf '%s' "$GIT_SSH_COMMAND"`).Output()
+	shellGitSSH, err := exec.Command("sh", "-c", shellGit+"\n"+`printf '%s' "$GIT_SSH_COMMAND"`).Output()
 	if err != nil {
 		test.Fatalf("sh: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestExportShellSetsVariables(test *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "x.local"), nil, 0o600); err != nil {
 		test.Fatal(err)
 	}
-	script := shell + `printf '%s\n' "$http_proxy" "$HTTPS_PROXY" "$no_proxy" "$NO_PROXY"`
+	script := shell + "\n" + `printf '%s\n' "$http_proxy" "$HTTPS_PROXY" "$no_proxy" "$NO_PROXY"`
 	command := exec.Command("sh", "-c", script)
 	command.Dir = dir
 	out, err := command.Output()

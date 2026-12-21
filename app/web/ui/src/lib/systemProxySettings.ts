@@ -13,31 +13,54 @@ export const DEFAULT_SYSTEM_PROXY_PROTOCOLS = ['http', 'https'] as const;
 export const SYSTEM_PROXY_PROTOCOLS = ['http', 'https', 'socks', 'ftp'] as const;
 export type SystemProxyProtocol = (typeof SYSTEM_PROXY_PROTOCOLS)[number];
 
+// The statements of the default commands that set the proxy variables, one variable each, as
+// config.DefaultCopyCommands.
+const SHELL_PROXY = [
+	'export http_proxy=http://{address}',
+	'export https_proxy=http://{address}',
+	"export no_proxy='{no_proxy}'",
+	'export HTTP_PROXY=http://{address}',
+	'export HTTPS_PROXY=http://{address}',
+	"export NO_PROXY='{no_proxy}'"
+];
+const CMD_PROXY = [
+	'set "http_proxy=http://{address}"',
+	'set "https_proxy=http://{address}"',
+	'set "no_proxy={no_proxy}"'
+];
+const POWERSHELL_PROXY = [
+	"$env:http_proxy='http://{address}'",
+	"$env:https_proxy='http://{address}'",
+	"$env:no_proxy='{no_proxy}'"
+];
+// A command of the statements, a line each, as sh, cmd and PowerShell all run them pasted.
+const statements = (...lines: string[]) => lines.join('\n');
+
 // What Copy Proxy Command offers when copy_commands is absent, as config.DefaultCopyCommands.
 export const DEFAULT_COPY_COMMANDS: CopyCommand[] = [
-	{
-		name: 'Shell',
-		command: `export http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `
-	},
+	{ name: 'Shell', command: statements(...SHELL_PROXY) },
 	{
 		name: 'Shell git',
-		command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `
+		command: statements(
+			`export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"'`,
+			...SHELL_PROXY
+		)
 	},
-	{
-		name: 'Cmd',
-		command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`
-	},
+	{ name: 'Cmd', command: statements(...CMD_PROXY) },
 	{
 		name: 'Cmd git',
-		command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`
+		command: statements(
+			`set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'"`,
+			...CMD_PROXY
+		)
 	},
-	{
-		name: 'PowerShell',
-		command: `$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `
-	},
+	{ name: 'PowerShell', command: statements(...POWERSHELL_PROXY) },
 	{
 		name: 'PowerShell git',
-		command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `
+		command: statements(
+			`$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'`,
+			...POWERSHELL_PROXY
+		)
 	}
 ];
 
