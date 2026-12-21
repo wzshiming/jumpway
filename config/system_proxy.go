@@ -16,7 +16,8 @@ type SystemProxy struct {
 	// the system had, unless Exclusive.
 	Protocols []string `yaml:"protocols,omitempty" json:"protocols,omitempty"`
 	// Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is
-	// on; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.
+	// on; absent or false, the system's own list is kept. Windows takes no CIDR there: the IPv4 networks are written as
+	// wildcards there, such as 192.168.* for 192.168.0.0/16, the domains with their subdomains, and <local> is added.
 	Bypass bool `yaml:"bypass,omitempty" json:"bypass,omitempty"`
 	// PAC is the URL of a proxy auto-config file the system proxy sets while it is on, in which {address}, {host} and
 	// {port} stand for those of the rule; empty keeps the system's own, unless Exclusive.
@@ -52,14 +53,17 @@ const (
 // DefaultSystemProxyProtocols are the proxies of the system an absent SystemProxy.Protocols sets.
 var DefaultSystemProxyProtocols = []string{SystemProxyHTTP, SystemProxyHTTPS}
 
-// DefaultCopyCommands are what Copy Proxy Command offers when SystemProxy.CopyCommands is absent.
+// DefaultCopyCommands are what Copy Proxy Command offers when SystemProxy.CopyCommands is absent: the proxy and the
+// no_proxy list for the shells, in lower case, and in upper case too where the names of the variables are not
+// case-insensitive as on Windows, since some programs read only one of them. The list is quoted, as *.local would be a
+// pattern of the shell.
 var DefaultCopyCommands = []CopyCommand{
-	{Name: "Shell", Command: "export http_proxy=http://{address} https_proxy=http://{address}; "},
-	{Name: "Shell git", Command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address}; `},
-	{Name: "Cmd", Command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}"`},
-	{Name: "Cmd git", Command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}"`},
-	{Name: "PowerShell", Command: "$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; "},
-	{Name: "PowerShell git", Command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; `},
+	{Name: "Shell", Command: "export http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; "},
+	{Name: "Shell git", Command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `},
+	{Name: "Cmd", Command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`},
+	{Name: "Cmd git", Command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`},
+	{Name: "PowerShell", Command: "$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; "},
+	{Name: "PowerShell git", Command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `},
 }
 
 // ProtocolsOrDefault are the proxies of the system to set, see Protocols.

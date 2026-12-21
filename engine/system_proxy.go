@@ -59,7 +59,7 @@ func systemProxyWantOf(address string, rule Rule, settings config.SystemProxy, n
 		}
 	}
 	if settings.Bypass {
-		want.NoProxy = append([]string{}, noProxy...)
+		want.NoProxy = systemBypassOf(noProxy)
 	}
 	return want
 }

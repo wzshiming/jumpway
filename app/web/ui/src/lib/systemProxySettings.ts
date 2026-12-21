@@ -15,26 +15,29 @@ export type SystemProxyProtocol = (typeof SYSTEM_PROXY_PROTOCOLS)[number];
 
 // What Copy Proxy Command offers when copy_commands is absent, as config.DefaultCopyCommands.
 export const DEFAULT_COPY_COMMANDS: CopyCommand[] = [
-	{ name: 'Shell', command: 'export http_proxy=http://{address} https_proxy=http://{address}; ' },
+	{
+		name: 'Shell',
+		command: `export http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `
+	},
 	{
 		name: 'Shell git',
-		command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address}; `
+		command: `export GIT_SSH_COMMAND='ssh -o ProxyCommand="nc -x {address} %h %p"' http_proxy=http://{address} https_proxy=http://{address} no_proxy='{no_proxy}' HTTP_PROXY=http://{address} HTTPS_PROXY=http://{address} NO_PROXY='{no_proxy}'; `
 	},
 	{
 		name: 'Cmd',
-		command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}"`
+		command: `set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`
 	},
 	{
 		name: 'Cmd git',
-		command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}"`
+		command: `set "GIT_SSH_COMMAND=ssh -o ProxyCommand='connect -S {address} %h %p'" && set "http_proxy=http://{address}" && set "https_proxy=http://{address}" && set "no_proxy={no_proxy}"`
 	},
 	{
 		name: 'PowerShell',
-		command: "$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; "
+		command: `$env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `
 	},
 	{
 		name: 'PowerShell git',
-		command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; `
+		command: `$env:GIT_SSH_COMMAND='ssh -o ProxyCommand="connect -S {address} %h %p"'; $env:http_proxy='http://{address}'; $env:https_proxy='http://{address}'; $env:no_proxy='{no_proxy}'; `
 	}
 ];
 

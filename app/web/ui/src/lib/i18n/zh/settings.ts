@@ -45,7 +45,7 @@ export const settings = {
 	'systemProxy.protocolsEmpty': '至少选择一种代理。',
 	'systemProxy.bypass': '绕过“不走代理”列表',
 	'systemProxy.bypassHelp':
-		'系统代理开启期间，用“不走代理”中的主机和网段替换系统自身的绕过列表。Windows 不支持 CIDR，可使用 192.168.* 这样的通配符。',
+		'系统代理开启期间，用“不走代理”中的主机和网段替换系统自身的绕过列表。Windows 不支持 CIDR：IPv4 网段会写成通配符（如 192.168.0.0/16 写成 192.168.*），域名连同其子域名写入，并加上 <local>；IPv6 网段和需要超过 16 个通配符的网段会被略过。',
 	'systemProxy.pac': 'PAC 地址',
 	'systemProxy.pacHelp':
 		'系统代理开启期间设置的代理自动配置文件 URL，例如 http://{address}/proxy.pac，其中 {address}、{host} 和 {port} 代表规则的地址、主机和端口。留空则保持系统原有设置。',

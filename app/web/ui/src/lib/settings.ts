@@ -9,7 +9,18 @@ import type { Address, DefaultSettings, GeoSources, IPLocation, NoProxy } from '
 // (config/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
 export const DEFAULT_WEB_UI = { host: '127.0.0.1', port: '1088' } as const;
 export const DEFAULT_NO_PROXY = {
-	list: ['127.0.0.1', 'localhost', '192.168.0.0/16', '10.0.0.0/8', 'FE80::/64', '::1', 'FD00::/8'],
+	list: [
+		'127.0.0.0/8',
+		'::1',
+		'localhost',
+		'*.local',
+		'10.0.0.0/8',
+		'172.16.0.0/12',
+		'192.168.0.0/16',
+		'169.254.0.0/16',
+		'fe80::/10',
+		'fc00::/7'
+	],
 	from_env: ['NO_PROXY', 'no_proxy'],
 	from_file: []
 } as const;

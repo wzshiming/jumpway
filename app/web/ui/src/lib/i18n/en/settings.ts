@@ -46,7 +46,7 @@ export const settings = {
 	'systemProxy.protocolsEmpty': 'Choose at least one proxy.',
 	'systemProxy.bypass': 'Bypass the No proxy list',
 	'systemProxy.bypassHelp':
-		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there, but wildcards such as 192.168.*.",
+		"While the system proxy is on, the hosts and networks of No proxy bypass it, in place of the system's own list. Windows takes no CIDR there: its IPv4 networks are written as wildcards, such as 192.168.* for 192.168.0.0/16, its domains with their subdomains, and <local> is added; IPv6 networks and those too wide for 16 wildcards are left out.",
 	'systemProxy.pac': 'PAC URL',
 	'systemProxy.pacHelp':
 		"The URL of a proxy auto-config file set while the system proxy is on, such as http://{address}/proxy.pac, in which {address}, {host} and {port} stand for those of the rule. Empty keeps the system's own.",
