@@ -44,21 +44,40 @@ export interface SystemProxyDraft {
 	pac: string;
 	autoDetect: boolean;
 	exclusive: boolean;
-	commands: string;
+	commands: CommandDraft[];
+}
+
+// An item of Copy Proxy Command as the form edits it; id tells the items apart while they are
+// added, removed and edited.
+export interface CommandDraft {
+	id: number;
+	name: string;
+	command: string;
+}
+
+// What is wrong with the name and the command of an item, by its id.
+export interface CommandErrors {
+	name?: MessageKey;
+	command?: MessageKey;
 }
 
 export interface SystemProxyErrors {
 	protocols?: MessageKey;
 	pac?: MessageKey;
-	commands?: MessageKey;
+	commands?: Record<number, CommandErrors>;
 }
 
 type SystemProxyReadResult =
 	{ ok: true; systemProxy: SystemProxy } | { ok: false; errors: SystemProxyErrors };
 
-// The commands one per line, as name = command; the command keeps its spaces but those after the =.
-export const commandsText = (commands: CopyCommand[]): string =>
-	commands.map((command) => `${command.name} = ${command.command}`).join('\n');
+let nextCommandId = 0;
+
+// A new item of Copy Proxy Command, empty unless command says otherwise.
+export const commandDraft = (command: CopyCommand = { name: '', command: '' }): CommandDraft => ({
+	id: nextCommandId++,
+	name: command.name,
+	command: command.command
+});
 
 export function systemProxyDraftFrom(stored: SystemProxy | null | undefined): SystemProxyDraft {
 	const protocols = list(stored?.protocols);
@@ -75,25 +94,37 @@ export function systemProxyDraftFrom(stored: SystemProxy | null | undefined): Sy
 		pac: stored?.pac ?? '',
 		autoDetect: stored?.auto_detect ?? false,
 		exclusive: stored?.exclusive ?? false,
-		commands: commandsText(commands.length ? commands : DEFAULT_COPY_COMMANDS)
+		commands: (commands.length ? commands : DEFAULT_COPY_COMMANDS).map((command) =>
+			commandDraft(command)
+		)
 	};
 }
 
 const chosenProtocols = (draft: SystemProxyDraft): SystemProxyProtocol[] =>
 	SYSTEM_PROXY_PROTOCOLS.filter((protocol) => draft.protocols[protocol]);
 
-// The commands of the lines that are not blank, or null for a line without a name and a command.
-export function readCommands(text: string): CopyCommand[] | null {
-	const commands: CopyCommand[] = [];
-	for (const line of text.split('\n')) {
-		if (!line.trim()) continue;
-		const at = line.indexOf('=');
-		const name = at < 0 ? '' : line.slice(0, at).trim();
-		const command = at < 0 ? '' : line.slice(at + 1).replace(/^\s+/, '');
-		if (!name || !command.trim()) return null;
-		commands.push({ name, command });
+// The commands of the items, their names trimmed; an item left wholly empty is left out. The
+// command is kept as typed: a trailing space may be meant to separate it from what follows.
+export const readCommands = (drafts: CommandDraft[]): CopyCommand[] =>
+	drafts
+		.filter((draft) => draft.name.trim() || draft.command.trim())
+		.map((draft) => ({ name: draft.name.trim(), command: draft.command }));
+
+// What is wrong with each item, by its id: a name or a command missing, or a name used before.
+export function commandErrors(drafts: CommandDraft[]): Record<number, CommandErrors> {
+	const errors: Record<number, CommandErrors> = {};
+	const seen = new Set<string>();
+	for (const draft of drafts) {
+		const name = draft.name.trim();
+		if (!name && !draft.command.trim()) continue;
+		const error: CommandErrors = {};
+		if (!name) error.name = 'systemProxy.commandNameEmpty';
+		else if (seen.has(name)) error.name = 'systemProxy.commandsDuplicate';
+		if (!draft.command.trim()) error.command = 'systemProxy.commandEmpty';
+		seen.add(name);
+		if (error.name || error.command) errors[draft.id] = error;
 	}
-	return commands;
+	return errors;
 }
 
 const normal = (draft: SystemProxyDraft) => ({
@@ -102,7 +133,7 @@ const normal = (draft: SystemProxyDraft) => ({
 	pac: draft.pac.trim(),
 	autoDetect: draft.autoDetect,
 	exclusive: draft.exclusive,
-	commands: readCommands(draft.commands) ?? draft.commands.trim()
+	commands: readCommands(draft.commands)
 });
 
 export const systemProxyChanged = (draft: SystemProxyDraft): Changed<SystemProxyDraft> =>
@@ -115,11 +146,9 @@ export function readSystemProxy(draft: SystemProxyDraft): SystemProxyReadResult 
 	const pac = draft.pac.trim();
 	if (pac && !pacValid(pac)) errors.pac = 'systemProxy.pacInvalid';
 	const commands = readCommands(draft.commands);
-	if (commands === null) errors.commands = 'systemProxy.commandsInvalid';
-	else if (new Set(commands.map((command) => command.name)).size !== commands.length)
-		errors.commands = 'systemProxy.commandsDuplicate';
-	if (errors.protocols || errors.pac || errors.commands || commands === null)
-		return { ok: false, errors };
+	const wrong = commandErrors(draft.commands);
+	if (Object.keys(wrong).length) errors.commands = wrong;
+	if (errors.protocols || errors.pac || errors.commands) return { ok: false, errors };
 	const changed = systemProxyChanged(draft);
 	const systemProxy: SystemProxy = {};
 	if (changed.protocols) systemProxy.protocols = protocols;

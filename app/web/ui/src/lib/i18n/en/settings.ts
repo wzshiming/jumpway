@@ -59,9 +59,17 @@ export const settings = {
 		'While the system proxy is on, turns off every proxy setting of the system that is not set here: the other proxies, the PAC, the automatic detection and the bypass list. They are put back when it is turned off.',
 	'systemProxy.commands': 'Copy Proxy Command',
 	'systemProxy.commandsHelp':
-		'The items of Copy Proxy Command in the tray, one per line as name = command. In the command {address} stands for the address of the rule, {host} for its host, {port} for its port, {no_proxy} for the No proxy list separated by commas and {pac} for the PAC URL.',
-	'systemProxy.commandsInvalid': 'Each line needs a name, an = and a command.',
-	'systemProxy.commandsDuplicate': 'Each name can be used only once.',
+		'The items of Copy Proxy Command in the tray, each a name and the command it copies, in this order. In the command {address} stands for the address of the rule, {host} for its host, {port} for its port, {no_proxy} for the No proxy list separated by commas and {pac} for the PAC URL. With no item the tray offers the default ones.',
+	'systemProxy.commandName': 'Name',
+	'systemProxy.commandText': 'Command',
+	'systemProxy.commandNameOf': 'Name of command {index}',
+	'systemProxy.commandTextOf': 'Command of {name}',
+	'systemProxy.commandRemove': 'Remove command {name}',
+	'systemProxy.commandAdd': 'Add command',
+	'systemProxy.commandsNone': 'No command: the tray offers the default ones.',
+	'systemProxy.commandNameEmpty': 'Enter a name.',
+	'systemProxy.commandEmpty': 'Enter a command.',
+	'systemProxy.commandsDuplicate': 'This name is already used.',
 	noProxyIntro:
 		"Addresses listed here are reached directly from this machine, never through a rule's proxies.",
 	ipIntro:
