@@ -4735,7 +4735,7 @@
      },
      "bypass": {
       "type": "boolean",
-      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
+      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there: the IPv4 networks are written as\nwildcards there, such as 192.168.* for 192.168.0.0/16, the domains with their subdomains, and \u003clocal\u003e is added.\n"
      },
      "copy_commands": {
       "type": "array",
@@ -4771,7 +4771,7 @@
      },
      "bypass": {
       "type": "boolean",
-      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there, but wildcards such as 192.168.*.\n"
+      "description": "Bypass, when true, makes the hosts and networks of no_proxy the hosts that bypass the system proxy while it is\non; absent or false, the system's own list is kept. Windows takes no CIDR there: the IPv4 networks are written as\nwildcards there, such as 192.168.* for 192.168.0.0/16, the domains with their subdomains, and \u003clocal\u003e is added.\n"
      },
      "copy_commands": {
       "type": "array",
