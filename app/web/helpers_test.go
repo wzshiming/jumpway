@@ -15,6 +15,7 @@ import (
 
 	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
@@ -47,7 +48,7 @@ func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *f
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, "# stub metrics\n")
 	})
-	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), metricsHandler), fake, store, source
+	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), diagnostics.NewDiagnosticsService(&fakeProber{}), metricsHandler), fake, store, source
 }
 
 // webUIHost is the Host the tests' requests carry: the web UI's own, as a browser that opened it sends.

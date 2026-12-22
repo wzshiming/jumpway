@@ -773,3 +773,118 @@ export interface DefaultSettings {
 	// location databases keep to their own.
 	update_interval?: string;
 }
+
+// The way a probe of the diagnostics goes out: through the forward way of a proxy rule, with its routes and DNS, as
+// its clients' connections do; through a node alone; or, with neither, directly from this machine.
+export interface ProbeVia {
+	rule?: string;
+	node?: string;
+	// As the traffic of another process of this machine goes, not as JumpWay's own, which no capture takes.
+	process?: boolean;
+}
+
+// GET /apis/diagnostics/vias: the proxy rules, enabled or not, and the nodes a probe can go through.
+export interface ProbeVias {
+	rules: string[] | null;
+	nodes: string[] | null;
+}
+
+// POST /apis/diagnostics/latency: how long one request took through a way, in milliseconds from its start; a phase
+// that did not come is absent.
+export interface Latency {
+	via: ProbeVia;
+	url: string;
+	// When the connection to the host was open through every hop of the way.
+	connect?: number;
+	// How long the TLS handshake took, for https.
+	tls?: number;
+	first_byte?: number;
+	total: number;
+	status?: number;
+	error?: string;
+}
+
+// POST /apis/diagnostics/ip: the address the sites see the requests through a way come from.
+export interface ExitIP {
+	via: ProbeVia;
+	ip?: string;
+	// Where Cloudflare places it, ISO 3166-1 alpha-2.
+	country?: string;
+	// The Cloudflare data center that answered, by its airport code.
+	colo?: string;
+	source?: string;
+	error?: string;
+}
+
+// A DNS server seen resolving a name, by its address and where and whose it is.
+export interface DNSServer {
+	ip: string;
+	geo?: string;
+}
+
+// POST /apis/diagnostics/dns: the DNS servers seen resolving names asked for through a way.
+export interface DNSLeak {
+	via: ProbeVia;
+	servers: DNSServer[] | null;
+	// The client network EDNS Client Subnet told the servers, when one did.
+	client_subnet?: DNSServer;
+	error?: string;
+}
+
+// POST /apis/diagnostics/bandwidth: what a download or an upload through a way moved and how fast, timed from its
+// first byte; limited tells that its time ran out first.
+export interface Bandwidth {
+	via: ProbeVia;
+	direction: 'download' | 'upload';
+	// What was downloaded, or uploaded to.
+	url?: string;
+	bytes: number;
+	seconds: number;
+	mbps: number;
+	limited?: boolean;
+	error?: string;
+}
+
+// The address one service saw a request through a way come from; region tells where the service is ('global' or the
+// code of a country or area), as the routes of a rule commonly send the services of some regions another way.
+export interface SourceExit {
+	source: string;
+	region?: string;
+	ip?: string;
+	country?: string;
+	location?: string;
+	// The network of the address, its ISP or its AS.
+	org?: string;
+	error?: string;
+}
+
+// POST /apis/diagnostics/exits: the addresses several services saw the requests through a way come from.
+export interface Exits {
+	via: ProbeVia;
+	sources: SourceExit[] | null;
+	error?: string;
+}
+
+// POST /apis/diagnostics/ipv6: the IPv6 address the requests through a way come from, when it reaches IPv6.
+export interface IPv6Exit {
+	via: ProbeVia;
+	ip?: string;
+	error?: string;
+}
+
+// The address a STUN server saw the datagrams through a way come from.
+export interface STUNMapping {
+	server: string;
+	mapped?: string;
+	rtt?: number;
+	error?: string;
+}
+
+// POST /apis/diagnostics/udp: whether UDP passes through a way, and how the way maps it: cone when every server saw
+// the same address, symmetric when not; absent when fewer than two answered.
+export interface UDPTest {
+	via: ProbeVia;
+	mappings: STUNMapping[] | null;
+	nat?: 'cone' | 'symmetric';
+	error?: string;
+}

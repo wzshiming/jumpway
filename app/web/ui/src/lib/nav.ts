@@ -3,13 +3,16 @@ import type { SvelteHTMLElements } from 'svelte/elements';
 import IconCable from '~icons/lucide/cable';
 import IconChartColumn from '~icons/lucide/chart-column';
 import IconFileCode from '~icons/lucide/file-code';
+import IconGauge from '~icons/lucide/gauge';
 import IconLayoutDashboard from '~icons/lucide/layout-dashboard';
 import IconMonitorCog from '~icons/lucide/monitor-cog';
 import IconMonitorUp from '~icons/lucide/monitor-up';
 import IconServer from '~icons/lucide/server';
 import IconShieldCheck from '~icons/lucide/shield-check';
 import IconAppWindow from '~icons/lucide/app-window';
+import IconArrowDownUp from '~icons/lucide/arrow-down-up';
 import IconEthernetPort from '~icons/lucide/ethernet-port';
+import IconRadar from '~icons/lucide/radar';
 import IconLanguages from '~icons/lucide/languages';
 import IconListFilter from '~icons/lucide/list-filter';
 import IconMapPin from '~icons/lucide/map-pin';
@@ -26,6 +29,9 @@ import IconTarget from '~icons/lucide/target';
 import IconVenetianMask from '~icons/lucide/venetian-mask';
 import { t, type MessageKey } from './i18n.svelte';
 import {
+	BANDWIDTH_ROUTE,
+	EXITS_ROUTE,
+	LATENCY_ROUTE,
 	LISTS_ROUTE,
 	NODES_ROUTE,
 	SETTINGS_SECTIONS,
@@ -49,7 +55,7 @@ export interface NavItem {
 	section?: SettingsSection;
 }
 
-export type NavGroup = null | 'observe' | 'configure';
+export type NavGroup = null | 'observe' | 'diagnose' | 'configure';
 
 const SECTION_ICONS: Record<SettingsSection, NavItem['icon']> = {
 	'web-ui': IconAppWindow,
@@ -109,6 +115,28 @@ export const NAV_ITEMS: readonly NavItem[] = [
 		icon: IconMonitorCog,
 		group: 'observe'
 	},
+	// The tests of the ways, which go out on demand rather than watch what passes.
+	{
+		hash: LATENCY_ROUTE,
+		label: 'page.latency',
+		kinds: ['latency'],
+		icon: IconGauge,
+		group: 'diagnose'
+	},
+	{
+		hash: BANDWIDTH_ROUTE,
+		label: 'page.bandwidth',
+		kinds: ['bandwidth'],
+		icon: IconArrowDownUp,
+		group: 'diagnose'
+	},
+	{
+		hash: EXITS_ROUTE,
+		label: 'page.exits',
+		kinds: ['exits'],
+		icon: IconRadar,
+		group: 'diagnose'
+	},
 	...SETTINGS_SECTIONS.map((section): NavItem => ({
 		hash: settingsRoute(section),
 		label: SECTION_LABELS[section],
@@ -122,7 +150,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 // The entries in sidebar order, split under their headings.
 export const NAV_GROUPS: readonly { group: NavGroup; items: readonly NavItem[] }[] = (
-	[null, 'observe', 'configure'] as const
+	[null, 'observe', 'diagnose', 'configure'] as const
 ).map((group) => ({ group, items: NAV_ITEMS.filter((item) => item.group === group) }));
 
 // The entry a route is listed under: a settings route by its section.

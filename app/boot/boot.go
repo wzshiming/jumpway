@@ -30,7 +30,7 @@ func Start(store *config.Store, e *engine.Engine, logDir string) (logPath string
 		log.Error(err, i18n.InitConfig())
 		return logPath, nil, err
 	}
-	e.SetWebHandler(web.NewRuntimeHandler(store, e, e.Metrics(), e.Geo()))
+	e.SetWebHandler(web.NewRuntimeHandler(store, e, e, e.Metrics(), e.Geo()))
 	ctx, cancel := context.WithCancel(context.Background())
 	go watchdog.Run(ctx, e.Probes()...)
 	return logPath, cancel, nil

@@ -14,6 +14,7 @@ import { processes } from './zh/processes';
 import { inspect } from './zh/inspect';
 import { routing } from './zh/routing';
 import { nodes } from './zh/nodes';
+import { diagnostics } from './zh/diagnostics';
 
 export const zh = {
 	...common,
@@ -30,5 +31,6 @@ export const zh = {
 	...processes,
 	...inspect,
 	...routing,
-	...nodes
+	...nodes,
+	...diagnostics
 } satisfies Record<MessageKey, string>;

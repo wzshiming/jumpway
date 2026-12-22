@@ -1606,6 +1606,283 @@
     }
    }
   },
+  "/diagnostics/bandwidth": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestBandwidth measures how fast a download or an upload goes through the way of a rule, a node or directly,",
+    "description": "TestBandwidth measures how fast a download or an upload goes through the way of a rule, a node or directly,\nmoving at most the bytes asked for within ten seconds\n\n\n#route:\"POST /bandwidth\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.5"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Bandwidth"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/dns": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestDNSLeak tells the DNS servers that resolve the domains asked for through the way of a rule, a node or directly",
+    "description": "TestDNSLeak tells the DNS servers that resolve the domains asked for through the way of a rule, a node or directly\n\n\n#route:\"POST /dns\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.2"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DNSLeak"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/exits": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestExits asks several services, each in another region of the world, the address the requests through the way of a rule,",
+    "description": "TestExits asks several services, each in another region of the world, the address the requests through the way of a rule,\na node or directly come from: through a rule whose routes split, they see different ones\n\n\n#route:\"POST /exits\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.4"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Exits"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/ip": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestExitIP tells the address the sites see the requests through the way of a rule, a node or directly come from",
+    "description": "TestExitIP tells the address the sites see the requests through the way of a rule, a node or directly come from\n\n\n#route:\"POST /ip\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.2"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExitIP"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/ipv6": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestIPv6 tells whether the way of a rule, a node or directly reaches a host that has an IPv6 address alone, and",
+    "description": "TestIPv6 tells whether the way of a rule, a node or directly reaches a host that has an IPv6 address alone, and\nthe address it then comes from\n\n\n#route:\"POST /ipv6\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.2"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IPv6"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/latency": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestLatency measures a request through the way of a rule, a node or directly, on a connection of its own",
+    "description": "TestLatency measures a request through the way of a rule, a node or directly, on a connection of its own\n\n\n#route:\"POST /latency\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.3"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Latency"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/udp": {
+   "post": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "TestUDP sends STUN binding requests through the way of a rule, a node or directly, from one socket to two servers,",
+    "description": "TestUDP sends STUN binding requests through the way of a rule, a node or directly, from one socket to two servers,\nand tells whether UDP passes, the address it comes from and the kind of NAT the way maps it by\n\n\n#route:\"POST /udp\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/request_body.2"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UDPTest"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/diagnostics/vias": {
+   "get": {
+    "tags": [
+     "DiagnosticsService"
+    ],
+    "summary": "ListVias lists the rules and the nodes a probe can go through",
+    "description": "ListVias lists the rules and the nodes a probe can go through\n\n\n#route:\"GET /vias\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProbeVias"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/geo": {
    "post": {
     "tags": [
@@ -1981,6 +2258,88 @@
      }
     },
     "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
+   },
+   "Bandwidth": {
+    "required": [
+     "via",
+     "direction",
+     "bytes",
+     "seconds",
+     "mbps"
+    ],
+    "type": "object",
+    "properties": {
+     "bytes": {
+      "type": "integer",
+      "description": "Bytes are those moved, of the body alone.\n",
+      "format": "int64"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the test failed.\n"
+     },
+     "limited": {
+      "type": "boolean",
+      "description": "Limited tells that the test ran out of time before it moved all it asked for, and measured what it did.\n"
+     },
+     "mbps": {
+      "type": "number",
+      "description": "Mbps is Bytes over Seconds, in megabits a second.\n",
+      "format": "double"
+     },
+     "seconds": {
+      "type": "number",
+      "description": "Seconds are those the body took, from its first byte: the dial and the handshakes are left out.\n",
+      "format": "double"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is what was downloaded or uploaded to.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "Bandwidth is what a bandwidth test moved and how fast.\n"
+   },
+   "BandwidthRequest": {
+    "required": [
+     "via",
+     "direction"
+    ],
+    "type": "object",
+    "properties": {
+     "bytes": {
+      "type": "integer",
+      "description": "Bytes is how much to move at most; 0 moves DefaultDownloadBytes or DefaultUploadBytes.\n",
+      "format": "int64"
+     },
+     "direction": {
+      "type": "string",
+      "description": "Direction is download or upload.\n"
+     },
+     "url": {
+      "type": "string",
+      "description": "URL is a file to download instead of DownloadURL, of a speed test server of a provider and a region; a download\nreads at most Bytes of it. Uploads go to UploadURL alone.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "BandwidthRequest is a bandwidth test through Via.\n"
    },
    "Capture": {
     "type": "object",
@@ -2522,6 +2881,60 @@
     },
     "description": "DNSGroup is a DNS of its own, by name: a group of DNS servers, with the hosts that answer before them. The TUN or\nTPROXY entry whose dns names it, or every entry whose dns names none if it is the default, answers the queries it\ncaptures by it; a rule whose forward.dns names it asks it the addresses of the domain of every target it dials\nthrough its way, or from this machine without one, and dials them in its place, so that no domain reaches the way.\n"
    },
+   "DNSLeak": {
+    "required": [
+     "via",
+     "servers"
+    ],
+    "type": "object",
+    "properties": {
+     "client_subnet": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/DNSServer"
+       }
+      ],
+      "description": "DNSServer is a DNS server seen resolving a name asked for through a way.\nClientSubnet is the network of the client, as EDNS Client Subnet told it the servers, when one did.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why no round answered.\n"
+     },
+     "servers": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DNSServer"
+      },
+      "description": "Servers are the DNS servers seen, each once, in the order they were.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "DNSLeak are the DNS servers seen resolving the names asked for through a way. A server near this machine, of its\nISP, where the requests go through a proxy afar, tells that the way leaks the domains it is asked for.\n"
+   },
+   "DNSServer": {
+    "required": [
+     "ip"
+    ],
+    "type": "object",
+    "properties": {
+     "geo": {
+      "type": "string",
+      "description": "Geo is where and whose it is, as the service tells it.\n"
+     },
+     "ip": {
+      "type": "string",
+      "description": "IP is its address, as the authoritative server of the name saw it.\n"
+     }
+    },
+    "description": "DNSServer is a DNS server seen resolving a name asked for through a way.\n"
+   },
    "DatabaseStatus": {
     "required": [
      "state"
@@ -2623,6 +3036,95 @@
      }
     },
     "description": "Defaults are the values the absent fields of the global options stand for on this machine.\nA field whose absence means something no value says, as udp.mode or udp.nat, is left out. IP is deliberately never\nset: both families are on unless the options turn one off, which its zero value already says.\n"
+   },
+   "ExitIP": {
+    "required": [
+     "via"
+    ],
+    "type": "object",
+    "properties": {
+     "colo": {
+      "type": "string",
+      "description": "Colo is the Cloudflare data center that answered, by the IATA code of its airport, near where the way leaves.\n"
+     },
+     "country": {
+      "type": "string",
+      "description": "Country is where Cloudflare places it, its ISO 3166-1 alpha-2 code, when it answered.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why none answered.\n"
+     },
+     "ip": {
+      "type": "string",
+      "description": "IP is the address; empty when no service answered.\n"
+     },
+     "source": {
+      "type": "string",
+      "description": "Source is the service that answered.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "ExitIP is the address the sites see the requests through a way come from.\n"
+   },
+   "Exits": {
+    "required": [
+     "via",
+     "sources"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why no service could be asked.\n"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SourceExit"
+      }
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "Exits are the addresses the services saw the requests through a way come from.\n"
+   },
+   "ExitsRequest": {
+    "required": [
+     "via"
+    ],
+    "type": "object",
+    "properties": {
+     "regions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Regions are the regions of ExitSource to ask; empty asks them all.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "ExitsRequest names the way the services are asked through, and the regions whose services to ask.\n"
    },
    "FakeIP": {
     "type": "object",
@@ -2896,6 +3398,31 @@
     },
     "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
    },
+   "IPv6": {
+    "required": [
+     "via"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why the way reached no IPv6 host.\n"
+     },
+     "ip": {
+      "type": "string",
+      "description": "IP is the address; empty when the way reached no IPv6 host.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "IPv6 is the IPv6 address the requests through a way come from, when the way reaches IPv6.\n"
+   },
    "Info": {
     "type": "object",
     "properties": {
@@ -2949,6 +3476,78 @@
      }
     },
     "description": "LanguageSelection is the language the tray and the web UI show.\n"
+   },
+   "Latency": {
+    "required": [
+     "via",
+     "url",
+     "total"
+    ],
+    "type": "object",
+    "properties": {
+     "connect": {
+      "type": "number",
+      "description": "Connect is when the connection to the host of URL was open, through every hop of the way.\n",
+      "format": "double"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the request failed.\n"
+     },
+     "first_byte": {
+      "type": "number",
+      "description": "FirstByte is when the first byte of the response came.\n",
+      "format": "double"
+     },
+     "status": {
+      "type": "integer",
+      "description": "Status is the HTTP status of the response; 0 when there was none.\n",
+      "format": "int64"
+     },
+     "tls": {
+      "type": "number",
+      "description": "TLS is how long the TLS handshake with the host took, for https.\n",
+      "format": "double"
+     },
+     "total": {
+      "type": "number",
+      "description": "Total is when the response was read, or the request failed.\n",
+      "format": "double"
+     },
+     "url": {
+      "type": "string"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "Latency is how long one request took, in milliseconds from its start; each phase is 0 when it did not come.\n"
+   },
+   "LatencyRequest": {
+    "required": [
+     "via"
+    ],
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "URL is what is asked for, an http or https URL; empty asks for DefaultLatencyURL.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "LatencyRequest is a latency test of URL through Via.\n"
    },
    "List": {
     "required": [
@@ -3576,6 +4175,46 @@
      }
     },
     "description": "PathHop is one hop of a connection's actual route, from the hop it leaves from back to the one this machine dials;\nDialed is false when a cached transport was reused and URL was inferred (or unknown).\n"
+   },
+   "ProbeVia": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string"
+     },
+     "process": {
+      "type": "boolean",
+      "description": "Process has the probe go out as the traffic of another process does, a browser for one: its HTTP requests through\nthe system proxy while JumpWay sets it, everything else on plain sockets, and names by the system's resolver. The\nTUN or the TPROXY entry captures it while it runs, and counts it; with none of them on it leaves directly.\n"
+     },
+     "rule": {
+      "type": "string"
+     }
+    },
+    "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+   },
+   "ProbeVias": {
+    "required": [
+     "rules",
+     "nodes"
+    ],
+    "type": "object",
+    "properties": {
+     "nodes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Nodes are the nodes, those loaded from the OpenSSH client config included.\n"
+     },
+     "rules": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Rules are the proxy rules, enabled or not; the port forwards, whose way leads to one target, are left out.\n"
+     }
+    },
+    "description": "ProbeVias are the ways a probe can go out through, by the config the last reload applied, in its order.\n"
    },
    "Process": {
     "required": [
@@ -4360,6 +4999,32 @@
     },
     "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\n"
    },
+   "STUNMapping": {
+    "required": [
+     "server"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why the server did not answer.\n"
+     },
+     "mapped": {
+      "type": "string",
+      "description": "Mapped is the address, ip:port; empty when the server did not answer.\n"
+     },
+     "rtt": {
+      "type": "number",
+      "description": "RTT is how long the answer took to come, in milliseconds.\n",
+      "format": "double"
+     },
+     "server": {
+      "type": "string",
+      "description": "Server is the STUN server, host:port.\n"
+     }
+    },
+    "description": "STUNMapping is the address a STUN server saw a datagram through a way come from.\n"
+   },
    "Scope": {
     "enum": [
      "unspecified",
@@ -4448,6 +5113,42 @@
      }
     },
     "description": "Socket is one TCP or UDP socket.\n"
+   },
+   "SourceExit": {
+    "required": [
+     "source"
+    ],
+    "type": "object",
+    "properties": {
+     "country": {
+      "type": "string",
+      "description": "Country is its ISO 3166-1 alpha-2 code, when the service tells it.\n"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the service did not answer.\n"
+     },
+     "ip": {
+      "type": "string"
+     },
+     "location": {
+      "type": "string",
+      "description": "Location is the place, as the service names it.\n"
+     },
+     "org": {
+      "type": "string",
+      "description": "Org is the network the address is of, its ISP or its AS, as the service names it.\n"
+     },
+     "region": {
+      "type": "string",
+      "description": "Region is where the service is, see ExitSource.\n"
+     },
+     "source": {
+      "type": "string",
+      "description": "Source is the name of the service.\n"
+     }
+    },
+    "description": "SourceExit is the address one service saw a request through a way come from.\n"
    },
    "SourceStatus": {
     "required": [
@@ -5388,6 +6089,38 @@
     },
     "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\n"
    },
+   "UDPTest": {
+    "required": [
+     "via",
+     "mappings"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why no datagram could be sent.\n"
+     },
+     "mappings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/STUNMapping"
+      }
+     },
+     "nat": {
+      "type": "string",
+      "description": "NAT is how the way maps the socket: cone when every server saw the same address, the mapping not depending on\nwhere the datagrams go, as games and calls work best through; symmetric when they saw different ones; empty when\nfewer than two servers answered.\n"
+     },
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "UDPTest is what the STUN servers saw of the datagrams of one socket through a way.\n"
+   },
    "URLStats": {
     "required": [
      "url",
@@ -5415,6 +6148,23 @@
      "type": "string"
     },
     "description": "Values are the values of one kind of condition of a route. YAML and JSON read a single value as a list of one, and\na number as its text.\n"
+   },
+   "ViaRequest": {
+    "required": [
+     "via"
+    ],
+    "type": "object",
+    "properties": {
+     "via": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProbeVia"
+       }
+      ],
+      "description": "ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its\nroutes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as\none of any other process of this machine, when Process is true; or directly from this machine, when none is given. At\nmost one of them is set.\nAll but those of Process are JumpWay's own connections, which a running capture leaves alone.\n"
+     }
+    },
+    "description": "ViaRequest names the way a probe goes through.\n"
    }
   },
   "responses": {
@@ -5437,6 +6187,16 @@
        "items": {
         "$ref": "#/components/schemas/List"
        }
+      }
+     }
+    }
+   },
+   "bandwidth_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Bandwidth"
       }
      }
     }
@@ -5556,6 +6316,37 @@
      }
     }
    },
+   "err_body.5": {
+    "description": "Response code is 400",
+    "content": {
+     "text/plain": {
+      "schema": {
+       "type": "string",
+       "format": "error"
+      }
+     }
+    }
+   },
+   "exit_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ExitIP"
+      }
+     }
+    }
+   },
+   "exits_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Exits"
+      }
+     }
+    }
+   },
    "explanation_body": {
     "description": "Response code is 200",
     "content": {
@@ -5602,6 +6393,36 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/IP"
+      }
+     }
+    }
+   },
+   "ipv6_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/IPv6"
+      }
+     }
+    }
+   },
+   "latency_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Latency"
+      }
+     }
+    }
+   },
+   "leak_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/DNSLeak"
       }
      }
     }
@@ -5805,6 +6626,16 @@
      }
     }
    },
+   "test_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/UDPTest"
+      }
+     }
+    }
+   },
    "tproxy_body": {
     "description": "Response code is 200",
     "content": {
@@ -5841,6 +6672,16 @@
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/UDP"
+      }
+     }
+    }
+   },
+   "vias_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ProbeVias"
       }
      }
     }
@@ -6037,6 +6878,42 @@
      }
     }
    },
+   "request_body.2": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ViaRequest"
+      }
+     }
+    }
+   },
+   "request_body.3": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/LatencyRequest"
+      }
+     }
+    }
+   },
+   "request_body.4": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/ExitsRequest"
+      }
+     }
+    }
+   },
+   "request_body.5": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/BandwidthRequest"
+      }
+     }
+    }
+   },
    "selection_body": {
     "content": {
      "application/json": {
@@ -6122,6 +6999,10 @@
   {
    "name": "ConfigsService",
    "description": "ConfigsService\n\n\n#path:\"/configs/\"#"
+  },
+  {
+   "name": "DiagnosticsService",
+   "description": "DiagnosticsService tests the latency of the ways of the rules and the nodes, and what they leak. A test ends with the\nrequest that asked for it: a page stopped or closed leaves none running\n\n\n#path:\"/diagnostics/\"#"
   },
   {
    "name": "GeoService",

@@ -4,6 +4,8 @@ export const TOOLTIP_ID = 'tooltip';
 
 let text = $state('');
 let owner = $state.raw<HTMLElement | null>(null);
+// Bumped when the owner moved under the tooltip, for the host to place it again.
+let moves = $state(0);
 
 // The single TooltipHost renders `text` anchored to `owner` under id TOOLTIP_ID.
 export const tooltipState = {
@@ -15,6 +17,9 @@ export const tooltipState = {
 	},
 	get visible() {
 		return owner !== null && text !== '';
+	},
+	get moves() {
+		return moves;
 	}
 };
 
@@ -85,6 +90,18 @@ export function releaseTooltip(node: HTMLElement) {
 	});
 }
 
+// A scroll hides the tooltip, unless its owner has the focus and is still in view: focusing an
+// element out of view scrolls it into view, which must not hide the tooltip the focus just showed.
+function onScroll() {
+	if (!owner) return;
+	const focused = owner.contains(document.activeElement);
+	const box = owner.getBoundingClientRect();
+	const inView =
+		box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
+	if (focused && inView) moves++;
+	else hideTooltip();
+}
+
 const onKeydown = (event: KeyboardEvent) => {
 	if (event.key === 'Escape') hideTooltip();
 };
@@ -92,13 +109,13 @@ const onKeydown = (event: KeyboardEvent) => {
 let hosts = 0;
 
 function attachGlobalListeners() {
-	document.addEventListener('scroll', hideTooltip, { capture: true, passive: true });
+	document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 	document.addEventListener('keydown', onKeydown);
 	window.addEventListener('resize', hideTooltip);
 }
 
 function detachGlobalListeners() {
-	document.removeEventListener('scroll', hideTooltip, { capture: true });
+	document.removeEventListener('scroll', onScroll, { capture: true });
 	document.removeEventListener('keydown', onKeydown);
 	window.removeEventListener('resize', hideTooltip);
 }

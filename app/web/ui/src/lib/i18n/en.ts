@@ -14,6 +14,7 @@ import { processes } from './en/processes';
 import { inspect } from './en/inspect';
 import { routing } from './en/routing';
 import { nodes } from './en/nodes';
+import { diagnostics } from './en/diagnostics';
 
 export const en = {
 	...common,
@@ -30,7 +31,8 @@ export const en = {
 	...processes,
 	...inspect,
 	...routing,
-	...nodes
+	...nodes,
+	...diagnostics
 };
 
 export type MessageKey = keyof typeof en;

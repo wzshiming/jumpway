@@ -26,12 +26,15 @@
 	import { runtimeState, status } from './lib/status.svelte';
 	import { theme } from './lib/theme.svelte';
 	import ConnectionsPage from './routes/ConnectionsPage.svelte';
+	import BandwidthPage from './routes/BandwidthPage.svelte';
 	import HostsPage from './routes/HostsPage.svelte';
+	import LatencyPage from './routes/LatencyPage.svelte';
 	import TargetsPage from './routes/TargetsPage.svelte';
 	import ListsPage from './routes/ListsPage.svelte';
 	import NodesPage from './routes/NodesPage.svelte';
 	import OverviewPage from './routes/OverviewPage.svelte';
 	import ProcessesPage from './routes/ProcessesPage.svelte';
+	import ExitsPage from './routes/ExitsPage.svelte';
 	import RuleEditorPage from './routes/RuleEditorPage.svelte';
 	import SettingsPage from './routes/SettingsPage.svelte';
 	import StatsRulesPage from './routes/StatsRulesPage.svelte';
@@ -50,6 +53,9 @@
 		targets: TargetsPage,
 		connections: ConnectionsPage,
 		processes: ProcessesPage,
+		latency: LatencyPage,
+		bandwidth: BandwidthPage,
+		exits: ExitsPage,
 		settings: SettingsPage,
 		yaml: YamlPage
 	};

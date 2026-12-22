@@ -201,6 +201,27 @@ describe('tooltip action', () => {
 		expect(button.getAttribute('aria-describedby')).toBe('error-1');
 	});
 
+	test('a scroll hides a hovered tooltip, but not one whose focused owner it brought into view', () => {
+		const { button } = mount('tip');
+		const box = (top: number) =>
+			vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, top, 40, 20));
+		box(100);
+		fire(button, 'pointerenter', { bubbles: false });
+		fire(document, 'scroll', { bubbles: false });
+		expect(tooltipState.visible).toBe(false);
+
+		// Focusing a link of a long sidebar scrolls it into view: its tooltip stays, placed again.
+		button.focus();
+		const moves = tooltipState.moves;
+		fire(document, 'scroll', { bubbles: false });
+		expect(tooltipState).toMatchObject({ visible: true, owner: button });
+		expect(tooltipState.moves).toBe(moves + 1);
+		// Scrolled out of view, it goes even with the focus.
+		box(-100);
+		fire(document, 'scroll', { bubbles: false });
+		expect(tooltipState.visible).toBe(false);
+	});
+
 	test('a removed owner and a superseded owner keep their unrelated tokens', async () => {
 		const first = mount('one');
 		const second = mount('two');

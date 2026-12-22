@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -214,4 +216,19 @@ func (fakeGeo) Lookup(addr netip.Addr) (geoip.Info, geoip.Status) {
 		return geoip.Info{}, geoip.StatusFailed
 	}
 	return geoip.Info{Country: "US", ASN: 15169, Org: "Google LLC"}, geoip.StatusFound
+}
+
+// fakeProber stands in for the engine's probes: it offers a rule and a node, and refuses to dial.
+type fakeProber struct{}
+
+func (*fakeProber) ProbeVias() api.ProbeVias {
+	return api.ProbeVias{Rules: []string{"office"}, Nodes: []string{"hk"}}
+}
+
+func (*fakeProber) ProbeTransport(_ context.Context, via api.ProbeVia) (http.RoundTripper, error) {
+	return nil, fmt.Errorf("%s: probes are off in tests", via)
+}
+
+func (*fakeProber) ProbePacket(_ context.Context, via api.ProbeVia) (net.PacketConn, error) {
+	return nil, fmt.Errorf("%s: probes are off in tests", via)
 }

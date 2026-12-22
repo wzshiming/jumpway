@@ -123,6 +123,7 @@ func (e *Engine) reload() error {
 		policy.dnsRule = &rule
 	}
 	capture := e.capturePolicy(&policy, conf, tunRule, tproxyRule)
+	e.probe.Store(&probeState{conf: conf, policy: policy})
 	// Before the captures and the rules that start route a connection, and in place for those that keep running; once
 	// the policy is known, its base that escapes the capture included, which the ways of the download rules of the
 	// lists and the hosts files are built by, as those of the rules are: over the base of no capture, the first hop of

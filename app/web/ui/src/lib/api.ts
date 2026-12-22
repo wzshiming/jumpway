@@ -2,6 +2,7 @@ import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
 import type {
 	Address,
+	Bandwidth,
 	Route,
 	RouteTrace,
 	CompatibilityOption,
@@ -9,12 +10,17 @@ import type {
 	DefaultSettings,
 	DNS,
 	DNSChange,
+	DNSLeak,
+	ExitIP,
+	Exits,
 	FakeIP,
 	GeoDatabaseStatus,
 	GeoResult,
 	GeoSources,
 	IP,
 	IPLocation,
+	IPv6Exit,
+	Latency,
 	Lists,
 	Nodes,
 	NodesChange,
@@ -25,6 +31,8 @@ import type {
 	CopyCommands,
 	ObservedReport,
 	PrivilegedStatus,
+	ProbeVia,
+	ProbeVias,
 	ProcessReport,
 	RawConfig,
 	Routing,
@@ -37,7 +45,8 @@ import type {
 	TPROXYExplanation,
 	TUN,
 	TUNExplanation,
-	UDP
+	UDP,
+	UDPTest
 } from './types';
 
 // Mirrors configs.SavedPrefix: the config was written, only the reload failed.
@@ -49,6 +58,12 @@ const STATS = '/apis/stats';
 const PROCESSES = '/apis/processes';
 const GEO = '/apis/geo';
 const PRIVILEGED = '/apis/privileged';
+const DIAGNOSTICS = '/apis/diagnostics';
+
+// A probe gives up after 10 seconds on the server (diagnostics.probeTimeout), its dial included: this waits longer.
+const PROBE_TIMEOUT_MS = 10_000 + REQUEST_TIMEOUT_MS;
+// A bandwidth test gives up after 25 seconds on the server (diagnostics.bandwidthTimeout).
+const BANDWIDTH_TIMEOUT_MS = 25_000 + REQUEST_TIMEOUT_MS;
 
 // Installing or removing the privileged service may wait for the administrator prompt, which the server gives up on
 // after 5 minutes (authorization.changeTimeout): this waits longer, for the server's answer.
@@ -306,4 +321,64 @@ export const geoApi = {
 		request<GeoResult>(GEO, { method: 'POST', body: { addresses }, signal }),
 	sources: (signal?: AbortSignal) => request<GeoSources>(GEO + '/sources', { signal }),
 	status: (signal?: AbortSignal) => request<GeoDatabaseStatus>(GEO + '/status', { signal })
+};
+
+export const diagnosticsApi = {
+	vias: (signal?: AbortSignal) => request<ProbeVias>(DIAGNOSTICS + '/vias', { signal }),
+	latency: (via: ProbeVia, url: string, signal?: AbortSignal) =>
+		request<Latency>(DIAGNOSTICS + '/latency', {
+			method: 'POST',
+			body: { via, url },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		}),
+	exitIP: (via: ProbeVia, signal?: AbortSignal) =>
+		request<ExitIP>(DIAGNOSTICS + '/ip', {
+			method: 'POST',
+			body: { via },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		}),
+	bandwidth: (
+		via: ProbeVia,
+		direction: Bandwidth['direction'],
+		bytes: number,
+		signal?: AbortSignal,
+		url?: string
+	) =>
+		request<Bandwidth>(DIAGNOSTICS + '/bandwidth', {
+			method: 'POST',
+			body: url ? { via, direction, bytes, url } : { via, direction, bytes },
+			signal,
+			timeoutMs: BANDWIDTH_TIMEOUT_MS
+		}),
+	dns: (via: ProbeVia, signal?: AbortSignal) =>
+		request<DNSLeak>(DIAGNOSTICS + '/dns', {
+			method: 'POST',
+			body: { via },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		}),
+	// regions, when given and not empty, are the regions whose address services to ask.
+	exits: (via: ProbeVia, signal?: AbortSignal, regions?: readonly string[]) =>
+		request<Exits>(DIAGNOSTICS + '/exits', {
+			method: 'POST',
+			body: regions?.length ? { via, regions } : { via },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		}),
+	ipv6: (via: ProbeVia, signal?: AbortSignal) =>
+		request<IPv6Exit>(DIAGNOSTICS + '/ipv6', {
+			method: 'POST',
+			body: { via },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		}),
+	udp: (via: ProbeVia, signal?: AbortSignal) =>
+		request<UDPTest>(DIAGNOSTICS + '/udp', {
+			method: 'POST',
+			body: { via },
+			signal,
+			timeoutMs: PROBE_TIMEOUT_MS
+		})
 };

@@ -6,6 +6,8 @@ import (
 	"context"
 	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/lists"
+	"net"
+	"net/http"
 )
 
 // Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at
@@ -316,4 +318,53 @@ type RouteLocation struct {
 	ASN uint32 `json:"asn,omitempty"`
 	// Private tells that the address is not routed on the Internet.
 	Private bool `json:"private,omitempty"`
+}
+
+// ProbeVia is the way a probe of the diagnostics goes out: through the forward way of the proxy rule Rule, with its
+// routes, its DNS and the no-proxy list, as a connection of a client of the rule would; through the node Node alone; as
+// one of any other process of this machine, when Process is true; or directly from this machine, when none is given. At
+// most one of them is set.
+//
+// All but those of Process are JumpWay's own connections, which a running capture leaves alone.
+type ProbeVia struct {
+	Rule string `json:"rule,omitempty"`
+	Node string `json:"node,omitempty"`
+	// Process has the probe go out as the traffic of another process does, a browser for one: its HTTP requests through
+	// the system proxy while JumpWay sets it, everything else on plain sockets, and names by the system's resolver. The
+	// TUN or the TPROXY entry captures it while it runs, and counts it; with none of them on it leaves directly.
+	Process bool `json:"process,omitempty"`
+}
+
+// String names the way, as the logs and the errors do.
+func (v ProbeVia) String() string {
+	switch {
+	case v.Rule != "":
+		return "rule " + v.Rule
+	case v.Node != "":
+		return "node " + v.Node
+	case v.Process:
+		return "another process"
+	}
+	return "direct"
+}
+
+// ProbeVias are the ways a probe can go out through, by the config the last reload applied, in its order.
+type ProbeVias struct {
+	// Rules are the proxy rules, enabled or not; the port forwards, whose way leads to one target, are left out.
+	Rules []string `json:"rules"`
+	// Nodes are the nodes, those loaded from the OpenSSH client config included.
+	Nodes []string `json:"nodes"`
+}
+
+// Prober dials the probes of the diagnostics, the latency and leak tests of the web UI, through the ways of the
+// rules and the nodes.
+type Prober interface {
+	// ProbeVias tells the ways a probe can go out through.
+	ProbeVias() ProbeVias
+	// ProbeTransport is a transport whose connections go out the way via says, built for ctx: its chain is dropped
+	// once ctx ends. It keeps no connection alive, so that every request measures a connection of its own.
+	ProbeTransport(ctx context.Context, via ProbeVia) (http.RoundTripper, error)
+	// ProbePacket is a UDP socket whose datagrams go out the way via says, as a UDP session of a client of the rule
+	// would, built for ctx: its chain is dropped once ctx ends. The caller closes it.
+	ProbePacket(ctx context.Context, via ProbeVia) (net.PacketConn, error)
 }
