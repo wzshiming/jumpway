@@ -9,6 +9,9 @@ export type PageKind =
 	| 'targets'
 	| 'connections'
 	| 'processes'
+	| 'latency'
+	| 'bandwidth'
+	| 'exits'
 	| 'settings'
 	| 'yaml';
 
@@ -51,6 +54,10 @@ export type FormSection = SettingsSection | 'nodes' | 'lists';
 
 export const NODES_ROUTE = '#/nodes';
 export const LISTS_ROUTE = '#/lists';
+// The latency test of every region.
+export const LATENCY_ROUTE = '#/latency';
+export const BANDWIDTH_ROUTE = '#/bandwidth';
+export const EXITS_ROUTE = '#/exits';
 
 export const settingsRoute = (section: SettingsSection): string => '#/settings/' + section;
 
@@ -67,6 +74,9 @@ const PAGES: Record<string, PageKind> = {
 	'#/targets': 'targets',
 	'#/connections': 'connections',
 	'#/processes': 'processes',
+	'#/latency': 'latency',
+	'#/bandwidth': 'bandwidth',
+	'#/exits': 'exits',
 	'#/settings': 'settings',
 	'#/yaml': 'yaml'
 };

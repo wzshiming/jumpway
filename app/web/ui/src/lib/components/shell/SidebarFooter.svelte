@@ -51,13 +51,14 @@
 		if (menuButton && menu) menuAt = placeBeside(menuButton, menu);
 	}
 
-	// Placed before it shows, so its first frame is not drawn where it was last (or at the corner):
-	// beside the button, as far as a box not shown yet can be measured, then exactly once open.
+	// Placed before it shows, so its first frame is not drawn where it was last (or at the corner). A box not shown has
+	// no size, which would leave it over the edge of the window until open: it is laid out for the measure.
 	function onMenuBeforeToggle(event: ToggleEvent) {
-		if (event.newState === 'open') {
-			positionMenu();
-			flushSync();
-		}
+		if (event.newState !== 'open' || !menu) return;
+		menu.style.display = 'flex';
+		positionMenu();
+		menu.style.display = '';
+		flushSync();
 	}
 
 	function onMenuToggle(event: ToggleEvent) {

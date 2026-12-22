@@ -109,6 +109,9 @@ type Engine struct {
 	// delayedStart is the start that StartAfterFailures put off, which Stop cancels; guarded by proxyMu.
 	delayedStart *time.Timer
 
+	// probe is what the probes of the diagnostics build their ways by, as the last reload applied it; nil before it.
+	probe atomic.Pointer[probeState]
+
 	// virtual is guarded by its own mutex.
 	virtual virtualNetwork
 

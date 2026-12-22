@@ -15,6 +15,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web"
 	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
@@ -42,7 +43,7 @@ func newBenchApp(tb testing.TB, conf *config.Config) *Engine {
 	app := &Engine{store: store, actions: make(chan func()), metrics: metrics.NewRegistry(), geo: geoip.NewResolver(), geoDownload: newDownloadTransport(), lists: lists.New(nil, nil), metricsCancel: cancel}
 	app.lists.Via(app.listTransport)
 	go app.metrics.Run(ctx)
-	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), authorization.NewPrivilegedService(store, authorization.System), metrics.NewHandler(app.metrics))
+	app.web = web.NewHandler(configs.NewConfigsService(store, app), stats.NewStatsService(app.metrics), processes.NewProcessesService(app.metrics), geo.NewGeoService(app.geo), authorization.NewPrivilegedService(store, authorization.System), diagnostics.NewDiagnosticsService(app), metrics.NewHandler(app.metrics))
 	// The worker ends with the benchmark, app.actions staying open, as newTestApp tells why.
 	done := make(chan struct{})
 	go func() {

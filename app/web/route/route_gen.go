@@ -12,6 +12,7 @@ import (
 	mux "github.com/gorilla/mux"
 	githubComWzshimingJumpwayAppWebServicesAuthorization "github.com/wzshiming/jumpway/app/web/services/authorization"
 	githubComWzshimingJumpwayAppWebServicesConfigs "github.com/wzshiming/jumpway/app/web/services/configs"
+	githubComWzshimingJumpwayAppWebServicesDiagnostics "github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	githubComWzshimingJumpwayAppWebServicesGeo "github.com/wzshiming/jumpway/app/web/services/geo"
 	githubComWzshimingJumpwayAppWebServicesProcesses "github.com/wzshiming/jumpway/app/web/services/processes"
 	githubComWzshimingJumpwayAppWebServicesStats "github.com/wzshiming/jumpway/app/web/services/stats"
@@ -43,6 +44,10 @@ func Router() http.Handler {
 	// ConfigsService Define the method scope
 	var _configsService githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService
 	RouteConfigsService(router, &_configsService)
+
+	// DiagnosticsService Define the method scope
+	var _diagnosticsService githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService
+	RouteDiagnosticsService(router, &_diagnosticsService)
 
 	// GeoService Define the method scope
 	var _geoService githubComWzshimingJumpwayAppWebServicesGeo.GeoService
@@ -479,6 +484,79 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 		_operationPostConfigsDNSNameHostsFilesRefresh(_configsService, w, r)
 	})
 	_routeConfigs.Methods("POST").Path("/dns/{name}/hosts-files/refresh").Handler(__operationPostConfigsDNSNameHostsFilesRefresh)
+
+	if router.NotFoundHandler == nil {
+		router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
+	}
+	return router
+}
+
+// RouteDiagnosticsService is routing for DiagnosticsService
+func RouteDiagnosticsService(router *mux.Router, _diagnosticsService *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, fs ...mux.MiddlewareFunc) *mux.Router {
+	if router == nil {
+		router = mux.NewRouter()
+	}
+
+	_routeDiagnostics := router.PathPrefix("/diagnostics").Subrouter()
+	if len(fs) != 0 {
+		_routeDiagnostics.Use(fs...)
+	}
+
+	// Registered routing GET /diagnostics/vias
+	var __operationGetDiagnosticsVias http.Handler
+	__operationGetDiagnosticsVias = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetDiagnosticsVias(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("GET").Path("/vias").Handler(__operationGetDiagnosticsVias)
+
+	// Registered routing POST /diagnostics/udp
+	var __operationPostDiagnosticsUDP http.Handler
+	__operationPostDiagnosticsUDP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsUDP(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/udp").Handler(__operationPostDiagnosticsUDP)
+
+	// Registered routing POST /diagnostics/latency
+	var __operationPostDiagnosticsLatency http.Handler
+	__operationPostDiagnosticsLatency = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsLatency(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/latency").Handler(__operationPostDiagnosticsLatency)
+
+	// Registered routing POST /diagnostics/ipv6
+	var __operationPostDiagnosticsIpv6 http.Handler
+	__operationPostDiagnosticsIpv6 = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsIpv6(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/ipv6").Handler(__operationPostDiagnosticsIpv6)
+
+	// Registered routing POST /diagnostics/ip
+	var __operationPostDiagnosticsIP http.Handler
+	__operationPostDiagnosticsIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsIP(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/ip").Handler(__operationPostDiagnosticsIP)
+
+	// Registered routing POST /diagnostics/exits
+	var __operationPostDiagnosticsExits http.Handler
+	__operationPostDiagnosticsExits = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsExits(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/exits").Handler(__operationPostDiagnosticsExits)
+
+	// Registered routing POST /diagnostics/dns
+	var __operationPostDiagnosticsDNS http.Handler
+	__operationPostDiagnosticsDNS = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsDNS(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/dns").Handler(__operationPostDiagnosticsDNS)
+
+	// Registered routing POST /diagnostics/bandwidth
+	var __operationPostDiagnosticsBandwidth http.Handler
+	__operationPostDiagnosticsBandwidth = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostDiagnosticsBandwidth(_diagnosticsService, w, r)
+	})
+	_routeDiagnostics.Methods("POST").Path("/bandwidth").Handler(__operationPostDiagnosticsBandwidth)
 
 	if router.NotFoundHandler == nil {
 		router.NotFoundHandler = http.HandlerFunc(notFoundHandler)
@@ -1024,6 +1102,98 @@ func _requestBodyRequest_1(w http.ResponseWriter, r *http.Request) (_request_1 *
 	}
 
 	err = json.Unmarshal(__request_1, &_request_1)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyRequest_2 Parsing the body for of request
+func _requestBodyRequest_2(w http.ResponseWriter, r *http.Request) (_request_2 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ViaRequest, err error) {
+
+	defer r.Body.Close()
+
+	var __request_2 []byte
+	__request_2, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__request_2, &_request_2)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyRequest_3 Parsing the body for of request
+func _requestBodyRequest_3(w http.ResponseWriter, r *http.Request) (_request_3 *githubComWzshimingJumpwayAppWebServicesDiagnostics.LatencyRequest, err error) {
+
+	defer r.Body.Close()
+
+	var __request_3 []byte
+	__request_3, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__request_3, &_request_3)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyRequest_4 Parsing the body for of request
+func _requestBodyRequest_4(w http.ResponseWriter, r *http.Request) (_request_4 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ExitsRequest, err error) {
+
+	defer r.Body.Close()
+
+	var __request_4 []byte
+	__request_4, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__request_4, &_request_4)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyRequest_5 Parsing the body for of request
+func _requestBodyRequest_5(w http.ResponseWriter, r *http.Request) (_request_5 *githubComWzshimingJumpwayAppWebServicesDiagnostics.BandwidthRequest, err error) {
+
+	defer r.Body.Close()
+
+	var __request_5 []byte
+	__request_5, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__request_5, &_request_5)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 
@@ -3463,22 +3633,454 @@ func _operationPostConfigsSystemProxyCopyCommands(s *githubComWzshimingJumpwayAp
 	return
 }
 
+// _operationPostDiagnosticsUDP Is the route of TestUDP
+func _operationPostDiagnosticsUDP(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestUDP.request
+	var _request_2 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ViaRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestUDP.test
+	var _test *githubComWzshimingJumpwayAppWebServicesDiagnostics.UDPTest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestUDP.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_2, _err_2 = _requestBodyRequest_2(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestUDP.
+	_test, _err_2 = s.TestUDP(r.Context(), _request_2)
+
+	// Response code 200 OK for test.
+	if _test != nil {
+		var __test []byte
+		__test, _err_2 = json.Marshal(_test)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__test)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __test []byte
+	__test, _err_2 = json.Marshal(_test)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__test)
+
+	return
+}
+
+// _operationPostDiagnosticsLatency Is the route of TestLatency
+func _operationPostDiagnosticsLatency(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestLatency.request
+	var _request_3 *githubComWzshimingJumpwayAppWebServicesDiagnostics.LatencyRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestLatency.latency
+	var _latency *githubComWzshimingJumpwayAppWebServicesDiagnostics.Latency
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestLatency.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_3, _err_2 = _requestBodyRequest_3(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestLatency.
+	_latency, _err_2 = s.TestLatency(r.Context(), _request_3)
+
+	// Response code 200 OK for latency.
+	if _latency != nil {
+		var __latency []byte
+		__latency, _err_2 = json.Marshal(_latency)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__latency)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __latency []byte
+	__latency, _err_2 = json.Marshal(_latency)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__latency)
+
+	return
+}
+
+// _operationPostDiagnosticsIpv6 Is the route of TestIPv6
+func _operationPostDiagnosticsIpv6(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestIPv6.request
+	var _request_2 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ViaRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestIPv6.ipv6
+	var _ipv6 *githubComWzshimingJumpwayAppWebServicesDiagnostics.IPv6
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestIPv6.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_2, _err_2 = _requestBodyRequest_2(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestIPv6.
+	_ipv6, _err_2 = s.TestIPv6(r.Context(), _request_2)
+
+	// Response code 200 OK for ipv6.
+	if _ipv6 != nil {
+		var __ipv6 []byte
+		__ipv6, _err_2 = json.Marshal(_ipv6)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__ipv6)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __ipv6 []byte
+	__ipv6, _err_2 = json.Marshal(_ipv6)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__ipv6)
+
+	return
+}
+
+// _operationPostDiagnosticsExits Is the route of TestExits
+func _operationPostDiagnosticsExits(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExits.request
+	var _request_4 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ExitsRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExits.exits
+	var _exits *githubComWzshimingJumpwayAppWebServicesDiagnostics.Exits
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExits.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_4, _err_2 = _requestBodyRequest_4(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExits.
+	_exits, _err_2 = s.TestExits(r.Context(), _request_4)
+
+	// Response code 200 OK for exits.
+	if _exits != nil {
+		var __exits []byte
+		__exits, _err_2 = json.Marshal(_exits)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__exits)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __exits []byte
+	__exits, _err_2 = json.Marshal(_exits)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__exits)
+
+	return
+}
+
+// _operationPostDiagnosticsIP Is the route of TestExitIP
+func _operationPostDiagnosticsIP(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExitIP.request
+	var _request_2 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ViaRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExitIP.exit
+	var _exit *githubComWzshimingJumpwayAppWebServicesDiagnostics.ExitIP
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExitIP.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_2, _err_2 = _requestBodyRequest_2(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestExitIP.
+	_exit, _err_2 = s.TestExitIP(r.Context(), _request_2)
+
+	// Response code 200 OK for exit.
+	if _exit != nil {
+		var __exit []byte
+		__exit, _err_2 = json.Marshal(_exit)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__exit)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __exit []byte
+	__exit, _err_2 = json.Marshal(_exit)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__exit)
+
+	return
+}
+
+// _operationPostDiagnosticsDNS Is the route of TestDNSLeak
+func _operationPostDiagnosticsDNS(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestDNSLeak.request
+	var _request_2 *githubComWzshimingJumpwayAppWebServicesDiagnostics.ViaRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestDNSLeak.leak
+	var _leak *githubComWzshimingJumpwayAppWebServicesDiagnostics.DNSLeak
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestDNSLeak.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_2, _err_2 = _requestBodyRequest_2(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestDNSLeak.
+	_leak, _err_2 = s.TestDNSLeak(r.Context(), _request_2)
+
+	// Response code 200 OK for leak.
+	if _leak != nil {
+		var __leak []byte
+		__leak, _err_2 = json.Marshal(_leak)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__leak)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __leak []byte
+	__leak, _err_2 = json.Marshal(_leak)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__leak)
+
+	return
+}
+
+// _operationPostDiagnosticsBandwidth Is the route of TestBandwidth
+func _operationPostDiagnosticsBandwidth(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestBandwidth.request
+	var _request_5 *githubComWzshimingJumpwayAppWebServicesDiagnostics.BandwidthRequest
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestBandwidth.bandwidth
+	var _bandwidth *githubComWzshimingJumpwayAppWebServicesDiagnostics.Bandwidth
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestBandwidth.err
+	var _err_2 error
+
+	// Parsing request.
+	_request_5, _err_2 = _requestBodyRequest_5(w, r)
+	if _err_2 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.TestBandwidth.
+	_bandwidth, _err_2 = s.TestBandwidth(r.Context(), _request_5)
+
+	// Response code 200 OK for bandwidth.
+	if _bandwidth != nil {
+		var __bandwidth []byte
+		__bandwidth, _err_2 = json.Marshal(_bandwidth)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__bandwidth)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __bandwidth []byte
+	__bandwidth, _err_2 = json.Marshal(_bandwidth)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__bandwidth)
+
+	return
+}
+
+// _operationGetDiagnosticsVias Is the route of ListVias
+func _operationGetDiagnosticsVias(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.ListVias.vias
+	var _vias *githubComWzshimingJumpwayEngineApi.ProbeVias
+	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.ListVias.err
+	var _err_2 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.ListVias.
+	_vias, _err_2 = s.ListVias()
+
+	// Response code 200 OK for vias.
+	if _vias != nil {
+		var __vias []byte
+		__vias, _err_2 = json.Marshal(_vias)
+		if _err_2 != nil {
+			http.Error(w, _err_2.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__vias)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 400)
+		return
+	}
+
+	var __vias []byte
+	__vias, _err_2 = json.Marshal(_vias)
+	if _err_2 != nil {
+		http.Error(w, _err_2.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__vias)
+
+	return
+}
+
 // _operationGetGeoStatus Is the route of Status
 func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.status
 	var _status_2 *githubComWzshimingJumpwayGeoip.DatabaseStatus
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.err
-	var _err_2 error
+	var _err_3 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.
-	_status_2, _err_2 = s.Status()
+	_status_2, _err_3 = s.Status()
 
 	// Response code 200 OK for status.
 	if _status_2 != nil {
 		var __status_2 []byte
-		__status_2, _err_2 = json.Marshal(_status_2)
-		if _err_2 != nil {
-			http.Error(w, _err_2.Error(), 500)
+		__status_2, _err_3 = json.Marshal(_status_2)
+		if _err_3 != nil {
+			http.Error(w, _err_3.Error(), 500)
 
 			return
 		}
@@ -3490,15 +4092,15 @@ func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSer
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 400)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 400)
 		return
 	}
 
 	var __status_2 []byte
-	__status_2, _err_2 = json.Marshal(_status_2)
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 500)
+	__status_2, _err_3 = json.Marshal(_status_2)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 500)
 
 		return
 	}
@@ -3517,23 +4119,23 @@ func _operationPostGeo(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService,
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.result
 	var _result *githubComWzshimingJumpwayAppWebServicesGeo.Result
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.err
-	var _err_2 error
+	var _err_3 error
 
 	// Parsing query.
-	_query, _err_2 = _requestBodyQuery(w, r)
-	if _err_2 != nil {
+	_query, _err_3 = _requestBodyQuery(w, r)
+	if _err_3 != nil {
 		return
 	}
 
 	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.Lookup.
-	_result, _err_2 = s.Lookup(_query)
+	_result, _err_3 = s.Lookup(_query)
 
 	// Response code 200 OK for result.
 	if _result != nil {
 		var __result []byte
-		__result, _err_2 = json.Marshal(_result)
-		if _err_2 != nil {
-			http.Error(w, _err_2.Error(), 500)
+		__result, _err_3 = json.Marshal(_result)
+		if _err_3 != nil {
+			http.Error(w, _err_3.Error(), 500)
 
 			return
 		}
@@ -3545,15 +4147,15 @@ func _operationPostGeo(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService,
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 400)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 400)
 		return
 	}
 
 	var __result []byte
-	__result, _err_2 = json.Marshal(_result)
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 500)
+	__result, _err_3 = json.Marshal(_result)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 500)
 
 		return
 	}
@@ -3570,17 +4172,17 @@ func _operationGetGeoSources(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSe
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.sources
 	var _sources *githubComWzshimingJumpwayAppWebServicesGeo.Sources
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.err
-	var _err_2 error
+	var _err_3 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/geo GeoService.ListSources.
-	_sources, _err_2 = s.ListSources()
+	_sources, _err_3 = s.ListSources()
 
 	// Response code 200 OK for sources.
 	if _sources != nil {
 		var __sources []byte
-		__sources, _err_2 = json.Marshal(_sources)
-		if _err_2 != nil {
-			http.Error(w, _err_2.Error(), 500)
+		__sources, _err_3 = json.Marshal(_sources)
+		if _err_3 != nil {
+			http.Error(w, _err_3.Error(), 500)
 
 			return
 		}
@@ -3592,15 +4194,15 @@ func _operationGetGeoSources(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoSe
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 400)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 400)
 		return
 	}
 
 	var __sources []byte
-	__sources, _err_2 = json.Marshal(_sources)
-	if _err_2 != nil {
-		http.Error(w, _err_2.Error(), 500)
+	__sources, _err_3 = json.Marshal(_sources)
+	if _err_3 != nil {
+		http.Error(w, _err_3.Error(), 500)
 
 		return
 	}
@@ -3617,17 +4219,17 @@ func _operationGetProcessesTargets(s *githubComWzshimingJumpwayAppWebServicesPro
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.report
 	var _report *githubComWzshimingJumpwayAppWebServicesProcesses.ObservedReport
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.err
-	var _err_3 error
+	var _err_4 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.GetTargets.
-	_report, _err_3 = s.GetTargets()
+	_report, _err_4 = s.GetTargets()
 
 	// Response code 200 OK for report.
 	if _report != nil {
 		var __report []byte
-		__report, _err_3 = json.Marshal(_report)
-		if _err_3 != nil {
-			http.Error(w, _err_3.Error(), 500)
+		__report, _err_4 = json.Marshal(_report)
+		if _err_4 != nil {
+			http.Error(w, _err_4.Error(), 500)
 
 			return
 		}
@@ -3639,15 +4241,15 @@ func _operationGetProcessesTargets(s *githubComWzshimingJumpwayAppWebServicesPro
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 400)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
 		return
 	}
 
 	var __report []byte
-	__report, _err_3 = json.Marshal(_report)
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 500)
+	__report, _err_4 = json.Marshal(_report)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 500)
 
 		return
 	}
@@ -3664,17 +4266,17 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.report
 	var _report_1 *githubComWzshimingJumpwayAppWebServicesProcesses.Report
 	// responses github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.err
-	var _err_3 error
+	var _err_4 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/processes ProcessesService.Get.
-	_report_1, _err_3 = s.Get()
+	_report_1, _err_4 = s.Get()
 
 	// Response code 200 OK for report.
 	if _report_1 != nil {
 		var __report_1 []byte
-		__report_1, _err_3 = json.Marshal(_report_1)
-		if _err_3 != nil {
-			http.Error(w, _err_3.Error(), 500)
+		__report_1, _err_4 = json.Marshal(_report_1)
+		if _err_4 != nil {
+			http.Error(w, _err_4.Error(), 500)
 
 			return
 		}
@@ -3686,15 +4288,15 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 400)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 400)
 		return
 	}
 
 	var __report_1 []byte
-	__report_1, _err_3 = json.Marshal(_report_1)
-	if _err_3 != nil {
-		http.Error(w, _err_3.Error(), 500)
+	__report_1, _err_4 = json.Marshal(_report_1)
+	if _err_4 != nil {
+		http.Error(w, _err_4.Error(), 500)
 
 		return
 	}
@@ -3709,14 +4311,14 @@ func _operationGetProcesses(s *githubComWzshimingJumpwayAppWebServicesProcesses.
 // _operationDeleteStats Is the route of Reset
 func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.err
-	var _err_4 error
+	var _err_5 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Reset.
-	_err_4 = s.Reset()
+	_err_5 = s.Reset()
 
 	// Response code 400 Bad Request for err.
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 400)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 400)
 		return
 	}
 
@@ -3732,17 +4334,17 @@ func _operationGetStatsSummary(s *githubComWzshimingJumpwayAppWebServicesStats.S
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.summary
 	var _summary *githubComWzshimingJumpwayMetrics.Summary
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.err
-	var _err_4 error
+	var _err_5 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.
-	_summary, _err_4 = s.GetSummary()
+	_summary, _err_5 = s.GetSummary()
 
 	// Response code 200 OK for summary.
 	if _summary != nil {
 		var __summary []byte
-		__summary, _err_4 = json.Marshal(_summary)
-		if _err_4 != nil {
-			http.Error(w, _err_4.Error(), 500)
+		__summary, _err_5 = json.Marshal(_summary)
+		if _err_5 != nil {
+			http.Error(w, _err_5.Error(), 500)
 
 			return
 		}
@@ -3754,15 +4356,15 @@ func _operationGetStatsSummary(s *githubComWzshimingJumpwayAppWebServicesStats.S
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 400)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 400)
 		return
 	}
 
 	var __summary []byte
-	__summary, _err_4 = json.Marshal(_summary)
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 500)
+	__summary, _err_5 = json.Marshal(_summary)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 500)
 
 		return
 	}
@@ -3779,17 +4381,17 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.snapshot
 	var _snapshot *githubComWzshimingJumpwayMetrics.Snapshot
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.err
-	var _err_4 error
+	var _err_5 error
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.
-	_snapshot, _err_4 = s.Get()
+	_snapshot, _err_5 = s.Get()
 
 	// Response code 200 OK for snapshot.
 	if _snapshot != nil {
 		var __snapshot []byte
-		__snapshot, _err_4 = json.Marshal(_snapshot)
-		if _err_4 != nil {
-			http.Error(w, _err_4.Error(), 500)
+		__snapshot, _err_5 = json.Marshal(_snapshot)
+		if _err_5 != nil {
+			http.Error(w, _err_5.Error(), 500)
 
 			return
 		}
@@ -3801,15 +4403,15 @@ func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsSer
 	}
 
 	// Response code 400 Bad Request for err.
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 400)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 400)
 		return
 	}
 
 	var __snapshot []byte
-	__snapshot, _err_4 = json.Marshal(_snapshot)
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 500)
+	__snapshot, _err_5 = json.Marshal(_snapshot)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 500)
 
 		return
 	}
@@ -3826,20 +4428,20 @@ func _operationDeleteStatsConnectionsID(s *githubComWzshimingJumpwayAppWebServic
 	// requests github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.id
 	var _id string
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.err
-	var _err_4 error
+	var _err_5 error
 
 	// Parsing id.
-	_id, _err_4 = _requestPathID(w, r)
-	if _err_4 != nil {
+	_id, _err_5 = _requestPathID(w, r)
+	if _err_5 != nil {
 		return
 	}
 
 	// Call github.com/wzshiming/jumpway/app/web/services/stats StatsService.Disconnect.
-	_err_4 = s.Disconnect(_id)
+	_err_5 = s.Disconnect(_id)
 
 	// Response code 400 Bad Request for err.
-	if _err_4 != nil {
-		http.Error(w, _err_4.Error(), 400)
+	if _err_5 != nil {
+		http.Error(w, _err_5.Error(), 400)
 		return
 	}
 

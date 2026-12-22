@@ -12,6 +12,7 @@ import (
 
 	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
@@ -284,7 +285,7 @@ func TestMetricsCompression(t *testing.T) {
 		exposition.ServeHTTP(w, r)
 	})
 	store := config.NewStore(t.TempDir())
-	handler := NewHandler(configs.NewConfigsService(store, &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), metricsHandler)
+	handler := NewHandler(configs.NewConfigsService(store, &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), diagnostics.NewDiagnosticsService(&fakeProber{}), metricsHandler)
 	response := requestEncoded(t, handler, http.MethodGet, "/metrics", "", "gzip", http.StatusOK)
 	// CompressHandler drops Accept-Encoding before delegating, so promhttp only sees it when nothing wraps /metrics.
 	if acceptEncoding != "gzip" {

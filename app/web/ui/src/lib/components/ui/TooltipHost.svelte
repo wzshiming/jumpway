@@ -10,6 +10,8 @@
 	$effect(() => {
 		const owner = tooltipState.owner;
 		const tip = element;
+		// Placed again when the owner moved under it.
+		void tooltipState.moves;
 		if (!owner || !tip || !tooltipState.text) return;
 		// It must be showing before it can be measured.
 		if (shown !== tip) {

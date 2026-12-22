@@ -130,10 +130,13 @@ func TestE2ETrayTUNCaptureThroughRule(t *testing.T) {
 		}
 	})
 
+	t.Run("E3b a probe sent as another process is captured", func(t *testing.T) { ttE2EProbes(t, app, hop, true) })
+
 	app.selectTUN("")
 	ttE2EWaitStatus(t, app, opener, "the rule to run without a TUN", func(rule api.RuleStatus) bool {
 		return rule.Running && rule.Tun == ""
 	})
+	t.Run("E3c a probe sent as another process leaves directly", func(t *testing.T) { ttE2EProbes(t, app, hop, false) })
 	t.Run("E4 no capture after deselection", func(t *testing.T) {
 		before := hop.count(ttE2ETarget4)
 		ttE2EDialAndDrop("tcp", ttE2ETarget4, 2*time.Second)
@@ -341,4 +344,38 @@ func (h *ttE2EHop) recorded() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.targets)
+}
+
+// ttE2EProbeDial dials target as a TCP probe through via does, and tells how often the hop was asked for it meanwhile.
+func ttE2EProbeDial(t *testing.T, app *Engine, hop *ttE2EHop, via api.ProbeVia, target string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	transport, err := app.ProbeTransport(ctx, via)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := hop.count(target)
+	conn, err := transport.(*http.Transport).DialContext(ctx, "tcp", target)
+	if err == nil {
+		conn.Close()
+	}
+	t.Logf("probe %s to %s: %v", via, target, err)
+	// The hop may be asked a little after the dial, which the capture answers itself.
+	for deadline := time.Now().Add(2 * time.Second); hop.count(target) == before && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	return hop.count(target) - before
+}
+
+// ttE2EProbes checks that a probe sent as another process is captured or not as the traffic of one, and that a direct
+// probe never is.
+func ttE2EProbes(t *testing.T, app *Engine, hop *ttE2EHop, captured bool) {
+	t.Helper()
+	if n := ttE2EProbeDial(t, app, hop, api.ProbeVia{Process: true}, ttE2ETarget4); (n > 0) != captured {
+		t.Errorf("hop CONNECTs of a probe sent as another process = %d, want it captured: %v", n, captured)
+	}
+	if n := ttE2EProbeDial(t, app, hop, api.ProbeVia{}, ttE2ETarget4); n != 0 {
+		t.Errorf("hop CONNECTs of a direct probe = %d, want none", n)
+	}
 }

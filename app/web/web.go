@@ -15,6 +15,7 @@ import (
 	"github.com/wzshiming/jumpway/app/web/route"
 	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
@@ -25,22 +26,23 @@ import (
 	"github.com/wzshiming/openapiui/v2/swaggerui"
 )
 
-// NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry and
-// locates addresses with resolver.
-func NewRuntimeHandler(store *config.Store, runtime api.Runtime, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
+// NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry,
+// locates addresses with resolver and dials the latency and leak tests through prober.
+func NewRuntimeHandler(store *config.Store, runtime api.Runtime, prober api.Prober, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
 	return NewHandler(
 		configs.NewConfigsService(store, runtime),
 		stats.NewStatsService(registry),
 		processes.NewProcessesService(registry),
 		geo.NewGeoService(resolver),
 		authorization.NewPrivilegedService(store, authorization.System),
+		diagnostics.NewDiagnosticsService(prober),
 		metrics.NewHandler(registry),
 	)
 }
 
 // NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
 // Prometheus metrics at /metrics and pprof under /debug/pprof/. It refuses requests of other web sites, see guard.
-func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, metricsHandler http.Handler) http.Handler {
+func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, diagnosticsSvc *diagnostics.DiagnosticsService, metricsHandler http.Handler) http.Handler {
 	m := mux.NewRouter()
 	routeDebug(m)
 	routeSwagger(m)
@@ -51,6 +53,7 @@ func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, proce
 	route.RouteProcessesService(apis, processesSvc)
 	route.RouteGeoService(apis, geoSvc)
 	route.RoutePrivilegedService(apis, privilegedSvc)
+	route.RouteDiagnosticsService(apis, diagnosticsSvc)
 	// logRequests sits inside CompressHandler, to keep the message of an error as it was written, and outside
 	// StripPrefix, to log the path as the client asked for it.
 	m.PathPrefix("/apis/").Handler(handlers.CompressHandler(logRequests(http.StripPrefix("/apis", http.MaxBytesHandler(apis, 1<<20)))))

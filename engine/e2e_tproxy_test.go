@@ -158,7 +158,10 @@ func TestE2ETrayTPROXYCaptureThroughRule(t *testing.T) {
 		}
 	})
 
+	t.Run("P3b a probe sent as another process is captured", func(t *testing.T) { ttE2EProbes(t, app, hop, true) })
+
 	ttE2EDeselectTPROXY(t, app)
+	t.Run("P3c a probe sent as another process leaves directly", func(t *testing.T) { ttE2EProbes(t, app, hop, false) })
 	t.Run("P4 no capture after deselection", func(t *testing.T) {
 		before := hop.count(ttE2ETarget4)
 		ttE2EDialAndDrop("tcp", ttE2ETarget4, 2*time.Second)
@@ -201,6 +204,15 @@ func TestE2ETrayTPROXYUDPThroughRule(t *testing.T) {
 			t.Fatalf("associations carrying %s = %v and %s = %v, want the same single one; proxy saw %s", ttE2EUDPTarget4, first, ttE2EUDPTarget4Other, other, proxy.summary())
 		}
 		t.Logf("proxy saw %s", proxy.summary())
+	})
+
+	t.Run("Q2a a probe sent as another process is captured", func(t *testing.T) {
+		conn, err := app.ProbePacket(context.Background(), api.ProbeVia{Process: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		ttE2EUDPEchoViaProxy(t, proxy, conn, ttE2EUDPTarget4, "udp-tproxy-probe")
 	})
 
 	t.Run("Q2b WireGuard datagrams leave out of the way", func(t *testing.T) {
