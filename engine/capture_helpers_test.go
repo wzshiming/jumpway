@@ -31,7 +31,7 @@ import (
 // ttTUNAddresses and ttTUNMTU are what every TUN entry is opened with.
 var ttTUNAddresses = []netip.Prefix{netip.MustParsePrefix("198.18.0.1/30"), netip.MustParsePrefix("fd00:6a77:7761::1/64")}
 
-const ttTUNMTU = 1500
+const ttTUNMTU = 9000
 
 // ttTUNName is the interface name every TUN entry is opened with.
 func ttTUNName() string {
@@ -60,6 +60,8 @@ func ttCountDirectUDP(test *testing.T) func() int {
 func ttSelectTUNOptions(test *testing.T, conf *config.Config) (*Engine, tunproxy.Options) {
 	test.Helper()
 	served := make(chan tunproxy.Options, 1)
+	app, _ := ttNewTUNApp(test, conf, &ttTUNOpener{})
+	// Records the stack conf asks for, before ttNewTUNApp serves the fake device with gVisor.
 	previous := serveTUNDevice
 	test.Cleanup(func() { serveTUNDevice = previous })
 	serveTUNDevice = func(ctx context.Context, opts tunproxy.Options) error {
@@ -69,7 +71,6 @@ func ttSelectTUNOptions(test *testing.T, conf *config.Config) (*Engine, tunproxy
 		}
 		return previous(ctx, opts)
 	}
-	app, _ := ttNewTUNApp(test, conf, &ttTUNOpener{})
 	ttStart(test, app)
 	app.selectTUN("alpha")
 	var opts tunproxy.Options
@@ -200,10 +201,18 @@ func (recorder *ttBypassRecorder) recorded() ([][]netip.Prefix, []string) {
 }
 
 // ttNewTUNApp is newTestApp with opener as its TUN and a ttBypassRecorder as newBypassDialer,
-// so no test opens a real TUN or binds to an interface.
+// so no test opens a real TUN or binds to an interface. Its devices are served with the gVisor stack whatever the
+// config's: the mixed stack hands TCP to the system's stack through the device's address, which a fake device has none
+// of. The e2e tests serve a real TUN with each stack.
 func ttNewTUNApp(test *testing.T, conf *config.Config, opener *ttTUNOpener) (*Engine, *ttBypassRecorder) {
 	test.Helper()
 	ttForceTUNSupported(test)
+	previousServe := serveTUNDevice
+	test.Cleanup(func() { serveTUNDevice = previousServe })
+	serveTUNDevice = func(ctx context.Context, opts tunproxy.Options) error {
+		opts.Stack = tun.StackGVisor
+		return previousServe(ctx, opts)
+	}
 	recorder := &ttBypassRecorder{}
 	previousDialer := newBypassDialer
 	newBypassDialer = recorder.newDialer

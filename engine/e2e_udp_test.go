@@ -251,6 +251,8 @@ type ttE2ESOCKS5 struct {
 	addr    string
 	echo    []string
 	forward ttE2EDialer
+	// answer, unless nil, gives the reply to a datagram to a destination that is not an echo target, or nil for none.
+	answer func(destination string, payload []byte) []byte
 
 	mu           sync.Mutex
 	connects     []string
@@ -371,10 +373,18 @@ func (conn *ttE2ETargetConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	conn.proxy.mu.Lock()
 	conn.proxy.datagrams = append(conn.proxy.datagrams, ttE2EDatagram{association: conn.association, destination: destination})
 	echo := slices.Contains(conn.proxy.echo, destination)
+	answer := conn.proxy.answer
 	conn.proxy.mu.Unlock()
-	if echo {
+	reply := slices.Clone(p)
+	if !echo {
+		reply = nil
+		if answer != nil {
+			reply = answer(destination, p)
+		}
+	}
+	if reply != nil {
 		select {
-		case conn.replies <- ttDatagram{payload: slices.Clone(p), source: addr}:
+		case conn.replies <- ttDatagram{payload: reply, source: addr}:
 		default:
 		}
 	}

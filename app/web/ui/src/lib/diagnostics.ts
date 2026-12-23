@@ -33,24 +33,22 @@ export function viaEntries(vias: ProbeVias | null | undefined): ViaEntry[] {
 	return entries;
 }
 
-// The rule the traffic of this machine goes through: the TUN's or the TPROXY entry's, else the system proxy's.
+// The rule the traffic of this machine goes through: the transparent proxy's, else the system proxy's.
 export function activeRule(modes: Modes | null | undefined): string {
-	return modes?.tun.rule || modes?.tproxy.rule || modes?.system_proxy.rule || '';
+	return modes?.transparent_proxy.rule || modes?.system_proxy.rule || '';
 }
 
-// What takes the traffic of the other processes of this machine to a rule. The TUN and the TPROXY entry capture all of
-// it, while they run; the system proxy has the HTTP requests of the programs that follow it, and no UDP.
+// What takes the traffic of the other processes of this machine to a rule. The transparent proxy captures all of
+// it, while its TUN or TPROXY entry runs; the system proxy has the HTTP requests of the programs that follow it, and no UDP.
 export interface Taker {
-	mode: 'tun' | 'tproxy' | 'system_proxy';
+	mode: 'transparent_proxy' | 'system_proxy';
 	rule: string;
 }
 
 export function takersOf(status: Status | null | undefined): Taker[] {
 	const takers: Taker[] = [];
-	for (const mode of ['tun', 'tproxy'] as const) {
-		const rule = status?.rules?.find((rule) => rule[mode]);
-		if (rule) takers.push({ mode, rule: rule.name });
-	}
+	const captured = status?.rules?.find((rule) => rule.tun || rule.tproxy);
+	if (captured) takers.push({ mode: 'transparent_proxy', rule: captured.name });
 	const rule = status?.modes?.system_proxy.rule;
 	if (rule) takers.push({ mode: 'system_proxy', rule });
 	return takers;

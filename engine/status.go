@@ -79,17 +79,15 @@ func (s Snapshot) status(listening bool) api.Status {
 // modes are the proxy modes of s, as the tray offers them; systemProxy tells whether the engine sets the system proxy.
 func (s Snapshot) modes(systemProxy bool) api.Modes {
 	modes := api.Modes{
-		SystemProxy: api.Mode{Supported: systemProxy, Rule: s.SystemProxyRule, Rules: []string{}},
-		TUN:         api.Mode{Supported: tunSupported, Rule: s.TUNRule, Rules: []string{}},
-		TPROXY:      api.Mode{Supported: tproxySupported, Rule: s.TPROXYRule, Rules: []string{}},
+		SystemProxy:      api.Mode{Supported: systemProxy, Rule: s.SystemProxyRule, Rules: []string{}},
+		TransparentProxy: api.Mode{Supported: tunSupported || tproxySupported, Rule: s.TransparentRule(), Rules: []string{}},
 	}
 	for _, rule := range s.Rules {
 		if rule.LocalProxy() {
 			modes.SystemProxy.Rules = append(modes.SystemProxy.Rules, rule.Name)
 		}
 		if rule.TUNCapable() {
-			modes.TUN.Rules = append(modes.TUN.Rules, rule.Name)
-			modes.TPROXY.Rules = append(modes.TPROXY.Rules, rule.Name)
+			modes.TransparentProxy.Rules = append(modes.TransparentProxy.Rules, rule.Name)
 		}
 	}
 	return modes

@@ -10,7 +10,7 @@ export const diagnostics: Record<keyof typeof en, string> = {
 	probeProcessTaken: '其他程序（{by}）',
 	probeProcessUntaken: '其他程序（未被接管，直连）',
 	probeProcessHint:
-		'像本机其他程序那样发出请求，而不是像 JumpWay 自己的请求那样绕过接管。开启 TUN 或 TPROXY 时会被接管，包括 UDP；系统代理只接管 HTTP 请求；都没有开启时会直接出去，对方看到的是本机真实地址。',
+		'像本机其他程序那样发出请求，而不是像 JumpWay 自己的请求那样绕过接管。开启透明代理时会被接管，包括 UDP；系统代理只接管 HTTP 请求；都没有开启时会直接出去，对方看到的是本机真实地址。',
 	probeInUse: '使用中',
 	probeRuleNamed: '规则 {name}',
 	probeNodeNamed: '节点 {name}',

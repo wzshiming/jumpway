@@ -60,6 +60,10 @@ func (fake *ttTPROXY) run(ctx context.Context, args []string, out io.Writer, _ t
 	if denied {
 		return tproxyelevated.ErrDenied
 	}
+	return fake.relayer().Run(ctx, args, out)
+}
+
+func (fake *ttTPROXY) relayer() tproxyelevated.Relayer {
 	return tproxyelevated.Relayer{
 		Open: fake.open,
 		Serve: func(ctx context.Context, _ *tproxy.Capture, _ netflow.Handler, _ tproxy.Options) error {
@@ -80,7 +84,7 @@ func (fake *ttTPROXY) run(ctx context.Context, args []string, out io.Writer, _ t
 			var lc net.ListenConfig
 			return lc.ListenPacket(ctx, network, address)
 		}),
-	}.Run(ctx, args, out)
+	}
 }
 
 func (fake *ttTPROXY) update(ctx context.Context, _ *tproxy.Capture, cfg tproxy.Config) error {
@@ -120,6 +124,14 @@ func ttNewTPROXYApp(test *testing.T, conf *config.Config, fake *ttTPROXY) *Engin
 	tproxySupported = true
 	// Registered before newTestApp's cleanup, so it runs once the app has stopped.
 	test.Cleanup(func() { tproxySupported = previousSupported })
+	// On Windows the app opens its own sockets itself, not through the relayer: fake opens those too.
+	previousStart := startTPROXYCapture
+	test.Cleanup(func() { startTPROXYCapture = previousStart })
+	startTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) (*tunproxy.TProxyCapture, error) {
+		relayer := fake.relayer()
+		opts.Dialer, opts.PacketListener = relayer.Dialer, relayer.PacketListener
+		return previousStart(ctx, opts)
+	}
 	app, _ := ttNewTUNApp(test, conf, &ttTUNOpener{})
 	app.runTPROXY = fake.run
 	return app
@@ -207,8 +219,9 @@ func TestSelectTPROXYServesCaptureThroughTheRule(test *testing.T) {
 	}
 	app.selectTPROXY("")
 	ttAssertTPROXYChoices(test, app, "", "alpha", "beta")
-	if conf, err := app.store.Load(); err != nil || conf.Capture != (config.Capture{}) {
-		test.Fatalf("stored capture = %+v, %v; want none once TPROXY is off", conf, err)
+	// Off is the one switch of the transparent proxy: its share of the traffic stays for the next time.
+	if conf, err := app.store.Load(); err != nil || conf.Capture != (config.Capture{Mode: config.CaptureTPROXY}) {
+		test.Fatalf("stored capture = %+v, %v; want the preset tproxy alone once off", conf.Capture, err)
 	}
 	status = ttWaitStatus(test, app, func(status api.Status) bool {
 		return status.Rules[0].Running && status.Rules[0].TProxy == "" && status.Rules[1].Running
@@ -267,7 +280,7 @@ func TestSelectTPROXYOpensTheConfiguredCapture(test *testing.T) {
 	served := make(chan tunproxy.TProxyOptions, 2)
 	previous := startTPROXYCapture
 	test.Cleanup(func() { startTPROXYCapture = previous })
-	startTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) (*tproxyelevated.Capture, error) {
+	startTPROXYCapture = func(ctx context.Context, opts tunproxy.TProxyOptions) (*tunproxy.TProxyCapture, error) {
 		served <- opts
 		return previous(ctx, opts)
 	}
@@ -333,13 +346,13 @@ func TestTPROXYConfigDropsARuleOfNoProxyAloneWithoutNoProxyNetworks(test *testin
 func TestCaptureRulesLeaveOutTheRulesThePluginsLeaveUnreached(test *testing.T) {
 	// A rule of the overlay networks of its own is never reached after the rule of the plugin tailscale once no_proxy
 	// holds no networks.
-	settings := config.TUN{Rules: []string{"pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy", "tcp", "udp"}}.WithPlugins(plugin.Enabled(ttTailscaleOn))
+	settings := config.TUN{Rules: []string{"pass->@tailscale", "pass->100.64.0.0/10,fd7a:115c:a1e0::/48,@no_proxy", "tcp", "udp"}}.WithDefaults("", plugin.Enabled(ttTailscaleOn))
 	rules, _ := tunRules(nil, settings)
 	if want := ttTPROXYRules(test, "pass->@tailscale", "tcp", "udp"); !reflect.DeepEqual(rules, want) {
 		test.Fatalf("rules %v, want %v", rules, want)
 	}
 	rules, _ = tunRules([]string{"192.0.2.0/24"}, settings)
-	if want := ttTPROXYRules(test, append([]string{"pass->@tailscale"}, settings.Rules[1:]...)...); !reflect.DeepEqual(rules, want) {
+	if want := ttTPROXYRules(test, settings.Rules...); !reflect.DeepEqual(rules, want) {
 		test.Fatalf("rules with no_proxy %v, want %v", rules, want)
 	}
 }

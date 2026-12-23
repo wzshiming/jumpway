@@ -51,7 +51,7 @@ func (ip IP) disables(family ipFamily) bool {
 }
 
 // validateTUN checks the global tun settings: an address of a family ip keeps, and for the mixed stack one with a peer, is among them.
-func validateTUN(prefix string, tun TUN, ip IP, plugins []plugin.Plugin) error {
+func validateTUN(prefix string, tun TUN, ip IP, plugins []plugin.Plugin, mode string) error {
 	if strings.TrimSpace(tun.Name) != tun.Name || strings.ContainsAny(tun.Name, "/\\") {
 		return fmt.Errorf("%s.name %q must not contain slashes nor start or end with whitespace", prefix, tun.Name)
 	}
@@ -94,57 +94,36 @@ func validateTUN(prefix string, tun TUN, ip IP, plugins []plugin.Plugin) error {
 		return fmt.Errorf("%w (gvisor or mixed)", err)
 	}
 	if tun.Stack == TUNStackMixed && !peered {
-		return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider", prefix, tun.Stack)
+		return fmt.Errorf("%s.stack %q needs an address of a family ip keeps whose subnet holds another, as an IPv4 one of /30 or wider or an IPv6 one of /126 or wider; stack %q needs none", prefix, tun.Stack, TUNStackGVisor)
 	}
-	return validateRules(prefix, tun.Rules, tun.Sets, plugins, plugin.TUNRules(plugins), DefaultTUNRules)
+	return validateRules(prefix, tun.Rules, tun.Sets, plugins, TUNDefaultRules(mode, plugins))
 }
 
 // validateTPROXY checks the global tproxy settings: the backend, the rules as tproxy parses them and the sets they name.
-func validateTPROXY(prefix string, tproxy TPROXY, plugins []plugin.Plugin) error {
+func validateTPROXY(prefix string, tproxy TPROXY, ip IP, plugins []plugin.Plugin, mode string) error {
 	if err := checkEnum(prefix+".backend", tproxy.Backend, "", TPROXYBackendPF, TPROXYBackendIPTables, TPROXYBackendNFTables, TPROXYBackendWinDivert); err != nil {
 		return err
 	}
-	return validateRules(prefix, tproxy.Rules, tproxy.Sets, plugins, plugin.TPROXYRules(plugins), DefaultTPROXYRules)
+	return validateRules(prefix, tproxy.Rules, tproxy.Sets, plugins, TPROXYDefaultRules(mode, ip, plugins))
 }
 
 // noProxyPlaceholder stands for the networks of the set no_proxy while the rules are checked, which the config does not know:
-// 100::/64, the discard prefix, which no rule names.
-var noProxyPlaceholder = netip.MustParsePrefix("100::/64")
+// 100::/64, the discard prefix, which no rule names; fakeIPPlaceholders for those of fake_ip, the default ranges of
+// both families, as the rules may be checked before fake IP is turned on; tunAddressesPlaceholders for those of
+// tun_addresses, the TUN's default addresses.
+var (
+	noProxyPlaceholder       = netip.MustParsePrefix("100::/64")
+	fakeIPPlaceholders       = []netip.Prefix{netip.MustParsePrefix("198.19.0.0/16"), netip.MustParsePrefix("fd00:6a77:7761:1::/64")}
+	tunAddressesPlaceholders = TUNAddressHosts(nil)
+)
 
 // validateRules checks the rules of the TUN or the TPROXY entry, as github.com/wzshiming/netflow/rule parses and checks them, and the
 // sets they name: a rule that does not parse, names a set neither sets nor one of plugins has, or is never reached, and rules
-// that capture nothing; then the rules the entry takes, pluginRules before rules or else defaults, less those they leave unreached.
-func validateRules(prefix string, rules []string, sets map[string][]string, plugins []plugin.Plugin, pluginRules, defaults []string) error {
-	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}}
-	for _, name := range slices.Sorted(maps.Keys(sets)) {
-		if name == NoProxySet {
-			return fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
-		}
-		if err := rule.CheckName(name); err != nil {
-			return fmt.Errorf("%s.sets: %w", prefix, err)
-		}
-		if len(sets[name]) == 0 {
-			return fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
-		}
-		if err := validateNetworks(prefix+".sets."+name, sets[name]); err != nil {
-			return err
-		}
-		for _, entry := range sets[name] {
-			network, _ := ParseNetwork(entry)
-			resolved[name] = append(resolved[name], network)
-		}
-	}
-	// The sets of the plugins, unless sets has one of the name.
-	for name, list := range plugin.Sets(nil, plugins) {
-		if _, ok := resolved[name]; !ok {
-			for _, entry := range list {
-				network, _ := ParseNetwork(entry)
-				resolved[name] = append(resolved[name], network)
-			}
-		}
-	}
-	if err := resolved.Check(); err != nil {
-		return fmt.Errorf("%s.sets: %w", prefix, err)
+// that capture nothing. The entry takes them as they are written, or else defaults, which are checked the same way.
+func validateRules(prefix string, rules []string, sets map[string][]string, plugins []plugin.Plugin, defaults []string) error {
+	resolved, err := resolveRuleSets(prefix, sets, plugins)
+	if err != nil {
+		return err
 	}
 	parsed := make([]rule.Rule, 0, len(rules))
 	for index, text := range rules {
@@ -163,30 +142,17 @@ func validateRules(prefix string, rules []string, sets map[string][]string, plug
 		if err := rule.Check(parsed, resolved); err != nil {
 			return fmt.Errorf("%s.rules: %w", prefix, err)
 		}
-	}
-	if len(pluginRules) == 0 {
 		return nil
 	}
-	var names []string
-	for _, p := range plugins {
-		names = append(names, p.Name)
-	}
-	taken := make([]rule.Rule, 0, len(pluginRules)+len(parsed))
-	for _, text := range pluginRules {
+	for _, text := range defaults {
 		r, err := rule.Parse(text)
 		if err != nil {
-			return fmt.Errorf("%s: the rule %q of compatibility %v: %w", prefix, text, names, err)
+			return fmt.Errorf("%s: the default rule %q: %w", prefix, text, err)
 		}
-		taken = append(taken, r)
+		parsed = append(parsed, r)
 	}
-	if len(parsed) == 0 {
-		for _, text := range defaults {
-			r, _ := rule.Parse(text)
-			parsed = append(parsed, r)
-		}
-	}
-	if err := rule.Check(Reachable(append(taken, parsed...), resolved), resolved); err != nil {
-		return fmt.Errorf("%s.rules after the rules of compatibility %v: %w", prefix, names, err)
+	if err := rule.Check(Reachable(parsed, resolved), resolved); err != nil {
+		return fmt.Errorf("%s: the default rules: %w", prefix, err)
 	}
 	return nil
 }
@@ -201,19 +167,55 @@ func validateNetworks(prefix string, list []string) error {
 	return nil
 }
 
-// validateCapture checks the capture selection; the rule it names need not exist, as one that cannot carry the entry turns it off.
-func validateCapture(prefix string, capture Capture) error {
-	if capture.Mode == "" {
-		if capture.Rule != "" {
-			return fmt.Errorf("%s.rule is set but mode is empty", prefix)
-		}
-		return nil
+// validateCapture checks the transparent proxy: its preset, see Capture.Mode; the rule it names need not exist, as
+// one that cannot carry the transparent proxy turns it off. The rules of the entries are checked with their sections.
+func validateCapture(prefix string, conf *Config, plugins []plugin.Plugin) error {
+	capture := conf.Capture
+	if capture.Mode != "" && !slices.Contains(CapturePresetNames, capture.Mode) {
+		return fmt.Errorf("%s.mode %q is not one of %s", prefix, capture.Mode, strings.Join(CapturePresetNames, ", "))
 	}
-	if err := checkEnum(prefix+".mode", capture.Mode, CaptureTUN, CaptureTPROXY); err != nil {
-		return fmt.Errorf("%w (tun or tproxy)", err)
-	}
-	if strings.TrimSpace(capture.Rule) == "" {
-		return fmt.Errorf("%s.rule is empty", prefix)
+	if strings.TrimSpace(capture.Rule) != capture.Rule {
+		return fmt.Errorf("%s.rule %q must not start or end with whitespace", prefix, capture.Rule)
 	}
 	return nil
+}
+
+// resolveRuleSets returns sets, those of plugins it has none of the name of, no_proxy, fake_ip, tun_addresses, public_ipv4 and public_ipv6, as the rules of an entry
+// name them, checking each.
+func resolveRuleSets(prefix string, sets map[string][]string, plugins []plugin.Plugin) (rule.Sets, error) {
+	resolved := rule.Sets{NoProxySet: {noProxyPlaceholder}, FakeIPSet: fakeIPPlaceholders, TUNAddressesSet: tunAddressesPlaceholders}
+	for name, prefixes := range PublicSets() {
+		resolved[name] = prefixes
+	}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		if name == NoProxySet || name == FakeIPSet || name == TUNRoutesSet || name == TUNAddressesSet || name == PublicIPv4Set || name == PublicIPv6Set {
+			return nil, fmt.Errorf("%s.sets: %q is a word of the rules and cannot be defined", prefix, name)
+		}
+		if err := rule.CheckName(name); err != nil {
+			return nil, fmt.Errorf("%s.sets: %w", prefix, err)
+		}
+		if len(sets[name]) == 0 {
+			return nil, fmt.Errorf("%s.sets.%s has no IP or CIDR", prefix, name)
+		}
+		if err := validateNetworks(prefix+".sets."+name, sets[name]); err != nil {
+			return nil, err
+		}
+		for _, entry := range sets[name] {
+			network, _ := ParseNetwork(entry)
+			resolved[name] = append(resolved[name], network)
+		}
+	}
+	// The sets of the plugins, unless sets has one of the name.
+	for name, list := range plugin.Sets(nil, plugins) {
+		if _, ok := resolved[name]; !ok {
+			for _, entry := range list {
+				network, _ := ParseNetwork(entry)
+				resolved[name] = append(resolved[name], network)
+			}
+		}
+	}
+	if err := resolved.Check(); err != nil {
+		return nil, fmt.Errorf("%s.sets: %w", prefix, err)
+	}
+	return resolved, nil
 }

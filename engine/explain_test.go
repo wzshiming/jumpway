@@ -165,3 +165,38 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 		test.Errorf("families = %+v, want the pf anchors shared and the rest of each family its own", got.Families)
 	}
 }
+
+// TestExplainTPROXYRejectsDisabledFamilyInThePacketFilter has the packet filter itself reject the public addresses of
+// a family ip disables, with the defaults of tproxy and auto: the reject is not handed to JumpWay, as one of a whole
+// family after the narrow reserved blocks the rules let through would be.
+func TestExplainTPROXYRejectsDisabledFamilyInThePacketFilter(t *testing.T) {
+	for _, test := range []struct {
+		ip     config.IP
+		set    string
+		family string
+	}{
+		{config.IP{DisableIPv6: true}, config.PublicIPv6Set, "IPv6"},
+		{config.IP{DisableIPv4: true}, config.PublicIPv4Set, "IPv4"},
+	} {
+		for _, mode := range []string{config.CaptureTPROXY, config.CaptureAuto} {
+			settings := withCaptureSets(config.TPROXY{}.WithDefaults(mode, test.ip, nil), nil, config.TUNAddressHosts(nil))
+			e, err := explainTPROXY([]string{"192.0.2.7", "2001:db8::7"}, settings)
+			if err != nil {
+				t.Fatalf("%s %+v: %v", mode, test.ip, err)
+			}
+			found := false
+			for _, r := range e.Rules {
+				if r.Rule.Rule != "reject->@"+test.set {
+					continue
+				}
+				found = true
+				if r.Action != "reject" || !slices.Contains(r.Families, test.family) {
+					t.Errorf("%s %+v: the packet filter installs %+v, want a reject of %s", mode, test.ip, r, test.family)
+				}
+			}
+			if !found {
+				t.Errorf("%s %+v: no rule reject->@%s among %+v", mode, test.ip, test.set, e.Rules)
+			}
+		}
+	}
+}

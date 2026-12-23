@@ -34,6 +34,8 @@
 		family: IPDraft['family'];
 		shown: boolean;
 		dirty?: boolean;
+		// Once its settings are saved, for the share of the traffic to read its rules again.
+		onsaved?: () => void;
 	}
 
 	let {
@@ -44,11 +46,13 @@
 		dnsRenamed,
 		family,
 		shown,
-		dirty = $bindable(false)
+		dirty = $bindable(false),
+		onsaved
 	}: Props = $props();
 
 	const form = createSectionForm({
 		section: 'tproxy',
+		saved: () => onsaved?.(),
 		draftFrom: () => tproxyDraftFrom(stored, defaults),
 		snapshot: (draft: TPROXYDraft) => tproxySnapshot(draft, defaults),
 		read: (draft): SectionRead<TPROXY, TPROXYErrors> => {
@@ -78,6 +82,7 @@
 <SettingsForm
 	section="tproxy"
 	{shown}
+	titled
 	title={t('tproxy')}
 	{family}
 	failure={form.failure}

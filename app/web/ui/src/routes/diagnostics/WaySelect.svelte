@@ -3,7 +3,10 @@
 	import { t } from '../../lib/i18n.svelte';
 	import { status } from '../../lib/status.svelte';
 
-	const TAKER_LABELS = { tun: 'tun', tproxy: 'tproxy', system_proxy: 'systemProxy' } as const;
+	const TAKER_LABELS = {
+		transparent_proxy: 'transparentProxy',
+		system_proxy: 'systemProxy'
+	} as const;
 
 	// The other processes, with what takes their traffic now.
 	function processName(): string {

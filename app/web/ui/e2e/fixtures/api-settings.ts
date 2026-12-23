@@ -17,6 +17,11 @@ import type {
 	Routing,
 	SystemHosts,
 	TPROXY,
+	Capture,
+	CaptureAssign,
+	CaptureEntry,
+	CaptureMode,
+	CaptureShare,
 	TUN,
 	UDP
 } from '../../src/lib/types.ts';
@@ -57,6 +62,51 @@ export const ipFixture: IP = {};
 export const tunFixture: TUN = {};
 export const tproxyFixture: TPROXY = {};
 
+// The transparent proxy carried by office, the TUN alone.
+export const captureFixture: Capture = { mode: 'tun', rule: 'office' };
+
+// The share of the traffic of the TUN alone.
+export const captureAssignFixture: CaptureAssign = {
+	tcp4: 'tun',
+	tcp6: 'tun',
+	udp4: 'tun',
+	udp6: 'tun',
+	dns: ''
+};
+
+// A share as the server tells it, simplified: each entry it runs has a rule per part, which captures
+// the parts it takes and lets the others through.
+export function shareFixture(
+	assign: CaptureAssign | null,
+	mode: CaptureMode = 'tun'
+): CaptureShare {
+	const parts = ['tcp4', 'tcp6', 'udp4', 'udp6', 'dns'] as const;
+	const owner = (a: CaptureAssign, part: (typeof parts)[number]) =>
+		part === 'dns' ? a.dns || a.udp4 : a[part];
+	const a = assign ?? captureAssignFixture;
+	const used = (entry: CaptureEntry) => parts.some((part) => owner(a, part) === entry);
+	const presets = ['tun', 'tproxy', 'auto'];
+	const backstop = !!a.backstop && !used('tproxy');
+	const shared = used('tun') && (used('tproxy') || backstop);
+	const rules = (entry: CaptureEntry) =>
+		used(entry) || (entry === 'tproxy' && backstop)
+			? parts.map((part) => {
+					const action = owner(a, part) === entry ? 'capture' : 'pass';
+					return {
+						rule: (action === 'pass' ? 'pass:' : '') + part,
+						decides: [{ part, action } as const]
+					};
+				})
+			: [];
+	return {
+		assign,
+		mode: assign ? (shared ? 'auto' : used('tproxy') ? 'tproxy' : 'tun') : mode,
+		defaults: assign === null ? false : presets.length > 0 && (!shared || backstop) ? true : false,
+		tun: rules('tun'),
+		tproxy: rules('tproxy')
+	};
+}
+
 // No fake_ip key: fake IP is off, its lists the defaults.
 export const fakeIPFixture: FakeIP = {};
 
@@ -85,7 +135,7 @@ export const defaultsFixture: Defaults = {
 	tun: {
 		name: 'jumpway',
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
-		mtu: 1500,
+		mtu: 9000,
 		rules: ['pass->@reserved,@local,@no_proxy', 'tcp', 'udp'],
 		stack: 'gvisor'
 	},

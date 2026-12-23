@@ -161,6 +161,8 @@ type Manager struct {
 	// downloads has the lock of each cache file, held while it is downloaded: the sources of one URL, as those that
 	// take different parts of one file by their options, share its download.
 	downloads map[string]*sync.Mutex
+	// running are the downloads of the sources, which Close waits for: one may be writing its cache.
+	running sync.WaitGroup
 }
 
 // list is one list of a Manager.
@@ -384,7 +386,7 @@ func (m *Manager) Configure(cacheDir string, lists map[string]List) {
 					downloading.Unlock()
 				}
 				s.loading.Store(held.IsZero() || !time.Now().Before(s.due(held)))
-				go m.download(ctx, s, downloading, held)
+				m.running.Go(func() { m.download(ctx, s, downloading, held) })
 			}
 		}
 	}
@@ -444,17 +446,20 @@ func (l *list) compose() {
 	l.held.Store(&held)
 }
 
-// Close ends the downloads of m, which then holds its lists as they are and takes no other.
+// Close ends the downloads of m, which then holds its lists as they are and takes no other, and waits for them: once it
+// returns, nothing writes to the cache any more.
 func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.closed = true
 	for _, l := range *m.lists.Load() {
 		l.stop()
 	}
+	m.mu.Unlock()
+	// Without the lock, which a download may take to load what it read.
+	m.running.Wait()
 }
 
 // Refresh loads the sources of the list name again now rather than when they are due: their files are read before

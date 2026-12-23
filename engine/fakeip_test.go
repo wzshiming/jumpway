@@ -30,14 +30,16 @@ func TestSelectTUNServesFakeIP(test *testing.T) {
 		{name: "own range", fake: config.FakeIP{Enabled: true, Ranges: []string{"10.200.0.0/16"}}, ranges: []netip.Prefix{netip.MustParsePrefix("10.200.0.0/16")}},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
-			own := config.TUN{Rules: []string{"tcp", "udp"}}
+			// Rules of its own capture the fake addresses as they name them, as the defaults do.
+			own := config.TUN{Rules: []string{config.FakeIPRule, "tcp", "udp"}}
 			app, opts := ttSelectTUNOptions(test, &config.Config{Rules: []config.Rule{ttTUNRule("alpha", 0)}, TUN: own, FakeIP: scenario.fake})
 			if scenario.ranges == nil {
 				if opts.FakeIP.Pool != nil || app.fakeIP.Load() != nil {
 					test.Fatalf("TUN served with the fake addresses %v, want none", opts.FakeIP.Pool.Ranges())
 				}
-				if rules, _ := tunRules(nil, own); !reflect.DeepEqual(opts.Rules, rules) {
-					test.Fatalf("TUN served with rules %v, want its own %v", opts.Rules, rules)
+				// Without fake addresses, the rule of fake_ip alone matches nothing and is left out.
+				if rules, _ := tunRules(nil, own); !reflect.DeepEqual(opts.Rules, rules) || len(rules) != 2 {
+					test.Fatalf("TUN served with rules %v, want its own less the rule of fake_ip %v", opts.Rules, rules)
 				}
 				return
 			}
@@ -51,8 +53,8 @@ func TestSelectTUNServesFakeIP(test *testing.T) {
 			if app.fakeIP.Load() != pool {
 				test.Fatal("the rules dial the fake addresses of another pool than the TUN's")
 			}
-			// The fake addresses are captured first, whatever the TUN's own rules, and routed into the TUN.
-			if rules, _ := tunRules(nil, own.WithFakeIP(scenario.ranges)); !reflect.DeepEqual(opts.Rules, rules) || len(rules) != 3 {
+			// The rule of fake_ip captures the fake addresses, which the TUN routes.
+			if rules, _ := tunRules(nil, withCaptureSets(own, scenario.ranges, nil)); !reflect.DeepEqual(opts.Rules, rules) || len(rules) != 3 {
 				test.Fatalf("TUN served with rules %v, want the fake addresses captured first, %v", opts.Rules, rules)
 			}
 			routes := netset.PrefixesOf(opts.Config.Routes...)
@@ -109,5 +111,70 @@ func TestFakeIPBaseTranslatesTheFakeAddresses(test *testing.T) {
 	}
 	if want := []string{"tcp 198.19.0.5:80", "tcp 127.0.0.1:80"}; !slices.Equal(dialled, want) {
 		test.Fatalf("dialled %q, want %q", dialled, want)
+	}
+}
+
+// TestFakeIPPoolOutlivesTheCapture checks that a capture that starts after another stopped, as a change of the mode
+// restarts them, serves the same pool, whose addresses a client may still hold, until the fake ranges change or the
+// engine stops.
+func TestFakeIPPoolOutlivesTheCapture(test *testing.T) {
+	ranges := []netip.Prefix{netip.MustParsePrefix("198.19.0.0/16")}
+	policy := rulePolicy{fakeRanges: ranges}
+	e := &Engine{fakeRanges: ranges}
+	tun, err := e.openFakeIP(tunKind, policy, nil, nil)
+	if err != nil {
+		test.Fatal(err)
+	}
+	pool := tun.pool
+	e.closeFakeIP(tun)
+	if e.fakeIP.Load() != pool {
+		test.Fatal("the rules leave the addresses of the pool kept for the next capture as they are")
+	}
+	tproxy, err := e.openFakeIP(tproxyKind, policy, nil, nil)
+	if err != nil {
+		test.Fatal(err)
+	}
+	if tproxy.pool != pool {
+		test.Fatal("the capture that started next serves another pool: the addresses clients hold reach other domains")
+	}
+	// Both side by side, then the TPROXY capture alone.
+	again, err := e.openFakeIP(tunKind, policy, nil, nil)
+	if err != nil {
+		test.Fatal(err)
+	}
+	e.closeFakeIP(again)
+	if e.sharedFake.tun != nil || e.sharedFake.refs != 1 {
+		test.Fatalf("the TUN that stopped is still held: tun %v, refs %d", e.sharedFake.tun, e.sharedFake.refs)
+	}
+	e.closeFakeIP(tproxy)
+
+	// A reload of the same ranges keeps the pool no capture holds; one of other ranges, or none, drops it.
+	e.dropIdleFakeIP(ranges)
+	if e.fakeIP.Load() != pool {
+		test.Fatal("a reload of the same ranges dropped the pool")
+	}
+	e.dropIdleFakeIP(nil)
+	if e.fakeIP.Load() != nil || e.sharedFake.pool != nil {
+		test.Fatal("the pool is kept with fake IP off")
+	}
+
+	// A pool of ranges the config no longer has is dropped as its capture stops; so is any once the engine stops.
+	for _, scenario := range []struct {
+		name string
+		stop func()
+	}{
+		{name: "ranges changed", stop: func() { e.fakeRanges = []netip.Prefix{netip.MustParsePrefix("10.200.0.0/16")} }},
+		{name: "engine stopped", stop: func() { e.halted.Store(true) }},
+	} {
+		e.fakeRanges = ranges
+		f, err := e.openFakeIP(tunKind, policy, nil, nil)
+		if err != nil {
+			test.Fatal(err)
+		}
+		scenario.stop()
+		e.closeFakeIP(f)
+		if e.fakeIP.Load() != nil || e.sharedFake.pool != nil {
+			test.Fatalf("%s: the pool is kept", scenario.name)
+		}
 	}
 }

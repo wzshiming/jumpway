@@ -111,8 +111,7 @@ test('a proxy rule’s card toggles its modes in its footer, pressed where they 
 	await render();
 	expect(toggles('office')).toEqual([
 		['system-proxy', 'System proxy', 'true', 'on'],
-		['tun', 'TUN', 'false', 'off'],
-		['tproxy', 'TPROXY', 'true', 'starting']
+		['transparent-proxy', 'Transparent proxy', 'true', 'starting']
 	]);
 	// Port forwards are no proxies; a remote rule and a disabled one run none either.
 	for (const name of ['mirror', 'db-tunnel', 'lab']) {
@@ -133,36 +132,44 @@ test('a proxy rule’s card toggles its modes in its footer, pressed where they 
 					: '?'
 		)
 	).toEqual(['on', 'starting']);
-	expect(sidebarModes()).toEqual(['System proxy office', 'TUN Off', 'TPROXY office']);
+	expect(sidebarModes()).toEqual(['System proxy office', 'Transparent proxy office']);
 	// What a press does, said before it is pressed.
 	expect(tip(toggle('office', 'system-proxy'))).toBe('System proxy: On. Click to turn it off.');
-	expect(tip(toggle('office', 'tun'))).toBe('Turn on TUN through this rule, turning TPROXY off');
-	expect(tip(toggle('office', 'tproxy'))).toBe('TPROXY: Starting. Click to turn it off.');
+	expect(tip(toggle('office', 'transparent-proxy'))).toBe(
+		'Transparent proxy: Starting. Click to turn it off.'
+	);
 });
 
-test('pressing a mode on another rule moves it there through JumpWay, which turns the other capture off; pressed again it turns off', async () => {
+test('pressing a mode on another rule moves it there through JumpWay; pressed again it turns off', async () => {
 	enableLab();
 	await render();
 	expect(toggles('lab').map(([mode, , pressed]) => [mode, pressed])).toEqual([
 		['system-proxy', 'false'],
-		['tun', 'false'],
-		['tproxy', 'false']
+		['transparent-proxy', 'false']
 	]);
-	await press('lab', 'tun');
+	expect(tip(toggle('lab', 'transparent-proxy'))).toBe(
+		'Turn on Transparent proxy through this rule'
+	);
+	await press('lab', 'transparent-proxy');
 	expect(writes()).toEqual([
-		{ method: 'PUT', url: '/apis/configs/modes/tun', body: { rule: 'lab' } }
+		{ method: 'PUT', url: '/apis/configs/modes/transparent-proxy', body: { rule: 'lab' } }
 	]);
-	expect(toggle('lab', 'tun').getAttribute('aria-pressed')).toBe('true');
-	expect(toggle('lab', 'tun').dataset.state).toBe('starting');
-	expect(toggle('office', 'tproxy').getAttribute('aria-pressed')).toBe('false');
+	expect(toggle('lab', 'transparent-proxy').getAttribute('aria-pressed')).toBe('true');
+	expect(toggle('lab', 'transparent-proxy').dataset.state).toBe('starting');
+	expect(toggle('office', 'transparent-proxy').getAttribute('aria-pressed')).toBe('false');
 
-	// Once up, the TUN's interface is in its tooltip, as in the tray's entry.
-	runtime.rules![3] = { ...runtime.rules![3], tun: 'utun5' };
+	// Once up, what each entry runs on is in its tooltip, as in the tray's entry.
+	runtime.rules![3] = { ...runtime.rules![3], tun: 'utun5', tproxy: 'iptables' };
 	await vi.advanceTimersByTimeAsync(5_000);
 	flushSync();
-	expect(toggle('lab', 'tun').dataset.state).toBe('on');
-	expect(tip(toggle('lab', 'tun'))).toBe('TUN: On \u00b7 utun5. Click to turn it off.');
-	expect(sidebarModes()).toEqual(['System proxy office', 'TUN lab (utun5)', 'TPROXY Off']);
+	expect(toggle('lab', 'transparent-proxy').dataset.state).toBe('on');
+	expect(tip(toggle('lab', 'transparent-proxy'))).toBe(
+		'Transparent proxy: On \u00b7 utun5 + iptables. Click to turn it off.'
+	);
+	expect(sidebarModes()).toEqual([
+		'System proxy office',
+		'Transparent proxy lab (utun5 + iptables)'
+	]);
 
 	await press('office', 'system-proxy');
 	expect(writes().at(-1)).toEqual({
@@ -177,50 +184,54 @@ test('pressing a mode on another rule moves it there through JumpWay, which turn
 
 test('a toggle waits while its mode is switched, and one JumpWay refuses is told and springs back', async () => {
 	enableLab();
-	fail.set('PUT /apis/configs/modes/tun', 'mode "tun" cannot run from rule "lab"');
+	fail.set(
+		'PUT /apis/configs/modes/transparent-proxy',
+		'mode "transparent-proxy" cannot run from rule "lab"'
+	);
 	let release!: () => void;
 	delay.set(
-		'PUT /apis/configs/modes/tun',
+		'PUT /apis/configs/modes/transparent-proxy',
 		new Promise<void>((resolve) => {
 			release = resolve;
 		})
 	);
 	await render();
-	click(toggle('lab', 'tun'));
-	expect(toggle('lab', 'tun').getAttribute('aria-pressed')).toBe('true');
-	expect(toggle('lab', 'tun').disabled).toBe(true);
-	expect(toggle('office', 'tun').disabled).toBe(true);
+	click(toggle('lab', 'transparent-proxy'));
+	expect(toggle('lab', 'transparent-proxy').getAttribute('aria-pressed')).toBe('true');
+	expect(toggle('lab', 'transparent-proxy').disabled).toBe(true);
+	expect(toggle('office', 'transparent-proxy').disabled).toBe(true);
 	expect(toggle('office', 'system-proxy').disabled).toBe(false);
 	release();
 	await settle();
 	flushSync();
 	expect(toastTexts('alert')).toEqual([
-		'Could not switch TUN: mode "tun" cannot run from rule "lab"'
+		'Could not switch Transparent proxy: mode "transparent-proxy" cannot run from rule "lab"'
 	]);
-	expect(toggle('lab', 'tun').getAttribute('aria-pressed')).toBe('false');
-	expect(toggle('lab', 'tun').disabled).toBe(false);
-	expect(toggle('office', 'tproxy').getAttribute('aria-pressed')).toBe('true');
+	expect(toggle('lab', 'transparent-proxy').getAttribute('aria-pressed')).toBe('false');
+	expect(toggle('lab', 'transparent-proxy').disabled).toBe(false);
+	expect(toggle('office', 'transparent-proxy').getAttribute('aria-pressed')).toBe('true');
 });
 
 test('a capture whose rule failed shows as failed on its toggle, the card telling why', async () => {
 	runtime.rules![0] = {
 		...runtime.rules![0],
-		error: 'TPROXY denied; re-select it in the TPROXY menu or reload config to retry'
+		error: 'TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry'
 	};
 	await render();
-	expect(toggle('office', 'tproxy').dataset.state).toBe('failed');
-	expect(toggle('office', 'tproxy').querySelector('[data-mode-dot]')!.classList).toContain(
-		'bg-danger'
-	);
+	expect(toggle('office', 'transparent-proxy').dataset.state).toBe('failed');
+	expect(
+		toggle('office', 'transparent-proxy').querySelector('[data-mode-dot]')!.classList
+	).toContain('bg-danger');
 	expect(compact(card('office').querySelector('p.text-danger'))).toBe(
-		'TPROXY denied; re-select it in the TPROXY menu or reload config to retry'
+		'TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry'
 	);
-	expect(tip(toggle('office', 'tproxy'))).toBe('TPROXY: Not running. Click to turn it off.');
+	expect(tip(toggle('office', 'transparent-proxy'))).toBe(
+		'Transparent proxy: Not running. Click to turn it off.'
+	);
 });
 
 test('the modes JumpWay does not offer here are left out, and none without modes', async () => {
-	runtime.modes!.tun.supported = false;
-	runtime.modes!.tproxy.supported = false;
+	runtime.modes!.transparent_proxy.supported = false;
 	await render();
 	expect(toggles('office').map(([mode]) => mode)).toEqual(['system-proxy']);
 	expect(sidebarModes()).toEqual(['System proxy office']);

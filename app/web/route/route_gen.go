@@ -107,19 +107,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 		_routeConfigs.Use(fs...)
 	}
 
-	// Registered routing PUT /configs/web-ui
-	var __operationPutConfigsWebUI http.Handler
-	__operationPutConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigsWebUI(_configsService, w, r)
-	})
-	_routeConfigs.Methods("PUT").Path("/web-ui").Handler(__operationPutConfigsWebUI)
-
 	// Registered routing GET /configs/web-ui
 	var __operationGetConfigsWebUI http.Handler
 	__operationGetConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationGetConfigsWebUI(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("/web-ui").Handler(__operationGetConfigsWebUI)
+
+	// Registered routing PUT /configs/web-ui
+	var __operationPutConfigsWebUI http.Handler
+	__operationPutConfigsWebUI = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsWebUI(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/web-ui").Handler(__operationPutConfigsWebUI)
 
 	// Registered routing GET /configs/udp
 	var __operationGetConfigsUDP http.Handler
@@ -296,19 +296,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/lists/status").Handler(__operationGetConfigsListsStatus)
 
-	// Registered routing GET /configs/lists
-	var __operationGetConfigsLists http.Handler
-	__operationGetConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsLists(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/lists").Handler(__operationGetConfigsLists)
-
 	// Registered routing PUT /configs/lists
 	var __operationPutConfigsLists http.Handler
 	__operationPutConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationPutConfigsLists(_configsService, w, r)
 	})
 	_routeConfigs.Methods("PUT").Path("/lists").Handler(__operationPutConfigsLists)
+
+	// Registered routing GET /configs/lists
+	var __operationGetConfigsLists http.Handler
+	__operationGetConfigsLists = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsLists(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/lists").Handler(__operationGetConfigsLists)
 
 	// Registered routing PUT /configs/language
 	var __operationPutConfigsLanguage http.Handler
@@ -345,19 +345,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/ip").Handler(__operationGetConfigsIP)
 
-	// Registered routing PUT /configs/fake-ip
-	var __operationPutConfigsFakeIP http.Handler
-	__operationPutConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigsFakeIP(_configsService, w, r)
-	})
-	_routeConfigs.Methods("PUT").Path("/fake-ip").Handler(__operationPutConfigsFakeIP)
-
 	// Registered routing GET /configs/fake-ip
 	var __operationGetConfigsFakeIP http.Handler
 	__operationGetConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationGetConfigsFakeIP(_configsService, w, r)
 	})
 	_routeConfigs.Methods("GET").Path("/fake-ip").Handler(__operationGetConfigsFakeIP)
+
+	// Registered routing PUT /configs/fake-ip
+	var __operationPutConfigsFakeIP http.Handler
+	__operationPutConfigsFakeIP = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsFakeIP(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/fake-ip").Handler(__operationPutConfigsFakeIP)
 
 	// Registered routing GET /configs/dns/hosts-files/status
 	var __operationGetConfigsDNSHostsFilesStatus http.Handler
@@ -366,19 +366,19 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/dns/hosts-files/status").Handler(__operationGetConfigsDNSHostsFilesStatus)
 
-	// Registered routing GET /configs/dns
-	var __operationGetConfigsDNS http.Handler
-	__operationGetConfigsDNS = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsDNS(_configsService, w, r)
-	})
-	_routeConfigs.Methods("GET").Path("/dns").Handler(__operationGetConfigsDNS)
-
 	// Registered routing PUT /configs/dns
 	var __operationPutConfigsDNS http.Handler
 	__operationPutConfigsDNS = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_operationPutConfigsDNS(_configsService, w, r)
 	})
 	_routeConfigs.Methods("PUT").Path("/dns").Handler(__operationPutConfigsDNS)
+
+	// Registered routing GET /configs/dns
+	var __operationGetConfigsDNS http.Handler
+	__operationGetConfigsDNS = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsDNS(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/dns").Handler(__operationGetConfigsDNS)
 
 	// Registered routing GET /configs/defaults
 	var __operationGetConfigsDefaults http.Handler
@@ -387,6 +387,13 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/defaults").Handler(__operationGetConfigsDefaults)
 
+	// Registered routing GET /configs/default-settings
+	var __operationGetConfigsDefaultSettings http.Handler
+	__operationGetConfigsDefaultSettings = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsDefaultSettings(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/default-settings").Handler(__operationGetConfigsDefaultSettings)
+
 	// Registered routing PUT /configs/default-settings
 	var __operationPutConfigsDefaultSettings http.Handler
 	__operationPutConfigsDefaultSettings = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -394,12 +401,12 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("PUT").Path("/default-settings").Handler(__operationPutConfigsDefaultSettings)
 
-	// Registered routing GET /configs/default-settings
-	var __operationGetConfigsDefaultSettings http.Handler
-	__operationGetConfigsDefaultSettings = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationGetConfigsDefaultSettings(_configsService, w, r)
+	// Registered routing PUT /configs/compatibility
+	var __operationPutConfigsCompatibility http.Handler
+	__operationPutConfigsCompatibility = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsCompatibility(_configsService, w, r)
 	})
-	_routeConfigs.Methods("GET").Path("/default-settings").Handler(__operationGetConfigsDefaultSettings)
+	_routeConfigs.Methods("PUT").Path("/compatibility").Handler(__operationPutConfigsCompatibility)
 
 	// Registered routing GET /configs/compatibility
 	var __operationGetConfigsCompatibility http.Handler
@@ -408,12 +415,26 @@ func RouteConfigsService(router *mux.Router, _configsService *githubComWzshiming
 	})
 	_routeConfigs.Methods("GET").Path("/compatibility").Handler(__operationGetConfigsCompatibility)
 
-	// Registered routing PUT /configs/compatibility
-	var __operationPutConfigsCompatibility http.Handler
-	__operationPutConfigsCompatibility = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_operationPutConfigsCompatibility(_configsService, w, r)
+	// Registered routing POST /configs/capture/share/preview
+	var __operationPostConfigsCaptureSharePreview http.Handler
+	__operationPostConfigsCaptureSharePreview = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPostConfigsCaptureSharePreview(_configsService, w, r)
 	})
-	_routeConfigs.Methods("PUT").Path("/compatibility").Handler(__operationPutConfigsCompatibility)
+	_routeConfigs.Methods("POST").Path("/capture/share/preview").Handler(__operationPostConfigsCaptureSharePreview)
+
+	// Registered routing GET /configs/capture/share
+	var __operationGetConfigsCaptureShare http.Handler
+	__operationGetConfigsCaptureShare = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationGetConfigsCaptureShare(_configsService, w, r)
+	})
+	_routeConfigs.Methods("GET").Path("/capture/share").Handler(__operationGetConfigsCaptureShare)
+
+	// Registered routing PUT /configs/capture/share
+	var __operationPutConfigsCaptureShare http.Handler
+	__operationPutConfigsCaptureShare = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_operationPutConfigsCaptureShare(_configsService, w, r)
+	})
+	_routeConfigs.Methods("PUT").Path("/capture/share").Handler(__operationPutConfigsCaptureShare)
 
 	// Registered routing GET /configs/capture
 	var __operationGetConfigsCapture http.Handler
@@ -715,6 +736,29 @@ func _requestBodyAll(w http.ResponseWriter, r *http.Request) (_all *[]githubComW
 	}
 
 	err = json.Unmarshal(__all, &_all)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	return
+}
+
+// _requestBodyAssign Parsing the body for of assign
+func _requestBodyAssign(w http.ResponseWriter, r *http.Request) (_assign *githubComWzshimingJumpwayConfig.Assign, err error) {
+
+	defer r.Body.Close()
+
+	var __assign []byte
+	__assign, err = ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+
+		return
+	}
+
+	err = json.Unmarshal(__assign, &_assign)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 
@@ -2056,6 +2100,35 @@ func _operationPutConfigsCompatibility(s *githubComWzshimingJumpwayAppWebService
 	return
 }
 
+// _operationPutConfigsCaptureShare Is the route of UpdateCaptureShare
+func _operationPutConfigsCaptureShare(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCaptureShare.assign
+	var _assign *githubComWzshimingJumpwayConfig.Assign
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCaptureShare.err
+	var _err_1 error
+
+	// Parsing assign.
+	_assign, _err_1 = _requestBodyAssign(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCaptureShare.
+	_err_1 = s.UpdateCaptureShare(_assign)
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write([]byte("null"))
+
+	return
+}
+
 // _operationPutConfigsCapture Is the route of UpdateCapture
 func _operationPutConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.capture
@@ -2270,6 +2343,61 @@ func _operationPostConfigsDNSNameHostsFilesRefresh(s *githubComWzshimingJumpwayA
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 	w.Write([]byte("null"))
+
+	return
+}
+
+// _operationPostConfigsCaptureSharePreview Is the route of PreviewCaptureShare
+func _operationPostConfigsCaptureSharePreview(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.assign
+	var _assign *githubComWzshimingJumpwayConfig.Assign
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.share
+	var _share *githubComWzshimingJumpwayAppWebServicesConfigs.CaptureShare
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.err
+	var _err_1 error
+
+	// Parsing assign.
+	_assign, _err_1 = _requestBodyAssign(w, r)
+	if _err_1 != nil {
+		return
+	}
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.
+	_share, _err_1 = s.PreviewCaptureShare(_assign)
+
+	// Response code 200 OK for share.
+	if _share != nil {
+		var __share []byte
+		__share, _err_1 = json.Marshal(_share)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__share)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __share []byte
+	__share, _err_1 = json.Marshal(_share)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__share)
 
 	return
 }
@@ -3312,6 +3440,53 @@ func _operationGetConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
 	w.Write(__dns_1)
+
+	return
+}
+
+// _operationGetConfigsCaptureShare Is the route of GetCaptureShare
+func _operationGetConfigsCaptureShare(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCaptureShare.share
+	var _share *githubComWzshimingJumpwayAppWebServicesConfigs.CaptureShare
+	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCaptureShare.err
+	var _err_1 error
+
+	// Call github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCaptureShare.
+	_share, _err_1 = s.GetCaptureShare()
+
+	// Response code 200 OK for share.
+	if _share != nil {
+		var __share []byte
+		__share, _err_1 = json.Marshal(_share)
+		if _err_1 != nil {
+			http.Error(w, _err_1.Error(), 500)
+
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+		w.Write(__share)
+		return
+	}
+
+	// Response code 400 Bad Request for err.
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 400)
+		return
+	}
+
+	var __share []byte
+	__share, _err_1 = json.Marshal(_share)
+	if _err_1 != nil {
+		http.Error(w, _err_1.Error(), 500)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+	w.Write(__share)
 
 	return
 }

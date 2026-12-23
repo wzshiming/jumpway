@@ -117,8 +117,8 @@ func TestTopLevelSections(t *testing.T) {
 			saved: func(conf config.Config) any { return conf.UDP },
 		},
 		{
-			key: "capture", seed: "mode: tun\n  rule: a", get: `{"mode":"tun","rule":"a"}`, put: `{"mode":"tproxy","rule":"a"}`,
-			invalid: `{"mode":"tproxy"}`, invalidError: "capture.rule is empty",
+			key: "capture", seed: "mode: tun\n  rule: a", get: `{"mode":"tun","rule":"a"}`, put: `{"mode":"auto","rule":"a"}`,
+			invalid: `{"mode":"redirect"}`, invalidError: `capture.mode "redirect" is not one of tun, tproxy, auto`,
 			saved: func(conf config.Config) any { return conf.Capture },
 		},
 	} {
@@ -584,4 +584,51 @@ func TestSystemProxyCopyCommands(t *testing.T) {
 	if got := strings.TrimSpace(response.Body.String()); got != want {
 		t.Fatalf("POST = %s, want %s", got, want)
 	}
+}
+
+// TestCaptureShareAPI reads the share of the traffic back from the config, previews another as the rules it writes out,
+// and saves it as the mode and the rules of the TUN and TPROXY sections.
+func TestCaptureShareAPI(t *testing.T) {
+	handler, _, store, _ := setupConfigAPI(t)
+	var share struct {
+		Assign   *config.Assign `json:"assign"`
+		Mode     string         `json:"mode"`
+		Defaults bool           `json:"defaults"`
+		TUN      []config.RuleRole
+		TPROXY   []config.RuleRole
+	}
+	read := func(response string) {
+		t.Helper()
+		share.Assign = nil
+		if err := json.Unmarshal([]byte(response), &share); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(requestAPI(t, handler, http.MethodGet, "/apis/configs/capture/share", "", http.StatusOK).Body.String())
+	if share.Assign == nil || *share.Assign != config.CapturePresets[config.CaptureTUN] || share.Mode != "tun" || !share.Defaults || len(share.TUN) == 0 || len(share.TPROXY) != 0 {
+		t.Fatalf("share of an empty config = %+v", share)
+	}
+	split := `{"tcp4":"tun","tcp6":"tproxy","udp4":"tun","udp6":"tproxy","dns":"tproxy"}`
+	read(requestAPI(t, handler, http.MethodPost, "/apis/configs/capture/share/preview", split, http.StatusOK).Body.String())
+	if share.Mode != "auto" || share.Defaults || len(share.TUN) == 0 || share.TUN[0].Rule != "pass->::/0" {
+		t.Fatalf("preview = %+v", share)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/capture/share", split, http.StatusOK)
+	conf, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Capture.Mode != config.CaptureAuto || len(conf.TUN.Rules) == 0 || conf.TUN.Rules[0] != "pass->::/0" || len(conf.TPROXY.Rules) == 0 {
+		t.Fatalf("saved capture %+v, tun rules %q, tproxy rules %q", conf.Capture, conf.TUN.Rules, conf.TPROXY.Rules)
+	}
+	read(requestAPI(t, handler, http.MethodGet, "/apis/configs/capture/share", "", http.StatusOK).Body.String())
+	if share.Assign == nil || share.Assign.TCP6 != "tproxy" || share.Defaults {
+		t.Fatalf("share read back = %+v", share)
+	}
+	// Back to a preset: the defaults, no rules of their own.
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/capture/share", `{"tcp4":"tun","tcp6":"tun","udp4":"tun","udp6":"tun"}`, http.StatusOK)
+	if conf, err = store.Load(); err != nil || conf.Capture.Mode != "" || conf.TUN.Rules != nil {
+		t.Fatalf("saved capture %+v, tun rules %q, %v", conf.Capture, conf.TUN.Rules, err)
+	}
+	requestAPI(t, handler, http.MethodPut, "/apis/configs/capture/share", `{"tcp4":"other"}`, http.StatusBadRequest)
 }

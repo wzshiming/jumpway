@@ -154,7 +154,7 @@ func TestRuleResolvesByTheHostsOfItsDNS(test *testing.T) {
 func TestDNSGroupFingerprints(test *testing.T) {
 	fingerprints := func(conf *config.Config) map[string]string {
 		_, fingerprints := ruleInputs{
-			rules: conf.Rules, dnsGroups: dnsGroupWays(conf), captureDNS: conf.CaptureDNS(config.CaptureTUN),
+			rules: conf.Rules, dnsGroups: dnsGroupWays(conf), captures: ttCaptureEntries(conf, config.CaptureTUN),
 			captureRule: "capture", captureMode: config.CaptureTUN, captureSettings: captureSettings(config.CaptureTUN, conf), fakeIP: conf.FakeIP,
 		}.enabled()
 		return fingerprints

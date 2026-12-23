@@ -2,13 +2,13 @@
 export const compatibility = {
 	'settingsSection.compatibility': 'Compatibility',
 	compatibilityIntro:
-		"Options that let TUN and TPROXY coexist with another program that shapes this machine's network, such as a VPN. An option turned on puts its rules before those of TUN and TPROXY, whatever they are, adds its sets for the rules to name, and may let the UDP of its VPN tunnels leave the capture rather than go through the rule's way.",
+		"Options that let TUN and TPROXY coexist with another program that shapes this machine's network, such as a VPN. An option turned on puts its rules first in the default rules of TUN and TPROXY, adds its sets for the rules to name, and may let the UDP of its VPN tunnels leave the capture rather than go through the rule's way.",
 	compatibilityOptions: 'Compatibility options',
 	compatibilityNone: 'This build of JumpWay has no compatibility option.',
 	compatibilityDefaultOn: 'On by default',
 	compatibilityDefaultOff: 'Off by default',
-	compatibilityTUNRules: 'TUN rules first: {rules}',
-	compatibilityTPROXYRules: 'TPROXY rules first: {rules}',
+	compatibilityTUNRules: 'First in the default TUN rules: {rules}',
+	compatibilityTPROXYRules: 'First in the default TPROXY rules: {rules}',
 	compatibilitySets: 'Sets: {sets}',
 	compatibilityTunnel: 'Its VPN tunnels leave the capture.',
 	'compatibility.tailscale': 'Tailscale',

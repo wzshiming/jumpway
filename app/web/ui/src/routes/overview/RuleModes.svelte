@@ -3,7 +3,6 @@
 	import type { SvelteHTMLElements } from 'svelte/elements';
 	import IconComputer from '~icons/lucide/computer';
 	import IconEthernetPort from '~icons/lucide/ethernet-port';
-	import IconSplit from '~icons/lucide/split';
 	import { tooltip } from '../../lib/actions/tooltip.svelte';
 	import { t, type MessageKey } from '../../lib/i18n.svelte';
 	import { list } from '../../lib/list';
@@ -12,9 +11,8 @@
 
 	// The proxy modes this rule can carry, as the tray's menu offers them: an icon toggle each in
 	// the card's footer, before its actions, pressed while the mode runs through this rule. Pressing
-	// one moves the mode here from any other rule (TUN and TPROXY share one capture, so turning one
-	// on turns the other off); pressing it again turns it off. The tray and every page then show
-	// the change. A pressed toggle's dot tells how the mode runs, its tooltip what it runs on;
+	// one moves the mode here from any other rule; pressing it again turns it off. The tray and
+	// every page then show the change. A pressed toggle's dot tells how the mode runs, its tooltip what it runs on;
 	// being switched here, it shows as starting until the status says.
 	interface Props {
 		rule: string;
@@ -31,11 +29,10 @@
 		modes.filter((entry) => entry.mode.rule === rule || list(entry.mode.rules).includes(rule))
 	);
 
-	// TUN and TPROXY as the settings' sidebar shows them.
+	// The transparent proxy as the settings' sidebar shows it.
 	const ICONS: Record<ModeName, Component<SvelteHTMLElements['svg']>> = {
 		'system-proxy': IconComputer,
-		tun: IconEthernetPort,
-		tproxy: IconSplit
+		'transparent-proxy': IconEthernetPort
 	};
 	const DOT: Record<ModeState, string> = {
 		off: 'bg-unknown',
@@ -50,14 +47,6 @@
 		failed: 'modeFailed'
 	};
 
-	// The capture TUN and TPROXY share: the other one, where it runs.
-	function otherCapture(entry: ModeEntry): ModeEntry | undefined {
-		if (entry.name === 'system-proxy') return undefined;
-		return modes.find(
-			(other) => other.name !== entry.name && other.name !== 'system-proxy' && other.mode.rule
-		);
-	}
-
 	// What pressing the toggle does, and how the mode runs while it is pressed: on what, for a
 	// capture that is up.
 	function tip(entry: ModeEntry, pressed: boolean, state: ModeState, detail: string): string {
@@ -66,10 +55,7 @@
 			const how = t(STATE[state]) + (detail ? ' \u00b7 ' + detail : '');
 			return t('modeTurnOff', { mode, state: how });
 		}
-		const other = otherCapture(entry);
-		return other
-			? t('modeTurnOnInstead', { mode, other: t(other.label) })
-			: t('modeTurnOn', { mode });
+		return t('modeTurnOn', { mode });
 	}
 </script>
 

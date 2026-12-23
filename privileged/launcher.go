@@ -10,11 +10,17 @@ import (
 	"github.com/wzshiming/jumpway/log"
 )
 
-// Launcher starts the TUN and TPROXY helpers through the service, and through the session, behind the administrator
-// prompt the first time, when the service is not installed, runs another build or cannot start them. Once the session
-// started one, the service is installed with this build through the session, which asks nothing more, so that later
-// runs of JumpWay start their helpers through it without the prompt, unless keep, asked each time, reports false.
+// Launcher starts the TUN and TPROXY helpers as roles of the one capture helper, see CaptureHelperCommand, which it
+// starts through the service, and through the session, behind the administrator prompt the first time, when the
+// service is not installed, runs another build or cannot start it. Once the session started it, the service is
+// installed with this build through the session, which asks nothing more, so that later runs of JumpWay start the
+// capture helper through it without the prompt, unless keep, asked each time, reports false.
 func Launcher(keep func() bool) elevate.Launcher {
+	return captureHelperLauncher(processLauncher(keep))
+}
+
+// processLauncher starts the capture helper, through the service or else the session, see Launcher.
+func processLauncher(keep func() bool) elevate.Launcher {
 	socket, err := socketPath()
 	if err != nil {
 		return defaultSession.Launch

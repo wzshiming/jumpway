@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -10,48 +9,20 @@ import (
 	"github.com/wzshiming/netflow/rule"
 )
 
-// WithPlugins is the TUN that plugins make of t: the rules of plugins before t's rules, or before DefaultTUNRules when t
-// has none, and the sets of plugins beside t's own, which keep theirs over a set of the same name, see plugin.Sets.
-func (t TUN) WithPlugins(plugins []plugin.Plugin) TUN {
-	t.Rules = slices.Concat(plugin.TUNRules(plugins), orDefault(t.Rules, DefaultTUNRules))
+// WithDefaults is t as the TUN of the transparent proxy of mode takes it: its rules, or TUNDefaultRules when it has
+// none, and its sets beside those of plugins, which keep theirs over a set of the same name, see plugin.Sets.
+func (t TUN) WithDefaults(mode string, plugins []plugin.Plugin) TUN {
+	t.Rules = orDefault(t.Rules, TUNDefaultRules(mode, plugins))
 	t.Sets = plugin.Sets(t.Sets, plugins)
 	return t
 }
 
-// WithPlugins is the TPROXY capture that plugins make of t: the rules of plugins before t's rules, or before
-// DefaultTPROXYRules when t has none, and the sets of plugins beside t's own, see TUN.WithPlugins.
-func (t TPROXY) WithPlugins(plugins []plugin.Plugin) TPROXY {
-	t.Rules = slices.Concat(plugin.TPROXYRules(plugins), orDefault(t.Rules, DefaultTPROXYRules))
+// WithDefaults is t as the TPROXY capture of the transparent proxy of mode and of the families of ip takes it: its
+// rules, or TPROXYDefaultRules when it has none, and its sets beside those of plugins, see TUN.WithDefaults.
+func (t TPROXY) WithDefaults(mode string, ip IP, plugins []plugin.Plugin) TPROXY {
+	t.Rules = orDefault(t.Rules, TPROXYDefaultRules(mode, ip, plugins))
 	t.Sets = plugin.Sets(t.Sets, plugins)
 	return t
-}
-
-// WithFakeIP is the TUN that captures the connections to the fake addresses of ranges before t's rules, or before
-// DefaultTUNRules when t has none, see FakeIP: the TUN routes them, and the flows to them are decided by their domain.
-// No range leaves t as it is.
-func (t TUN) WithFakeIP(ranges []netip.Prefix) TUN {
-	if len(ranges) != 0 {
-		t.Rules = slices.Concat([]string{FakeIPRule(ranges)}, orDefault(t.Rules, DefaultTUNRules))
-	}
-	return t
-}
-
-// WithFakeIP is the TPROXY capture that captures the connections to the fake addresses of ranges before t's rules, or
-// before DefaultTPROXYRules when t has none, see TUN.WithFakeIP.
-func (t TPROXY) WithFakeIP(ranges []netip.Prefix) TPROXY {
-	if len(ranges) != 0 {
-		t.Rules = slices.Concat([]string{FakeIPRule(ranges)}, orDefault(t.Rules, DefaultTPROXYRules))
-	}
-	return t
-}
-
-// FakeIPRule is the rule that captures the connections and datagrams to the fake addresses of ranges, which are none.
-func FakeIPRule(ranges []netip.Prefix) string {
-	texts := make([]string, 0, len(ranges))
-	for _, network := range ranges {
-		texts = append(texts, network.String())
-	}
-	return "->" + strings.Join(texts, ",")
 }
 
 // orDefault is list, or defaults when list is empty.

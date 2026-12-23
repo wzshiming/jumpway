@@ -17,6 +17,13 @@
             "translation": "TPROXY"
         },
         {
+            "id": "Transparent Proxy",
+            "message": "Transparent Proxy",
+            "translation": "Transparent Proxy",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
+        },
+        {
             "id": "Off",
             "message": "Off",
             "translation": "Off"
@@ -264,24 +271,32 @@
             ]
         },
         {
-            "id": "TUN denied; re-select it in the TUN menu or reload config to retry",
-            "message": "TUN denied; re-select it in the TUN menu or reload config to retry",
-            "translation": "TUN denied; re-select it in the TUN menu or reload config to retry"
+            "id": "TUN denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "message": "TUN denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translation": "TUN denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
         },
         {
-            "id": "TUN unavailable; re-select it in the TUN menu or reload config to retry",
-            "message": "TUN unavailable; re-select it in the TUN menu or reload config to retry",
-            "translation": "TUN unavailable; re-select it in the TUN menu or reload config to retry"
+            "id": "TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "message": "TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translation": "TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
         },
         {
-            "id": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry",
-            "message": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry",
-            "translation": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry"
+            "id": "TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "message": "TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translation": "TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
         },
         {
-            "id": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
-            "message": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
-            "translation": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry"
+            "id": "TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "message": "TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translation": "TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry",
+            "translatorComment": "Copied from source.",
+            "fuzzy": true
         },
         {
             "id": "TUN failed; retrying",

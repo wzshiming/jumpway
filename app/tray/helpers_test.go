@@ -33,11 +33,10 @@ func ttMenuApp(state *ttState) *App {
 	return &App{snapshot: state.get}
 }
 
-// ttForceCaptureSupported makes both capture entries supported until the test ends.
+// ttForceCaptureSupported makes the transparent proxy supported until the test ends.
 func ttForceCaptureSupported(test *testing.T) {
 	test.Helper()
-	swap(test, &tunSupported, func() bool { return true })
-	swap(test, &tproxySupported, func() bool { return true })
+	swap(test, &transparentSupported, func() bool { return true })
 }
 
 // swap sets *target to value until the test ends, for the hooks of the package.

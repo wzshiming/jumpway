@@ -64,8 +64,8 @@ func TestRunSessionNeedsAdministratorPrivileges(t *testing.T) {
 	}
 }
 
-func TestSessionCommandsAreTheHelpersAndTheService(t *testing.T) {
-	want := map[string]bool{"tun-helper": true, "tproxy-elevated": true, Command: true}
+func TestSessionCommandsAreTheCaptureHelperAndTheService(t *testing.T) {
+	want := map[string]bool{CaptureHelperCommand: true, Command: true}
 	if len(sessionCommands) != len(want) {
 		t.Fatalf("sessionCommands = %q", sessionCommands)
 	}

@@ -327,23 +327,22 @@ test('virtual cards label channels as virtual:// and link peers by channel; a da
 	expect(peersOf('shared-exit')).toEqual([['lan-entry', '#/stats?rule=lan-entry']]);
 });
 
-// Only the runtime says what a running capture runs on: the TUN's interface or the TPROXY's
-// backend, which the tooltip of the card's toggle of the mode tells, as the tray's entry shows it.
+// Only the runtime says what a running transparent proxy runs on: the TUN's interface or the
+// TPROXY's backend, which the tooltip of the card's toggle of the mode tells, as the tray's entry
+// shows it.
 for (const scenario of [
-	{ entry: 'TUN', mode: 'tun', fixture: tunStatusFixture, value: 'utun5' },
-	{ entry: 'TPROXY', mode: 'tproxy', fixture: tproxyStatusFixture, value: 'iptables' }
+	{ entry: 'TUN', field: 'tun', fixture: tunStatusFixture, value: 'utun5' },
+	{ entry: 'TPROXY', field: 'tproxy', fixture: tproxyStatusFixture, value: 'iptables' }
 ] as const) {
-	test(`a card whose status names a ${scenario.entry} ${scenario.mode === 'tun' ? 'interface' : 'backend'} tells it on its ${scenario.entry} toggle; it goes when the status drops it`, async () => {
+	test(`a card whose status names a ${scenario.entry} ${scenario.field === 'tun' ? 'interface' : 'backend'} tells it on its transparent proxy toggle; it goes when the status drops it`, async () => {
 		const index = runtime.rules!.findIndex((entry) => entry.name === scenario.fixture.name);
 		runtime.rules![index] = structuredClone(scenario.fixture);
 		runtime.modes = structuredClone(modesFixture);
-		runtime.modes.tun.rule = undefined;
-		runtime.modes.tproxy.rule = undefined;
-		runtime.modes[scenario.mode].rule = 'office';
+		runtime.modes.transparent_proxy.rule = 'office';
 		await render();
 		const modeToggle = () =>
 			card('office').querySelector<HTMLElement>(
-				`[data-rule-modes] [data-mode="${scenario.mode}"]`
+				`[data-rule-modes] [data-mode="transparent-proxy"]`
 			)!;
 		const tip = () => {
 			modeToggle().dispatchEvent(new Event('pointerenter'));
@@ -353,15 +352,15 @@ for (const scenario of [
 		expect(modeToggle().getAttribute('aria-pressed')).toBe('true');
 		expect(modeToggle().dataset.state).toBe('on');
 		expect(modeToggle().dataset.detail).toBe(scenario.value);
-		expect(tip()).toBe(`${scenario.entry}: On \u00b7 ${scenario.value}. Click to turn it off.`);
+		expect(tip()).toBe(`Transparent proxy: On \u00b7 ${scenario.value}. Click to turn it off.`);
 		expect(compact(card('office').querySelector('header p'))).toBe('Proxy');
 
 		// The next status poll no longer names it: the capture is starting again.
-		delete runtime.rules![index][scenario.mode];
+		delete runtime.rules![index][scenario.field];
 		await vi.advanceTimersByTimeAsync(STATUS_INTERVAL_MS);
 		await settle();
 		expect(modeToggle().dataset.state).toBe('starting');
 		expect(modeToggle().dataset.detail).toBeUndefined();
-		expect(tip()).toBe(`${scenario.entry}: Starting. Click to turn it off.`);
+		expect(tip()).toBe(`Transparent proxy: Starting. Click to turn it off.`);
 	});
 }

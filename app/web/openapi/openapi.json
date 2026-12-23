@@ -105,8 +105,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it",
-    "description": "GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it\n\n\n#route:\"GET /capture\"#",
+    "summary": "GetCapture returns the transparent proxy: the rule that carries it, empty while it is off, and its mode, tun, tproxy or auto, which entries run and the default rules they take",
+    "description": "GetCapture returns the transparent proxy: the rule that carries it, empty while it is off, and its mode, tun, tproxy or auto, which entries run and the default rules they take\n\n\n#route:\"GET /capture\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -135,12 +135,102 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off",
-    "description": "UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off\n\n\n#route:\"PUT /capture\"#",
+    "summary": "UpdateCapture replaces the transparent proxy: the rule that carries it, an empty one turning it off, and its mode, which entries run and the default rules they take",
+    "description": "UpdateCapture replaces the transparent proxy: the rule that carries it, an empty one turning it off, and its mode, which entries run and the default rules they take\n\n\n#route:\"PUT /capture\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/capture_body"
     },
     "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/capture/share": {
+   "get": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "GetCaptureShare returns the share of the traffic of the transparent proxy as the config holds it: its mode and the rules its entries take, of their own or the defaults, each with the parts of the traffic it decides, and the share these rules write out, null when they are of one's own",
+    "description": "GetCaptureShare returns the share of the traffic of the transparent proxy as the config holds it: its mode and the rules its entries take, of their own or the defaults, each with the parts of the traffic it decides, and the share these rules write out, null when they are of one's own\n\n\n#route:\"GET /capture/share\"#",
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CaptureShare"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "UpdateCaptureShare writes a share of the traffic out into the config: the mode that runs its entries, and the rules of each of them, which the TUN and TPROXY sections then hold as rules of their own, or none for the defaults of the mode; the rules of an entry the mode does not run are left as they are, as is the rule that carries the transparent proxy",
+    "description": "UpdateCaptureShare writes a share of the traffic out into the config: the mode that runs its entries, and the rules of each of them, which the TUN and TPROXY sections then hold as rules of their own, or none for the defaults of the mode; the rules of an entry the mode does not run are left as they are, as is the rule that carries the transparent proxy\n\n\n#route:\"PUT /capture/share\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/assign_body"
+    },
+    "responses": {
+     "400": {
+      "description": "Response code is 400",
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string",
+         "format": "error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/configs/capture/share/preview": {
+   "post": {
+    "tags": [
+     "ConfigsService"
+    ],
+    "summary": "PreviewCaptureShare returns the definition of a share of the traffic, as UpdateCaptureShare would write it out, without saving it",
+    "description": "PreviewCaptureShare returns the definition of a share of the traffic, as UpdateCaptureShare would write it out, without saving it\n\n\n#route:\"POST /capture/share/preview\"#",
+    "requestBody": {
+     "$ref": "#/components/requestBodies/assign_body"
+    },
+    "responses": {
+     "200": {
+      "description": "Response code is 200",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CaptureShare"
+        }
+       }
+      }
+     },
      "400": {
       "description": "Response code is 400",
       "content": {
@@ -732,8 +822,8 @@
     "tags": [
      "ConfigsService"
     ],
-    "summary": "UpdateMode makes the named rule the one the proxy mode, system-proxy, tun or tproxy, runs from, or turns the mode off for an empty rule, as the tray does: selecting tun or tproxy turns the other off and is saved in the config, the system proxy is not; the status tells the modes",
-    "description": "UpdateMode makes the named rule the one the proxy mode, system-proxy, tun or tproxy, runs from, or turns the mode off for an empty rule, as the tray does: selecting tun or tproxy turns the other off and is saved in the config, the system proxy is not; the status tells the modes\n\n\n#route:\"PUT /modes/{mode}\"#",
+    "summary": "UpdateMode makes the named rule the one the proxy mode, system-proxy or transparent-proxy, runs from, or turns the mode off for an empty rule, as the tray does: the transparent proxy is saved in the config with its mode, tun and tproxy select it with that mode, the system proxy is not saved; the status tells the modes",
+    "description": "UpdateMode makes the named rule the one the proxy mode, system-proxy or transparent-proxy, runs from, or turns the mode off for an empty rule, as the tray does: the transparent proxy is saved in the config with its mode, tun and tproxy select it with that mode, the system proxy is not saved; the status tells the modes\n\n\n#route:\"PUT /modes/{mode}\"#",
     "parameters": [
      {
       "$ref": "#/components/parameters/mode_path"
@@ -2259,6 +2349,37 @@
     },
     "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
    },
+   "Assign": {
+    "required": [
+     "tcp4",
+     "tcp6",
+     "udp4",
+     "udp6"
+    ],
+    "type": "object",
+    "properties": {
+     "backstop": {
+      "type": "boolean",
+      "description": "Backstop runs the TPROXY entry beside a TUN that takes every part, for what never reaches the TUN: the traffic of\nsockets bound to another interface, and the DNS queries to a server on the LAN or the machine itself. It changes\nnothing for a share that gives the TPROXY entry a part, which captures these as well.\n"
+     },
+     "dns": {
+      "type": "string"
+     },
+     "tcp4": {
+      "type": "string"
+     },
+     "tcp6": {
+      "type": "string"
+     },
+     "udp4": {
+      "type": "string"
+     },
+     "udp6": {
+      "type": "string"
+     }
+    },
+    "description": "Assign is a share of the traffic between the entries of the transparent proxy, tun or tproxy: the TCP and the UDP\nof each IP family, and the DNS, the TCP and UDP of port 53 of both families, which follows the entry of its network\nand family when empty. It is no setting: ComposeRules writes it out as the rules of the entries and the mode that\nruns them, which the config then holds as any rules, see Capture; MatchAssign reads it back from them.\n"
+   },
    "Bandwidth": {
     "required": [
      "via",
@@ -2346,28 +2467,70 @@
     "properties": {
      "mode": {
       "type": "string",
-      "description": "Mode is tun or tproxy; empty turns both entries off.\n"
+      "description": "Mode is the preset of the entries that run, one of CapturePresetNames: tun, the TUN alone; tproxy, the TPROXY\nentry alone; auto, both, each with default rules that take what it does best. Empty is tun.\n"
      },
      "rule": {
       "type": "string",
-      "description": "Rule names the rule that carries the entry; it is set exactly when Mode is.\n"
+      "description": "Rule names the rule that carries the transparent proxy; empty turns it off, keeping Mode.\n"
      }
     },
-    "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\n"
+    "description": "Capture is the transparent proxy, which captures this machine's traffic through the TUN entry, the TPROXY entry or\nboth, and the rule that carries it: one switch, Rule, and Mode, which entries run. What each entry captures is its\nrules, tun.rules and tproxy.rules, as they are written; an entry without rules of its own takes the default rules of\nMode, see TUNDefaultRules and TPROXYDefaultRules. A rule that is missing, disabled, remote or virtual carries none:\nthe transparent proxy stays off until the rule can carry it again or another is selected.\n"
    },
    "Capture.1": {
     "type": "object",
     "properties": {
      "mode": {
       "type": "string",
-      "description": "Mode is tun or tproxy; empty turns both entries off.\n"
+      "description": "Mode is the preset of the entries that run, one of CapturePresetNames: tun, the TUN alone; tproxy, the TPROXY\nentry alone; auto, both, each with default rules that take what it does best. Empty is tun.\n"
      },
      "rule": {
       "type": "string",
-      "description": "Rule names the rule that carries the entry; it is set exactly when Mode is.\n"
+      "description": "Rule names the rule that carries the transparent proxy; empty turns it off, keeping Mode.\n"
      }
     },
-    "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\n"
+    "description": "Capture is the transparent proxy, which captures this machine's traffic through the TUN entry, the TPROXY entry or\nboth, and the rule that carries it: one switch, Rule, and Mode, which entries run. What each entry captures is its\nrules, tun.rules and tproxy.rules, as they are written; an entry without rules of its own takes the default rules of\nMode, see TUNDefaultRules and TPROXYDefaultRules. A rule that is missing, disabled, remote or virtual carries none:\nthe transparent proxy stays off until the rule can carry it again or another is selected.\n"
+   },
+   "CaptureShare": {
+    "required": [
+     "assign",
+     "mode",
+     "defaults",
+     "tun",
+     "tproxy"
+    ],
+    "type": "object",
+    "properties": {
+     "assign": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Assign"
+       }
+      ],
+      "description": "Assign is a share of the traffic between the entries of the transparent proxy, tun or tproxy: the TCP and the UDP\nof each IP family, and the DNS, the TCP and UDP of port 53 of both families, which follows the entry of its network\nand family when empty. It is no setting: ComposeRules writes it out as the rules of the entries and the mode that\nruns them, which the config then holds as any rules, see Capture; MatchAssign reads it back from them.\nAssign is the entry that takes each part of the traffic; null for rules of one's own that no share writes out.\n"
+     },
+     "defaults": {
+      "type": "boolean",
+      "description": "Defaults tells that the entries take the default rules of the mode, no rules of their own.\n"
+     },
+     "mode": {
+      "type": "string",
+      "description": "Mode runs the entries, tun, tproxy or auto.\n"
+     },
+     "tproxy": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleRole"
+      }
+     },
+     "tun": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RuleRole"
+      },
+      "description": "TUN and TPROXY are the rules of the entries the mode runs, none for the other.\n"
+     }
+    },
+    "description": "CaptureShare is a share of the traffic between the entries of the transparent proxy, TUN and TPROXY, and its\ndefinition: the mode that runs its entries and the rules each of them takes, every rule with the parts of the\ntraffic it decides first, as the share writes them out.\n"
    },
    "CompatibilityOption": {
     "required": [
@@ -2435,7 +2598,7 @@
         "$ref": "#/components/schemas/Capture.1"
        }
       ],
-      "description": "Capture selects the capture entry and the rule that carries it. A rule that is missing, disabled, remote or virtual\ncarries none: the entry stays off until the rule can carry it again or another is selected.\nCapture is the entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it; absent, neither does.\n"
+      "description": "Capture is the transparent proxy, which captures this machine's traffic through the TUN entry, the TPROXY entry or\nboth, and the rule that carries it: one switch, Rule, and Mode, which entries run. What each entry captures is its\nrules, tun.rules and tproxy.rules, as they are written; an entry without rules of its own takes the default rules of\nMode, see TUNDefaultRules and TPROXYDefaultRules. A rule that is missing, disabled, remote or virtual carries none:\nthe transparent proxy stays off until the rule can carry it again or another is selected.\nCapture is the transparent proxy, which captures this machine's traffic through the TUN, the TPROXY entry or both,\nand the rule that carries it; absent, it is off.\n"
      },
      "compatibility": {
       "type": "object",
@@ -3825,11 +3988,11 @@
       "items": {
        "type": "string"
       },
-      "description": "Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system\nproxy, the rules on this machine for the TUN and TPROXY entries.\n"
+      "description": "Rules are the rules the mode can run from, in the order of the config: the local HTTP proxies for the system\nproxy, the rules on this machine for the transparent proxy.\n"
      },
      "supported": {
       "type": "boolean",
-      "description": "Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the TUN\nand TPROXY entries are not on every platform.\n"
+      "description": "Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the\ntransparent proxy is not on every platform.\n"
      }
     },
     "description": "Mode is a proxy mode and the rule it runs from.\n"
@@ -3850,8 +4013,7 @@
    "Modes": {
     "required": [
      "system_proxy",
-     "tun",
-     "tproxy"
+     "transparent_proxy"
     ],
     "type": "object",
     "properties": {
@@ -3863,15 +4025,7 @@
       ],
       "description": "Mode is a proxy mode and the rule it runs from.\n"
      },
-     "tproxy": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/Mode"
-       }
-      ],
-      "description": "Mode is a proxy mode and the rule it runs from.\n"
-     },
-     "tun": {
+     "transparent_proxy": {
       "allOf": [
        {
         "$ref": "#/components/schemas/Mode"
@@ -3880,7 +4034,7 @@
       "description": "Mode is a proxy mode and the rule it runs from.\n"
      }
     },
-    "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and\nTPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.\n"
+    "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the\ntransparent proxy, which captures the traffic of this machine through a rule with the TUN, the TPROXY entry or both,\nas its share of the traffic says, see config.Capture.\n"
    },
    "NoProxy": {
     "required": [
@@ -4154,6 +4308,22 @@
      }
     },
     "description": "ObservedTarget is one peer address and its transport.\n"
+   },
+   "PartDecision": {
+    "required": [
+     "part",
+     "action"
+    ],
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string"
+     },
+     "part": {
+      "type": "string"
+     }
+    },
+    "description": "PartDecision is what a rule does with a part of the traffic, tcp4, tcp6, udp4, udp6 or dns: capture, pass or reject.\n"
    },
    "PathHop": {
     "required": [
@@ -4845,6 +5015,30 @@
     },
     "description": "Rule is one entry: where connections come in and where they go out.\n"
    },
+   "RuleRole": {
+    "required": [
+     "rule"
+    ],
+    "type": "object",
+    "properties": {
+     "decides": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PartDecision"
+      },
+      "description": "Decides are the parts of the traffic the rule is the first to match, with what it does with them.\n"
+     },
+     "rule": {
+      "type": "string",
+      "description": "Rule is the rule as written.\n"
+     },
+     "source": {
+      "type": "string",
+      "description": "Source tells what the rule comes from in the defaults: fake_ip, the name of a plugin, or empty.\n"
+     }
+    },
+    "description": "RuleRole is a rule of an entry and the parts of the traffic it decides, see DescribeRules.\n"
+   },
    "RuleStats": {
     "required": [
      "name",
@@ -5416,7 +5610,7 @@
         "$ref": "#/components/schemas/Modes"
        }
       ],
-      "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the TUN and\nTPROXY entries, which capture the traffic of this machine through a rule. At most one of the two entries is on.\nModes are the proxy modes, as the tray offers them.\n"
+      "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the\ntransparent proxy, which captures the traffic of this machine through a rule with the TUN, the TPROXY entry or both,\nas its share of the traffic says, see config.Capture.\nModes are the proxy modes, as the tray offers them.\n"
      },
      "os": {
       "type": "string",
@@ -5906,7 +6100,7 @@
      },
      "mtu": {
       "type": "integer",
-      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 1500.\n",
+      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000, see DefaultTUNMTU.\n",
       "format": "uint32"
      },
      "name": {
@@ -5932,7 +6126,7 @@
      },
      "stack": {
       "type": "string",
-      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.\n"
+      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; mixed needs\nan address with a peer; empty means gvisor, see DefaultTUNStack.\n"
      },
      "strict_routes": {
       "type": "boolean",
@@ -5957,7 +6151,7 @@
      },
      "mtu": {
       "type": "integer",
-      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 1500.\n",
+      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000, see DefaultTUNMTU.\n",
       "format": "uint32"
      },
      "name": {
@@ -5983,7 +6177,7 @@
      },
      "stack": {
       "type": "string",
-      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; empty means gvisor.\n"
+      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; mixed needs\nan address with a peer; empty means gvisor, see DefaultTUNStack.\n"
      },
      "strict_routes": {
       "type": "boolean",
@@ -6533,6 +6727,16 @@
      }
     }
    },
+   "share_body": {
+    "description": "Response code is 200",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/CaptureShare"
+      }
+     }
+    }
+   },
    "snapshot_body": {
     "description": "Response code is 200",
     "content": {
@@ -6738,6 +6942,15 @@
        "items": {
         "$ref": "#/components/schemas/List"
        }
+      }
+     }
+    }
+   },
+   "assign_body": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Assign"
       }
      }
     }

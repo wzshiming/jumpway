@@ -67,7 +67,7 @@ func serveTestSession(t *testing.T) net.Conn {
 	client, server := net.Pipe()
 	exe := testExecutable(t)
 	done := make(chan error, 1)
-	go func() { done <- serveSession(server, exe, []string{testHelperCommand}) }()
+	go func() { done <- serveSession(server, exe, []string{testHelperCommand}, startHelper) }()
 	t.Cleanup(func() {
 		_ = client.Close()
 		_ = server.Close()

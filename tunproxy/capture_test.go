@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/internal/testutil"
+	"github.com/wzshiming/netflow"
 	"github.com/wzshiming/tun"
 )
 
@@ -169,4 +170,31 @@ func TestCaptureUpdateReconfiguresTheDeviceThenDecidesTheNextFlowsByTheNewRules(
 	}
 	cancel()
 	ttWithin(test, done, "the return of Serve")
+}
+
+func TestCaptureRefusesToRelayToItsOwnNetworks(test *testing.T) {
+	c := &Capture{}
+	networks := []netip.Prefix{netip.MustParsePrefix("198.18.0.1/30"), netip.MustParsePrefix("fd00:6a77:7761::1/64")}
+	c.networks.Store(&networks)
+	for _, scenario := range []struct {
+		name, network, target string
+		relayed               bool
+	}{
+		{name: "NetBIOS broadcast of the subnet", network: "udp", target: "198.18.0.3:137", relayed: false},
+		{name: "an address of the subnet", network: "tcp", target: "198.18.0.2:80", relayed: false},
+		{name: "IPv6 of the subnet", network: "udp", target: "[fd00:6a77:7761::5]:5353", relayed: false},
+		{name: "mapped IPv4 of the subnet", network: "udp", target: "[::ffff:198.18.0.3]:137", relayed: false},
+		{name: "next to the subnet", network: "udp", target: "198.18.0.4:137", relayed: true},
+		{name: "elsewhere", network: "tcp", target: "192.0.2.1:443", relayed: true},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			var relayed atomic.Bool
+			direct := c.refuseOwnNetworks(netflow.HandlerFunc(func(ctx context.Context, f netflow.Flow) { relayed.Store(true) }))
+			flow := ttNewFlow(scenario.network, scenario.target)
+			direct.ServeFlow(context.Background(), flow.typed())
+			if relayed.Load() != scenario.relayed || flow.rejected.Load() == scenario.relayed {
+				test.Fatalf("relayed %v, rejected %v; want relayed %v", relayed.Load(), flow.rejected.Load(), scenario.relayed)
+			}
+		})
+	}
 }

@@ -34,6 +34,8 @@
 		family: IPDraft['family'];
 		shown: boolean;
 		dirty?: boolean;
+		// Once its settings are saved, for the share of the traffic to read its rules again.
+		onsaved?: () => void;
 	}
 
 	let {
@@ -44,11 +46,13 @@
 		dnsRenamed,
 		family,
 		shown,
-		dirty = $bindable(false)
+		dirty = $bindable(false),
+		onsaved
 	}: Props = $props();
 
 	const form = createSectionForm({
 		section: 'tun',
+		saved: () => onsaved?.(),
 		draftFrom: () => tunDraftFrom(stored, defaults),
 		snapshot: (draft: TUNDraft) => tunSnapshot(draft, defaults),
 		read: (draft): SectionRead<TUN, TUNErrors> => {
@@ -78,6 +82,7 @@
 <SettingsForm
 	section="tun"
 	{shown}
+	titled
 	title={t('tun')}
 	{family}
 	failure={form.failure}

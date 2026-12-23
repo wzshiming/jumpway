@@ -222,6 +222,8 @@ type wayBuilder struct {
 	ctx context.Context
 	// base dials from this machine, and direct is what the routes of action direct dial through.
 	base, direct bridge.Dialer
+	// epoch changes when the sockets of base leave this machine another way, see Engine.captureEpoch.
+	epoch *proxy.Epoch
 	// hops counts the traffic of each hop, by its index in the tree; nil counts none.
 	hops proxy.HopWrapper
 	// finish makes of the chain through some hops, or through none, the dialer of the connections that leave after
@@ -246,7 +248,7 @@ func (w *wayBuilder) way(trunk bridge.Dialer, exit int, any bool, nodes []bridge
 			return w.hops(first+index, url, dialer)
 		}
 	}
-	chain, err := proxy.ExtendChainDialer(w.ctx, w.base, trunk, nodes, hops)
+	chain, err := proxy.ExtendChainDialer(w.ctx, w.base, trunk, nodes, w.epoch, hops)
 	if err != nil {
 		return nil, nil, 0, err
 	}

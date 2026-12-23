@@ -37,10 +37,11 @@ func newFakeIPHandler(options FakeIP, captured, other netflow.Handler) *fakeIPHa
 // fakeTrafficKey is the key of the traffic of a flow being sniffed in its ctx, a fakeTraffic.
 type fakeTrafficKey struct{}
 
-// fakeTraffic is a flow to a fake address being sniffed: the rules it is decided by, and its traffic but its protocol.
+// fakeTraffic is a flow to a fake address being sniffed: the rules it is decided by, those of Next, and its traffic
+// but its protocol.
 type fakeTraffic struct {
-	m *rule.Matcher
-	t rule.Traffic
+	m, next *rule.Matcher
+	t       rule.Traffic
 }
 
 func (h *fakeIPHandler) ServeFlow(ctx context.Context, f netflow.Flow) {
@@ -57,7 +58,7 @@ func (h *fakeIPHandler) ServeFlow(ctx context.Context, f netflow.Flow) {
 		return
 	}
 	ctx = netflow.WithDomain(ctx, domain)
-	var m *rule.Matcher
+	var m, next *rule.Matcher
 	if h.options.Rules != nil {
 		m = h.options.Rules()
 	}
@@ -65,17 +66,24 @@ func (h *fakeIPHandler) ServeFlow(ctx context.Context, f netflow.Flow) {
 		h.captured.ServeFlow(ctx, f)
 		return
 	}
+	if h.options.Next != nil {
+		next = h.options.Next()
+	}
 	t := rule.Traffic{Network: network, Dst: target, Src: f.Client(), Domain: domain}
-	if fakeip.SniffsProtocol(m) {
-		h.sniff().ServeFlow(context.WithValue(ctx, fakeTrafficKey{}, fakeTraffic{m, t}), f)
+	if fakeip.SniffsProtocol(m) || next != nil && fakeip.SniffsProtocol(next) {
+		h.sniff().ServeFlow(context.WithValue(ctx, fakeTrafficKey{}, fakeTraffic{m, next, t}), f)
 		return
 	}
-	h.serve(ctx, f, m, t)
+	h.serve(ctx, f, m, next, t)
 }
 
-// serve serves f, of the traffic t, as the first rule of m that matches t decides: no rule lets it through.
-func (h *fakeIPHandler) serve(ctx context.Context, f netflow.Flow, m *rule.Matcher, t rule.Traffic) {
+// serve serves f, of the traffic t, as the first rule of m that matches t decides, or else that of next: no rule
+// lets it through.
+func (h *fakeIPHandler) serve(ctx context.Context, f netflow.Flow, m, next *rule.Matcher, t rule.Traffic) {
 	r, ok := m.First(t)
+	if (!ok || r.Action == rule.Pass) && next != nil {
+		r, ok = next.First(t)
+	}
 	switch {
 	case ok && r.Action == rule.Reject:
 		f.Reject()
@@ -102,7 +110,7 @@ func (h *fakeIPHandler) sniff() *sniff.Handler {
 				// A flow that could not be read tells nothing either.
 				s.t.Protocol = rule.Unknown
 			}
-			h.serve(netflow.WithDomain(ctx, s.t.Domain), f, s.m, s.t)
+			h.serve(netflow.WithDomain(ctx, s.t.Domain), f, s.m, s.next, s.t)
 		})}
 	})
 	return h.sniffer

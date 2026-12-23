@@ -26,8 +26,8 @@ type ruleRuntime struct {
 	state       *Rule
 	cancel      context.CancelFunc
 	done        chan struct{}
-	// capture, unless nil, is the TUN or the TPROXY capture the rule serves.
-	capture *liveCapture
+	// captures are the TUN and the TPROXY captures the rule serves, by mode, tun or tproxy.
+	captures map[string]*liveCapture
 }
 
 // newRule is the state of rule before its first listen.
@@ -54,16 +54,19 @@ func newRule(rule config.Rule) *Rule {
 func (e *Engine) startRule(rule config.Rule, state *Rule, fingerprint string, policy rulePolicy) <-chan error {
 	ctx, cancel := context.WithCancel(e.root)
 	done := make(chan struct{})
-	var live *liveCapture
-	if policy.tun || policy.tproxy {
-		live = newLiveCapture(policy.plan)
+	var live map[string]*liveCapture
+	if policy.carries {
+		live = make(map[string]*liveCapture, len(policy.captures))
+		for _, entry := range policy.captures {
+			live[entry.kind.mode] = newLiveCapture(entry.plan)
+		}
 	}
 	e.runtimes[rule.Name] = &ruleRuntime{
 		fingerprint: fingerprint,
 		state:       state,
 		cancel:      cancel,
 		done:        done,
-		capture:     live,
+		captures:    live,
 	}
 	first := make(chan error, 1)
 	report := e.ruleReporter(ctx, rule, state, first)
@@ -74,7 +77,7 @@ func (e *Engine) startRule(rule config.Rule, state *Rule, fingerprint string, po
 		close(done)
 		return first
 	}
-	capture := e.ruleCapture(rule, state, built.dialer, policy, live)
+	captures := e.ruleCaptures(rule, state, built.dialer, policy, live)
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -82,43 +85,57 @@ func (e *Engine) startRule(rule config.Rule, state *Rule, fingerprint string, po
 		tcpCtx, stopTCP := context.WithCancel(ctx)
 		defer stopTCP()
 		tcpDone := make(chan struct{})
-		// captures waits for the TUN or the TPROXY capture, whichever the rule serves.
-		var captures sync.WaitGroup
-		if capture != nil {
-			captures.Go(func() { e.runCapture(ctx, cancel, rule.Name, capture, stopTCP, tcpDone, report) })
+		// running waits for the TUN and the TPROXY captures the rule serves; the first to fail stops the rule.
+		var running sync.WaitGroup
+		var failed sync.Once
+		for _, capture := range captures {
+			running.Go(func() { e.runCapture(ctx, cancel, rule.Name, capture, stopTCP, tcpDone, report, &failed) })
 		}
 		proxy.Serve(tcpCtx, built.listen, built.serve, report)
 		close(tcpDone)
-		captures.Wait()
+		running.Wait()
 	}()
 	return first
 }
 
-// ruleCapture is the TUN or TPROXY capture rule serves, by policy, or nil if it serves neither. It runs on the actions
-// worker so that replacing openTUN or runTPROXY between reloads cannot race.
-func (e *Engine) ruleCapture(rule config.Rule, state *Rule, dialer bridge.Dialer, policy rulePolicy, live *liveCapture) func(context.Context) error {
-	if !policy.tun && !policy.tproxy {
+// ruleCaptures are the TUN and the TPROXY captures rule serves, by policy, none if it serves neither. It runs on the
+// actions worker so that replacing openTUN or runTPROXY between reloads cannot race.
+func (e *Engine) ruleCaptures(rule config.Rule, state *Rule, dialer bridge.Dialer, policy rulePolicy, live map[string]*liveCapture) []func(context.Context) error {
+	if !policy.carries {
 		return nil
 	}
 	udpListen := newUDPListenConfig(rule, policy, dialer, accountPackets(e.metrics.Rule(rule.Name)), true)
-	if policy.tun {
-		open := e.openTUN
-		return func(ctx context.Context) error {
-			return e.serveTUN(ctx, open, rule, state, dialer, udpListen, policy, live)
+	var captures []func(context.Context) error
+	for _, entry := range policy.captures {
+		forEntry, live := policy.forEntry(entry), live[entry.kind.mode]
+		switch entry.kind.mode {
+		case config.CaptureTUN:
+			open := e.openTUN
+			captures = append(captures, func(ctx context.Context) error {
+				return e.serveTUN(ctx, open, rule, state, dialer, udpListen, forEntry, live)
+			})
+		case config.CaptureTPROXY:
+			runTPROXY := e.runTPROXY
+			captures = append(captures, func(ctx context.Context) error {
+				return e.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, forEntry, live)
+			})
 		}
 	}
-	runTPROXY := e.runTPROXY
-	return func(ctx context.Context) error {
-		return e.serveTPROXY(ctx, runTPROXY, rule, state, dialer, udpListen, policy, live)
-	}
+	return captures
 }
 
-// runCapture runs the capture of the named rule until it fails or ctx ends. A failure stops the rule's TCP half, with
-// stopTCP, waits for tcpDone, reports the failure with its retry delay and cancels the rule.
-func (e *Engine) runCapture(ctx context.Context, cancel context.CancelFunc, name string, capture func(context.Context) error, stopTCP context.CancelFunc, tcpDone <-chan struct{}, report func(proxy.Event)) {
+// runCapture runs a capture of the named rule until it fails or ctx ends. The first failure of the captures of the
+// rule, failed, stops the rule's TCP half, with stopTCP, waits for tcpDone, reports the failure with its retry delay
+// and cancels the rule, which stops its other capture.
+func (e *Engine) runCapture(ctx context.Context, cancel context.CancelFunc, name string, capture func(context.Context) error, stopTCP context.CancelFunc, tcpDone <-chan struct{}, report func(proxy.Event), failed *sync.Once) {
 	started := time.Now()
 	err := capture(ctx)
 	if ctx.Err() != nil {
+		return
+	}
+	first := false
+	failed.Do(func() { first = true })
+	if !first {
 		return
 	}
 	// The TCP half ends first so that a late listen event cannot mask the failure.
@@ -265,7 +282,7 @@ func (e *Engine) buildWay(ctx context.Context, rule config.Rule, rs *metrics.Rul
 	if rule.Forward.Virtual != "" {
 		base = virtualDialer{network: &e.virtual, name: rule.Forward.Virtual}
 	}
-	builder := &wayBuilder{ctx: ctx, base: base, direct: direct}
+	builder := &wayBuilder{ctx: ctx, base: base, direct: direct, epoch: &e.captureEpoch}
 	builder.rule = func(name string) (bridge.Dialer, error) {
 		routed, ok := e.routedRule(name)
 		if !ok {

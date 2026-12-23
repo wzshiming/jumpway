@@ -26,14 +26,15 @@ func tproxyBase(escape *tproxyelevated.Escape) (permuteproxy.Network, netflow.Pa
 }
 
 // tproxyConfig captures through the settings' backend what the settings' rules, or JumpWay's default rules, capture;
-// the set no_proxy holds the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutNoProxy.
+// the set no_proxy holds the IPs and CIDRs of noProxy. Without any, a rule leaves no_proxy out, see withoutSet; fake_ip as well.
 func tproxyConfig(noProxy []string, settings config.TPROXY) tproxy.Config {
 	rules, sets := captureRules(noProxy, orDefault(settings.Rules, config.DefaultTPROXYRules), settings.Sets)
 	return tproxy.Config{Backend: settings.Backend, Rules: rules, Sets: sets}
 }
 
-// selectTPROXY serves the TPROXY entry from the named rule, or from none when name is empty, turning the TUN entry off, and restarts the rules it moves between.
-func (e *Engine) selectTPROXY(name string) error { return e.selectCapture(tproxyKind, name) }
+// selectTPROXY has the named rule carry the transparent proxy with the preset tproxy, or turns it off when name is
+// empty, and restarts the rules it moves between.
+func (e *Engine) selectTPROXY(name string) error { return e.selectCapture(config.CaptureTPROXY, name) }
 
 // serveTPROXY runs the packet filter capture for the rule with run, which prompts for administrator privileges, and serves it until ctx ends; the error explains an earlier stop.
 // Once it is up, live has it take the rules and sets of a reload in place.

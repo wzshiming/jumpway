@@ -17,7 +17,7 @@ export interface TUNDraft {
 	sets: string;
 	// 'on' takes the routes even where a narrower route of the main table, a LAN's or a VPN's, would keep them.
 	strictRoutes: '' | 'on';
-	// What terminates the captured flows; gvisor when neither the stored settings nor the defaults name one.
+	// What terminates the captured flows; mixed when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
 	// The DNS the captured queries are answered by: '' for the default one, or the name of a group.
 	dns: string;

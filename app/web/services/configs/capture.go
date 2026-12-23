@@ -7,13 +7,13 @@ import (
 	"github.com/wzshiming/jumpway/engine/api"
 )
 
-// GetCapture returns the capture entry, TUN or TPROXY, that captures this machine's traffic, and the rule that carries it
+// GetCapture returns the transparent proxy: the rule that carries it, empty while it is off, and its mode, tun, tproxy or auto, which entries run and the default rules they take
 // #route:"GET /capture"#
 func (s *ConfigsService) GetCapture() (capture *config.Capture, err error) {
 	return getSection(s, func(conf *config.Config) *config.Capture { return &conf.Capture })
 }
 
-// UpdateCapture selects the capture entry, TUN or TPROXY, and the rule that carries it; an empty mode turns both off
+// UpdateCapture replaces the transparent proxy: the rule that carries it, an empty one turning it off, and its mode, which entries run and the default rules they take
 // #route:"PUT /capture"#
 func (s *ConfigsService) UpdateCapture(capture *config.Capture) (err error) {
 	return setSection(s, "capture", capture, func(conf *config.Config) *config.Capture { return &conf.Capture })

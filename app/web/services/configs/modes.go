@@ -10,7 +10,7 @@ type ModeSelection struct {
 	Rule string `json:"rule"`
 }
 
-// UpdateMode makes the named rule the one the proxy mode, system-proxy, tun or tproxy, runs from, or turns the mode off for an empty rule, as the tray does: selecting tun or tproxy turns the other off and is saved in the config, the system proxy is not; the status tells the modes
+// UpdateMode makes the named rule the one the proxy mode, system-proxy or transparent-proxy, runs from, or turns the mode off for an empty rule, as the tray does: the transparent proxy is saved in the config with its mode, tun and tproxy select it with that mode, the system proxy is not saved; the status tells the modes
 // #route:"PUT /modes/{mode}"#
 func (s *ConfigsService) UpdateMode(mode string /* #name:"mode"# */, selection *ModeSelection) (err error) {
 	if selection == nil {

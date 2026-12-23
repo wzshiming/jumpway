@@ -29,20 +29,17 @@ import (
 // the OS service; and the language, saved in the config, whose reload rebuilds the menu in it. Rebuild builds it again
 // after a reload; Update only relabels and rechecks it.
 type menuItems struct {
-	header      *systray.MenuItem
-	web         *systray.MenuItem
-	proxy       *systray.MenuItem
-	tunMenu     *systray.MenuItem
-	tproxyMenu  *systray.MenuItem
-	rules       map[string]*systray.MenuItem
-	manual      *systray.MenuItem
-	proxies     map[string]*systray.MenuItem
-	tunOff      *systray.MenuItem
-	tun         map[string]*systray.MenuItem
-	tproxyOff   *systray.MenuItem
-	tproxy      map[string]*systray.MenuItem
-	exports     map[string]*systray.MenuItem
-	noLocalRule *systray.MenuItem
+	header          *systray.MenuItem
+	web             *systray.MenuItem
+	proxy           *systray.MenuItem
+	transparentMenu *systray.MenuItem
+	rules           map[string]*systray.MenuItem
+	manual          *systray.MenuItem
+	proxies         map[string]*systray.MenuItem
+	transparentOff  *systray.MenuItem
+	transparent     map[string]*systray.MenuItem
+	exports         map[string]*systray.MenuItem
+	noLocalRule     *systray.MenuItem
 	// languages are the choices of the Language submenu by code, "" for the system's.
 	languages map[string]*systray.MenuItem
 	// startup is the Launch at Startup checkbox, nil where JumpWay cannot launch at startup.
@@ -52,12 +49,11 @@ type menuItems struct {
 // newMenuItems returns the items of a menu yet to be built.
 func newMenuItems() *menuItems {
 	return &menuItems{
-		rules:     make(map[string]*systray.MenuItem),
-		proxies:   make(map[string]*systray.MenuItem),
-		tun:       make(map[string]*systray.MenuItem),
-		tproxy:    make(map[string]*systray.MenuItem),
-		exports:   make(map[string]*systray.MenuItem),
-		languages: make(map[string]*systray.MenuItem),
+		rules:       make(map[string]*systray.MenuItem),
+		proxies:     make(map[string]*systray.MenuItem),
+		transparent: make(map[string]*systray.MenuItem),
+		exports:     make(map[string]*systray.MenuItem),
+		languages:   make(map[string]*systray.MenuItem),
 	}
 }
 
@@ -113,13 +109,10 @@ func (a *App) addSystemProxyMenu(menu *systray.Menu, items *menuItems, v menuVie
 	items.proxy = menu.AddSubmenu(v.proxy, proxies)
 }
 
-// addCaptureMenus adds the TUN and the TPROXY submenus this platform offers.
+// addCaptureMenus adds the Transparent Proxy submenu where this platform offers it.
 func (a *App) addCaptureMenus(menu *systray.Menu, items *menuItems, v menuView) {
-	if tunSupported() {
-		items.tunMenu, items.tunOff = addCaptureMenu(menu, v.tunLabel, v.tun, v.captureRules, items.tun, a.engine.SelectTUN)
-	}
-	if tproxySupported() {
-		items.tproxyMenu, items.tproxyOff = addCaptureMenu(menu, v.tproxyLabel, v.tproxy, v.captureRules, items.tproxy, a.engine.SelectTPROXY)
+	if transparentSupported() {
+		items.transparentMenu, items.transparentOff = addCaptureMenu(menu, v.transparentLabel, v.transparent, v.captureRules, items.transparent, a.engine.SelectTransparentProxy)
 	}
 }
 
@@ -218,8 +211,7 @@ func (a *App) updateStatus() {
 		items.web.SetDisabled(!v.webReady)
 	}
 	setLabel(items.proxy, v.proxy)
-	setLabel(items.tunMenu, v.tunLabel)
-	setLabel(items.tproxyMenu, v.tproxyLabel)
+	setLabel(items.transparentMenu, v.transparentLabel)
 	for _, rule := range v.rules {
 		setLabel(items.rules[rule.name], rule.status)
 		if rule.localProxy {
@@ -228,8 +220,7 @@ func (a *App) updateStatus() {
 		}
 	}
 	checkCapture(items.manual, items.proxies, v.selected)
-	checkCapture(items.tunOff, items.tun, v.tun)
-	checkCapture(items.tproxyOff, items.tproxy, v.tproxy)
+	checkCapture(items.transparentOff, items.transparent, v.transparent)
 	if items.startup != nil {
 		items.startup.SetChecked(v.startup.Enabled)
 	}
@@ -250,13 +241,10 @@ func (a *App) updateTooltip(text string) {
 	}
 }
 
-// tunSupported and tproxySupported report whether this platform offers the TUN and the TPROXY entries.
-var (
-	tunSupported    = engine.TUNSupported
-	tproxySupported = engine.TPROXYSupported
-)
+// transparentSupported reports whether this platform offers the transparent proxy, through the TUN or the TPROXY entry.
+var transparentSupported = func() bool { return engine.TUNSupported() || engine.TPROXYSupported() }
 
-// addCaptureMenu adds the submenu of a capture entry: Off, then one checkbox per rule into items, selected checked;
+// addCaptureMenu adds the submenu of the transparent proxy: Off, then one checkbox per rule into items, selected checked;
 // it returns the entry and its Off item.
 func addCaptureMenu(menu *systray.Menu, label, selected string, rules []string, items map[string]*systray.MenuItem, choose func(string)) (entry, off *systray.MenuItem) {
 	sub := systray.NewMenu()

@@ -1,6 +1,9 @@
 import { redactCredentials } from './format';
 import { t } from './i18n.svelte';
 import type {
+	Capture,
+	CaptureAssign,
+	CaptureShare,
 	Address,
 	Bandwidth,
 	Route,
@@ -196,6 +199,7 @@ const sections = {
 	ip: resource<IP>(CONFIGS + '/ip'),
 	tun: resource<TUN>(CONFIGS + '/tun'),
 	tproxy: resource<TPROXY>(CONFIGS + '/tproxy'),
+	capture: resource<Capture>(CONFIGS + '/capture'),
 	raw: resource<RawConfig>(CONFIGS + '/raw'),
 	lists: resource<Lists>(CONFIGS + '/lists'),
 	// The nodes are read with those of the SSH config and the rules that name each, and written with
@@ -240,6 +244,21 @@ export const configsApi = {
 	updateTUN: sections.tun.update,
 	explainTUN: (tun: TUN, signal?: AbortSignal) =>
 		request<TUNExplanation>(CONFIGS + '/tun/explain', { method: 'POST', body: tun, signal }),
+	getCapture: sections.capture.get,
+	updateCapture: sections.capture.update,
+	// The share of the traffic between TUN and TPROXY as the config holds it, with the rules it is written out as.
+	getCaptureShare: (signal?: AbortSignal) =>
+		request<CaptureShare>(CONFIGS + '/capture/share', { signal }),
+	// The rules a share would be written out as, unsaved.
+	previewCaptureShare: (assign: CaptureAssign, signal?: AbortSignal) =>
+		request<CaptureShare>(CONFIGS + '/capture/share/preview', {
+			method: 'POST',
+			body: assign,
+			signal
+		}),
+	// Writes a share out: the mode and the rules of the TUN and TPROXY sections.
+	updateCaptureShare: (assign: CaptureAssign, signal?: AbortSignal) =>
+		request<null>(CONFIGS + '/capture/share', { method: 'PUT', body: assign, signal }),
 	getTPROXY: sections.tproxy.get,
 	updateTPROXY: sections.tproxy.update,
 	explainTPROXY: (tproxy: TPROXY, signal?: AbortSignal) =>

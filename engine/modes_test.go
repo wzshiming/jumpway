@@ -32,8 +32,7 @@ func TestStatusModes(test *testing.T) {
 	want := api.Modes{
 		SystemProxy: api.Mode{Supported: true, Rule: "alpha", Rules: []string{"alpha"}},
 		// The proxies on this machine: not the remote rule, the virtual one, nor the database's port forward.
-		TUN:    api.Mode{Supported: true, Rule: "socks", Rules: []string{"alpha", "socks"}},
-		TPROXY: api.Mode{Supported: false, Rules: []string{"alpha", "socks"}},
+		TransparentProxy: api.Mode{Supported: true, Rule: "socks", Rules: []string{"alpha", "socks"}},
 	}
 	if !reflect.DeepEqual(status.Modes, want) {
 		test.Fatalf("modes = %+v, want %+v", status.Modes, want)
@@ -45,7 +44,7 @@ func TestStatusModes(test *testing.T) {
 	// not null.
 	app = &Engine{noSystemProxy: true}
 	modes := app.Status().Modes
-	if modes.SystemProxy.Supported || modes.SystemProxy.Rules == nil || modes.TUN.Rules == nil || modes.TPROXY.Rules == nil {
+	if modes.SystemProxy.Supported || modes.SystemProxy.Rules == nil || modes.TransparentProxy.Rules == nil {
 		test.Fatalf("modes of a headless engine without rules = %+v", modes)
 	}
 }
@@ -87,7 +86,7 @@ func TestSelectMode(test *testing.T) {
 	if err := app.SelectMode(api.ModeTUN, "alpha"); err != nil {
 		test.Fatal(err)
 	}
-	if rule := app.Status().Modes.TUN.Rule; rule != "alpha" {
+	if rule := app.Status().Modes.TransparentProxy.Rule; rule != "alpha" {
 		test.Fatalf("TUN rule = %q, want alpha", rule)
 	}
 	conf, err := app.store.Load()
@@ -109,7 +108,7 @@ func TestSelectMode(test *testing.T) {
 	if err := app.SelectMode(api.ModeTUN, ""); err != nil {
 		test.Fatal(err)
 	}
-	if conf, err = app.store.Load(); err != nil || conf.Capture != (config.Capture{}) || app.Status().Modes.TUN.Rule != "" {
+	if conf, err = app.store.Load(); err != nil || conf.Capture != (config.Capture{}) || app.Status().Modes.TransparentProxy.Rule != "" {
 		test.Fatalf("capture after turning the TUN off = %+v, %v", conf.Capture, err)
 	}
 

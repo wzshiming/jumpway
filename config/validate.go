@@ -49,13 +49,13 @@ func Validate(conf *Config) error {
 		return fmt.Errorf("compatibility: %w", err)
 	}
 	plugins := conf.EnabledPlugins()
-	if err := validateTUN("tun", conf.TUN, conf.IP, plugins); err != nil {
+	if err := validateTUN("tun", conf.TUN, conf.IP, plugins, conf.Capture.Mode); err != nil {
 		return err
 	}
-	if err := validateTPROXY("tproxy", conf.TPROXY, plugins); err != nil {
+	if err := validateTPROXY("tproxy", conf.TPROXY, conf.IP, plugins, conf.Capture.Mode); err != nil {
 		return err
 	}
-	if err := validateCapture("capture", conf.Capture); err != nil {
+	if err := validateCapture("capture", conf, plugins); err != nil {
 		return err
 	}
 	for l, list := range conf.Lists {

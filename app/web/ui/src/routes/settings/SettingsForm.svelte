@@ -30,6 +30,9 @@
 		children: Snippet;
 		// Below the save area, inside the form: what the draft would do.
 		after?: Snippet;
+		// Shows the title over the form, for a section that is part of a page of another, which the page header
+		// does not name.
+		titled?: boolean;
 		// data-* attributes for the fieldset.
 		[key: `data-${string}`]: unknown;
 	}
@@ -47,6 +50,7 @@
 		form = $bindable(null),
 		children,
 		after,
+		titled = false,
 		...rest
 	}: Props = $props();
 	const heading = $derived(section + '-heading');
@@ -78,7 +82,7 @@
 		}}
 	>
 		<fieldset class="band pt-0" disabled={busy.value} {...rest}>
-			<BandTitle hidden id={heading} {title} help={description} />
+			<BandTitle hidden={!titled} id={heading} {title} help={description} />
 			{#if failure}
 				<Banner kind="error" title={failure.title} message={failure.message} />
 			{/if}

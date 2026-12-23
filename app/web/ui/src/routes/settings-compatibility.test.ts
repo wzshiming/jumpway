@@ -70,7 +70,7 @@ test('Compatibility: each option is a switch that says what it adds, and saving 
 	const row = compatibilityForm().querySelector('[data-option="tailscale"]')!;
 	expect(compact(row.querySelector('label'))).toBe('Tailscale');
 	expect(compact(row)).toContain('Off by default');
-	expect(compact(row)).toContain('TUN rules first: pass->@tailscale');
+	expect(compact(row)).toContain('First in the default TUN rules: pass->@tailscale');
 	expect(compact(row)).toContain('Sets: @tailscale = 100.64.0.0/10, fd7a:115c:a1e0::/48');
 	expect(compact(row)).toContain('Its VPN tunnels leave the capture.');
 	expect(tailscale().checked).toBe(false);
@@ -125,6 +125,6 @@ test('Compatibility: an unknown option shows its name and what it adds', async (
 	const row = compatibilityForm().querySelector('[data-option="other"]')!;
 	expect(compact(row.querySelector('label'))).toBe('other');
 	expect(compact(row)).toContain('On by default');
-	expect(compact(row)).toContain('TPROXY rules first: pass->@other');
+	expect(compact(row)).toContain('First in the default TPROXY rules: pass->@other');
 	expect(target.querySelector<HTMLInputElement>('#compatibility-other')!.checked).toBe(true);
 });

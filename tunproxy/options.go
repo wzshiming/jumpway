@@ -84,8 +84,13 @@ type FakeIP struct {
 	// Rules returns the rules the flows to fake addresses are decided by, see fakeip.Rules; nil, or a nil
 	// *rule.Matcher, captures them all.
 	Rules func() *rule.Matcher
-	// Direct and DirectListenConfig relay the flows the Rules let through out of the capture; without both those
-	// flows are refused.
+	// Next returns the rules of the capture the system hands on what this one lets through, the TUN behind a TPROXY
+	// capture: a flow to a fake address the Rules let through is decided by them next, as it would be had it gone on,
+	// for this capture took it first whatever its rules. nil, or a nil *rule.Matcher, lets it through out of the
+	// capture.
+	Next func() *rule.Matcher
+	// Direct and DirectListenConfig relay the flows the Rules, and Next, let through out of the capture; without both
+	// those flows are refused.
 	Direct             netflow.Dialer
 	DirectListenConfig netflow.PacketListener
 	// SniffTimeout is how long a flow waits for its client to tell its protocol, when a rule matches by one; 0 means

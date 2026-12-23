@@ -16,6 +16,9 @@ import {
 	statusFixture,
 	systemHostsFixture,
 	tproxyFixture,
+	captureFixture,
+	captureAssignFixture,
+	shareFixture,
 	tunFixture,
 	udpFixture,
 	listsFixture,
@@ -49,6 +52,8 @@ import type {
 	StatusStartup,
 	SystemHosts,
 	TPROXY,
+	Capture,
+	CaptureAssign,
 	TUN,
 	UDP,
 	FakeIP
@@ -81,6 +86,9 @@ export interface SettingsState {
 	ip: IP;
 	tun: TUN;
 	tproxy: TPROXY;
+	capture: Capture;
+	// The share the config holds, null for rules edited by hand.
+	captureAssign: CaptureAssign | null;
 	compatibility: CompatibilityOption[];
 	defaults: Defaults;
 	privileged: PrivilegedStatus;
@@ -292,6 +300,16 @@ export function respond(method: string, url: string, body: unknown): Response {
 					}
 				]
 			});
+		case '/apis/configs/capture/share':
+			if (method === 'GET') return json(shareFixture(settings.captureAssign));
+			settings.captureAssign = body as CaptureAssign;
+			return answer();
+		case '/apis/configs/capture/share/preview':
+			return json(shareFixture(body as CaptureAssign));
+		case '/apis/configs/capture':
+			if (method === 'GET') return json(settings.capture);
+			settings.capture = body as Capture;
+			return answer();
 		case '/apis/configs/tproxy':
 			if (method === 'GET') return json(settings.tproxy);
 			settings.tproxy = body as TPROXY;
@@ -354,6 +372,8 @@ export function stubApi() {
 	settings.ip = structuredClone(ipFixture);
 	settings.tun = structuredClone(tunFixture);
 	settings.tproxy = structuredClone(tproxyFixture);
+	settings.capture = structuredClone(captureFixture);
+	settings.captureAssign = structuredClone(captureAssignFixture);
 	settings.compatibility = structuredClone(compatibilityFixture);
 	settings.defaults = structuredClone(defaultsFixture);
 	settings.privileged = structuredClone(privilegedFixture);
@@ -435,6 +455,7 @@ export const ipForm = () => form('ip');
 export const udpForm = () => form('udp');
 export const fakeIPForm = () => form('fake-ip');
 export const dnsForm = () => form('dns');
+export const transparentForm = () => form('transparent-proxy');
 export const tunForm = () => form('tun');
 export const tproxyForm = () => form('tproxy');
 export const compatibilityForm = () => form('compatibility');

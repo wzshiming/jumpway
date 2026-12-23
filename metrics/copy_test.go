@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -362,5 +364,75 @@ func TestFullConeConnCopies(t *testing.T) {
 	}
 	if count.up.Load() != 3 {
 		t.Fatalf("up = %d, want 3", count.up.Load())
+	}
+}
+
+// relayConn passes everything on to its conn, as it tells, like the wrappers of netflow and the conns of the TUN.
+type relayConn struct{ net.Conn }
+
+func (c relayConn) RelayConn() net.Conn { return c.Conn }
+
+// TestUnwrap checks that the copy finds the socket below the conns of a rule and of its hop and the wrappers between
+// them, which it can then splice, and every conn to count on the way, but looks through no other wrapper.
+func TestUnwrap(t *testing.T) {
+	socket, _ := tcpPair(t)
+	hop := newConn(relayConn{socket}, &counter{}, false)
+	rule := newConn(hop, &counter{}, false)
+	check := func(name string, got conns, below any, want conns, inner any) {
+		t.Helper()
+		if !slices.Equal(got, want) || below != inner {
+			t.Errorf("%s: %d conns above %T, want %d above %T", name, len(got), below, len(want), inner)
+		}
+	}
+	got, reader := unwrap(io.Reader(relayConn{rule}))
+	check("reader", got, reader, conns{rule, hop}, socket)
+	got, writer := unwrap(io.Writer(relayConn{rule}))
+	check("writer", got, writer, conns{rule, hop}, socket)
+	hidden := onlyReader{rule}
+	got, reader = unwrap(io.Reader(hidden))
+	check("hidden", got, reader, nil, hidden)
+}
+
+// TestConnCopyCountsEveryConn copies between conns wrapped more than once, in bulk and in small pieces, and checks that
+// each counts all of it, and that a read deadline stops the copy with no byte lost, as the TCP handler of netflow does.
+func TestConnCopyCountsEveryConn(t *testing.T) {
+	r := newRelay(t)
+	outer := &counter{}
+	src, dst := relayConn{newConn(relayConn{r.front}, outer, true)}, relayConn{r.back}
+
+	data := payload(5<<20 + 77)
+	received := make(chan []byte, 1)
+	go func() {
+		got, _ := io.ReadAll(r.target)
+		received <- got
+	}()
+	sent := make(chan error, 1)
+	go sendAndClose(r.client, data, sent)
+
+	total := int64(0)
+	for {
+		if err := src.SetReadDeadline(time.Now().Add(time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		n, err := io.Copy(dst, src.Conn)
+		total += n
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal(err)
+		}
+	}
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	r.back.CloseWrite()
+	if got := <-received; !bytes.Equal(got, data) {
+		t.Fatalf("target received %d bytes, not the %d the client sent", len(got), len(data))
+	}
+	for name, count := range map[string]int64{"copied": total, "outer": outer.up.Load(), "accepted": r.in.up.Load(), "dialed": r.out.up.Load()} {
+		if count != int64(len(data)) {
+			t.Errorf("%s = %d, want %d", name, count, len(data))
+		}
 	}
 }

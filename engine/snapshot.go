@@ -55,7 +55,8 @@ type Snapshot struct {
 	WebErr, LastErr error
 	// SystemProxyRule names the rule the system proxy points at; empty in manual mode.
 	SystemProxyRule string
-	// TUNRule and TPROXYRule name the rules the capture entries run from; empty when off.
+	// TUNRule and TPROXYRule name the rule the TUN and the TPROXY entries of the transparent proxy run from; empty for
+	// an entry its share of the traffic leaves out, and both while it is off.
 	TUNRule, TPROXYRule string
 	// Language is the language the config sets, see config.Config.Language; empty follows the system's.
 	Language string
@@ -65,6 +66,14 @@ type Snapshot struct {
 	// SystemProxy are the system_proxy settings, by which Copy Proxy Command copies, and NoProxy the no_proxy list.
 	SystemProxy config.SystemProxy
 	NoProxy     []string
+}
+
+// TransparentRule names the rule the transparent proxy runs from; empty while it is off.
+func (s Snapshot) TransparentRule() string {
+	if s.TUNRule != "" {
+		return s.TUNRule
+	}
+	return s.TPROXYRule
 }
 
 // Rule is the rule called name, false when no enabled rule is.
