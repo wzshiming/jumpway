@@ -5,16 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/kardianos/service"
 	"golang.org/x/sys/windows"
 
+	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 )
 
 // On Windows, which cannot start a service when a socket is connected to, the service starts on demand: JumpWay starts
-// it, as the user it was installed for, whom it lets start it, and the service stops itself once idle.
+// it, as the user it was installed for, whom it lets start it, and the service stops itself once it is done.
 
 // serviceInstalled reports whether the service is installed.
 func serviceInstalled() bool { return kardianosInstalled() }
@@ -25,20 +28,20 @@ const startWait = 10 * time.Second
 // activatedListener returns nil: Windows hands the service no socket, it listens itself.
 func activatedListener() (net.Listener, error) { return nil, nil }
 
-// startedOnDemand tells whether the service stops once idle: when it runs as a Windows service, which JumpWay starts.
+// startedOnDemand tells whether the service stops once it is done: when it runs as a Windows service, which JumpWay starts.
 func startedOnDemand(bool) bool { return !service.Interactive() }
 
-// stopIdleService asks the service control manager to stop the service, which then stops it as it stops it otherwise.
-func stopIdleService(*program) {
+// stopService asks the service control manager to stop the service, which then stops it as it stops it otherwise.
+func stopService(*program) {
 	s, done, err := openService(windows.SERVICE_STOP)
 	if err != nil {
-		log.Warn("Stop the idle privileged service", "err", err)
+		log.Warn("Stop the privileged service", "err", err)
 		return
 	}
 	defer done()
 	var status windows.SERVICE_STATUS
 	if err := windows.ControlService(s, windows.SERVICE_CONTROL_STOP, &status); err != nil {
-		log.Warn("Stop the idle privileged service", "err", err)
+		log.Warn("Stop the privileged service", "err", err)
 	}
 }
 
@@ -55,7 +58,7 @@ func startOnDemand(ctx context.Context, socket string) error {
 	defer done()
 	deadline := time.Now().Add(startWait)
 	for {
-		// It may be stopping, once idle: it starts again once stopped.
+		// It may be stopping: it starts again once stopped.
 		err := windows.StartService(s, 0, nil)
 		if err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) && !errors.Is(err, windows.ERROR_SERVICE_CANNOT_ACCEPT_CTRL) {
 			return fmt.Errorf("start the privileged service: %w", err)
@@ -74,7 +77,7 @@ func startOnDemand(ctx context.Context, socket string) error {
 	}
 }
 
-// ready tells whether the service starts helpers when asked: whether this user may start it, as the user it was
+// ready tells whether the service runs the runtime when asked: whether this user may start it, as the user it was
 // installed for may, or administrators.
 func ready(string) bool {
 	_, done, err := openService(windows.SERVICE_START | windows.SERVICE_QUERY_STATUS)
@@ -93,6 +96,10 @@ func installService(exe, user string) error {
 	}
 	if err := svc.Install(); err != nil {
 		return fmt.Errorf("install the service: %w", err)
+	}
+	// Windows starts it again after it fails.
+	if _, err := keepalive.Apply(serviceName, false); err != nil {
+		return fmt.Errorf("have the service started again after a failure: %w", err)
 	}
 	if err := grantStart(user); err != nil {
 		return fmt.Errorf("let user %s start the service: %w", user, err)
@@ -161,3 +168,74 @@ func openService(access uint32) (windows.Handle, func(), error) {
 		_ = windows.CloseServiceHandle(scm)
 	}, nil
 }
+
+// listen opens the socket at path, replacing what is left there. It replaces the access list of its directory with one
+// that gives SYSTEM and the Administrators group full control and user only what it needs to connect.
+func listen(path, user string) (net.Listener, error) {
+	if err := makeSocketDir(filepath.Dir(path), user); err != nil {
+		return nil, err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return net.Listen("unix", path)
+}
+
+// makeSocketDir makes dir for administrators, and gives user only what it needs to connect to the sockets in it.
+func makeSocketDir(dir, user string) error {
+	if _, err := windows.StringToSid(user); err != nil {
+		return fmt.Errorf("the user %q is not a SID: %w", user, err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// Enough to go through the directory, and to read and write the sockets.
+	if err := restrict(dir, administratorsAlone+"(A;;FX;;;"+user+")(A;OIIO;FRFW;;;"+user+")"); err != nil {
+		return fmt.Errorf("restrict %s: %w", dir, err)
+	}
+	return nil
+}
+
+// makeStateDir makes dir for administrators alone.
+func makeStateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return restrict(dir, administratorsAlone)
+}
+
+// makePrivateDir makes dir for administrators alone.
+func makePrivateDir(dir string) error { return makeStateDir(dir) }
+
+// administratorsAlone gives SYSTEM and the Administrators group full control, and nobody else anything, in the Security
+// Descriptor Definition Language.
+const administratorsAlone = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+
+// restrict replaces the access list of the directory at path with the one of sddl, protected from what path would
+// inherit.
+func restrict(path, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+}
+
+// pending tells whether the service runs, as it does while it waits after a failure. Its state is for administrators
+// alone.
+func pending() bool {
+	s, done, err := openService(windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return false
+	}
+	defer done()
+	var status windows.SERVICE_STATUS
+	return windows.QueryServiceStatus(s, &status) == nil && status.CurrentState != windows.SERVICE_STOPPED
+}
+
+// beginAnew ends the process as a failure, for Windows to start it again; the service is always started on demand here.
+func beginAnew(string, []string) { os.Exit(1) }

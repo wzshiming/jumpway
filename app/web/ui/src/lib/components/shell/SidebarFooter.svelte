@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
-	import IconActivity from '~icons/lucide/activity';
 	import IconBookOpen from '~icons/lucide/book-open';
 	import IconFlame from '~icons/lucide/flame';
 	import IconMonitor from '~icons/lucide/monitor';
@@ -34,7 +33,6 @@
 	];
 
 	const RESOURCES = [
-		{ href: '/metrics', label: 'prometheus', external: false },
 		{ href: '/swaggerui/', label: 'apiDocs', external: false },
 		{ href: '/debug/pprof/', label: 'pprof', external: false },
 		{ href: 'https://github.com/wzshiming/jumpway', label: 'github', external: true }
@@ -117,9 +115,7 @@
 					rel={resource.external ? 'noopener noreferrer' : undefined}
 					use:tooltip={t(resource.label)}
 				>
-					{#if resource.label === 'prometheus'}
-						<IconActivity class="size-4" aria-hidden="true" />
-					{:else if resource.label === 'apiDocs'}
+					{#if resource.label === 'apiDocs'}
 						<IconBookOpen class="size-4" aria-hidden="true" />
 					{:else if resource.label === 'pprof'}
 						<IconFlame class="size-4" aria-hidden="true" />

@@ -12,146 +12,79 @@ import (
 	"time"
 
 	"github.com/kardianos/service"
-	"github.com/wzshiming/elevate/broker"
 
-	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 )
 
-// helperCommands are the helpers the service starts: the capture helper alone, which runs those of the TUN and TPROXY
-// entries in itself.
-var helperCommands = []string{CaptureHelperCommand}
+// idleTimeout is how long a service started on demand waits for JumpWay to tell it what to run before it ends: the
+// service manager, or JumpWay on Windows, starts it again for the next connection.
+const idleTimeout = 10 * time.Second
 
-// program runs the broker as the OS service.
-//
-// A service started on demand, as on systemd, launchd and Windows, has idle set: it serves the socket the service manager
-// hands it, or its own on Windows, and stops itself once it has been idle that long, no helper running, leaving no
-// process behind once JumpWay quits. One that runs from boot, as with the other init systems of Linux, has idle zero and
-// serves its own socket until the service manager stops it.
+// Host is what the service gives the runtime it runs.
+type Host struct {
+	// Listener takes the connections of JumpWay, which anyone may make: only those of User are to be served.
+	Listener net.Listener
+	// User is who the service was installed for: a user ID, or a SID on Windows.
+	User string
+	// StateDir is a directory, which only administrators can write to, and read the files of, for what the runtime needs
+	// to go on after a failure, its StateFile above all. It does not outlast the boot, but on Windows.
+	StateDir string
+	// PrivateDir is a directory for administrators alone, which lasts, and goes with the service: what the runtime keeps
+	// for User, and nobody else, with the privileges it has.
+	PrivateDir string
+	// SocketDir is a directory for sockets, which only administrators can write to and User can go through. It does not
+	// outlast the boot, but on Windows.
+	SocketDir string
+	// Idle is how long to wait for a connection, zero for as long as it takes.
+	Idle time.Duration
+}
+
+// program runs serve as the OS service. When serve returns nil the service is done: it stops until it is needed again,
+// where the service manager starts it on demand, and otherwise begins anew. When serve fails, or the process does, the
+// service manager starts it again.
 type program struct {
-	server *broker.Server
-	socket string
-	// activated is the socket the service manager opened and handed the service, which then serves it in place of its
-	// own; nil when it handed none.
-	activated net.Listener
-	// idle is how long the service may be idle before it stops itself; zero never.
-	idle time.Duration
-	// stopIdle asks the service manager to stop the service once it is idle; it must not wait for the stop.
-	stopIdle func()
+	serve func(context.Context, Host) error
+	host  Host
+	// done is what follows a serve that returned nil; it must not wait for the stop.
+	done func()
 
 	cancel context.CancelFunc
-	done   chan struct{}
-	// runDir is where keepalive records whether the run ends cleanly, to back off from failures in a row.
-	runDir string
+	ended  chan struct{}
 
-	// idleOnce closes idleDone, which runWait returns on.
-	idleOnce sync.Once
-	idleDone chan struct{}
+	// waitOnce closes waited, which runWait returns on.
+	waitOnce sync.Once
+	waited   chan struct{}
 }
 
 func (p *program) Start(service.Service) error {
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel, p.done = cancel, make(chan struct{})
-	// A service started on demand has nothing to back off from: the service manager starts it for a connection, not
-	// again after a failure.
-	if p.idle > 0 {
-		if err := p.listenAndServe(ctx); err != nil {
-			cancel()
-			close(p.done)
-			return err
-		}
-		return nil
-	}
-	wait, err := keepalive.Begin(p.runDir)
-	if err != nil {
-		log.Warn("Record the run, to back off after failures in a row", "err", err)
-	}
-	if wait <= 0 {
-		if err := p.listenAndServe(ctx); err != nil {
-			cancel()
-			close(p.done)
-			return err
-		}
-		return nil
-	}
-	// The service reports that it runs at once, as Windows wants within seconds, and listens after the wait; until
-	// then JumpWay starts the helpers through the privileged session.
-	log.Warn("Wait before listening, after failures in a row", "wait", wait)
+	p.cancel, p.ended = cancel, make(chan struct{})
 	go func() {
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			close(p.done)
-			return
-		}
-		// Start has returned: the service manager can no longer be told, so a failure to listen ends the process.
-		if err := p.listenAndServe(ctx); err != nil {
+		defer close(p.ended)
+		err := p.serve(ctx, p.host)
+		if err != nil {
 			log.Error(err, "Privileged service")
 			os.Exit(1)
+		}
+		if ctx.Err() == nil {
+			p.done()
 		}
 	}()
 	return nil
 }
 
-// listenAndServe serves the broker in the background until ctx is done, on the socket the service manager handed the
-// service or else on its own, which it listens on first. It returns a failure to listen, which Start returns to the
-// service manager, or, after a wait, exits on.
-func (p *program) listenAndServe(ctx context.Context) error {
-	ln := p.activated
-	if ln == nil {
-		var err error
-		if ln, err = p.listen(); err != nil {
-			return err
-		}
+func (p *program) Stop(service.Service) error {
+	if p.cancel != nil {
+		p.cancel()
+		<-p.ended
 	}
-	if p.idle > 0 {
-		il := newIdleListener(ln)
-		ln = il
-		go p.watchIdle(ctx, il)
-	}
-	go p.serve(ctx, ln)
 	return nil
-}
-
-// listen opens the socket, in its directory, which it makes when it is not there.
-func (p *program) listen() (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(p.socket), 0o755); err != nil {
-		return nil, err
-	}
-	return p.server.Listen(p.socket)
-}
-
-// serve serves the broker on ln until ctx is done, and exits with a failure if it fails.
-func (p *program) serve(ctx context.Context, ln net.Listener) {
-	defer close(p.done)
-	if err := p.server.Serve(ctx, ln); err != nil && !errors.Is(err, context.Canceled) {
-		log.Error(err, "Privileged service")
-		os.Exit(1)
-	}
-}
-
-// watchIdle has the service stopped once l has been idle for p.idle, until ctx is done.
-func (p *program) watchIdle(ctx context.Context, l *idleListener) {
-	tick := time.NewTicker(idleCheck)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-		if l.idleFor() >= p.idle {
-			log.Info("No helper runs: the privileged service stops until JumpWay needs it again", "idle", p.idle)
-			p.stopIdle()
-			return
-		}
-	}
 }
 
 // endRunWait has runWait return, which stops the service where kardianos/service waits on it: everywhere but in a
 // Windows service.
 func (p *program) endRunWait() {
-	p.idleOnce.Do(func() { close(p.idleDone) })
+	p.waitOnce.Do(func() { close(p.waited) })
 }
 
 // runWait waits, as the OS service runs, for a signal to stop, or for endRunWait.
@@ -161,32 +94,19 @@ func (p *program) runWait() {
 	defer signal.Stop(sig)
 	select {
 	case <-sig:
-	case <-p.idleDone:
+	case <-p.waited:
 	}
 }
 
-func (p *program) Stop(service.Service) error {
-	if p.cancel != nil {
-		p.cancel()
-		<-p.done
-	}
-	if err := keepalive.End(p.runDir); err != nil {
-		log.Warn("Record the clean exit", "err", err)
-	}
-	return nil
-}
-
-// runBroker serves the broker for user, in this process, until the OS service stops, or, run from a terminal, an
-// interrupt; a service started on demand also stops once it is idle.
-func runBroker(user string) error {
+// runService has serve run the runtime for user, in this process, until it is done or the service is stopped.
+func runService(user string, serve func(context.Context, Host) error) error {
 	if user == "" {
-		return errors.New("no user to start helpers for")
+		return errors.New("no user to run the runtime for")
+	}
+	if !isElevated() {
+		return errors.New("the privileged service needs administrator privileges")
 	}
 	exe, err := selfExecutable()
-	if err != nil {
-		return err
-	}
-	socket, err := socketPath()
 	if err != nil {
 		return err
 	}
@@ -194,24 +114,50 @@ func runBroker(user string) error {
 	if dir := crashDirectory(); dir != "" {
 		log.KeepCrashes(dir)
 	}
-	activated, err := activatedListener()
+	// A run that begins anew does so as this one began.
+	environ := os.Environ()
+	listener, err := activatedListener()
 	if err != nil {
 		return err
 	}
-	// The install directory of the service, where only administrators can write.
-	runDir, err := installDir()
+	onDemand := startedOnDemand(listener != nil)
+	if listener == nil {
+		socket, err := socketPath()
+		if err != nil {
+			return err
+		}
+		if listener, err = listen(socket, user); err != nil {
+			return err
+		}
+	}
+	state, err := stateDir()
 	if err != nil {
-		runDir = filepath.Dir(exe)
+		return err
 	}
-	p := &program{
-		server:    &broker.Server{Executable: exe, Commands: helperCommands, Users: []string{user}},
-		socket:    socket,
-		activated: activated,
-		runDir:    runDir,
-		idleDone:  make(chan struct{}),
+	if err := makeStateDir(state); err != nil {
+		return err
 	}
-	if startedOnDemand(activated != nil) {
-		p.idle = idleTimeout
+	private, err := privateDir()
+	if err != nil {
+		return err
+	}
+	// One for each user, as the service may be installed for another one later.
+	private = filepath.Join(private, user)
+	if err := makePrivateDir(private); err != nil {
+		return err
+	}
+	sockets, err := socketDir()
+	if err != nil {
+		return err
+	}
+	if err := makeSocketDir(sockets, user); err != nil {
+		return err
+	}
+	p := &program{serve: serve, waited: make(chan struct{}), host: Host{Listener: listener, User: user, StateDir: state, PrivateDir: private, SocketDir: sockets}}
+	p.done = func() { beginAnew(exe, environ) }
+	if onDemand {
+		p.host.Idle = idleTimeout
+		p.done = func() { stopService(p) }
 	}
 	config := serviceConfig(exe, user)
 	config.Option["RunWait"] = p.runWait
@@ -219,6 +165,5 @@ func runBroker(user string) error {
 	if err != nil {
 		return err
 	}
-	p.stopIdle = func() { stopIdleService(p) }
 	return svc.Run()
 }

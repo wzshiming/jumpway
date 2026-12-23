@@ -24,6 +24,7 @@ func init() {
 }
 
 func TestMain(tests *testing.M) {
+	runRuntime()
 	if err := mainThread.load(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

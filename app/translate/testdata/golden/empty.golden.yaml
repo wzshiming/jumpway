@@ -1,0 +1,58 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+tun:
+    addresses:
+        - 198.18.0.1/30
+        - fd00:6a77:7761::1/64
+    mtu: 9000
+    rules:
+        - ->@fake_ip
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+tproxy:
+    rules:
+        - ->@fake_ip
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+udp:
+    idle: 1m0s
+dns:
+    fake_ip:
+        ranges:
+            - 198.19.0.0/16
+            - fd00:6a77:7761:1::/64
+        filter:
+            - '*.lan'
+            - '*.local'
+            - '*.localdomain'
+            - '*.localhost'
+            - '*.home.arpa'
+            - '*.internal'
+            - '*.msftncsi.com'
+            - '*.msftconnecttest.com'
+            - '*.ntp.org'
+            - time.*.com
+            - '*.ts.net'
+geoip:
+    country: sapics-geolite2-country
+    asn: sapics-origin-asn
+download:
+    interval: 24h0m0s
+metrics:
+    listen: 127.0.0.1:11089
+api:
+    listen: unix:///run/api.sock
+    endpoints:
+        - status
+        - connections
+        - disconnect
+        - trace
+        - lists
+        - hosts_files
+        - refresh
+        - reset
+        - geoip
+        - servers

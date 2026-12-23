@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	bridgeconfig "github.com/wzshiming/bridge/config"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 func TestListRules(t *testing.T) {
@@ -224,7 +224,7 @@ func TestRuleMutationInvalid(t *testing.T) {
 		{name: "slash_name", method: http.MethodPost, target: "/rules", body: `{"name":"a/b"}`, wantError: `rules[1].name "a/b" must not contain "/"`},
 		{name: "empty_create_way", method: http.MethodPost, target: "/rules", body: `{"name":"b","forward":{"way":[{"lb":[]}]}}`, wantError: "rules[1].forward.way[0] has no proxy URL"},
 		{name: "invalid_create_way", method: http.MethodPost, target: "/rules", body: `{"name":"b","forward":{"way":[{"lb":["socks5://[::1"]}]}}`, wantError: "rules[1].forward.way[0]: invalid proxy URL"},
-		{name: "forward_way_no_scheme", method: http.MethodPost, target: "/rules", body: `{"name":"b","forward":{"way":[{"lb":["x"]}]}}`, wantError: `rules[1].forward.way[0]: proxy URL "x" has no scheme`},
+		{name: "forward_way_no_scheme", method: http.MethodPost, target: "/rules", body: `{"name":"b","forward":{"way":[{"lb":["x"]}]}}`, wantError: `rules[1].forward.way[0]: "x" is neither a proxy URL`},
 		{name: "invalid_listen_way", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"way":[{"lb":["ssh://[::1"]}]}}`, wantError: "rules[1].listen.way[0]: invalid proxy URL"},
 		{name: "listen_port", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"port":70000}}`, wantError: "rules[1].listen.port 70000"},
 		{name: "forward_port", method: http.MethodPost, target: "/rules", body: `{"name":"db","forward":{"port":70000}}`, wantError: "rules[1].forward.port 70000"},
@@ -236,11 +236,11 @@ func TestRuleMutationInvalid(t *testing.T) {
 		{name: "unknown_protocol", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"protocols":[{"type":"http"},{"type":"quic"}]}}`, wantError: `rules[1].listen.protocols[1].type "quic" is unknown`},
 		{name: "protocol_password_without_username", method: http.MethodPut, target: "/rules/a", body: `{"listen":{"protocols":[{"type":"socks5","password":"secret"}]}}`, wantError: "rules[0].listen.protocols[0].password is set but username is empty"},
 		{name: "web_ui_collision", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"port":1088}}`, wantError: "rules[1].listen address 127.0.0.1:1088 is already used by web_ui"},
-		{name: "rule_collision", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"port":1087}}`, wantError: `rules[1].listen address 127.0.0.1:1087 is already used by rule "a"`},
+		{name: "rule_collision", method: http.MethodPost, target: "/rules", body: `{"name":"b","listen":{"port":1087}}`, wantError: `rules[1].listen 127.0.0.1:1087 is already used by rules[0]`},
 		{name: "unknown_update", method: http.MethodPut, target: "/rules/zzz", body: `{"name":"b"}`, wantError: `rule "zzz" not found`},
 		{name: "null_update", method: http.MethodPut, target: "/rules/a", body: `null`, wantError: "rule is nil"},
 		{name: "blank_update_name", method: http.MethodPut, target: "/rules/a", body: `{"name":"  "}`, wantError: "rules[0].name is empty"},
-		{name: "invalid_update_way", method: http.MethodPut, target: "/rules/a", body: `{"forward":{"way":[{"lb":["/no-scheme"]}]}}`, wantError: "rules[0].forward.way[0]: proxy URL"},
+		{name: "invalid_update_way", method: http.MethodPut, target: "/rules/a", body: `{"forward":{"way":[{"lb":["/no-scheme"]}]}}`, wantError: `rules[0].forward.way[0]: "/no-scheme" is neither a proxy URL`},
 		{name: "unknown_delete", method: http.MethodDelete, target: "/rules/zzz", wantError: `rule "zzz" not found`},
 	}
 	for _, test := range tests {
@@ -543,7 +543,7 @@ func TestCreateRulesConcurrent(t *testing.T) {
 	}
 }
 
-// TestConfigWritersDoNotUndoEachOther checks that the rule saves and the privileged service setting, each changing
+// TestConfigWritersDoNotUndoEachOther checks that the rule saves and those of the lists, each changing
 // the config as it loaded it, take turns: neither saves over what the other saved meanwhile.
 func TestConfigWritersDoNotUndoEachOther(t *testing.T) {
 	handler, _, store, _ := setupConfigAPI(t)
@@ -567,7 +567,7 @@ func TestConfigWritersDoNotUndoEachOther(t *testing.T) {
 	go func() {
 		defer writers.Done()
 		for index := range count {
-			codes <- serve(http.MethodPut, "/apis/privileged", fmt.Sprintf(`{"keep":%v}`, index%2 == 1))
+			codes <- serve(http.MethodPut, "/apis/configs/lists", fmt.Sprintf(`[{"name":"mine","entries":["%d.example.com"]}]`, index))
 		}
 	}()
 	writers.Wait()
@@ -584,8 +584,7 @@ func TestConfigWritersDoNotUndoEachOther(t *testing.T) {
 	if len(conf.Rules) != count+1 {
 		t.Fatalf("rules saved = %d, want %d", len(conf.Rules), count+1)
 	}
-	// The last setting saved is keep: true, absent.
-	if conf.PrivilegedService != nil {
-		t.Fatalf("privileged_service = %v, want absent", *conf.PrivilegedService)
+	if want := fmt.Sprintf("%d.example.com", count-1); len(conf.Lists) != 1 || !slices.Contains(conf.Lists[0].Entries, want) {
+		t.Fatalf("lists saved = %+v, want the last one, of %s", conf.Lists, want)
 	}
 }

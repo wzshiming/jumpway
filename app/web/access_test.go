@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,8 +14,8 @@ import (
 // compressed, but not the reads the web UI polls with.
 func TestLogRequestsLogsChangesAndFailures(t *testing.T) {
 	handler, _, _, _ := setupConfigAPI(t)
-	logfile := filepath.Join(t.TempDir(), "jumpway.log")
-	if err := log.Redirect(logfile); err != nil {
+	logfile, err := log.RedirectDir(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
@@ -55,8 +54,8 @@ func TestLogRequestsLogsChangesAndFailures(t *testing.T) {
 // unlike config.yaml.
 func TestLogRequestsMasksTheCredentialsOfURLs(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
-	logfile := filepath.Join(t.TempDir(), "jumpway.log")
-	if err := log.Redirect(logfile); err != nil {
+	logfile, err := log.RedirectDir(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })

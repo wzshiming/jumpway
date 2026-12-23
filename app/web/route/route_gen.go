@@ -10,17 +10,19 @@ import (
 	http "net/http"
 
 	mux "github.com/gorilla/mux"
+	githubComWzshimingBoredClient "github.com/wzshiming/bored/client"
+	githubComWzshimingJumpwayAppApi "github.com/wzshiming/jumpway/app/api"
+	githubComWzshimingJumpwayAppAppapi "github.com/wzshiming/jumpway/app/appapi"
+	githubComWzshimingJumpwayAppCaptureshare "github.com/wzshiming/jumpway/app/captureshare"
+	githubComWzshimingJumpwayAppTraffic "github.com/wzshiming/jumpway/app/traffic"
 	githubComWzshimingJumpwayAppWebServicesAuthorization "github.com/wzshiming/jumpway/app/web/services/authorization"
 	githubComWzshimingJumpwayAppWebServicesConfigs "github.com/wzshiming/jumpway/app/web/services/configs"
 	githubComWzshimingJumpwayAppWebServicesDiagnostics "github.com/wzshiming/jumpway/app/web/services/diagnostics"
 	githubComWzshimingJumpwayAppWebServicesGeo "github.com/wzshiming/jumpway/app/web/services/geo"
 	githubComWzshimingJumpwayAppWebServicesProcesses "github.com/wzshiming/jumpway/app/web/services/processes"
 	githubComWzshimingJumpwayAppWebServicesStats "github.com/wzshiming/jumpway/app/web/services/stats"
-	githubComWzshimingJumpwayConfig "github.com/wzshiming/jumpway/config"
-	githubComWzshimingJumpwayEngineApi "github.com/wzshiming/jumpway/engine/api"
-	githubComWzshimingJumpwayGeoip "github.com/wzshiming/jumpway/geoip"
-	githubComWzshimingJumpwayLists "github.com/wzshiming/jumpway/lists"
-	githubComWzshimingJumpwayMetrics "github.com/wzshiming/jumpway/metrics"
+	githubComWzshimingJumpwaySettings "github.com/wzshiming/jumpway/settings"
+	githubComWzshimingJumpwaySettingsConfig "github.com/wzshiming/jumpway/settings/config"
 )
 
 // notFoundHandler Is the not found of handler
@@ -700,7 +702,7 @@ func RouteStatsService(router *mux.Router, _statsService *githubComWzshimingJump
 }
 
 // _requestBodyAddress Parsing the body for of address
-func _requestBodyAddress(w http.ResponseWriter, r *http.Request) (_address *githubComWzshimingJumpwayConfig.Address, err error) {
+func _requestBodyAddress(w http.ResponseWriter, r *http.Request) (_address *githubComWzshimingJumpwaySettingsConfig.Address, err error) {
 
 	defer r.Body.Close()
 
@@ -723,7 +725,7 @@ func _requestBodyAddress(w http.ResponseWriter, r *http.Request) (_address *gith
 }
 
 // _requestBodyAll Parsing the body for of all
-func _requestBodyAll(w http.ResponseWriter, r *http.Request) (_all *[]githubComWzshimingJumpwayConfig.List, err error) {
+func _requestBodyAll(w http.ResponseWriter, r *http.Request) (_all *[]githubComWzshimingJumpwaySettingsConfig.List, err error) {
 
 	defer r.Body.Close()
 
@@ -746,7 +748,7 @@ func _requestBodyAll(w http.ResponseWriter, r *http.Request) (_all *[]githubComW
 }
 
 // _requestBodyAssign Parsing the body for of assign
-func _requestBodyAssign(w http.ResponseWriter, r *http.Request) (_assign *githubComWzshimingJumpwayConfig.Assign, err error) {
+func _requestBodyAssign(w http.ResponseWriter, r *http.Request) (_assign *githubComWzshimingJumpwayAppCaptureshare.Assign, err error) {
 
 	defer r.Body.Close()
 
@@ -769,7 +771,7 @@ func _requestBodyAssign(w http.ResponseWriter, r *http.Request) (_assign *github
 }
 
 // _requestBodyCapture Parsing the body for of capture
-func _requestBodyCapture(w http.ResponseWriter, r *http.Request) (_capture *githubComWzshimingJumpwayConfig.Capture, err error) {
+func _requestBodyCapture(w http.ResponseWriter, r *http.Request) (_capture *githubComWzshimingJumpwaySettingsConfig.Capture, err error) {
 
 	defer r.Body.Close()
 
@@ -792,7 +794,7 @@ func _requestBodyCapture(w http.ResponseWriter, r *http.Request) (_capture *gith
 }
 
 // _requestBodyConf Parsing the body for of conf
-func _requestBodyConf(w http.ResponseWriter, r *http.Request) (_conf *githubComWzshimingJumpwayConfig.Config, err error) {
+func _requestBodyConf(w http.ResponseWriter, r *http.Request) (_conf *githubComWzshimingJumpwaySettings.Settings, err error) {
 
 	defer r.Body.Close()
 
@@ -815,7 +817,7 @@ func _requestBodyConf(w http.ResponseWriter, r *http.Request) (_conf *githubComW
 }
 
 // _requestBodyDefaults Parsing the body for of defaults
-func _requestBodyDefaults(w http.ResponseWriter, r *http.Request) (_defaults *githubComWzshimingJumpwayConfig.Defaults, err error) {
+func _requestBodyDefaults(w http.ResponseWriter, r *http.Request) (_defaults *githubComWzshimingJumpwaySettingsConfig.Defaults, err error) {
 
 	defer r.Body.Close()
 
@@ -838,7 +840,7 @@ func _requestBodyDefaults(w http.ResponseWriter, r *http.Request) (_defaults *gi
 }
 
 // _requestBodyDNS Parsing the body for of dns
-func _requestBodyDNS(w http.ResponseWriter, r *http.Request) (_dns *githubComWzshimingJumpwayConfig.DNSChange, err error) {
+func _requestBodyDNS(w http.ResponseWriter, r *http.Request) (_dns *githubComWzshimingJumpwaySettings.DNSChange, err error) {
 
 	defer r.Body.Close()
 
@@ -861,7 +863,7 @@ func _requestBodyDNS(w http.ResponseWriter, r *http.Request) (_dns *githubComWzs
 }
 
 // _requestBodyFakeIP Parsing the body for of fakeIP
-func _requestBodyFakeIP(w http.ResponseWriter, r *http.Request) (_fakeIP *githubComWzshimingJumpwayConfig.FakeIP, err error) {
+func _requestBodyFakeIP(w http.ResponseWriter, r *http.Request) (_fakeIP *githubComWzshimingJumpwaySettingsConfig.FakeIP, err error) {
 
 	defer r.Body.Close()
 
@@ -898,7 +900,7 @@ func _requestPathID(w http.ResponseWriter, r *http.Request) (_id string, err err
 }
 
 // _requestBodyIPLocation Parsing the body for of ipLocation
-func _requestBodyIPLocation(w http.ResponseWriter, r *http.Request) (_ipLocation *githubComWzshimingJumpwayConfig.IPLocation, err error) {
+func _requestBodyIPLocation(w http.ResponseWriter, r *http.Request) (_ipLocation *githubComWzshimingJumpwaySettingsConfig.IPLocation, err error) {
 
 	defer r.Body.Close()
 
@@ -921,7 +923,7 @@ func _requestBodyIPLocation(w http.ResponseWriter, r *http.Request) (_ipLocation
 }
 
 // _requestBodyIP Parsing the body for of ip
-func _requestBodyIP(w http.ResponseWriter, r *http.Request) (_ip *githubComWzshimingJumpwayConfig.IP, err error) {
+func _requestBodyIP(w http.ResponseWriter, r *http.Request) (_ip *githubComWzshimingJumpwaySettingsConfig.IP, err error) {
 
 	defer r.Body.Close()
 
@@ -995,7 +997,7 @@ func _requestPathName(w http.ResponseWriter, r *http.Request) (_name string, err
 }
 
 // _requestBodyNoProxy Parsing the body for of noProxy
-func _requestBodyNoProxy(w http.ResponseWriter, r *http.Request) (_noProxy *githubComWzshimingJumpwayConfig.NoProxy, err error) {
+func _requestBodyNoProxy(w http.ResponseWriter, r *http.Request) (_noProxy *githubComWzshimingJumpwaySettingsConfig.NoProxy, err error) {
 
 	defer r.Body.Close()
 
@@ -1018,7 +1020,7 @@ func _requestBodyNoProxy(w http.ResponseWriter, r *http.Request) (_noProxy *gith
 }
 
 // _requestBodyNodes Parsing the body for of nodes
-func _requestBodyNodes(w http.ResponseWriter, r *http.Request) (_nodes *githubComWzshimingJumpwayConfig.NodesChange, err error) {
+func _requestBodyNodes(w http.ResponseWriter, r *http.Request) (_nodes *githubComWzshimingJumpwaySettings.NodesChange, err error) {
 
 	defer r.Body.Close()
 
@@ -1064,7 +1066,7 @@ func _requestBodyQuery(w http.ResponseWriter, r *http.Request) (_query *githubCo
 }
 
 // _requestBodyR Parsing the body for of r
-func _requestBodyR(w http.ResponseWriter, r *http.Request) (_r *githubComWzshimingJumpwayConfig.Rule, err error) {
+func _requestBodyR(w http.ResponseWriter, r *http.Request) (_r *githubComWzshimingJumpwaySettingsConfig.Rule, err error) {
 
 	defer r.Body.Close()
 
@@ -1340,7 +1342,7 @@ func _requestBodySwitches(w http.ResponseWriter, r *http.Request) (_switches *ma
 }
 
 // _requestBodySystemProxy Parsing the body for of systemProxy
-func _requestBodySystemProxy(w http.ResponseWriter, r *http.Request) (_systemProxy *githubComWzshimingJumpwayConfig.SystemProxy, err error) {
+func _requestBodySystemProxy(w http.ResponseWriter, r *http.Request) (_systemProxy *githubComWzshimingJumpwaySettings.SystemProxy, err error) {
 
 	defer r.Body.Close()
 
@@ -1363,7 +1365,7 @@ func _requestBodySystemProxy(w http.ResponseWriter, r *http.Request) (_systemPro
 }
 
 // _requestBodyTproxy Parsing the body for of tproxy
-func _requestBodyTproxy(w http.ResponseWriter, r *http.Request) (_tproxy *githubComWzshimingJumpwayConfig.TPROXY, err error) {
+func _requestBodyTproxy(w http.ResponseWriter, r *http.Request) (_tproxy *githubComWzshimingJumpwaySettingsConfig.TPROXY, err error) {
 
 	defer r.Body.Close()
 
@@ -1386,7 +1388,7 @@ func _requestBodyTproxy(w http.ResponseWriter, r *http.Request) (_tproxy *github
 }
 
 // _requestBodyTun Parsing the body for of tun
-func _requestBodyTun(w http.ResponseWriter, r *http.Request) (_tun *githubComWzshimingJumpwayConfig.TUN, err error) {
+func _requestBodyTun(w http.ResponseWriter, r *http.Request) (_tun *githubComWzshimingJumpwaySettingsConfig.TUN, err error) {
 
 	defer r.Body.Close()
 
@@ -1409,7 +1411,7 @@ func _requestBodyTun(w http.ResponseWriter, r *http.Request) (_tun *githubComWzs
 }
 
 // _requestBodyUDP Parsing the body for of udp
-func _requestBodyUDP(w http.ResponseWriter, r *http.Request) (_udp *githubComWzshimingJumpwayConfig.UDP, err error) {
+func _requestBodyUDP(w http.ResponseWriter, r *http.Request) (_udp *githubComWzshimingJumpwaySettingsConfig.UDP, err error) {
 
 	defer r.Body.Close()
 
@@ -1536,7 +1538,7 @@ func _operationGetPrivileged(s *githubComWzshimingJumpwayAppWebServicesAuthoriza
 // _operationPutConfigsWebUI Is the route of UpdateWebUI
 func _operationPutConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.address
-	var _address *githubComWzshimingJumpwayConfig.Address
+	var _address *githubComWzshimingJumpwaySettingsConfig.Address
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateWebUI.err
 	var _err_1 error
 
@@ -1565,7 +1567,7 @@ func _operationPutConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationPutConfigsUDP Is the route of UpdateUDP
 func _operationPutConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.udp
-	var _udp *githubComWzshimingJumpwayConfig.UDP
+	var _udp *githubComWzshimingJumpwaySettingsConfig.UDP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateUDP.err
 	var _err_1 error
 
@@ -1594,7 +1596,7 @@ func _operationPutConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 // _operationPutConfigsTun Is the route of UpdateTUN
 func _operationPutConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.tun
-	var _tun *githubComWzshimingJumpwayConfig.TUN
+	var _tun *githubComWzshimingJumpwaySettingsConfig.TUN
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTUN.err
 	var _err_1 error
 
@@ -1623,7 +1625,7 @@ func _operationPutConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 // _operationPutConfigsTproxy Is the route of UpdateTPROXY
 func _operationPutConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.tproxy
-	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
+	var _tproxy *githubComWzshimingJumpwaySettingsConfig.TPROXY
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateTPROXY.err
 	var _err_1 error
 
@@ -1652,7 +1654,7 @@ func _operationPutConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfig
 // _operationPutConfigsSystemProxy Is the route of UpdateSystemProxy
 func _operationPutConfigsSystemProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateSystemProxy.systemProxy
-	var _systemProxy *githubComWzshimingJumpwayConfig.SystemProxy
+	var _systemProxy *githubComWzshimingJumpwaySettings.SystemProxy
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateSystemProxy.err
 	var _err_1 error
 
@@ -1712,7 +1714,7 @@ func _operationPutConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesCon
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.name
 	var _name string
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.r
-	var _r *githubComWzshimingJumpwayConfig.Rule
+	var _r *githubComWzshimingJumpwaySettingsConfig.Rule
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateRule.err
 	var _err_1 error
 
@@ -1776,7 +1778,7 @@ func _operationPutConfigsRaw(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 // _operationPutConfigsNodes Is the route of UpdateNodes
 func _operationPutConfigsNodes(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNodes.nodes
-	var _nodes *githubComWzshimingJumpwayConfig.NodesChange
+	var _nodes *githubComWzshimingJumpwaySettings.NodesChange
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNodes.err
 	var _err_1 error
 
@@ -1805,7 +1807,7 @@ func _operationPutConfigsNodes(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationPutConfigsNoProxy Is the route of UpdateNoProxy
 func _operationPutConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.noProxy
-	var _noProxy *githubComWzshimingJumpwayConfig.NoProxy
+	var _noProxy *githubComWzshimingJumpwaySettingsConfig.NoProxy
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateNoProxy.err
 	var _err_1 error
 
@@ -1871,7 +1873,7 @@ func _operationPutConfigsModesMode(s *githubComWzshimingJumpwayAppWebServicesCon
 // _operationPutConfigsLists Is the route of UpdateLists
 func _operationPutConfigsLists(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateLists.all
-	var _all *[]githubComWzshimingJumpwayConfig.List
+	var _all *[]githubComWzshimingJumpwaySettingsConfig.List
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateLists.err
 	var _err_1 error
 
@@ -1929,7 +1931,7 @@ func _operationPutConfigsLanguage(s *githubComWzshimingJumpwayAppWebServicesConf
 // _operationPutConfigsIPLocation Is the route of UpdateIPLocation
 func _operationPutConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.ipLocation
-	var _ipLocation *githubComWzshimingJumpwayConfig.IPLocation
+	var _ipLocation *githubComWzshimingJumpwaySettingsConfig.IPLocation
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIPLocation.err
 	var _err_1 error
 
@@ -1958,7 +1960,7 @@ func _operationPutConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesCo
 // _operationPutConfigsIP Is the route of UpdateIP
 func _operationPutConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.ip
-	var _ip *githubComWzshimingJumpwayConfig.IP
+	var _ip *githubComWzshimingJumpwaySettingsConfig.IP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateIP.err
 	var _err_1 error
 
@@ -1987,7 +1989,7 @@ func _operationPutConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.Co
 // _operationPutConfigsFakeIP Is the route of UpdateFakeIP
 func _operationPutConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateFakeIP.fakeIP
-	var _fakeIP *githubComWzshimingJumpwayConfig.FakeIP
+	var _fakeIP *githubComWzshimingJumpwaySettingsConfig.FakeIP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateFakeIP.err
 	var _err_1 error
 
@@ -2016,7 +2018,7 @@ func _operationPutConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfig
 // _operationPutConfigsDefaultSettings Is the route of UpdateDefaultSettings
 func _operationPutConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDefaultSettings.defaults
-	var _defaults *githubComWzshimingJumpwayConfig.Defaults
+	var _defaults *githubComWzshimingJumpwaySettingsConfig.Defaults
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDefaultSettings.err
 	var _err_1 error
 
@@ -2045,7 +2047,7 @@ func _operationPutConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServi
 // _operationPutConfigsDNS Is the route of UpdateDNS
 func _operationPutConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.dns
-	var _dns *githubComWzshimingJumpwayConfig.DNSChange
+	var _dns *githubComWzshimingJumpwaySettings.DNSChange
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateDNS.err
 	var _err_1 error
 
@@ -2103,7 +2105,7 @@ func _operationPutConfigsCompatibility(s *githubComWzshimingJumpwayAppWebService
 // _operationPutConfigsCaptureShare Is the route of UpdateCaptureShare
 func _operationPutConfigsCaptureShare(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCaptureShare.assign
-	var _assign *githubComWzshimingJumpwayConfig.Assign
+	var _assign *githubComWzshimingJumpwayAppCaptureshare.Assign
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCaptureShare.err
 	var _err_1 error
 
@@ -2132,7 +2134,7 @@ func _operationPutConfigsCaptureShare(s *githubComWzshimingJumpwayAppWebServices
 // _operationPutConfigsCapture Is the route of UpdateCapture
 func _operationPutConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.capture
-	var _capture *githubComWzshimingJumpwayConfig.Capture
+	var _capture *githubComWzshimingJumpwaySettingsConfig.Capture
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.UpdateCapture.err
 	var _err_1 error
 
@@ -2161,7 +2163,7 @@ func _operationPutConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfi
 // _operationPutConfigs Is the route of Update
 func _operationPutConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.conf
-	var _conf *githubComWzshimingJumpwayConfig.Config
+	var _conf *githubComWzshimingJumpwaySettings.Settings
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Update.err
 	var _err_1 error
 
@@ -2192,7 +2194,7 @@ func _operationPostConfigsRoutesTrace(s *githubComWzshimingJumpwayAppWebServices
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.TraceRoute.request
 	var _request *githubComWzshimingJumpwayAppWebServicesConfigs.RouteTraceRequest
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.TraceRoute.trace
-	var _trace *githubComWzshimingJumpwayEngineApi.RouteTrace
+	var _trace *githubComWzshimingJumpwayAppApi.RouteTrace
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.TraceRoute.err
 	var _err_1 error
 
@@ -2245,7 +2247,7 @@ func _operationPostConfigsRoutesTrace(s *githubComWzshimingJumpwayAppWebServices
 // _operationGetConfigsStatus Is the route of Status
 func _operationGetConfigsStatus(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.status
-	var _status_1 *githubComWzshimingJumpwayEngineApi.Status
+	var _status_1 *githubComWzshimingJumpwayAppAppapi.Status
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Status.err
 	var _err_1 error
 
@@ -2350,7 +2352,7 @@ func _operationPostConfigsDNSNameHostsFilesRefresh(s *githubComWzshimingJumpwayA
 // _operationPostConfigsCaptureSharePreview Is the route of PreviewCaptureShare
 func _operationPostConfigsCaptureSharePreview(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.assign
-	var _assign *githubComWzshimingJumpwayConfig.Assign
+	var _assign *githubComWzshimingJumpwayAppCaptureshare.Assign
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.share
 	var _share *githubComWzshimingJumpwayAppWebServicesConfigs.CaptureShare
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.PreviewCaptureShare.err
@@ -2405,7 +2407,7 @@ func _operationPostConfigsCaptureSharePreview(s *githubComWzshimingJumpwayAppWeb
 // _operationGetConfigsRules Is the route of ListRules
 func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.rules
-	var _rules []githubComWzshimingJumpwayConfig.Rule
+	var _rules []githubComWzshimingJumpwaySettingsConfig.Rule
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListRules.err
 	var _err_1 error
 
@@ -2452,7 +2454,7 @@ func _operationGetConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationGetConfigsLists Is the route of ListLists
 func _operationGetConfigsLists(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListLists.all
-	var _all_1 []githubComWzshimingJumpwayConfig.List
+	var _all_1 []githubComWzshimingJumpwaySettingsConfig.List
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListLists.err
 	var _err_1 error
 
@@ -2499,7 +2501,7 @@ func _operationGetConfigsLists(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationGetConfigsListsStatus Is the route of ListListStatus
 func _operationGetConfigsListsStatus(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListListStatus.statuses
-	var _statuses []githubComWzshimingJumpwayLists.Status
+	var _statuses []githubComWzshimingBoredClient.List
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListListStatus.err
 	var _err_1 error
 
@@ -2546,7 +2548,7 @@ func _operationGetConfigsListsStatus(s *githubComWzshimingJumpwayAppWebServicesC
 // _operationGetConfigsDNSHostsFilesStatus Is the route of ListHostsFileStatus
 func _operationGetConfigsDNSHostsFilesStatus(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListHostsFileStatus.statuses
-	var _statuses []githubComWzshimingJumpwayLists.Status
+	var _statuses []githubComWzshimingBoredClient.List
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ListHostsFileStatus.err
 	var _err_1 error
 
@@ -2640,7 +2642,7 @@ func _operationGetConfigsCompatibility(s *githubComWzshimingJumpwayAppWebService
 // _operationGetConfigsWebUI Is the route of GetWebUI
 func _operationGetConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.address
-	var _address_1 *githubComWzshimingJumpwayConfig.Address
+	var _address_1 *githubComWzshimingJumpwaySettingsConfig.Address
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetWebUI.err
 	var _err_1 error
 
@@ -2687,7 +2689,7 @@ func _operationGetConfigsWebUI(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationGetConfigsUDP Is the route of GetUDP
 func _operationGetConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.udp
-	var _udp_1 *githubComWzshimingJumpwayConfig.UDP
+	var _udp_1 *githubComWzshimingJumpwaySettingsConfig.UDP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetUDP.err
 	var _err_1 error
 
@@ -2734,7 +2736,7 @@ func _operationGetConfigsUDP(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 // _operationGetConfigsTun Is the route of GetTUN
 func _operationGetConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.tun
-	var _tun_1 *githubComWzshimingJumpwayConfig.TUN
+	var _tun_1 *githubComWzshimingJumpwaySettingsConfig.TUN
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTUN.err
 	var _err_1 error
 
@@ -2781,7 +2783,7 @@ func _operationGetConfigsTun(s *githubComWzshimingJumpwayAppWebServicesConfigs.C
 // _operationGetConfigsTproxy Is the route of GetTPROXY
 func _operationGetConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.tproxy
-	var _tproxy_1 *githubComWzshimingJumpwayConfig.TPROXY
+	var _tproxy_1 *githubComWzshimingJumpwaySettingsConfig.TPROXY
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetTPROXY.err
 	var _err_1 error
 
@@ -2828,7 +2830,7 @@ func _operationGetConfigsTproxy(s *githubComWzshimingJumpwayAppWebServicesConfig
 // _operationGetConfigsSystemProxy Is the route of GetSystemProxy
 func _operationGetConfigsSystemProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetSystemProxy.systemProxy
-	var _systemProxy_1 *githubComWzshimingJumpwayConfig.SystemProxy
+	var _systemProxy_1 *githubComWzshimingJumpwaySettings.SystemProxy
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetSystemProxy.err
 	var _err_1 error
 
@@ -2924,7 +2926,7 @@ func _operationGetConfigsRulesName(s *githubComWzshimingJumpwayAppWebServicesCon
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.name
 	var _name string
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.rule
-	var _rule *githubComWzshimingJumpwayConfig.Rule
+	var _rule *githubComWzshimingJumpwaySettingsConfig.Rule
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetRule.err
 	var _err_1 error
 
@@ -3118,7 +3120,7 @@ func _operationGetConfigsNodes(s *githubComWzshimingJumpwayAppWebServicesConfigs
 // _operationGetConfigsNoProxy Is the route of GetNoProxy
 func _operationGetConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.noProxy
-	var _noProxy_1 *githubComWzshimingJumpwayConfig.NoProxy
+	var _noProxy_1 *githubComWzshimingJumpwaySettingsConfig.NoProxy
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetNoProxy.err
 	var _err_1 error
 
@@ -3165,7 +3167,7 @@ func _operationGetConfigsNoProxy(s *githubComWzshimingJumpwayAppWebServicesConfi
 // _operationGetConfigsIPLocation Is the route of GetIPLocation
 func _operationGetConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.ipLocation
-	var _ipLocation_1 *githubComWzshimingJumpwayConfig.IPLocation
+	var _ipLocation_1 *githubComWzshimingJumpwaySettingsConfig.IPLocation
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIPLocation.err
 	var _err_1 error
 
@@ -3212,7 +3214,7 @@ func _operationGetConfigsIPLocation(s *githubComWzshimingJumpwayAppWebServicesCo
 // _operationGetConfigsIP Is the route of GetIP
 func _operationGetConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.ip
-	var _ip_1 *githubComWzshimingJumpwayConfig.IP
+	var _ip_1 *githubComWzshimingJumpwaySettingsConfig.IP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetIP.err
 	var _err_1 error
 
@@ -3259,7 +3261,7 @@ func _operationGetConfigsIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.Co
 // _operationGetConfigsFakeIP Is the route of GetFakeIP
 func _operationGetConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetFakeIP.fakeIP
-	var _fakeIP_1 *githubComWzshimingJumpwayConfig.FakeIP
+	var _fakeIP_1 *githubComWzshimingJumpwaySettingsConfig.FakeIP
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetFakeIP.err
 	var _err_1 error
 
@@ -3306,7 +3308,7 @@ func _operationGetConfigsFakeIP(s *githubComWzshimingJumpwayAppWebServicesConfig
 // _operationGetConfigsDefaults Is the route of GetDefaults
 func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.defaults
-	var _defaults_1 *githubComWzshimingJumpwayEngineApi.Defaults
+	var _defaults_1 *githubComWzshimingJumpwayAppApi.Defaults
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaults.err
 	var _err_1 error
 
@@ -3353,7 +3355,7 @@ func _operationGetConfigsDefaults(s *githubComWzshimingJumpwayAppWebServicesConf
 // _operationGetConfigsDefaultSettings Is the route of GetDefaultSettings
 func _operationGetConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaultSettings.defaults
-	var _defaults_2 *githubComWzshimingJumpwayConfig.Defaults
+	var _defaults_2 *githubComWzshimingJumpwaySettingsConfig.Defaults
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDefaultSettings.err
 	var _err_1 error
 
@@ -3400,7 +3402,7 @@ func _operationGetConfigsDefaultSettings(s *githubComWzshimingJumpwayAppWebServi
 // _operationGetConfigsDNS Is the route of GetDNS
 func _operationGetConfigsDNS(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.dns
-	var _dns_1 *githubComWzshimingJumpwayConfig.DNS
+	var _dns_1 *githubComWzshimingJumpwaySettingsConfig.DNS
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetDNS.err
 	var _err_1 error
 
@@ -3494,7 +3496,7 @@ func _operationGetConfigsCaptureShare(s *githubComWzshimingJumpwayAppWebServices
 // _operationGetConfigsCapture Is the route of GetCapture
 func _operationGetConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.capture
-	var _capture_1 *githubComWzshimingJumpwayConfig.Capture
+	var _capture_1 *githubComWzshimingJumpwaySettingsConfig.Capture
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.GetCapture.err
 	var _err_1 error
 
@@ -3541,7 +3543,7 @@ func _operationGetConfigsCapture(s *githubComWzshimingJumpwayAppWebServicesConfi
 // _operationGetConfigs Is the route of Get
 func _operationGetConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.conf
-	var _conf_1 *githubComWzshimingJumpwayConfig.Config
+	var _conf_1 *githubComWzshimingJumpwaySettings.Settings
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.Get.err
 	var _err_1 error
 
@@ -3588,9 +3590,9 @@ func _operationGetConfigs(s *githubComWzshimingJumpwayAppWebServicesConfigs.Conf
 // _operationPostConfigsTunExplain Is the route of ExplainTUN
 func _operationPostConfigsTunExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.tun
-	var _tun *githubComWzshimingJumpwayConfig.TUN
+	var _tun *githubComWzshimingJumpwaySettingsConfig.TUN
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.explanation
-	var _explanation *githubComWzshimingJumpwayEngineApi.TUNExplanation
+	var _explanation *githubComWzshimingJumpwayAppApi.TUNExplanation
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTUN.err
 	var _err_1 error
 
@@ -3643,9 +3645,9 @@ func _operationPostConfigsTunExplain(s *githubComWzshimingJumpwayAppWebServicesC
 // _operationPostConfigsTproxyExplain Is the route of ExplainTPROXY
 func _operationPostConfigsTproxyExplain(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.tproxy
-	var _tproxy *githubComWzshimingJumpwayConfig.TPROXY
+	var _tproxy *githubComWzshimingJumpwaySettingsConfig.TPROXY
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.explanation
-	var _explanation_1 *githubComWzshimingJumpwayEngineApi.TPROXYExplanation
+	var _explanation_1 *githubComWzshimingJumpwayAppApi.TPROXYExplanation
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.ExplainTPROXY.err
 	var _err_1 error
 
@@ -3727,7 +3729,7 @@ func _operationDeleteConfigsRulesName(s *githubComWzshimingJumpwayAppWebServices
 // _operationPostConfigsRules Is the route of CreateRule
 func _operationPostConfigsRules(s *githubComWzshimingJumpwayAppWebServicesConfigs.ConfigsService, w http.ResponseWriter, r *http.Request) {
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.r
-	var _r *githubComWzshimingJumpwayConfig.Rule
+	var _r *githubComWzshimingJumpwaySettingsConfig.Rule
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CreateRule.err
 	var _err_1 error
 
@@ -3758,7 +3760,7 @@ func _operationPostConfigsSystemProxyCopyCommands(s *githubComWzshimingJumpwayAp
 	// requests github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CopyCommands.request
 	var _request_1 *githubComWzshimingJumpwayAppWebServicesConfigs.CopyCommandsRequest
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CopyCommands.commands
-	var _commands *githubComWzshimingJumpwayEngineApi.CopyCommands
+	var _commands *githubComWzshimingJumpwayAppAppapi.CopyCommands
 	// responses github.com/wzshiming/jumpway/app/web/services/configs ConfigsService.CopyCommands.err
 	var _err_1 error
 
@@ -4196,7 +4198,7 @@ func _operationPostDiagnosticsBandwidth(s *githubComWzshimingJumpwayAppWebServic
 // _operationGetDiagnosticsVias Is the route of ListVias
 func _operationGetDiagnosticsVias(s *githubComWzshimingJumpwayAppWebServicesDiagnostics.DiagnosticsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.ListVias.vias
-	var _vias *githubComWzshimingJumpwayEngineApi.ProbeVias
+	var _vias *githubComWzshimingJumpwayAppApi.ProbeVias
 	// responses github.com/wzshiming/jumpway/app/web/services/diagnostics DiagnosticsService.ListVias.err
 	var _err_2 error
 
@@ -4243,7 +4245,7 @@ func _operationGetDiagnosticsVias(s *githubComWzshimingJumpwayAppWebServicesDiag
 // _operationGetGeoStatus Is the route of Status
 func _operationGetGeoStatus(s *githubComWzshimingJumpwayAppWebServicesGeo.GeoService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.status
-	var _status_2 *githubComWzshimingJumpwayGeoip.DatabaseStatus
+	var _status_2 *githubComWzshimingBoredClient.GeoIP
 	// responses github.com/wzshiming/jumpway/app/web/services/geo GeoService.Status.err
 	var _err_3 error
 
@@ -4507,7 +4509,7 @@ func _operationDeleteStats(s *githubComWzshimingJumpwayAppWebServicesStats.Stats
 // _operationGetStatsSummary Is the route of GetSummary
 func _operationGetStatsSummary(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.summary
-	var _summary *githubComWzshimingJumpwayMetrics.Summary
+	var _summary *githubComWzshimingJumpwayAppTraffic.Summary
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.GetSummary.err
 	var _err_5 error
 
@@ -4554,7 +4556,7 @@ func _operationGetStatsSummary(s *githubComWzshimingJumpwayAppWebServicesStats.S
 // _operationGetStats Is the route of Get
 func _operationGetStats(s *githubComWzshimingJumpwayAppWebServicesStats.StatsService, w http.ResponseWriter, r *http.Request) {
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.snapshot
-	var _snapshot *githubComWzshimingJumpwayMetrics.Snapshot
+	var _snapshot *githubComWzshimingJumpwayAppTraffic.Snapshot
 	// responses github.com/wzshiming/jumpway/app/web/services/stats StatsService.Get.err
 	var _err_5 error
 

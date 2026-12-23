@@ -2,33 +2,30 @@ package privileged
 
 import (
 	"context"
-	"os"
-	"os/signal"
-	"syscall"
+
+	"github.com/wzshiming/jumpway/privileged/asuser"
 )
 
-// Dispatch runs the subcommand of jumpway that args, os.Args[1:], name when it is one of those that run with
+// RuntimeCommand is the subcommand of jumpway that runs the runtime with the privileges of whoever starts it: the
+// process that carries the traffic of the rules, see package supervisor of the app. With administrator privileges,
+// which the captures of the transparent proxy need, the privileged service runs it instead, see Host.
+const RuntimeCommand = "runtime"
+
+// Dispatch runs the subcommand of jumpway that args, os.Args[1:], name when it is one of those that have to do with
 // administrator privileges, and returns its exit code with true; it returns false for any other. main calls it first
 // thing, so that these run nothing else of JumpWay:
 //
-//   - `capture-helper`, which holds the TUN and the TPROXY capture, see CaptureHelperCommand;
-//   - `privileged-session`, which starts it for the JumpWay that started it, see Launcher;
-//   - `privileged-service`, which installs, removes and runs the service that starts them, see Install.
-func Dispatch(args []string) (int, bool) {
+//   - `privileged-service`, which installs, removes and runs the service that has serve run the runtime, see Install;
+//   - `run-as-user`, with which a runtime that has the privileges runs a program without them, see package asuser.
+func Dispatch(args []string, serve func(context.Context, Host) error) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
 	switch args[0] {
-	case CaptureHelperCommand:
-		// A signal stops the roles of the capture helper as JumpWay closing its connection does, removing what they
-		// set up on the system.
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		defer stop()
-		return RunCaptureHelper(ctx, args[1:]), true
-	case SessionCommand:
-		return RunSession(args[1:]), true
 	case Command:
-		return Main(args[1:]), true
+		return Main(args[1:], serve), true
+	case asuser.Command:
+		return asuser.Main(args[1:]), true
 	}
 	return 0, false
 }

@@ -1,0 +1,45 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: jumpway-probe-416fa298ef5b7673
+      listen: 127.0.0.1:0
+      protocols:
+        - type: http
+        - type: socks5
+      username: u
+      password: p
+      forward_way: home
+    - name: jumpway-probe-ae5db7e3f22aab3b
+      listen: 127.0.0.1:0
+      protocols:
+        - type: http
+        - type: socks5
+      username: u
+      password: p
+      forward_way: jumpway-probe-ae5db7e3f22aab3b
+    - name: jumpway-probe-f430e673d93ac3f8
+      listen: 127.0.0.1:0
+      protocols:
+        - type: http
+        - type: socks5
+      username: u
+      password: p
+forwards:
+    - name: port
+      listen: 127.0.0.1:1088
+      forward: 10.0.0.1:80
+      forward_way: port
+ways:
+    - name: home
+      hops:
+        - - hk
+    - name: port
+    - name: jumpway-probe-ae5db7e3f22aab3b
+      hops:
+        - - hk
+servers:
+    - name: hk
+      urls:
+        - socks5://hk.example:1080
+udp:
+    mode: proxy
+    idle: 1m0s

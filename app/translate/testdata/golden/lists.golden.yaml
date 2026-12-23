@@ -1,0 +1,33 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: home
+      listen: 127.0.0.1:1087
+      forward_way: home
+ways:
+    - name: home
+lists:
+    - name: ads
+      entries:
+        - ads.example
+      sources:
+        - file: /etc/jumpway/ads.txt
+          format: abp
+        - file: /var/ads.txt
+        - url: https://example.com/geosite.dat
+          format: geosite
+          options:
+            code:
+                - cn
+          download:
+            forward_way: home
+            interval: 24h0m0s
+geoip:
+    country: sapics-geolite2-country
+    asn: sapics-origin-asn
+    resolve_domains: false
+    download:
+        direct: true
+        interval: 48h0m0s
+download:
+    forward_way: home
+    interval: 6h0m0s

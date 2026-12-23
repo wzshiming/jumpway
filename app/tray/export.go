@@ -5,9 +5,9 @@ import (
 
 	"github.com/atotto/clipboard"
 	"github.com/gogpu/systray"
-	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 var writeClipboard = clipboard.WriteAll
@@ -27,14 +27,14 @@ func (a *App) addExportKinds(menu *systray.Menu, name string) {
 	}
 }
 
-func (a *App) exportCommand(command config.CopyCommand, name string) {
+func (a *App) exportCommand(command settings.CopyCommand, name string) {
 	snapshot := a.snapshot()
 	address := snapshot.LocalProxyAddress(name)
 	if address == "" {
 		log.Error(errors.New(i18n.NoLocalRule()), i18n.CopyProxyCommand())
 		return
 	}
-	err := writeClipboard(command.Expand(config.CopyValues{
+	err := writeClipboard(command.Expand(settings.CopyValues{
 		Address: address, NoProxy: snapshot.NoProxy, PAC: snapshot.SystemProxy.PAC,
 	}))
 	if err != nil {

@@ -1,4 +1,4 @@
-// Package headless runs JumpWay without a desktop: the runtime of package engine and its web UI, with no tray, no
+// Package headless runs JumpWay without a desktop: the controller of package control, its runtime and its web UI, with no tray, no
 // desktop alerts and the system proxy left alone, as the OS service does.
 package headless
 
@@ -7,39 +7,36 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wzshiming/elevate"
-
 	"github.com/wzshiming/jumpway/app/boot"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/app/control"
 	"github.com/wzshiming/jumpway/daemon"
-	"github.com/wzshiming/jumpway/engine"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 // Server is the runtime and web UI of the config in a store.
 type Server struct {
-	store  *config.Store
-	engine *engine.Engine
+	store   *settings.Store
+	control *control.Controller
 	// logDir, unless empty, is where the log is written.
 	logDir string
-	// waitRules waits for the rules that the engine stopped to exit.
+	// waitRules waits for the rules that the controller stopped to exit.
 	waitRules func()
 	// runDir, unless empty, is where keepalive records whether the run ends cleanly, to back off from failures in a
 	// row.
 	runDir string
-	// stopWatchdog stops the watchdog of the engine.
+	// stopWatchdog stops the watchdog of the controller.
 	stopWatchdog context.CancelFunc
 }
 
-// New returns the server of the config in store, which logs under its directory and starts the TUN and TPROXY helpers
-// with launcher, see engine.Options.
-func New(store *config.Store, launcher elevate.Launcher) *Server {
-	e := engine.New(store, engine.Options{NoSystemProxy: true, Launcher: launcher, Startup: daemon.Startup{}})
+// New returns the server of the config in store, which logs under its directory.
+func New(store *settings.Store) *Server {
+	c := control.New(store, control.Options{NoSystemProxy: true, Startup: daemon.Startup{}})
 	return &Server{
 		store:     store,
-		engine:    e,
+		control:   c,
 		logDir:    filepath.Join(store.Dir(), "logs"),
-		waitRules: e.Wait,
+		waitRules: c.Wait,
 		runDir:    store.Dir(),
 	}
 }
@@ -48,15 +45,15 @@ func New(store *config.Store, launcher elevate.Launcher) *Server {
 // it does not wait for the rules to listen.
 func (s *Server) Start() error {
 	log.DisableAlerts()
-	_, stopWatchdog, err := boot.Start(s.store, s.engine, s.logDir)
+	_, stopWatchdog, err := boot.Start(s.store, s.control, s.logDir)
 	if err != nil {
 		return err
 	}
 	s.stopWatchdog = stopWatchdog
 	if s.runDir != "" {
-		s.engine.StartAfterFailures(s.runDir)
+		s.control.StartAfterFailures(s.runDir)
 	} else {
-		s.engine.Start()
+		s.control.Start()
 	}
 	return nil
 }
@@ -72,7 +69,7 @@ func (s *Server) Stop() {
 	if s.stopWatchdog != nil {
 		s.stopWatchdog()
 	}
-	s.engine.Stop()
+	s.control.Stop()
 	exited := make(chan struct{})
 	go func() {
 		s.waitRules()

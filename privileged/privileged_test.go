@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestServiceConfigRunsTheBrokerForUser(t *testing.T) {
+func TestServiceConfigRunsForUser(t *testing.T) {
 	c := serviceConfig("/opt/jumpway", "1000")
 	if c.Name != serviceName || c.Executable != "/opt/jumpway" {
 		t.Errorf("config = %q %q, want %q /opt/jumpway", c.Name, c.Executable, serviceName)
@@ -20,20 +20,14 @@ func TestServiceConfigRunsTheBrokerForUser(t *testing.T) {
 
 func TestMainRejectsUnknownCommands(t *testing.T) {
 	for _, args := range [][]string{nil, {"bogus"}, {"run", "-bogus"}} {
-		if code := Main(args); code != 2 {
+		if code := Main(args, nil); code != 2 {
 			t.Errorf("Main(%q) = %d, want 2", args, code)
 		}
 	}
 }
 
 func TestRunWithoutUserFails(t *testing.T) {
-	if code := Main([]string{"run"}); code != 1 {
+	if code := Main([]string{"run"}, nil); code != 1 {
 		t.Errorf("Main(run) = %d, want 1", code)
-	}
-}
-
-func TestHelperCommandsAreTheCaptureHelper(t *testing.T) {
-	if !slices.Equal(helperCommands, []string{"capture-helper"}) {
-		t.Errorf("helperCommands = %q, want capture-helper alone", helperCommands)
 	}
 }

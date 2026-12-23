@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
 )
 
 // browserAgent is the User-Agent of the probes that ask the services made for browsers, some of which turn away a

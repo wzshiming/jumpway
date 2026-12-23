@@ -29,7 +29,7 @@ test('#/settings/ip-location: IP location picks databases and an update interval
 	await expect(form.getByLabel('AS database', { exact: true })).toHaveValue('sapics-origin-asn');
 	await expect(form.getByLabel('Update interval', { exact: true })).toHaveValue('');
 	await expect(form).toHaveAccessibleDescription(
-		/ Stored in \/home\/alice\/\.jumpway\/cache\/iplocation$/
+		/ Stored in \/home\/alice\/\.jumpway\/cache\/iplocation-downloads$/
 	);
 
 	await expect(form.getByRole('status')).toHaveText('Databases ready');

@@ -1,0 +1,1196 @@
+# Configurations to accept, one a document: those the tests of settings/config and settings hold valid, those of an SSH
+# config left out, and others that only the runtime checks.
+capture:
+    mode: auto
+---
+capture:
+    mode: tproxy
+    rule: missing
+---
+capture:
+    mode: tun
+    rule: a
+---
+capture:
+    mode: tun
+    rule: home
+---
+capture:
+    rule: a
+---
+compatibility:
+    tailscale: false
+---
+compatibility:
+    tailscale: true
+---
+control:
+    host: ""
+    port: 1
+---
+control:
+    host: ::1
+    port: 0
+---
+control:
+    host: ::1
+    port: 100
+---
+control:
+    host: localhost
+    port: 0
+---
+defaults:
+    update_interval: 1h
+---
+defaults:
+    update_interval: 6h
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          idle: 30
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          servers:
+            - 1.1.1.1:53
+            - udp://[2606:4700::1111]
+            - tcp://8.8.8.8
+            - tcp://dns.example
+            - tls://dns.google
+            - tls://[2606:4700::1111]:853?sni=one.one.one.one
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          servers:
+            - 8.8.8.8:53
+            - tcp://8.8.8.8
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          servers:
+            - tcp://1.1.1.1:53
+ip:
+    disable_ipv6: true
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          servers:
+            - tls://dns.google
+fake_ip:
+    enabled: true
+---
+dns:
+    groups:
+        - name: d
+          default: true
+          servers:
+            - tls://dns.google
+ip:
+    disable_ipv6: true
+---
+dns:
+    groups:
+        - name: d
+          hosts:
+            '*': 0.0.0.0
+            '*.dev.example': 127.0.0.1
+            example.com:
+                - 192.0.2.1
+                - 2001:db8::1
+            localhost: ::1
+            nas.lan: 192.168.1.2
+          system_hosts: true
+---
+dns:
+    groups:
+        - name: g
+          servers:
+            - '[2606:4700::1111]'
+ip:
+    disable_ipv6: true
+---
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+---
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+          hosts:
+            '*.lan':
+                - 192.168.1.2
+                - fd00::2
+          system_hosts: true
+---
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+ip:
+    disable_ipv6: true
+tun:
+    dns: g
+tproxy:
+    dns: g
+---
+fake_ip:
+    enabled: true
+---
+fake_ip:
+    enabled: true
+    ranges:
+        - 10.10.0.0/16
+---
+fake_ip:
+    enabled: true
+    ranges:
+        - fd00:1::/64
+        - 10.10.0.0/30
+    filter:
+        - example.com
+        - '*.example.com'
+        - time.*.com
+        - '*'
+---
+fake_ip:
+    ranges:
+        - 10.10.0.0/16
+    filter:
+        - '*.corp'
+---
+fake_ip:
+    ranges:
+        - 198.18.0.0/15
+---
+ip:
+    disable_ipv4: true
+---
+ip:
+    disable_ipv4: true
+tun:
+    addresses:
+        - 10.0.0.1/32
+        - fd00::1/64
+    stack: mixed
+---
+ip:
+    disable_ipv6: true
+tun:
+    addresses:
+        - 10.0.0.1/30
+        - fd00::1/64
+---
+ip:
+    disable_ipv6: true
+tun:
+    stack: mixed
+---
+ip_location:
+    country_source: sapics-dbip-city
+    asn_source: iptoasn-ip2asn-asn
+    update_interval: 12h
+---
+ip_location:
+    download_direct: true
+lists:
+    - name: ads
+      sources:
+        - url: https://example.com/a.txt
+          download_direct: true
+---
+lists:
+    - name: ads
+      entries:
+        - ads.example
+        - not a domain
+---
+lists:
+    - name: ads
+      sources:
+        - file: ./规则.txt
+          format: abp
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+          update_interval: 12h
+        - file: ./mine.txt
+          format: abp
+        - url: https://lists.example/geo.dat
+          format: geosite
+          options:
+            code:
+                - cn
+    - name: other
+      sources:
+        - file: ./other.txt
+          format: abp
+    - name: more
+      entries:
+        - more.example
+      sources:
+        - url: https://lists.example/more.txt
+          format: abp
+          update_interval: 12h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+          update_interval: 12h
+        - file: ./mine.txt
+          format: abp
+        - url: https://lists.example/geo.dat
+          format: geosite
+          options:
+            code:
+                - cn
+    - name: other
+      sources:
+        - file: ./other.txt
+          format: abp
+    - name: more
+      entries:
+        - more.example
+      sources:
+        - url: https://lists.example/more.txt
+          update_interval: 12h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+          update_interval: 12h
+        - file: ./mine.txt
+          format: abp
+        - url: https://lists.example/geo.dat
+          format: geosite
+          options:
+            code:
+                - cn
+    - name: other
+      sources:
+        - file: ./other.txt
+    - name: more
+      entries:
+        - more.example
+      sources:
+        - url: https://lists.example/more.txt
+          update_interval: 12h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+          update_interval: 12h
+        - file: ./mine.txt
+          format: auto
+        - url: https://lists.example/geo.dat
+          format: geosite
+          options:
+            code:
+                - cn
+    - name: other
+      sources:
+        - file: ./other.txt
+    - name: more
+      entries:
+        - more.example
+      sources:
+        - url: https://lists.example/more.txt
+          update_interval: 12h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://x.example/a.txt
+          format: abp
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://x.example/a\
+          format: abp
+          update_interval: 1h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://x.example/{'}
+          format: abp
+          update_interval: 1h
+---
+lists:
+    - name: ads
+      sources:
+        - url: https://x.example/例.txt
+          format: abp
+---
+lists:
+    - name: cn
+      sources:
+        - file: geo.dat
+          format: geosite
+---
+metrics:
+    host: ""
+    port: 1088
+---
+no_proxy:
+    list:
+        - '%zz'
+    from_env:
+        - ""
+    from_file:
+        - '%zz'
+---
+rules:
+    - name: a
+---
+rules:
+    - name: a
+      disabled: true
+      listen:
+        port: 0
+        virtual: x
+    - name: b
+      listen:
+        port: 0
+        virtual: x
+    - name: c
+      disabled: true
+      listen:
+        port: 0
+        virtual: x
+---
+rules:
+    - name: a
+      disabled: true
+      listen:
+        port: 1088
+---
+rules:
+    - name: a
+      disabled: true
+      listen:
+        port: 9000
+    - name: b
+      listen:
+        port: 9000
+    - name: c
+      disabled: true
+      listen:
+        port: 9000
+---
+rules:
+    - name: a
+      forward:
+        way:
+            - lb:
+                - cmd:ssh host nc %h %p
+---
+rules:
+    - name: a
+      forward:
+        way:
+            - lb:
+                - host:1080
+---
+rules:
+    - name: a
+      forward:
+        way:
+            - lb:
+                - socks5://a:1080
+                - http://b:8080
+---
+rules:
+    - name: a
+      forward:
+        way:
+            - lb:
+                - ss://aes-256-gcm:pass@host:8388
+---
+rules:
+    - name: a
+      listen:
+        host: 127.0.0.1
+        port: 1088
+---
+rules:
+    - name: a
+      listen:
+        host: ::1
+        port: 65535
+---
+rules:
+    - name: a
+      listen:
+        host: ::1
+        port: 65535
+      forward:
+        port: 65535
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        cipher: AES_256_GCM
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        cipher: aes-256-gcm
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        cipher: aes-256-gcm
+        protocols:
+            - type: socks5
+            - type: ss
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        protocols:
+            - type: http
+              username: alice
+            - type: socks5
+              username: bob
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        protocols:
+            - type: http
+            - type: socks5
+            - type: socks4
+            - type: ssh
+            - type: ss
+              cipher: aes-256-gcm
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        password: secret
+        protocols:
+            - type: ss
+              cipher: aes-256-gcm
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        protocols:
+            - type: socks4
+              username: alice
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        protocols:
+            - type: ss
+              password: secret
+              cipher: aes-256-gcm
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        username: alice
+        protocols:
+            - type: http
+              password: secret
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        username: user
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        username: user
+        password: secret
+---
+rules:
+    - name: a
+      listen:
+        port: 0
+        username: user
+        password: secret
+        cipher: chacha20-ietf-poly1305
+---
+rules:
+    - name: a
+      listen:
+        port: 1080
+        protocols:
+            - type: http
+            - type: socks5
+---
+rules:
+    - name: a
+      listen:
+        port: 1080
+      forward:
+        virtual: nowhere
+---
+rules:
+    - name: a
+      listen:
+        port: 1088
+---
+rules:
+    - name: a
+      listen:
+        port: 1088
+        way:
+            - lb:
+                - ssh://user@host:22
+---
+rules:
+    - name: a
+      listen:
+        port: 9000
+        way:
+            - lb:
+                - ssh://user@host:22
+    - name: b
+      listen:
+        port: 9000
+    - name: c
+      listen:
+        port: 9000
+        way:
+            - lb:
+                - ssh://user@other:22
+---
+rules:
+    - name: a
+      listen:
+        port: 9000
+    - name: b
+      listen:
+        host: localhost
+        port: 9000
+---
+rules:
+    - name: a
+    - name: b
+---
+rules:
+    - name: auto
+      forward:
+        routes:
+            - match:
+                geoip:
+                    - china
+              action: direct
+    - name: fixed
+      forward:
+        host: example.com
+        port: 22
+---
+rules:
+    - name: auto
+      forward:
+        routes:
+            - match:
+                list:
+                    - ads
+              action: reject
+            - match:
+                asn:
+                    - AS4134
+                geoip:
+                    - CN
+              action: direct
+            - match:
+                network:
+                    - udp
+                protocol:
+                    - quic
+                source:
+                    - 192.168.0.0/16
+              way:
+                - lb:
+                    - socks5://jp.example:1080
+            - match:
+                domain:
+                    - '*.example.com'
+                ip:
+                    - 192.0.2.1
+                port:
+                    - 1-1023
+            - way:
+                - lb:
+                    - socks5://jp.example:1080
+              routes:
+                - match:
+                    list:
+                        - ads
+                  action: reject
+                - way:
+                    - lb:
+                        - socks5://jp.example:1080
+    - name: fixed
+      forward:
+        host: example.com
+        port: 22
+lists:
+    - name: ads
+      entries:
+        - ads.example
+---
+rules:
+    - name: auto
+      forward:
+        routes:
+            - match:
+                not:
+                    - geoip:
+                        - cn
+                        - private
+                and:
+                    - not:
+                        - port:
+                            - "22"
+                        - port:
+                            - "23"
+                or:
+                    - list:
+                        - work
+                    - domain:
+                        - '*.example.com'
+                      port:
+                        - "443"
+                network:
+                    - tcp
+              action: direct
+lists:
+    - name: work
+      entries:
+        - work.example
+---
+rules:
+    - name: auto
+      forward:
+        routes:
+            - way:
+                - lb:
+                    - socks5://jp.example:1080
+              routes:
+                - rule: office
+            - rule: office
+    - name: office
+      forward:
+        way:
+            - lb:
+                - socks5://jp.example:1080
+        routes:
+            - action: direct
+---
+rules:
+    - name: auto
+      listen:
+        port: 1087
+      forward:
+        way:
+            - lb:
+                - socks5://gate.example:1080
+        routes:
+            - match:
+                list:
+                    - ads
+              action: reject
+            - match:
+                geoip:
+                    - cn
+                    - private
+                port:
+                    - "80"
+                    - 8000-8999
+              action: direct
+            - match:
+                domain:
+                    - '*.corp.example'
+            - match:
+                domain:
+                    - '*.jp'
+                network:
+                    - tcp
+                port:
+                    - "443"
+              way:
+                - lb:
+                    - socks5://tokyo.example:1080
+                - lb:
+                    - socks5://a.example:1080
+                    - socks5://b.example:1080
+              routes:
+                - match:
+                    protocol:
+                        - quic
+                  action: reject
+                - way:
+                    - lb:
+                        - socks5://osaka.example:1080
+            - way:
+                - lb:
+                    - socks5://us.example:1080
+lists:
+    - name: ads
+      sources:
+        - url: https://example.com/ads.txt
+          update_interval: 12h
+        - file: ./ads.txt
+          format: abp
+    - name: corp
+      entries:
+        - corp.example
+        - 10.0.0.0/8
+      sources:
+        - file: ./corp.txt
+    - name: cn
+      sources:
+        - url: https://example.com/geo.dat
+          format: geosite
+          options:
+            attribute:
+                - ads
+                - "1"
+            code:
+                - cn
+---
+rules:
+    - name: c
+      forward:
+        port: 5432
+udp:
+    mode: block
+---
+rules:
+    - name: db
+      listen:
+        port: 15432
+      forward:
+        host: 10.0.0.5
+        port: 5432
+---
+rules:
+    - name: default
+      listen:
+        host: 127.0.0.1
+        port: 1087
+      forward:
+        way:
+            - lb:
+                - http://xxxx:8080
+                - socks5://yyy:1080
+            - lb:
+                - socks4://zzzz:8000
+no_proxy:
+    list:
+        - 127.0.0.0/8
+        - ::1
+        - localhost
+        - '*.local'
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - fe80::/10
+        - fc00::/7
+    from_env:
+        - NO_PROXY
+        - no_proxy
+    from_file: []
+---
+rules:
+    - name: entry
+      listen:
+        port: 1080
+      forward:
+        virtual: x
+    - name: exit
+      listen:
+        port: 0
+        virtual: x
+        username: user
+        password: secret
+---
+rules:
+    - name: home
+      listen:
+        port: 1080
+---
+rules:
+    - name: home
+      listen:
+        port: 1080
+capture:
+    mode: tproxy
+    rule: home
+---
+rules:
+    - name: home
+      listen:
+        port: 1080
+capture:
+    mode: tun
+    rule: home
+---
+rules:
+    - name: p
+      disabled: true
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+          rule: p
+---
+rules:
+    - name: p
+      listen:
+        port: 1
+    - name: fixed
+      listen:
+        port: 2
+      forward:
+        port: 3
+ip_location:
+    download_direct: true
+defaults:
+    download_rule: p
+lists:
+    - name: ads
+      sources:
+        - url: https://example.com/a.txt
+        - url: https://example.com/b.txt
+          download_direct: true
+        - file: ./ads.txt
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+          hosts_files:
+            - url: https://example.com/hosts
+            - url: https://example.com/more
+              download_direct: true
+            - file: ./hosts
+---
+rules:
+    - name: p
+      listen:
+        port: 1
+defaults:
+    download_rule: p
+    update_interval: 12h
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+        - url: https://lists.example/direct.txt
+          download_direct: true
+---
+rules:
+    - name: p
+      listen:
+        port: 1
+defaults:
+    download_rule: p
+    update_interval: 12h
+lists:
+    - name: ads
+      sources:
+        - url: https://lists.example/ads.txt
+          format: abp
+        - url: https://lists.example/direct.txt
+          format: abp
+          download_direct: true
+---
+rules:
+    - name: p
+      listen:
+        port: 1
+dns:
+    groups:
+        - name: g
+          servers:
+            - 1.1.1.1
+          hosts_files:
+            - file: ./hosts
+            - url: https://example.com/hosts
+              update_interval: 12h
+              download_rule: p
+---
+rules:
+    - name: p
+    - name: q
+      forward:
+        dns: remote
+    - name: d
+      forward:
+        dns: default
+    - name: f
+      forward:
+        host: db.example
+        port: 5432
+        dns: local
+dns:
+    groups:
+        - name: remote
+          default: true
+          servers:
+            - tls://dns.google
+            - 8.8.8.8
+          idle: 5
+        - name: local
+          servers:
+            - udp://192.168.1.1
+          direct: true
+        - name: via
+          servers:
+            - tcp://1.1.1.1
+          rule: p
+        - name: default
+          servers:
+            - 9.9.9.9
+tun:
+    dns: local
+---
+tproxy:
+    backend: iptables
+---
+tproxy:
+    backend: nftables
+---
+tproxy:
+    backend: pf
+    rules:
+        - capture:udp->853
+        - office=tcp->192.168.1.1,@office
+        - pass:udp->3478
+        - reject:quic
+        - pass:tls->example.com:443<-@office
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+    sets:
+        office:
+            - 10.0.0.0/8
+            - fd00::/8
+            - 192.0.2.1
+---
+tproxy:
+    backend: windivert
+---
+tproxy:
+    rules:
+        - ->@fake_ip
+        - pass<-198.18.0.1
+        - udp->53
+        - tcp
+capture:
+    mode: auto
+---
+tproxy:
+    rules:
+        - tcp->@tailscale
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+compatibility:
+    tailscale: true
+---
+tproxy:
+    rules:
+        - tcp->@tailscale
+    sets:
+        tailscale:
+            - 100.100.0.0/16
+compatibility:
+    tailscale: false
+---
+tproxy:
+    rules:
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+---
+tun:
+    addresses:
+        - 10.0.0.1/31
+        - fd00::1/128
+---
+tun:
+    addresses:
+        - 10.0.0.1/32
+        - fd00::1/126
+    stack: mixed
+---
+tun:
+    addresses:
+        - 10.0.0.1/32
+        - fd00::1/128
+    stack: gvisor
+---
+tun:
+    addresses:
+        - 10.0.0.1/32
+    stack: gvisor
+---
+tun:
+    mtu: 65535
+---
+tun:
+    name: utun9
+    addresses:
+        - 10.99.0.1/24
+        - fd00::1/64
+    mtu: 1400
+    rules:
+        - office=tcp->@office
+        - reject:quic
+        - pass:ssh
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+    sets:
+        office:
+            - 10.0.0.0/8
+            - fd00::/8
+            - 192.0.2.1
+    strict_routes: true
+    stack: mixed
+---
+tun:
+    rules:
+        - pass->100.64.0.0/10,fd7a:115c:a1e0::/48
+        - tcp
+        - udp
+compatibility:
+    tailscale: true
+---
+tun:
+    rules:
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+---
+tun:
+    rules:
+        - tcp->100.100.0.0/16
+---
+tun:
+    rules:
+        - tcp->100.100.0.0/16
+compatibility:
+    tailscale: true
+---
+tun:
+    stack: gvisor
+---
+udp:
+    mode: direct
+    nat: symmetric
+---
+udp:
+    mode: proxy
+    nat: full-cone
+    idle: 120
+---
+{}
+---
+dns:
+    groups:
+        - name: d
+          servers:
+            - '[2606:4700::1111]:53'
+            - udp://1.1.1.1
+            - udp://[2606:4700::1111]:5353
+            - tcp://1.1.1.1
+            - tcp://[2606:4700::1111]
+            - tcp://dns.example:5353
+            - tls://1.1.1.1:8853
+            - tls://[2606:4700::1111]?sni=one.one.one.one
+---
+dns:
+    groups:
+        - name: d
+          servers:
+            - '[2606:4700::1111]'
+---
+lists:
+    - name: 0-cn_2
+      entries:
+        - cn.example
+---
+tproxy:
+    sets:
+        tun_routes:
+            - 10.0.0.0/8
+---
+lists:
+    - name: proxied
+      sources:
+        - url: https://example.com/proxied.txt
+          format: autoproxy
+    - name: ads
+      entries:
+        - ads.example
+      sources:
+        - url: https://example.com/filters.txt
+          format: abp
+    - name: cn
+      sources:
+        - file: ./geo.dat
+          format: geosite
+          options:
+            code: cn
+            attribute: [ads, 1]

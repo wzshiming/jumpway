@@ -107,11 +107,11 @@ export const settings = {
 	downloadDirectly: '直连',
 	downloadThroughRule: '经由规则 {rule}',
 	authorizationIntro:
-		'除非 JumpWay 本身以管理员权限运行，TUN 和 TPROXY 入口的辅助进程需要管理员权限。JumpWay 每次运行只询问一次，并安装特权服务，由它无需询问地启动辅助进程，重启 JumpWay 或电脑后依然有效。该服务只在辅助进程运行时运行，JumpWay 退出后不留下它的进程。',
+		'透明代理开启期间，承载流量的进程需要管理员权限；除非 JumpWay 本身已有该权限，否则由系统的特权服务运行它。首次开启透明代理时，JumpWay 会安装该服务，只需一次管理员授权；之后启动不再询问，重启 JumpWay 或电脑后依然有效。该进程异常退出时由系统重新启动，JumpWay 没有运行时也是如此。关闭透明代理后，不留下该服务的进程。开启或关闭透明代理会更换该进程：已有连接会断开，统计重新开始。',
 	privilegedService: '特权服务',
-	privilegedKeep: '保持安装特权服务',
-	privilegedKeepHint:
-		'开启时，JumpWay 在首次获得授权后安装该服务，之后打开 TUN 和 TPROXY 入口不再弹出授权提示。关闭会卸载该服务，JumpWay 每次运行询问一次。两者都可能需要现在进行一次管理员授权。',
+	privilegedInstall: '安装特权服务',
+	privilegedInstallHint:
+		'透明代理需要该服务：开启透明代理时 JumpWay 会自动安装。安装和卸载都需要管理员授权。卸载前请先关闭透明代理。',
 	privilegedListening: '已安装，需要时运行',
 	privilegedNotListening: '已安装，未就绪',
 	privilegedNotInstalled: '未安装',
@@ -119,7 +119,7 @@ export const settings = {
 	privilegedElevated: 'JumpWay 本身以管理员权限运行，打开 TUN 和 TPROXY 入口不需要该服务。',
 	privilegedRemoveTitle: '卸载特权服务？',
 	privilegedRemoveMessage:
-		'TUN 和 TPROXY 入口将在每次运行 JumpWay 时询问一次管理员授权。卸载本身可能需要现在授权。',
+		'下次开启透明代理时，JumpWay 会重新安装它，并请求管理员授权。卸载本身可能需要现在授权。',
 	privilegedRemove: '卸载',
 	privilegedRemoved: '特权服务已卸载。',
 	privilegedInstalled: '特权服务已安装。'

@@ -53,7 +53,6 @@ export const stats = {
 	resetStats: '重置统计',
 	resetStatsConfirm: '重置所有规则的统计吗？',
 	statsReset: '已重置统计。',
-	prometheus: 'Prometheus 指标',
 	upload: '上传',
 	download: '下载',
 	clearSearch: '清除搜索',

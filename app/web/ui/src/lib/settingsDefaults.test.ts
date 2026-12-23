@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import embedded from '../../../../../config/config.yaml?raw';
+import embedded from '../../../../../settings/config.yaml?raw';
 import { DEFAULT_NO_PROXY, DEFAULT_WEB_UI } from './settings';
 
 // The list items of `key:` under `section:` in the embedded config, which is simple enough to read by lines.

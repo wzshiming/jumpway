@@ -1,0 +1,54 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: home
+      listen: 127.0.0.1:1087
+      forward_way: home
+tun:
+    addresses:
+        - 198.18.0.1/30
+        - fd00:6a77:7761::1/64
+    mtu: 9000
+    rules:
+        - ->@fake_ip
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+    dns: a-b
+ways:
+    - name: home
+dns:
+    default: a-b 2
+    resolvers:
+        - name: a-b 2
+          servers:
+            - tls://dns.google
+          forward_way: home
+          idle: 3s
+        - name: a-b
+          servers:
+            - 192.168.1.1
+          direct: true
+          hosts:
+            '*.lan':
+                - 192.168.1.3
+                - fd00::3
+            nas.lan:
+                - 192.168.1.2
+          hosts_files:
+            - file: /etc/jumpway/hosts
+            - file: /home/me/hosts
+            - url: https://example.com/hosts
+              download:
+                forward_way: home
+                interval: 12h0m0s
+            - url: https://example.com/direct
+              download:
+                direct: true
+          system_hosts: true
+    fake_ip:
+        enabled: true
+        ranges:
+            - 198.19.0.0/16
+            - fd00:6a77:7761:1::/64
+        filter:
+            - '*.lan'

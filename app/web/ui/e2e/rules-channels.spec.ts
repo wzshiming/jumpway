@@ -19,6 +19,13 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 	const listen = page.getByRole('group', { name: 'Entry', exact: true });
 	const exit = page.getByRole('group', { name: 'Forward target', exact: true });
 	const peers = page.locator('[data-virtual-peers]');
+	// The page shown reads the rules: leaving it before the answer aborts the read, which is reported.
+	const rulesRead = () =>
+		page.waitForResponse(
+			(response) =>
+				response.request().method() === 'GET' &&
+				new URL(response.url()).pathname === '/apis/configs/rules'
+		);
 
 	await page.goto('/#/new');
 	await page.getByLabel('Rule name', { exact: true }).fill('shared-exit');
@@ -38,8 +45,10 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 		'Target'
 	]);
 	await expect(peers).toHaveCount(0);
+	const editorRead = rulesRead();
 	await page.getByRole('button', { name: 'Save & Apply' }).click();
 	await expect(page).toHaveURL(/#\/rules\/shared-exit$/);
+	await editorRead;
 	await expect(listen.getByRole('radio', { name: 'Virtual channel' })).toBeChecked();
 	await expect(listen.getByLabel('Channel', { exact: true })).toHaveValue('exit');
 	await expect(unsaved(page)).toHaveCount(0);
@@ -166,13 +175,17 @@ test('virtual endpoints: a channel pairs an exit listener with an entry; cards a
 		'No enabled rule listens on this channel.'
 	);
 	await exitCard.getByRole('button', { name: 'Delete' }).click();
+	const deletedRead = rulesRead();
 	await confirmDialog(page).getByRole('button', { name: 'Delete' }).click();
 	await expect(cards(page)).toHaveCount(5);
+	await deletedRead;
 	await expect(entryCard.locator('[data-virtual-peers]')).toHaveText(
 		'No enabled rule listens on this channel.'
 	);
 
+	const statsRead = rulesRead();
 	await page.goto('/#/stats');
+	await statsRead;
 	const row = page.locator('main article[data-rule="lan-entry"]');
 	await expect(row.locator('[data-mode]')).toHaveText('Port forward');
 	await expect(row.locator('[data-address]')).toHaveText(

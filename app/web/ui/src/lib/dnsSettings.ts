@@ -93,7 +93,7 @@ const isIP = (host: string): boolean =>
 const hostOf = (hostPort: string): string =>
 	isHostPort(hostPort) ? hostPort.slice(0, hostPort.lastIndexOf(':')) : hostPort;
 
-// isDNSServer tells a server the Go config.ParseDNSServer accepts: host[:port] or udp://host[:port], DNS over UDP to
+// isDNSServer tells a server the runtime accepts: host[:port] or udp://host[:port], DNS over UDP to
 // an IP, tcp://host[:port], DNS over TCP, or tls://host[:port][?sni=name], DNS over TLS.
 export function isDNSServer(value: string): boolean {
 	const at = value.indexOf('://');

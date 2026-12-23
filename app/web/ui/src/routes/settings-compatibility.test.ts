@@ -50,8 +50,8 @@ const toggle = (input: HTMLInputElement) => {
 
 test('the switches are what the compatibility send, and only a change is written', () => {
 	const listed: CompatibilityOption[] = [
-		{ name: 'a', default: false, enabled: true, tunnel: false },
-		{ name: 'b', default: true, enabled: true, tunnel: false }
+		{ name: 'a', default: false, enabled: true },
+		{ name: 'b', default: true, enabled: true }
 	];
 	const saved = compatibilitySwitches(listed);
 	expect(saved).toEqual({ a: true, b: true });
@@ -70,9 +70,10 @@ test('Compatibility: each option is a switch that says what it adds, and saving 
 	const row = compatibilityForm().querySelector('[data-option="tailscale"]')!;
 	expect(compact(row.querySelector('label'))).toBe('Tailscale');
 	expect(compact(row)).toContain('Off by default');
-	expect(compact(row)).toContain('First in the default TUN rules: pass->@tailscale');
+	expect(compact(row)).toContain(
+		'First in the default TUN rules: pass:udp<-41641, pass->@tailscale'
+	);
 	expect(compact(row)).toContain('Sets: @tailscale = 100.64.0.0/10, fd7a:115c:a1e0::/48');
-	expect(compact(row)).toContain('Its VPN tunnels leave the capture.');
 	expect(tailscale().checked).toBe(false);
 	expect(tailscale().getAttribute('aria-describedby')).toBe('compatibility-tailscale-help');
 
@@ -118,9 +119,7 @@ test('Compatibility: a refused save keeps the switch and says why', async () => 
 });
 
 test('Compatibility: an unknown option shows its name and what it adds', async () => {
-	compatibility = [
-		{ name: 'other', default: true, enabled: true, tproxy_rules: ['pass->@other'], tunnel: false }
-	];
+	compatibility = [{ name: 'other', default: true, enabled: true, tproxy_rules: ['pass->@other'] }];
 	await render('#/settings/compatibility');
 	const row = compatibilityForm().querySelector('[data-option="other"]')!;
 	expect(compact(row.querySelector('label'))).toBe('other');

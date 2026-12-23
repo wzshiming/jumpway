@@ -1,0 +1,38 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: home
+      listen: 127.0.0.1:1087
+      forward_way: home
+tun:
+    enabled: true
+    forward_way: home
+    addresses:
+        - 198.18.0.1/30
+        - fd00:6a77:7761::1/64
+    mtu: 9000
+    rules:
+        - pass:udp<-41641
+        - ->@fake_ip
+        - pass->@tailscale
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+    sets:
+        - name: tailscale
+          networks:
+            - 100.64.0.0/10
+            - fd7a:115c:a1e0::/48
+tproxy:
+    enabled: true
+    forward_way: home
+    rules:
+        - pass:udp<-41641
+        - pass<-@tun_addresses
+        - ->@fake_ip
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+ways:
+    - name: home

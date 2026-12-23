@@ -170,7 +170,7 @@ for (const [width, label] of [
 		await expect(page.locator('#inspect [data-inspect-status="failed"]')).toHaveText(
 			'IP location failed: download: connection reset'
 		);
-		// The card of an IP address lists the domain names seen resolving to it.
+		// The card of an IP address lists its domain names.
 		await page.mouse.move(0, 0);
 		await named.click();
 		await expect(page.locator('#inspect [data-inspect-names] li')).toHaveText([

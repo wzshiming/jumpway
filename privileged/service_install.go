@@ -32,26 +32,27 @@ func legacyExecutable() (string, error) {
 	return filepath.Join(dir, executableName()), nil
 }
 
-// Install installs the service for the user running JumpWay, or reinstalls it with this build, through the session
-// unless JumpWay has administrator privileges.
+// Install installs the service for the user running JumpWay, or reinstalls it, behind the administrator prompt unless
+// JumpWay has the privileges.
 func Install(ctx context.Context) error {
 	user, err := currentUser()
 	if err != nil {
 		return err
 	}
-	return asAdministrator(ctx, []string{"install", "-user", user})
+	return asAdministrator(ctx, "install", "-user", user)
 }
 
-// Remove stops and removes the service, through the session unless JumpWay has administrator privileges.
-func Remove(ctx context.Context) error {
-	return asAdministrator(ctx, []string{"remove"})
-}
+// Remove stops and removes the service, behind the administrator prompt unless JumpWay has the privileges.
+func Remove(ctx context.Context) error { return asAdministrator(ctx, "remove") }
+
+// prompt starts this executable with administrator privileges, behind the prompt of the system.
+var prompt = elevate.Prompt(elevate.WithPrompt(jumpway.AppName + " needs administrator privileges to install or remove the service that runs its transparent proxy."))
 
 // asAdministrator runs `jumpway privileged-service args…` in this process when it has administrator privileges, and
-// otherwise through the session, which puts up the prompt unless it runs already.
-func asAdministrator(ctx context.Context, args []string) error {
+// otherwise behind the prompt.
+func asAdministrator(ctx context.Context, args ...string) error {
 	if isElevated() {
-		if code := Main(args); code != 0 {
+		if code := Main(args, nil); code != 0 {
 			return fmt.Errorf("%s %s exited %d", Command, args[0], code)
 		}
 		return nil
@@ -60,7 +61,7 @@ func asAdministrator(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := defaultSession.Launch(ctx, exe, append([]string{Command}, args...))
+	p, err := prompt(ctx, exe, append([]string{Command}, args...))
 	if err != nil {
 		return err
 	}
@@ -90,9 +91,9 @@ func serviceConfig(exe, user string) *service.Config {
 	}
 }
 
-// serviceDescription describes the service that starts the helpers for user.
+// serviceDescription describes the service for user.
 func serviceDescription(user string) string {
-	return "Starts the TUN and TPROXY helpers of " + jumpway.AppName + " with administrator privileges for user " + user
+	return "Runs the transparent proxy of " + jumpway.AppName + " with administrator privileges for user " + user
 }
 
 // serviceArguments are the arguments of jumpway that run the service for user.
@@ -100,12 +101,12 @@ func serviceArguments(user string) []string {
 	return []string{Command, "run", "-user", user}
 }
 
-// installHere (re)installs the service for user, which runs this executable where it is installed, in this process, which must have administrator privileges: Install asks for them. Where the service manager can, it starts
-// the service on demand, when JumpWay connects to its socket or, on Windows, asks it to start; elsewhere it runs from
-// boot.
+// installHere (re)installs the service for user, which runs this executable where it is installed, in this process, which
+// must have administrator privileges: Install asks for them. Where the service manager can, it starts the service on
+// demand, when JumpWay connects to its socket or, on Windows, asks it to start; elsewhere it runs from boot.
 func installHere(user string) error {
 	if user == "" {
-		return errors.New("no user to start helpers for")
+		return errors.New("no user to run the transparent proxy for")
 	}
 	if !isElevated() {
 		return errors.New("installing the privileged service needs administrator privileges")
@@ -123,15 +124,18 @@ func installHere(user string) error {
 	if legacy, err := legacyExecutable(); err == nil {
 		removeLegacyExecutable(legacy)
 	}
-	// This build starts afresh: the failures of the earlier one do not hold it back from listening.
-	if err := keepalive.End(dir); err != nil {
-		log.Warn("Forget the failures of the earlier privileged service", "err", err)
+	// Nor does this one go on with what an earlier one was told.
+	if state, err := stateDir(); err == nil {
+		_ = os.RemoveAll(state)
 	}
 	// The install directory keeps what the service records, where only administrators can write.
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	if err := installService(exe, user); err != nil {
+		return err
+	}
+	if err := writeRecord(record{Version: recordVersion, Executable: exe, User: user}); err != nil {
 		return err
 	}
 	if socket, err := socketPath(); err == nil && !waitAnswers(socket, installWait) {
@@ -146,7 +150,7 @@ func installHere(user string) error {
 const installWait = 5 * time.Second
 
 // waitAnswers reports whether the service answers on socket within d, starting it where JumpWay has to, as on Windows.
-// Where the service starts on demand, it stops again once idle.
+// Where the service starts on demand, it stops again soon.
 func waitAnswers(socket string, d time.Duration) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
@@ -165,7 +169,7 @@ func waitAnswers(socket string, d time.Duration) bool {
 	}
 }
 
-// removeHere stops and removes the service and its install directory, in this process, which must have administrator
+// removeHere stops and removes the service, its install directory and what it kept for its users, in this process, which must have administrator
 // privileges: Remove asks for them. The executable it ran stays where it is installed.
 func removeHere() error {
 	exe, err := selfExecutable()
@@ -177,10 +181,14 @@ func removeHere() error {
 		return err
 	}
 	uninstallService(exe)
-	// The directory is the service's own; a helper still running from an earlier build's copy in it on Windows keeps its
-	// file until it exits.
+	// The directory is the service's own.
 	if err := os.RemoveAll(dir); err != nil {
 		log.Warn("Remove the install directory of the privileged service", "err", err)
+	}
+	if private, err := privateDir(); err == nil {
+		if err := os.RemoveAll(private); err != nil {
+			log.Warn("Remove what the privileged service kept", "err", err)
+		}
 	}
 	log.Info("Privileged service removed")
 	return nil
@@ -196,7 +204,7 @@ func installAlwaysRunning(exe, user string) error {
 	if err := svc.Install(); err != nil {
 		return fmt.Errorf("install the service: %w", err)
 	}
-	// Restart the service after it fails or crashes; without it, the helpers fall back to the privileged session.
+	// Restart the service after it fails or crashes.
 	if _, err := keepalive.Apply(serviceName, false); err != nil {
 		log.Warn("Keep the privileged service running after a failure", "err", err)
 	}
