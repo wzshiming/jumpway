@@ -6,23 +6,30 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"time"
 
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/engine/api"
-	"github.com/wzshiming/jumpway/geoip"
-	"github.com/wzshiming/jumpway/lists"
-	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/bored/client"
+	boredconfig "github.com/wzshiming/bored/config"
+
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
+	"github.com/wzshiming/jumpway/app/supervisor"
+	"github.com/wzshiming/jumpway/app/traffic"
 	"github.com/wzshiming/jumpway/privileged"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
-// fakeRuntime stands in for the engine: it counts reloads and records what it was asked to explain and select.
+// fakeRuntime stands in for the controller: it counts reloads and records what it was asked to explain and select.
 type fakeRuntime struct {
+	// dir is the config directory.
+	dir     string
 	reloads int
 	err     error
-	status  api.Status
+	status  appapi.Status
 	// explained are the settings ExplainTUN and ExplainTPROXY were asked about.
 	explained []any
 	// selected are the selections SelectMode, SelectLanguage and SetStartup were asked for, as "mode=rule",
@@ -31,24 +38,24 @@ type fakeRuntime struct {
 	// selectErr is what SelectMode, SelectLanguage and SetStartup return.
 	selectErr error
 	// lists is what Lists returns, and refreshed the lists RefreshList was asked for.
-	lists     []lists.Status
+	lists     []client.List
 	refreshed []string
 	// hostsFiles is what HostsFiles returns, and refreshedHosts the DNS RefreshHostsFiles was asked for.
-	hostsFiles     []lists.Status
+	hostsFiles     []client.List
 	refreshedHosts []string
 }
 
-func (fake *fakeRuntime) HostsFiles() []lists.Status { return fake.hostsFiles }
+func (fake *fakeRuntime) HostsFiles() []client.List { return fake.hostsFiles }
 
 func (fake *fakeRuntime) RefreshHostsFiles(name string) error {
-	if !slices.ContainsFunc(fake.hostsFiles, func(status lists.Status) bool { return status.Name == name }) {
+	if !slices.ContainsFunc(fake.hostsFiles, func(status client.List) bool { return status.Name == name }) {
 		return fmt.Errorf("DNS %q has no hosts files", name)
 	}
 	fake.refreshedHosts = append(fake.refreshedHosts, name)
 	return nil
 }
 
-func (fake *fakeRuntime) Lists() []lists.Status { return fake.lists }
+func (fake *fakeRuntime) Lists() []client.List { return fake.lists }
 
 func (fake *fakeRuntime) TraceRoute(_ context.Context, routes []config.Route, network, address, protocol string) (api.RouteTrace, error) {
 	if address == "" {
@@ -57,8 +64,38 @@ func (fake *fakeRuntime) TraceRoute(_ context.Context, routes []config.Route, ne
 	return api.RouteTrace{Path: []int{len(routes) - 1}, Network: network, Protocol: protocol, Domain: address, Port: 443}, nil
 }
 
+// Locate answers fixed locations, and what no other one is of like a runtime that resolves no other name.
+func (fake *fakeRuntime) Locate(addresses []string) map[string]client.Located {
+	google := client.Located{Status: client.LocatedFound, Location: client.Location{Country: "US", ASN: 15169}, Org: "Google LLC"}
+	named, unnamed, resolved := google, google, google
+	named.IP, named.Names = "8.8.8.8", []string{"dns.google"}
+	unnamed.IP, unnamed.NamesPending = "1.1.1.1", true
+	resolved.IP, resolved.Resolved = "8.8.8.8", []string{"192.168.1.1", "8.8.8.8"}
+	local := client.Located{Status: client.LocatedFound, IP: "10.0.0.1", Location: client.Location{Private: true}, Names: []string{"nas.lan"}}
+	located := map[string]client.Located{}
+	for _, address := range addresses {
+		known, ok := map[string]client.Located{
+			"8.8.8.8": named, "1.1.1.1": unnamed, "dns.google": resolved, "10.0.0.1": local,
+			"203.0.113.9":  {Status: client.LocatedFailed, IP: "203.0.113.9", Error: "download: connection reset"},
+			"nx.example":   {Status: client.LocatedFailed, Error: "no such host"},
+			"slow.example": {Status: client.LocatedPending},
+			// As while no runtime runs.
+			"9.9.9.9": {Status: client.LocatedPending, NamesPending: true}, "::1": {Status: client.LocatedPending, NamesPending: true},
+			"192.168.1.1": {Status: client.LocatedPending, NamesPending: true},
+		}[address]
+		if ok {
+			located[address] = known
+		}
+	}
+	return located
+}
+
+func (fake *fakeRuntime) GeoIP() client.GeoIP {
+	return client.GeoIP{State: client.GeoIPFailed, Error: "download: connection reset"}
+}
+
 func (fake *fakeRuntime) RefreshList(name string) error {
-	if !slices.ContainsFunc(fake.lists, func(status lists.Status) bool { return status.Name == name }) {
+	if !slices.ContainsFunc(fake.lists, func(status client.List) bool { return status.Name == name }) {
 		return fmt.Errorf("list %q not found", name)
 	}
 	fake.refreshed = append(fake.refreshed, name)
@@ -97,17 +134,24 @@ func (fake *fakeRuntime) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplan
 	}, nil
 }
 
-func (fake *fakeRuntime) CopyCommands(settings config.SystemProxy, name string) api.CopyCommands {
+func (fake *fakeRuntime) CopyCommands(conf settings.SystemProxy, name string) appapi.CopyCommands {
 	if name == "" {
 		name = "local"
 	}
-	commands := []config.CopyCommand{}
-	for _, command := range settings.CopyCommandsOrDefault() {
-		commands = append(commands, config.CopyCommand{Name: command.Name, Command: command.Expand(config.CopyValues{
-			Address: "127.0.0.1:1087", NoProxy: []string{"localhost"}, PAC: settings.PAC,
+	commands := []settings.CopyCommand{}
+	for _, command := range conf.CopyCommandsOrDefault() {
+		commands = append(commands, settings.CopyCommand{Name: command.Name, Command: command.Expand(settings.CopyValues{
+			Address: "127.0.0.1:1087", NoProxy: []string{"localhost"}, PAC: conf.PAC,
 		})})
 	}
-	return api.CopyCommands{Rule: name, Address: "127.0.0.1:1087", Commands: commands}
+	return appapi.CopyCommands{Rule: name, Address: "127.0.0.1:1087", Commands: commands}
+}
+
+func (fake *fakeRuntime) Check(conf *settings.Settings) error {
+	if err := settings.Validate(conf); err != nil {
+		return err
+	}
+	return supervisor.Check(fake.dir, &conf.Config)
 }
 
 func (fake *fakeRuntime) Reload() error {
@@ -115,37 +159,37 @@ func (fake *fakeRuntime) Reload() error {
 	return fake.err
 }
 
-func (fake *fakeRuntime) Status() api.Status {
+func (fake *fakeRuntime) Status() appapi.Status {
 	return fake.status
 }
 
 func (fake *fakeRuntime) Defaults() api.Defaults {
 	return api.Defaults{
-		UDP:    config.UDP{Idle: config.DefaultUDPIdle},
+		UDP:    config.UDP{Idle: 60},
 		TUN:    config.TUN{Name: "jumpway", Addresses: []string{"198.18.0.1/30"}, MTU: 1500},
-		TPROXY: config.TPROXY{Backend: config.TPROXYBackendIPTables},
-		FakeIP: config.FakeIP{Ranges: config.DefaultFakeIPRanges},
+		TPROXY: config.TPROXY{Backend: "iptables"},
+		FakeIP: config.FakeIP{Ranges: boredconfig.Default().DNS.FakeIP.Ranges},
 	}
 }
 
 // fakeSource stands in for the metrics registry behind the stats and processes services.
 type fakeSource struct {
-	snapshot      metrics.Snapshot
-	summary       metrics.Summary
+	snapshot      traffic.Snapshot
+	summary       traffic.Summary
 	resets        int
 	disconnected  []uint64
 	disconnectErr error
 }
 
-func (fake *fakeSource) Snapshot() metrics.Snapshot {
+func (fake *fakeSource) Snapshot() traffic.Snapshot {
 	return fake.snapshot
 }
 
-func (fake *fakeSource) Summary() metrics.Summary {
+func (fake *fakeSource) Summary() traffic.Summary {
 	return fake.summary
 }
 
-func (fake *fakeSource) LiveClients() []metrics.LiveClient {
+func (fake *fakeSource) LiveClients() []traffic.LiveClient {
 	return nil
 }
 
@@ -153,9 +197,14 @@ func (fake *fakeSource) TUNAddresses() []netip.Addr {
 	return nil
 }
 
-func (fake *fakeSource) Host(netip.Addr) string {
-	return ""
-}
+func (fake *fakeSource) Hosts(addrs []netip.Addr) []string { return make([]string, len(addrs)) }
+
+// fakeProcess is a runtime in this process.
+type fakeProcess struct{}
+
+func (fakeProcess) PID() int { return os.Getpid() }
+
+func (fakeProcess) Listening() []netip.AddrPort { return nil }
 
 func (fake *fakeSource) Since() time.Time {
 	return time.Time{}
@@ -177,48 +226,7 @@ func (*fakePrivileged) Status() privileged.State      { return privileged.State{
 func (*fakePrivileged) Install(context.Context) error { return nil }
 func (*fakePrivileged) Remove(context.Context) error  { return nil }
 
-// fakeGeo answers fixed locations, host names and database states.
-type fakeGeo struct{}
-
-func (fakeGeo) Settings() geoip.Settings {
-	return geoip.Settings{CachePath: "/home/me/.jumpway/cache/iplocation"}
-}
-
-func (fakeGeo) LookupHost(host string) ([]netip.Addr, geoip.Status) {
-	switch host {
-	case "dns.google":
-		return []netip.Addr{netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("8.8.8.8")}, geoip.StatusFound
-	case "slow.example":
-		return nil, geoip.StatusPending
-	}
-	return nil, geoip.StatusFailed
-}
-
-func (fakeGeo) LookupNames(addr netip.Addr) ([]string, geoip.Status) {
-	if addr == netip.MustParseAddr("8.8.8.8") {
-		return []string{"dns.google"}, geoip.StatusFound
-	}
-	if addr == netip.MustParseAddr("1.1.1.1") {
-		return nil, geoip.StatusPending
-	}
-	return nil, geoip.StatusDisabled
-}
-
-func (fakeGeo) Database() geoip.DatabaseStatus {
-	return geoip.DatabaseStatus{State: geoip.StateFailed, Error: "download: connection reset"}
-}
-
-func (fakeGeo) Lookup(addr netip.Addr) (geoip.Info, geoip.Status) {
-	if !geoip.Public(addr) {
-		return geoip.Info{}, geoip.StatusLocal
-	}
-	if addr == netip.MustParseAddr("203.0.113.9") {
-		return geoip.Info{}, geoip.StatusFailed
-	}
-	return geoip.Info{Country: "US", ASN: 15169, Org: "Google LLC"}, geoip.StatusFound
-}
-
-// fakeProber stands in for the engine's probes: it offers a rule and a node, and refuses to dial.
+// fakeProber stands in for the probes of the runtime: it offers a rule and a node, and refuses to dial.
 type fakeProber struct{}
 
 func (*fakeProber) ProbeVias() api.ProbeVias {

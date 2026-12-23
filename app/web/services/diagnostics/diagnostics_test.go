@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
 )
 
 // fakeProber dials every host at server, and records the ways it was asked for.

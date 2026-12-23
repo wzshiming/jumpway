@@ -10,28 +10,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
 )
 
-func TestQuitStopsTheEngine(test *testing.T) {
-	app := NewApp(config.NewStore(test.TempDir()), nil)
+func TestQuitEndsTheController(test *testing.T) {
+	app := NewApp(settings.NewStore(test.TempDir()))
 	app.Quit()
-	if !app.engine.Stopped() {
-		test.Fatal("Quit left the engine running")
+	if !app.control.Stopped() {
+		test.Fatal("Quit left the controller running")
 	}
 	app.Quit()
 }
 
 func TestSIGTERMQueuesQuit(test *testing.T) {
 	if os.Getenv("JUMPWAY_TEST_SIGTERM_CHILD") != "" {
-		app := NewApp(config.NewStore(test.TempDir()), nil)
-		app.engine.Init()
+		app := NewApp(settings.NewStore(test.TempDir()))
+		app.control.Init()
 		entered, release := make(chan struct{}), make(chan struct{})
 		finished := make(chan bool)
 		app.do(func() {
 			close(entered)
 			<-release
-			finished <- app.engine.Stopped()
+			finished <- app.control.Stopped()
 		})
 		<-entered
 		delivered := make(chan os.Signal, 1)
@@ -49,7 +49,7 @@ func TestSIGTERMQueuesQuit(test *testing.T) {
 			test.Fatal("Quit ran while another action was in flight")
 		}
 		deadline := time.Now().Add(5 * time.Second)
-		for !app.engine.Stopped() {
+		for !app.control.Stopped() {
 			if time.Now().After(deadline) {
 				test.Fatal("SIGTERM did not queue Quit behind the in-flight action")
 			}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
 )
 
 func TestExits(t *testing.T) {

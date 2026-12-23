@@ -1,0 +1,10 @@
+rules: [{name: home, listen: {port: 1087}}]
+defaults: {download_rule: home, update_interval: 6h}
+ip_location: {country_source: "", update_interval: 48h, resolve_domains: false, download_direct: true}
+lists:
+  - name: ads
+    entries: [ads.example]
+    sources:
+      - {file: ads.txt, format: abp}
+      - {file: /var/ads.txt}
+      - {url: "https://example.com/geosite.dat", format: geosite, options: {code: cn}, update_interval: 24h, download_rule: home}

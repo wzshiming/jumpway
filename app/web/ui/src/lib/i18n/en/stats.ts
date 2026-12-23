@@ -52,7 +52,6 @@ export const stats = {
 	resetStats: 'Reset statistics',
 	resetStatsConfirm: 'Reset statistics for all rules?',
 	statsReset: 'Statistics reset.',
-	prometheus: 'Prometheus metrics',
 	upload: 'Upload',
 	download: 'Download',
 	clearSearch: 'Clear search',

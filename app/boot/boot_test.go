@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/control"
 	"github.com/wzshiming/jumpway/log"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 func TestStartWithoutLogDir(test *testing.T) {
-	store := config.NewStore(test.TempDir())
-	e := engine.New(store, engine.Options{NoSystemProxy: true})
+	store := settings.NewStore(test.TempDir())
+	e := control.New(store, control.Options{NoSystemProxy: true})
 	logPath, stopWatchdog, err := Start(store, e, "")
 	if err != nil {
 		test.Fatal(err)
@@ -34,8 +34,8 @@ func TestStartFailsWhenTheConfigCannotBeCreated(test *testing.T) {
 	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		test.Fatal(err)
 	}
-	store := config.NewStore(filepath.Join(file, "config"))
-	e := engine.New(store, engine.Options{NoSystemProxy: true})
+	store := settings.NewStore(filepath.Join(file, "config"))
+	e := control.New(store, control.Options{NoSystemProxy: true})
 	logPath, stopWatchdog, err := Start(store, e, "")
 	if err == nil || logPath != "" || stopWatchdog != nil {
 		test.Fatalf("Start = %q, %v, %v; want an error and no watchdog", logPath, stopWatchdog != nil, err)

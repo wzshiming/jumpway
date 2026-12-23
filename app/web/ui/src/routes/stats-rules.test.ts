@@ -142,13 +142,10 @@ test('#/stats lists every configured rule with status, traffic, connections, lat
 	expect(compact(lab.querySelector('[data-connections] dd'))).toBe('\u2014');
 	expect(compact(lab.querySelector('[data-failures] dd'))).toBe('\u2014');
 
-	// Toolbar: since, reset and Prometheus.
+	// Toolbar: since and reset.
 	expect(target.querySelector('main')?.textContent).toContain('Since ');
 	const since = target.querySelector<HTMLElement>('main [data-since] time')!;
 	expect(since.getAttribute('datetime')).toBe(new Date(snapshot.since!).toISOString());
-	expect(target.querySelector('main a[href="/metrics"]')?.textContent?.trim()).toBe(
-		'Prometheus metrics'
-	);
 	expect(button('Reset statistics')).not.toBeUndefined();
 	expect(stats.active).toBe(true);
 });

@@ -1,0 +1,6 @@
+no_proxy:
+  list: [localhost, 10.0.0.0/8]
+  from_env: [NO_PROXY, no_proxy]
+  from_file: [~/no proxy.txt, ./bypass, file:///etc/bypass%20list, "https://example.com/bypass"]
+ip_location: {disabled: true}
+udp: {nat: symmetric, idle: 120}

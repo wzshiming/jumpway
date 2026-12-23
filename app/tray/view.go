@@ -5,12 +5,13 @@ import (
 	"strings"
 
 	"github.com/wzshiming/jumpway"
-	"github.com/wzshiming/jumpway/engine"
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
+	"github.com/wzshiming/jumpway/app/control"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
-// menuView is what the menu and the tooltip show of an engine snapshot.
+// menuView is what the menu and the tooltip show of a controller snapshot.
 type menuView struct {
 	// header is the first line of the menu: the rules running, or the error of the last reload.
 	header string
@@ -29,7 +30,7 @@ type menuView struct {
 	// language is the language the config sets, empty when the tray follows the system's.
 	language string
 	// startup is whether JumpWay can launch at startup, and whether it does.
-	startup api.Startup
+	startup appapi.Startup
 	// captureRules are the rules the transparent proxy offers.
 	captureRules []string
 	items        *menuItems
@@ -56,7 +57,7 @@ const (
 )
 
 // ruleEntries returns the menu entries of rules, in their order.
-func ruleEntries(rules []engine.Rule) []ruleEntry {
+func ruleEntries(rules []api.Rule) []ruleEntry {
 	entries := make([]ruleEntry, 0, len(rules))
 	for _, rule := range rules {
 		address := rule.DisplayAddress()
@@ -86,7 +87,7 @@ func ruleEntries(rules []engine.Rule) []ruleEntry {
 	return entries
 }
 
-// view returns what the menu shows of the engine's state, with the items the menu has now.
+// view returns what the menu shows of the controller's state, with the items the menu has now.
 func (a *App) view() menuView {
 	state := a.snapshot()
 	a.mu.Lock()
@@ -143,7 +144,7 @@ func headerLine(summary string, lastErr error) string {
 }
 
 // webLabel labels the Web UI entry, and tells whether the Web UI listens, so that the entry can open it.
-func webLabel(state engine.Snapshot) (label string, ready bool) {
+func webLabel(state control.Snapshot) (label string, ready bool) {
 	switch {
 	case state.WebErr != nil:
 		return i18n.WebUI() + sep + truncate(state.WebErr.Error()), false
@@ -156,7 +157,7 @@ func webLabel(state engine.Snapshot) (label string, ready bool) {
 
 // tooltipLines are the lines of the tooltip: summary, the errors, then the modes this platform offers. The system
 // proxy shows only when a rule can serve it.
-func (v menuView) tooltipLines(summary string, state engine.Snapshot) []string {
+func (v menuView) tooltipLines(summary string, state control.Snapshot) []string {
 	lines := []string{summary}
 	for _, err := range []error{state.LastErr, state.WebErr} {
 		if err != nil {
@@ -190,7 +191,7 @@ func (v menuView) hasLocalProxy() bool {
 
 // runsOn is what the transparent proxy of rule runs on: the TUN's interface and the packet filter backend of those
 // that are up, joined by " + ".
-func runsOn(rule engine.Rule) string {
+func runsOn(rule api.Rule) string {
 	var on []string
 	for _, part := range []string{rule.Tun, rule.TProxy} {
 		if part != "" {

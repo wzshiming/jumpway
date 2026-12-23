@@ -111,11 +111,11 @@ export const settings = {
 	downloadDirectly: 'Directly',
 	downloadThroughRule: 'Through rule {rule}',
 	authorizationIntro:
-		'Unless JumpWay runs with administrator privileges, the TUN and TPROXY entries need them for their helpers. JumpWay asks for them once per run, and installs the privileged service, which starts the helpers without asking, across restarts of JumpWay and of the machine. The service runs only while a helper does: no process of it is left once JumpWay quits.',
+		'While the transparent proxy is on, the process that carries the traffic needs administrator privileges, so unless JumpWay has them itself, the privileged service of the system runs it. JumpWay installs the service the first time you turn the transparent proxy on, which asks for administrator authorization once; it then starts without asking, across restarts of JumpWay and of the machine. If the process fails, the system starts it again, even while JumpWay does not run. None of the service is left running once the transparent proxy is off. Turning the transparent proxy on or off replaces the process: open connections end, and the statistics begin anew.',
 	privilegedService: 'Privileged service',
-	privilegedKeep: 'Keep the privileged service installed',
-	privilegedKeepHint:
-		'On, JumpWay installs the service the first time it is authorized, and the TUN and TPROXY entries then open without the prompt. Off uninstalls it, and JumpWay asks once per run. Either may ask for administrator authorization now.',
+	privilegedInstall: 'Install the privileged service',
+	privilegedInstallHint:
+		'The transparent proxy needs it: JumpWay installs it by itself when you turn that on. Installing and uninstalling ask for administrator authorization. To uninstall it, turn the transparent proxy off first.',
 	privilegedListening: 'Installed, runs when needed',
 	privilegedNotListening: 'Installed, not ready',
 	privilegedNotInstalled: 'Not installed',
@@ -124,7 +124,7 @@ export const settings = {
 		'JumpWay runs with administrator privileges itself, and opens the TUN and TPROXY entries without the service.',
 	privilegedRemoveTitle: 'Uninstall the privileged service?',
 	privilegedRemoveMessage:
-		'The TUN and TPROXY entries will ask for administrator authorization once per run of JumpWay. Uninstalling may ask for it now.',
+		'JumpWay installs it again, asking for administrator authorization, the next time you turn the transparent proxy on. Uninstalling may ask for it now.',
 	privilegedRemove: 'Uninstall',
 	privilegedRemoved: 'Privileged service uninstalled.',
 	privilegedInstalled: 'Privileged service installed.'

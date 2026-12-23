@@ -165,8 +165,9 @@
 					bind:value={form.draft.stack}
 					aria-describedby={describedBy}
 				>
-					<option value="gvisor">{t('tunStack.gvisor')}</option>
+					<option value="system">{t('tunStack.system')}</option>
 					<option value="mixed">{t('tunStack.mixed')}</option>
+					<option value="gvisor">{t('tunStack.gvisor')}</option>
 				</select>
 			{/snippet}
 		</Field>

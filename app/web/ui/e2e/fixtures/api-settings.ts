@@ -152,9 +152,8 @@ export const compatibilityFixture: CompatibilityOption[] = [
 		name: 'tailscale',
 		default: false,
 		enabled: false,
-		tun_rules: ['pass->@tailscale'],
-		sets: { tailscale: ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'] },
-		tunnel: true
+		tun_rules: ['pass:udp<-41641', 'pass->@tailscale'],
+		sets: { tailscale: ['100.64.0.0/10', 'fd7a:115c:a1e0::/48'] }
 	}
 ];
 
@@ -165,11 +164,10 @@ export const ipLocationFixture: IPLocation = {};
 // directly, and what sets no interval is downloaded again every day.
 export const defaultSettingsFixture: DefaultSettings = {};
 
-// The privileged service, installed and running, as JumpWay keeps it by default.
+// The privileged service, installed and ready.
 export const privilegedFixture: PrivilegedStatus = {
 	supported: true,
 	elevated: false,
-	keep: true,
 	installed: true,
 	listening: true
 };
@@ -186,7 +184,7 @@ export const geoSourcesFixture: GeoSources = {
 	default_country: 'sapics-geolite2-country',
 	default_asn: 'sapics-origin-asn',
 	min_update_interval: '1h0m0s',
-	cache_dir: '/home/alice/.jumpway/cache/iplocation'
+	cache_dir: '/home/alice/.jumpway/cache/iplocation-downloads'
 };
 
 // Comments, blank lines and odd spacing must survive the round trip untouched.
@@ -216,7 +214,6 @@ export const rawFixture: RawConfig = {
 export const nodesFixture: Nodes = {
 	nodes: [],
 	ssh_config: {},
-	ssh_path: '/home/demo/.ssh/config',
 	ssh_nodes: [],
 	users: {}
 };

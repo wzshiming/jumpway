@@ -10,24 +10,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wzshiming/jumpway/app/web/services/authorization"
-	"github.com/wzshiming/jumpway/app/web/services/configs"
-	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
-	"github.com/wzshiming/jumpway/app/web/services/geo"
-	"github.com/wzshiming/jumpway/app/web/services/processes"
-	"github.com/wzshiming/jumpway/app/web/services/stats"
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/metrics"
-	"github.com/wzshiming/jumpway/sockowner"
+	"github.com/wzshiming/jumpway/app/traffic"
 )
 
 func TestStatsGet(t *testing.T) {
 	handler, _, _, fake := setupConfigAPI(t)
-	fake.snapshot = metrics.Snapshot{
+	fake.snapshot = traffic.Snapshot{
 		Since: "2026-09-15T12:00:00Z",
-		Rules: []metrics.RuleStats{{
+		Rules: []traffic.RuleStats{{
 			Name: "a",
-			Stats: metrics.Stats{
+			Stats: traffic.Stats{
 				Up:           10,
 				Down:         20,
 				PeakRateUp:   4,
@@ -41,19 +33,19 @@ func TestStatsGet(t *testing.T) {
 				LatencyMs:    1.5,
 				AvgLatencyMs: 2.5,
 			},
-			Listen: []metrics.Hop{},
-			Forward: []metrics.Hop{{
+			Listen: []traffic.Hop{},
+			Forward: []traffic.Hop{{
 				Index:       0,
 				ParentIndex: -1,
-				URLs:        []metrics.URLStats{{URL: "ssh://u:xxxxx@h:22"}},
+				URLs:        []traffic.URLStats{{URL: "ssh://u:xxxxx@h:22"}},
 			}},
-			Targets: []metrics.Target{{Address: "example.com:443", Via: "ssh://u:xxxxx@h:22"}},
-			Connections: []metrics.Connection{{
+			Targets: []traffic.Target{{Address: "example.com:443", Via: "ssh://u:xxxxx@h:22"}},
+			Connections: []traffic.Connection{{
 				ID: 42, Network: "tcp", Client: "127.0.0.1:12345", Target: "example.com:443", Via: "ssh://u:xxxxx@h:22",
-				Process: &sockowner.Process{PID: 4242, Name: "curl"},
-				Path:    []metrics.PathHop{{Index: 0, URL: "ssh://u:xxxxx@h:22", Dialed: true}},
+				Process: &traffic.Process{PID: 4242, Name: "curl"},
+				Path:    []traffic.PathHop{{Index: 0, URL: "ssh://u:xxxxx@h:22", Dialed: true}},
 				Started: "2026-09-15T12:00:01.123Z",
-				Stats: metrics.Stats{
+				Stats: traffic.Stats{
 					Up: 3, Down: 5, RateUp: 1, RateDown: 2, PeakRateUp: 3, PeakRateDown: 5,
 					LastUp: "2026-09-15T12:00:02.123Z", LastDown: "2026-09-15T12:00:03.456Z",
 				},
@@ -146,10 +138,10 @@ func TestStatsGet(t *testing.T) {
 
 func TestStatsSummary(t *testing.T) {
 	handler, _, _, fake := setupConfigAPI(t)
-	fake.summary = metrics.Summary{
+	fake.summary = traffic.Summary{
 		Since: "2026-09-15T12:00:00Z",
-		Rules: []metrics.RuleSummary{
-			{Name: "b", Stats: metrics.Stats{Up: 10, Down: 20, Active: 1, LastUp: "2026-09-15T12:00:02.123Z"}},
+		Rules: []traffic.RuleSummary{
+			{Name: "b", Stats: traffic.Stats{Up: 10, Down: 20, Active: 1, LastUp: "2026-09-15T12:00:02.123Z"}},
 			{Name: "a"},
 		},
 	}
@@ -157,7 +149,7 @@ func TestStatsSummary(t *testing.T) {
 	if mediaType := mediaTypeOf(t, response); mediaType != "application/json" {
 		t.Fatalf("media type = %q, want application/json", mediaType)
 	}
-	var summary metrics.Summary
+	var summary traffic.Summary
 	if err := json.Unmarshal(response.Body.Bytes(), &summary); err != nil {
 		t.Fatal(err)
 	}
@@ -231,22 +223,11 @@ func TestStatsDisconnect(t *testing.T) {
 	}
 }
 
-func TestMetricsEndpoint(t *testing.T) {
-	handler, _, _, _ := setupConfigAPI(t)
-	response := requestAPI(t, handler, http.MethodGet, "/metrics", "", http.StatusOK)
-	if response.Body.String() != "# stub metrics\n" {
-		t.Fatalf("body = %q, want stub metrics", response.Body.String())
-	}
-	if contentType := response.Header().Get("Content-Type"); contentType != "text/plain" {
-		t.Fatalf("Content-Type = %q, want text/plain", contentType)
-	}
-}
-
 func TestStatsCompression(t *testing.T) {
 	handler, _, _, fake := setupConfigAPI(t)
-	fake.snapshot = metrics.Snapshot{
+	fake.snapshot = traffic.Snapshot{
 		Since: "2026-09-15T12:00:00Z",
-		Rules: []metrics.RuleStats{{Name: "a", Stats: metrics.Stats{Up: 10, Down: 20}, Listen: []metrics.Hop{}, Forward: []metrics.Hop{}}},
+		Rules: []traffic.RuleStats{{Name: "a", Stats: traffic.Stats{Up: 10, Down: 20}, Listen: []traffic.Hop{}, Forward: []traffic.Hop{}}},
 	}
 	plain := requestAPI(t, handler, http.MethodGet, "/apis/stats", "", http.StatusOK)
 	compressed := requestEncoded(t, handler, http.MethodGet, "/apis/stats", "", "gzip", http.StatusOK)
@@ -274,32 +255,5 @@ func TestStatsCompression(t *testing.T) {
 	}
 	if counters, ok := rule["stats"].(map[string]any); !ok || counters["up"] != float64(10) || counters["down"] != float64(20) {
 		t.Fatalf("stats = %#v, want up 10 and down 20", rule["stats"])
-	}
-}
-
-func TestMetricsCompression(t *testing.T) {
-	var acceptEncoding string
-	exposition := metrics.NewHandler(metrics.NewRegistry())
-	metricsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		acceptEncoding = r.Header.Get("Accept-Encoding")
-		exposition.ServeHTTP(w, r)
-	})
-	store := config.NewStore(t.TempDir())
-	handler := NewHandler(configs.NewConfigsService(store, &fakeRuntime{}), stats.NewStatsService(&fakeSource{}), processes.NewProcessesService(&fakeSource{}), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), diagnostics.NewDiagnosticsService(&fakeProber{}), metricsHandler)
-	response := requestEncoded(t, handler, http.MethodGet, "/metrics", "", "gzip", http.StatusOK)
-	// CompressHandler drops Accept-Encoding before delegating, so promhttp only sees it when nothing wraps /metrics.
-	if acceptEncoding != "gzip" {
-		t.Fatalf("promhttp saw Accept-Encoding = %q, want gzip", acceptEncoding)
-	}
-	encoding := response.Header().Values("Content-Encoding")
-	if len(encoding) > 1 {
-		t.Fatalf("Content-Encoding = %q, want at most one value", encoding)
-	}
-	body := response.Body.Bytes()
-	if slices.Equal(encoding, []string{"gzip"}) {
-		body = gunzip(t, response)
-	}
-	if !strings.Contains(string(body), "jumpway_stats_reset_timestamp_seconds") {
-		t.Fatalf("body = %.200q, want jumpway_ metrics", body)
 	}
 }

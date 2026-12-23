@@ -3,34 +3,38 @@ package geo
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 
-	"github.com/wzshiming/jumpway/geoip"
+	"github.com/wzshiming/bored/client"
+	boredconfig "github.com/wzshiming/bored/config"
+
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // maxAddresses bounds one request.
 const maxAddresses = 512
 
-// Source looks addresses up without blocking.
+// Source locates addresses by the runtime, see api.Inspector.
 type Source interface {
-	Lookup(addr netip.Addr) (geoip.Info, geoip.Status)
-	LookupHost(host string) ([]netip.Addr, geoip.Status)
-	LookupNames(addr netip.Addr) ([]string, geoip.Status)
-	Database() geoip.DatabaseStatus
-	Settings() geoip.Settings
+	Locate(addresses []string) map[string]client.Located
+	GeoIP() client.GeoIP
 }
 
 // GeoService tells where IP addresses are
 // #path:"/geo/"#
 type GeoService struct {
 	source Source
+	// dir is the config directory.
+	dir string
 }
 
-// NewGeoService returns the service that locates addresses with source.
-func NewGeoService(source Source) *GeoService {
-	return &GeoService{source: source}
+// NewGeoService returns the service that locates addresses with source, the runtime of the config directory dir.
+func NewGeoService(source Source, dir string) *GeoService {
+	return &GeoService{source: source, dir: dir}
 }
 
 // Query lists the addresses to look up.
@@ -40,26 +44,46 @@ type Query struct {
 	Addresses []string `json:"addresses"`
 }
 
+// Status says whether an address is located.
+type Status string
+
+const (
+	// StatusFound means the answer is there; its fields are empty when the databases have no record of the address.
+	StatusFound Status = "found"
+	// StatusPending means it is being looked up, or no runtime runs to do so: ask again shortly, and less often in time.
+	StatusPending Status = "pending"
+	// StatusLocal means the address is not public, so it has no location.
+	StatusLocal Status = "local"
+	// StatusFailed means the databases could not be read, or a host name not be resolved.
+	StatusFailed Status = "failed"
+	// StatusDisabled means IP location is turned off.
+	StatusDisabled Status = "disabled"
+)
+
 // Location is what is known of one address.
 type Location struct {
-	geoip.Info
+	// Country is the ISO 3166-1 alpha-2 code of the country, empty when unknown.
+	Country string `json:"country,omitempty"`
+	// ASN is the number of the autonomous system, 0 when unknown.
+	ASN uint32 `json:"asn,omitempty"`
+	// Org is the organization of the autonomous system, empty when unknown.
+	Org string `json:"org,omitempty"`
 	// Status is "found", "pending" (ask again shortly), "local" (not a public address, see Scope),
 	// "failed" (the databases, or for a host name the resolution, failed) or "disabled".
-	Status geoip.Status `json:"status"`
+	Status Status `json:"status"`
 	// Scope classifies IP: "public", "loopback", "private", "link-local", "shared", "multicast",
 	// "unspecified" or "broadcast".
-	Scope geoip.Scope `json:"scope,omitempty"`
+	Scope Scope `json:"scope,omitempty"`
 	// IP is the address described. For a host name it is the address it resolved to on this
 	// machine, the first public one if any.
 	IP string `json:"ip,omitempty"`
 	// Resolved lists every address a host name resolved to on this machine.
 	Resolved []string `json:"resolved,omitempty"`
-	// Names are the domain names of an IP address: those seen resolving to it on this machine,
-	// latest first, then its reverse DNS names. Empty while they are being looked up.
+	// Names are the domain names of an IP address reverse DNS tells. Empty while they are being looked up.
 	Names []string `json:"names,omitempty"`
 	// NamesPending means reverse DNS has not answered yet: ask again shortly for more names.
 	NamesPending bool `json:"names_pending,omitempty"`
-	// Error is why the databases could not be read, for status "failed".
+	// Error is why the databases could not be read, or a host name not be resolved.
 	Error string `json:"error,omitempty"`
 }
 
@@ -79,70 +103,51 @@ func (s *GeoService) Lookup(query *Query) (result *Result, err error) {
 	if len(query.Addresses) > maxAddresses {
 		return nil, fmt.Errorf("at most %d addresses can be looked up at once", maxAddresses)
 	}
-	result = &Result{Locations: make(map[string]Location, len(query.Addresses))}
+	hosts := make(map[string]string, len(query.Addresses))
 	for _, raw := range query.Addresses {
-		if addr, ok := ParseAddr(raw); ok {
-			location := s.locate(addr)
-			names, status := s.source.LookupNames(addr)
-			location.Names, location.NamesPending = names, status == geoip.StatusPending
-			result.Locations[raw] = location
-			continue
+		// URLs such as virtual://name are not host names.
+		if host := HostOf(raw); !strings.ContainsAny(raw, "/@") {
+			hosts[raw] = host
 		}
-		if location, ok := s.lookupHost(raw); ok {
-			result.Locations[raw] = location
+	}
+	located := s.source.Locate(slices.Compact(slices.Sorted(maps.Values(hosts))))
+	result = &Result{Locations: make(map[string]Location, len(hosts))}
+	for raw, host := range hosts {
+		addr, isAddr := ParseAddr(host)
+		known, ok := located[host]
+		switch {
+		case ok:
+			result.Locations[raw] = locationOf(known, addr)
+		case isAddr:
+			result.Locations[raw] = Location{Status: StatusDisabled, IP: addr.String()}
 		}
 	}
 	return result, nil
 }
 
-// lookupHost locates raw as a host name, resolved on this machine. It reports false when raw is no
-// host name or resolving host names is turned off, so the result leaves raw out.
-func (s *GeoService) lookupHost(raw string) (Location, bool) {
-	host := HostOf(raw)
-	// URLs such as virtual://name are not host names.
-	if strings.ContainsAny(raw, "/@") || !geoip.ValidHost(host) {
-		return Location{}, false
+// locationOf is what the runtime knows of addr, or, when that is not valid, of a host name, with the scope of the address.
+func locationOf(known client.Located, addr netip.Addr) Location {
+	if !addr.IsValid() {
+		addr, _ = netip.ParseAddr(known.IP)
 	}
-	addrs, status := s.source.LookupHost(host)
-	switch status {
-	case geoip.StatusDisabled:
-		return Location{}, false
-	case geoip.StatusFound:
-		if len(addrs) == 0 {
-			return Location{Status: geoip.StatusFailed}, true
-		}
+	location := Location{
+		Country: known.Country, ASN: known.ASN, Org: known.Org, Status: Status(known.Status), Scope: ScopeOf(addr),
+		Resolved: known.Resolved, Names: known.Names, Error: known.Error,
+	}
+	if addr.IsValid() {
+		location.IP = addr.String()
+	}
+	switch location.Scope {
+	case ScopePublic:
+		location.NamesPending = known.NamesPending
+	case ScopePrivate, ScopeShared:
+		location.Status, location.NamesPending = StatusLocal, known.NamesPending
+	case "":
 	default:
-		return Location{Status: status}, true
-	}
-	location := s.locate(pick(addrs))
-	location.Resolved = make([]string, len(addrs))
-	for i, addr := range addrs {
-		location.Resolved[i] = addr.String()
-	}
-	return location, true
-}
-
-// locate looks up one IP address.
-func (s *GeoService) locate(addr netip.Addr) Location {
-	info, status := s.source.Lookup(addr)
-	location := Location{Info: info, Status: status, IP: addr.String()}
-	if status != geoip.StatusDisabled {
-		location.Scope = geoip.ScopeOf(addr)
-	}
-	if status == geoip.StatusFailed {
-		location.Error = s.source.Database().Error
+		// Reverse DNS names no other.
+		location.Status = StatusLocal
 	}
 	return location
-}
-
-// pick is the address worth locating: the first public one, else the first.
-func pick(addrs []netip.Addr) netip.Addr {
-	for _, addr := range addrs {
-		if geoip.Public(addr) {
-			return addr
-		}
-	}
-	return addrs[0]
 }
 
 // HostOf strips the port and brackets from an address.
@@ -169,21 +174,22 @@ type Sources struct {
 // ListSources lists the country and autonomous system databases to choose from
 // #route:"GET /sources"#
 func (s *GeoService) ListSources() (sources *Sources, err error) {
+	country, asn := databases()
+	defaults := boredconfig.Default().GeoIP
 	return &Sources{
-		Country:           geoip.CountrySources(),
-		ASN:               geoip.ASNSources(),
-		DefaultCountry:    geoip.DefaultCountrySource,
-		DefaultASN:        geoip.DefaultASNSource,
-		MinUpdateInterval: geoip.MinUpdateInterval.String(),
-		CacheDir:          s.source.Settings().CachePath,
+		Country:           country,
+		ASN:               asn,
+		DefaultCountry:    defaults.Country,
+		DefaultASN:        defaults.ASN,
+		MinUpdateInterval: config.MinUpdateInterval.String(),
+		CacheDir:          config.IPLocationDownloadDir(s.dir),
 	}, nil
 }
 
 // Status tells how far the databases are
 // #route:"GET /status"#
-func (s *GeoService) Status() (status *geoip.DatabaseStatus, err error) {
-	db := s.source.Database()
-	return &db, nil
+func (s *GeoService) Status() (status *client.GeoIP, err error) {
+	return new(s.source.GeoIP()), nil
 }
 
 // ParseAddr reads an IP address, with or without a port or brackets.

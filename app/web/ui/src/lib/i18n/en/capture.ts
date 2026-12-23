@@ -121,15 +121,16 @@ export const capture = {
 		"Linux only. By default a route narrower than a default one, such as the LAN's or a VPN's, keeps its destinations out of the TUN. Strict takes every destination the rules route all the same.",
 	tunStack: 'Network stack',
 	'tunStack.gvisor': 'gVisor (all in userspace)',
-	'tunStack.mixed': "Mixed (system's TCP)",
+	'tunStack.mixed': "Mixed (system's TCP, UDP in gVisor)",
+	'tunStack.system': "System (system's TCP, UDP directly)",
 	tunStackHelp:
-		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. Mixed hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, and keeps UDP and ICMP in gVisor; it needs an interface address whose subnet holds another address, as /30 or wider. Default: gVisor.",
+		"What terminates the captured traffic. gVisor handles TCP, UDP and ICMP in JumpWay's own userspace network stack. System hands TCP to this machine's own TCP, with its congestion control, buffers and offloads, takes UDP without a network stack, and keeps ICMP, and the UDP that needs it, in gVisor. Mixed does the same with TCP, and keeps all UDP in gVisor. Both need an interface address whose subnet holds another address, as /30 or wider. Default: system, or gVisor when no address allows it.",
 	tunRules: 'Rules',
 	tunRulesHelp:
 		'One rule per line, written as the TPROXY rules, such as pass->@office or reject:quic; the first that matches decides and unmatched traffic passes. The TUN routes the destinations a rule may capture or reject, less those an earlier rule passes whatever the traffic, such as pass->@reserved, and JumpWay decides the rest of each flow by the rules. Rules written here are taken as they are, nothing added. Without any, the defaults: capture the fake addresses (@fake_ip), the rules of the options turned on under Compatibility (tailscale passes its overlay networks, the set @tailscale), pass reserved, local and no_proxy, capture all other TCP and UDP.',
 	tunSets: 'Sets',
 	tunSetsHelp:
-		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, tun_routes, public_ipv4 and public_ipv6 are taken.',
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, ip_off, public_ipv4 and public_ipv6 are taken.',
 	tunExplain: 'Generated routes',
 	tunExplainHelp:
 		'What these settings, unsaved edits included, route into the TUN, generated from the rules, and the rules JumpWay still decides the routed flows by. Nothing is applied.',
@@ -197,5 +198,5 @@ export const capture = {
 		"One rule per line, as [name=][pass:|capture:|reject:][tcp|udp|protocol][->destinations][<-sources], such as udp->53 or pass:tls->*.example.com; the first that matches decides and unmatched traffic passes. Protocols are tls, http, http2, ssh, socks4, socks5, quic and unknown. Destinations and sources are IPs, CIDRs, ports such as 443 or 8000..8999, domains, and sets after @: @reserved, @local, @no_proxy (the IP and CIDR entries of No proxy), @fake_ip (the fake addresses, none while Fake IP is off), those below and those of the options turned on under Compatibility, such as @tailscale. Rules written here are taken as they are, nothing added. Without any, the defaults: when the mode of the transparent proxy is auto, first pass everything from the TUN's own addresses (pass<-@tun_addresses), which is what the system routes into the TUN, DNS included, to TUN, for IPv4 and IPv6 alike; then capture the fake addresses, the rules of those options, capture DNS to every server, pass reserved, local and no_proxy, reject the public addresses of a family the IP settings turn off (@public_ipv4 or @public_ipv6) in the packet filter, so that apps fall back to the other family at once, and capture all other TCP and UDP.",
 	tproxySets: 'Sets',
 	tproxySetsHelp:
-		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, tun_routes, public_ipv4 and public_ipv6 are taken.'
+		'Named sets of IPs and CIDRs for the rules, one per line as name = IPs and CIDRs separated by commas. reserved, local, no_proxy, fake_ip, tun_addresses, ip_off, public_ipv4 and public_ipv6 are taken.'
 };

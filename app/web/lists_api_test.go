@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"os"
 	"reflect"
@@ -11,18 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/lists"
-)
+	"github.com/wzshiming/bored/client"
 
-// A format with an option, as one registered later would be: the API carries the options of a list without knowing
-// them, and tells the interfaces which a format takes.
-func init() {
-	lists.RegisterFormat(lists.Format{Name: "test_tagged", Options: []string{"tag"}, New: func(lists.Options) (lists.Decoder, error) {
-		return func(io.Reader, *lists.Builder) error { return nil }, nil
-	}})
-}
+	"github.com/wzshiming/jumpway/app/web/services/configs"
+	"github.com/wzshiming/jumpway/settings/config"
+)
 
 // The lists are read and replaced as a whole, in their order, each with its name, and checked as the config is.
 func TestLists(t *testing.T) {
@@ -35,7 +27,7 @@ func TestLists(t *testing.T) {
 	const body = `[
 		{"name": "mine", "entries": ["example.com", "keyword:ads", "10.0.0.0/8"]},
 		{"name": "gfw", "entries": ["extra.example"], "sources": [{"url": "https://lists.example/gfwlist.txt", "format": "autoproxy", "update_interval": "12h"}, {"file": "./more.txt"}]},
-		{"name": "geo", "sources": [{"file": "./geo.dat", "format": "test_tagged", "options": {"tag": ["cn", "work"]}}]}
+		{"name": "geo", "sources": [{"file": "./geo.dat", "format": "geosite", "options": {"code": ["cn", "work"]}}]}
 	]`
 	requestAPI(t, handler, http.MethodPut, "/apis/configs/lists", body, http.StatusOK)
 	if fake.reloads != 1 {
@@ -44,7 +36,7 @@ func TestLists(t *testing.T) {
 	want := []config.List{
 		{Name: "mine", Entries: []string{"example.com", "keyword:ads", "10.0.0.0/8"}},
 		{Name: "gfw", Entries: []string{"extra.example"}, Sources: []config.ListSource{{URL: "https://lists.example/gfwlist.txt", Format: "autoproxy", UpdateInterval: "12h"}, {File: "./more.txt"}}},
-		{Name: "geo", Sources: []config.ListSource{{File: "./geo.dat", Format: "test_tagged", Options: map[string]config.Values{"tag": {"cn", "work"}}}}},
+		{Name: "geo", Sources: []config.ListSource{{File: "./geo.dat", Format: "geosite", Options: map[string]config.Values{"code": {"cn", "work"}}}}},
 	}
 	conf, err := store.Load()
 	if err != nil {
@@ -78,7 +70,7 @@ func TestLists(t *testing.T) {
 		"bad entry":      {`[{"name": "odd", "entries": ["not a domain!"]}]`, "is no address, CIDR or domain"},
 		"bad name":       {`[{"name": "Not A Name", "entries": ["example.com"]}]`, "lists[0].name"},
 		"no name":        {`[{"entries": ["example.com"]}]`, "lists[0].name"},
-		"same name":      {`[{"name": "odd", "entries": ["a.example"]}, {"name": "odd", "entries": ["b.example"]}]`, `lists[1].name: duplicate list name "odd"`},
+		"same name":      {`[{"name": "odd", "entries": ["a.example"]}, {"name": "odd", "entries": ["b.example"]}]`, `lists[1].name: the name "odd" is given twice`},
 		"null":           {`null`, "lists is nil"},
 	} {
 		response := requestAPI(t, handler, http.MethodPut, "/apis/configs/lists", test.body, http.StatusBadRequest)
@@ -135,13 +127,13 @@ func TestListStatusAndRefresh(t *testing.T) {
 		t.Fatalf("status without lists = %s, want []", got)
 	}
 	updated := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
-	fake.lists = []lists.Status{
-		{Name: "gfw", Entries: 4473, Sources: []lists.SourceStatus{{Entries: 4472, Ignored: 3, Skipped: 1, Format: "autoproxy", Updated: updated}}},
+	fake.lists = []client.List{
+		{Name: "gfw", Entries: 4473, Sources: []client.Source{{Entries: 4472, Ignored: 3, Skipped: 1, Format: "autoproxy", Updated: updated}}},
 		{Name: "mine", Entries: 3},
-		{Name: "slow", Sources: []lists.SourceStatus{{Error: "unexpected status 404 Not Found", Loading: true}}},
+		{Name: "slow", Sources: []client.Source{{Error: "unexpected status 404 Not Found", Loading: true}}},
 	}
 	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/lists/status", "", http.StatusOK)
-	var got []lists.Status
+	var got []client.List
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
@@ -206,11 +198,11 @@ func TestRouting(t *testing.T) {
 			t.Errorf("formats = %v, want %s among them", routing.Formats, name)
 		}
 	}
-	if !slices.Equal(formats["test_tagged"], []string{"tag"}) || formats["text"] != nil || formats["abp"] != nil || formats["autoproxy"] != nil {
+	if !slices.Equal(formats["geosite"], []string{"code", "attribute"}) || formats["text"] != nil || formats["abp"] != nil || formats["autoproxy"] != nil {
 		t.Errorf("formats = %+v, want the option of the format that takes one, and none of the others", routing.Formats)
 	}
 	// Auto-detection takes the options of every format, which the forms offer for a source that names none.
-	for _, option := range []string{"tag", "behavior", "code"} {
+	for _, option := range []string{"attribute", "behavior", "code"} {
 		if !slices.Contains(formats["auto"], option) {
 			t.Errorf("auto takes %v, want %s among them", formats["auto"], option)
 		}

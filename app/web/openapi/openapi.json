@@ -58,7 +58,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Config"
+         "$ref": "#/components/schemas/Settings"
         }
        }
       }
@@ -403,7 +403,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DNS.1"
+         "$ref": "#/components/schemas/DNS"
         }
        }
       }
@@ -460,7 +460,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "$ref": "#/components/schemas/Status.2"
+          "$ref": "#/components/schemas/List.2"
          }
         }
        }
@@ -770,7 +770,7 @@
         "schema": {
          "type": "array",
          "items": {
-          "$ref": "#/components/schemas/Status.2"
+          "$ref": "#/components/schemas/List.2"
          }
         }
        }
@@ -2053,7 +2053,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DatabaseStatus"
+         "$ref": "#/components/schemas/GeoIP"
         }
        }
       }
@@ -2077,8 +2077,8 @@
     "tags": [
      "PrivilegedService"
     ],
-    "summary": "Get whether the privileged service is kept, installed and listening",
-    "description": "Get whether the privileged service is kept, installed and listening\n\n\n#route:\"GET /\"#",
+    "summary": "Get whether the privileged service is installed and listening",
+    "description": "Get whether the privileged service is installed and listening\n\n\n#route:\"GET /\"#",
     "responses": {
      "200": {
       "description": "Response code is 200",
@@ -2107,8 +2107,8 @@
     "tags": [
      "PrivilegedService"
     ],
-    "summary": "Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which",
-    "description": "Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which\nmay put up the administrator prompt\n\n\n#route:\"PUT /\"#",
+    "summary": "Update installs the privileged service, or removes it, which is refused while the transparent proxy is on; either may",
+    "description": "Update installs the privileged service, or removes it, which is refused while the transparent proxy is on; either may\nput up the administrator prompt\n\n\n#route:\"PUT /\"#",
     "requestBody": {
      "$ref": "#/components/requestBodies/setting_body"
     },
@@ -2349,6 +2349,39 @@
     },
     "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
    },
+   "App": {
+    "required": [
+     "web_ui"
+    ],
+    "type": "object",
+    "properties": {
+     "language": {
+      "type": "string",
+      "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
+     },
+     "system_proxy": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SystemProxy.1"
+       }
+      ],
+      "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\nSystemProxy is how the system proxy is set to a rule, and what Copy Proxy Command copies, see SystemProxy.\n"
+     },
+     "tray": {
+      "type": "boolean",
+      "description": "Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture\nand the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no\ndesktop, runs headless whatever it is.\n"
+     },
+     "web_ui": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Address"
+       }
+      ],
+      "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\nWebUI is where the web UI listens.\n"
+     }
+    },
+    "description": "App are the settings of the app itself, which the runtime knows nothing of.\n"
+   },
    "Assign": {
     "required": [
      "tcp4",
@@ -2536,8 +2569,7 @@
     "required": [
      "name",
      "default",
-     "enabled",
-     "tunnel"
+     "enabled"
     ],
     "type": "object",
     "properties": {
@@ -2575,17 +2607,12 @@
        "type": "string"
       },
       "description": "TUNRules and TPROXYRules come before the rules of the TUN and the TPROXY entries.\n"
-     },
-     "tunnel": {
-      "type": "boolean",
-      "description": "Tunnel is whether the option tells the datagrams of VPN tunnels apart, for their UDP sessions to leave the capture.\n"
      }
     },
     "description": "CompatibilityOption is a compatibility option, a plugin of package plugin, as the Settings page shows it: what it adds\nto the captures, and whether the config turns it on.\n"
    },
    "Config": {
     "required": [
-     "web_ui",
      "rules",
      "no_proxy",
      "ip_location"
@@ -2618,7 +2645,7 @@
      "dns": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/DNS"
+        "$ref": "#/components/schemas/DNS.1"
        }
       ],
       "description": "DNS is the DNS of JumpWay: Groups, each a DNS of its own by name, one of which may be the default. The TUN and TPROXY\nentries answer the DNS queries they capture, over UDP and TCP to port 53, by the DNS their dns names,\nor else by the default one, and a rule resolves the domains it dials by the DNS its forward.dns names, if any. With\nno DNS for them, the entries ask the server each captured query was sent to, over TCP through the way of the rule\nthat carries the entry.\nDNS are the DNS by name, one of them the default, by which the TUN and TPROXY entries serve the DNS queries they\ncapture, whichever rule carries them, and the rules may resolve the domains they dial.\n"
@@ -2645,11 +2672,7 @@
         "$ref": "#/components/schemas/IPLocation.1"
        }
       ],
-      "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
-     },
-     "language": {
-      "type": "string",
-      "description": "Language is the language of the tray and the web UI, en or zh; absent, they show the language of the system\nJumpWay runs on. Either of them changes it, and the other follows.\n"
+      "description": "IPLocation selects the databases that locate IP addresses, for the web UI and the conditions geoip and asn of the routes.\n"
      },
      "lists": {
       "type": "array",
@@ -2658,24 +2681,28 @@
       },
       "description": "Lists are the lists of domains and networks the routes of the rules match by name, see List.\n"
      },
+     "metrics": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Address.1"
+       }
+      ],
+      "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\nMetrics is where the runtime serves its metrics, in the Prometheus format, at /metrics; without a port, it does not.\n"
+     },
      "no_proxy": {
       "allOf": [
        {
         "$ref": "#/components/schemas/NoProxy.1"
        }
       ],
-      "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
+      "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
      },
      "nodes": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/Node.1"
+       "$ref": "#/components/schemas/Node.2"
       },
       "description": "Nodes are the proxy servers, and groups of them, that the hops of the ways of the rules name, see Node.\n"
-     },
-     "privileged_service": {
-      "type": "boolean",
-      "description": "PrivilegedService tells whether JumpWay keeps the privileged service installed, which starts the helpers of the\nTUN and TPROXY entries with administrator privileges without the prompt; absent, it does: it installs the service\nthe first time it starts such a helper behind the prompt. With false it installs nothing, and asks once per run.\n"
      },
      "rules": {
       "type": "array",
@@ -2686,18 +2713,10 @@
      "ssh_config": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/SSHConfig"
+        "$ref": "#/components/schemas/SSHConfig.1"
        }
       ],
       "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\nSSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config, beside Nodes, see SSHConfig.\n"
-     },
-     "system_proxy": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/SystemProxy.1"
-       }
-      ],
-      "description": "SystemProxy is how the system proxy, which the tray and the web UI point at a local HTTP proxy rule, is set, and\nwhat Copy Proxy Command of the tray copies for such a rule.\nSystemProxy is how the system proxy is set to a rule, and what Copy Proxy Command copies, see SystemProxy.\n"
      },
      "tproxy": {
       "allOf": [
@@ -2706,10 +2725,6 @@
        }
       ],
       "description": "TPROXY is the packet filter capture of the TPROXY entry; every empty field keeps its default.\nTPROXY is the packet filter capture the TPROXY entry installs.\n"
-     },
-     "tray": {
-      "type": "boolean",
-      "description": "Tray tells whether JumpWay shows its tray; absent, it does. With false it runs headless: the rules, the capture\nand the web UI alone. It takes effect at the next start. The system service of Linux and Windows, with no desktop, runs headless whatever it is.\n"
      },
      "tun": {
       "allOf": [
@@ -2726,17 +2741,9 @@
        }
       ],
       "description": "UDP is how UDP is carried through a rule's way; every empty field means the default behaviour.\nUDP is how the TUN and TPROXY entries carry the UDP they capture, whichever rule carries them, and, once its\nmode is set, how every rule's SOCKS5 listener carries the UDP of its associations.\n"
-     },
-     "web_ui": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/Address.1"
-       }
-      ],
-      "description": "Address is a local TCP listen address; an empty Host means 127.0.0.1.\n"
      }
     },
-    "description": "Config is the whole configuration, as config.yaml holds it.\n"
+    "description": "Config is the configuration of the runtime: what it listens on, the ways it takes and what it captures. A program that\nembeds the runtime may keep it in one file with settings of its own.\n"
    },
    "Connection": {
     "required": [
@@ -3098,33 +3105,12 @@
     },
     "description": "DNSServer is a DNS server seen resolving a name asked for through a way.\n"
    },
-   "DatabaseStatus": {
-    "required": [
-     "state"
-    ],
-    "type": "object",
-    "properties": {
-     "error": {
-      "type": "string",
-      "description": "Error is why the last lookup failed, for StateFailed.\n"
-     },
-     "state": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/State"
-       }
-      ],
-      "description": "State is how far the databases of the configuration in use are.\n - \"ready\": StateReady means the last lookup read the databases.\n - \"loading\": StateLoading means the databases are being downloaded or read for the first time.\n - \"idle\": StateIdle means no address has been looked up yet, so nothing is downloaded.\n - \"failed\": StateFailed means the last lookup could not read a database; Error says why.\n - \"disabled\": StateDisabled means IP location is turned off.\n"
-     }
-    },
-    "description": "DatabaseStatus is the state of the databases in use.\n"
-   },
    "Defaults": {
     "type": "object",
     "properties": {
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS, see Config.DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY\nenvironment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if\nset.\n"
      },
      "update_interval": {
       "type": "string",
@@ -3138,7 +3124,7 @@
     "properties": {
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS, see Config.DownloadVia. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY\nenvironment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads what names no download_rule of\nits own and is not download_direct: the IP location databases, the URL sources of the lists and the URL hosts\nfiles of the DNS. Empty downloads them directly, through the HTTP_PROXY and HTTPS_PROXY environment variables if\nset.\n"
      },
      "update_interval": {
       "type": "string",
@@ -3301,14 +3287,14 @@
       "items": {
        "type": "string"
       },
-      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means DefaultFakeIPFilter.\n"
+      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means that of the runtime.\n"
      },
      "ranges": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nDefaultFakeIPRanges. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
+      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nthose of the runtime. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
      }
     },
     "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
@@ -3325,14 +3311,14 @@
       "items": {
        "type": "string"
       },
-      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means DefaultFakeIPFilter.\n"
+      "description": "Filter are the domains answered by the servers, in the syntax of the domains of the rules: example.com, the domain\nalone, *.example.com, those under it, and \"*\" for any characters, dots included; empty means that of the runtime.\n"
      },
      "ranges": {
       "type": "array",
       "items": {
        "type": "string"
       },
-      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nDefaultFakeIPRanges. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
+      "description": "Ranges are the networks the fake addresses are taken from, at most one per family, as 198.19.0.0/16; empty means\nthose of the runtime. Each address holds the domain it was last given to until it is given to another, the one\nnot asked for or connected to the longest; the smaller range bounds how many domains hold one at once, 65534\nat most. A family without a range answers its queries with no address, as one ip leaves out does.\n"
      }
     },
     "description": "FakeIP has the TUN and TPROXY entries answer the A and AAAA queries they capture with addresses of their own, one per\ndomain, taken from Ranges, instead of asking a server: a connection to such an address goes through the way to the\ndomain itself, which the far side of the way resolves, and is decided by the rules of the entry by that domain, as if\nsniffed, and by its port, network and source; a rule that names destination addresses alone matches none of them. A\nconnection the rules let through goes to an address of the domain that the dns servers answer, from this machine.\nThe queries of a domain of Filter, of a domain of a single label, of a domain no_proxy names and of the host of a hop\nof a rule are answered by the servers, as without FakeIP. Only the queries the entry captures get fake addresses:\nthose of a TUN go to a server its routes take, such as a public one, and not to one of the LAN it lets through.\n"
@@ -3369,6 +3355,22 @@
      }
     },
     "description": "Forward is the exit: connections are dialed through Way (empty = from this machine) to Host:Port, to the in-process channel Virtual, or to the proxy client's own target when both are empty.\n"
+   },
+   "GeoIP": {
+    "required": [
+     "state"
+    ],
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string",
+      "description": "Error is why, for GeoIPFailed.\n"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "description": "GeoIP is the state of the IP location databases.\n"
    },
    "Hop": {
     "required": [
@@ -3440,7 +3442,7 @@
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, see Config.DownloadVia, or directly without one.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, or directly without one.\n"
      },
      "file": {
       "type": "string",
@@ -3448,11 +3450,11 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, see Config.UpdateIntervalOf, or a day without one.\n"
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, or a day without one.\n"
      },
      "url": {
       "type": "string",
-      "description": "URL is an http or https URL of the file, downloaded in the background, kept under the config directory and\ndownloaded again every UpdateInterval; until its first download it maps nothing.\n"
+      "description": "URL is an http or https URL of the file, which is downloaded every UpdateInterval into\na file of the runtime, see ListSource.URL; until there is one it maps nothing.\n"
      }
     },
     "description": "HostsFile is a hosts file of a DNS: a file or a URL, exactly one of the two, as a ListSource without a format.\n"
@@ -3490,11 +3492,11 @@
     "properties": {
      "asn_source": {
       "type": "string",
-      "description": "ASNSource names the autonomous system database; empty means geoip.DefaultASNSource.\n"
+      "description": "ASNSource names the autonomous system database; empty means that of the runtime.\n"
      },
      "country_source": {
       "type": "string",
-      "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
+      "description": "CountrySource names the country database; empty means that of the runtime.\n"
      },
      "disabled": {
       "type": "boolean",
@@ -3506,7 +3508,7 @@
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, or directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "resolve_domains": {
       "type": "boolean",
@@ -3518,21 +3520,21 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such as\n\"24h\"; empty follows each database's upstream schedule.\n"
+      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such\nas \"24h\"; empty follows each database's upstream schedule.\n"
      }
     },
-    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
+    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and the conditions geoip and asn of the routes.\n"
    },
    "IPLocation.1": {
     "type": "object",
     "properties": {
      "asn_source": {
       "type": "string",
-      "description": "ASNSource names the autonomous system database; empty means geoip.DefaultASNSource.\n"
+      "description": "ASNSource names the autonomous system database; empty means that of the runtime.\n"
      },
      "country_source": {
       "type": "string",
-      "description": "CountrySource names the country database; empty means geoip.DefaultCountrySource.\n"
+      "description": "CountrySource names the country database; empty means that of the runtime.\n"
      },
      "disabled": {
       "type": "boolean",
@@ -3544,7 +3546,7 @@
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, see Config.DownloadVia,\nor directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads the databases;\nempty downloads them through defaults.download_rule, or directly without one, through the HTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "resolve_domains": {
       "type": "boolean",
@@ -3556,10 +3558,10 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such as\n\"24h\"; empty follows each database's upstream schedule.\n"
+      "description": "UpdateInterval is how often the databases are checked for updates, as a Go duration such\nas \"24h\"; empty follows each database's upstream schedule.\n"
      }
     },
-    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and geographic routing.\n"
+    "description": "IPLocation selects the databases that locate IP addresses, for the web UI and the conditions geoip and asn of the routes.\n"
    },
    "IPv6": {
     "required": [
@@ -3585,25 +3587,6 @@
      }
     },
     "description": "IPv6 is the IPv6 address the requests through a way come from, when the way reaches IPv6.\n"
-   },
-   "Info": {
-    "type": "object",
-    "properties": {
-     "asn": {
-      "type": "integer",
-      "description": "ASN is the number of the autonomous system, 0 when unknown.\n",
-      "format": "uint32"
-     },
-     "country": {
-      "type": "string",
-      "description": "Country is the ISO 3166-1 alpha-2 code, empty when unknown.\n"
-     },
-     "org": {
-      "type": "string",
-      "description": "Org is the autonomous system's organization.\n"
-     }
-    },
-    "description": "Info is what is known of a public address.\n"
    },
    "Language": {
     "required": [
@@ -3766,6 +3749,31 @@
     },
     "description": "List is a list the routes match by its name with the kind list: mostly the domains and the networks of a\ndestination. It holds its Entries and what each of its Sources lists, so that one list gathers the rules of one kind\nfrom several places.\n"
    },
+   "List.2": {
+    "required": [
+     "name",
+     "entries"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "integer",
+      "description": "Entries is the number of entries it holds: its own and those read of its sources.\n",
+      "format": "int64"
+     },
+     "name": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Source"
+      },
+      "description": "Sources are the states of its sources, in their order.\n"
+     }
+    },
+    "description": "List is the state of a list, or of the hosts files of a resolver.\n"
+   },
    "ListFormat": {
     "required": [
      "name"
@@ -3795,7 +3803,7 @@
      },
      "download_rule": {
       "type": "string",
-      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, see Config.DownloadVia, or directly without one, through the\nHTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
+      "description": "DownloadRule names the proxy rule whose forward way, with its routes, downloads URL; empty downloads it through\ndefaults.download_rule, or directly without one, through the\nHTTP_PROXY and HTTPS_PROXY environment variables if set.\n"
      },
      "file": {
       "type": "string",
@@ -3814,11 +3822,11 @@
      },
      "update_interval": {
       "type": "string",
-      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, see Config.UpdateIntervalOf, or a day without one.\n"
+      "description": "UpdateInterval is how often URL is downloaded again, as a Go duration such as \"24h\", an hour at least; empty\nmeans defaults.update_interval, or a day without one.\n"
      },
      "url": {
       "type": "string",
-      "description": "URL is an http or https URL of such a file. It is downloaded in the background, kept under the config directory,\nand downloaded again every UpdateInterval; until its first download the source holds nothing. The sources of one\nURL share its download.\n"
+      "description": "URL is an http or https URL of such a file. It is downloaded, every UpdateInterval,\ninto the file ListCacheDir holds for it, see package downloaded; the runtime reads that file, and until there is\none the source holds nothing.\n"
      }
     },
     "description": "ListSource is a file or a URL of a list, exactly one of the two.\n"
@@ -3869,20 +3877,19 @@
      "status"
     ],
     "type": "object",
-    "allOf": [
-     {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/Info"
-       }
-      ],
-      "description": "Info is what is known of a public address.\n"
-     }
-    ],
     "properties": {
+     "asn": {
+      "type": "integer",
+      "description": "ASN is the number of the autonomous system, 0 when unknown.\n",
+      "format": "uint32"
+     },
+     "country": {
+      "type": "string",
+      "description": "Country is the ISO 3166-1 alpha-2 code of the country, empty when unknown.\n"
+     },
      "error": {
       "type": "string",
-      "description": "Error is why the databases could not be read, for status \"failed\".\n"
+      "description": "Error is why the databases could not be read, or a host name not be resolved.\n"
      },
      "ip": {
       "type": "string",
@@ -3893,11 +3900,15 @@
       "items": {
        "type": "string"
       },
-      "description": "Names are the domain names of an IP address: those seen resolving to it on this machine,\nlatest first, then its reverse DNS names. Empty while they are being looked up.\n"
+      "description": "Names are the domain names of an IP address reverse DNS tells. Empty while they are being looked up.\n"
      },
      "names_pending": {
       "type": "boolean",
       "description": "NamesPending means reverse DNS has not answered yet: ask again shortly for more names.\n"
+     },
+     "org": {
+      "type": "string",
+      "description": "Org is the organization of the autonomous system, empty when unknown.\n"
      },
      "resolved": {
       "type": "array",
@@ -3917,10 +3928,10 @@
      "status": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/Status.3"
+        "$ref": "#/components/schemas/Status.2"
        }
       ],
-      "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
+      "description": "Status says whether an address is located.\n - \"pending\": StatusPending means it is being looked up, or no runtime runs to do so: ask again shortly, and less often in time.\n - \"local\": StatusLocal means the address is not public, so it has no location.\n - \"found\": StatusFound means the answer is there; its fields are empty when the databases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be read, or a host name not be resolved.\n - \"disabled\": StatusDisabled means IP location is turned off.\nStatus is \"found\", \"pending\" (ask again shortly), \"local\" (not a public address, see Scope),\n\"failed\" (the databases, or for a host name the resolution, failed) or \"disabled\".\n"
      }
     },
     "description": "Location is what is known of one address.\n"
@@ -3995,7 +4006,7 @@
       "description": "Supported tells that JumpWay offers the mode: the headless service leaves the system proxy alone, and the\ntransparent proxy is not on every platform.\n"
      }
     },
-    "description": "Mode is a proxy mode and the rule it runs from.\n"
+    "description": "Mode is a proxy mode, as the transparent proxy, and the rule it runs from.\n"
    },
    "ModeSelection": {
     "required": [
@@ -4023,7 +4034,7 @@
         "$ref": "#/components/schemas/Mode"
        }
       ],
-      "description": "Mode is a proxy mode and the rule it runs from.\n"
+      "description": "Mode is a proxy mode, as the transparent proxy, and the rule it runs from.\n"
      },
      "transparent_proxy": {
       "allOf": [
@@ -4031,7 +4042,7 @@
         "$ref": "#/components/schemas/Mode"
        }
       ],
-      "description": "Mode is a proxy mode and the rule it runs from.\n"
+      "description": "Mode is a proxy mode, as the transparent proxy, and the rule it runs from.\n"
      }
     },
     "description": "Modes are the proxy modes: the system proxy, which points the HTTP proxy of the system at a rule, and the\ntransparent proxy, which captures the traffic of this machine through a rule with the TUN, the TPROXY entry or both,\nas its share of the traffic says, see config.Capture.\n"
@@ -4063,7 +4074,7 @@
       }
      }
     },
-    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
    },
    "NoProxy.1": {
     "required": [
@@ -4092,7 +4103,7 @@
       }
      }
     },
-    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or URLs. Every source may hold comma-separated entries.\n"
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
    },
    "Node": {
     "required": [
@@ -4162,14 +4173,14 @@
      "nodes": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/Node.2"
+       "$ref": "#/components/schemas/Node.1"
       },
       "description": "Nodes are those of the config, in their order.\n"
      },
      "ssh_config": {
       "allOf": [
        {
-        "$ref": "#/components/schemas/SSHConfig.1"
+        "$ref": "#/components/schemas/SSHConfig"
        }
       ],
       "description": "SSHConfig loads nodes from an OpenSSH client config, as ~/.ssh/config: each Host it names without a pattern is a\nnode of that name, which ssh://user@hostname:port reaches with the identity files it gives, see Node. A node of\nnodes with the same name takes its place.\n\tssh_config:\n\t  enabled: true\n\t  file: ~/.ssh/config       \nOf its keywords, Host, HostName, User, Port, IdentityFile and Include are read, as ssh reads them: the first value\nof a keyword that a matching Host block gives is taken, Host * included. Without IdentityFile, the keys ssh tries\nby default that exist are. Match blocks and the other keywords, ProxyJump among them, are left out; a key with a\npassphrase cannot be used.\nSSHConfig tells whether nodes are loaded from an SSH config, and from which.\n"
@@ -4181,13 +4192,9 @@
      "ssh_nodes": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/Node.2"
+       "$ref": "#/components/schemas/Node.1"
       },
       "description": "SSHNodes are the nodes the SSH config gives, by its Host, but those Nodes takes the names of.\n"
-     },
-     "ssh_path": {
-      "type": "string",
-      "description": "SSHPath is the file the SSH config is read from.\n"
      },
      "users": {
       "type": "object",
@@ -4354,7 +4361,7 @@
      },
      "process": {
       "type": "boolean",
-      "description": "Process has the probe go out as the traffic of another process does, a browser for one: its HTTP requests through\nthe system proxy while JumpWay sets it, everything else on plain sockets, and names by the system's resolver. The\nTUN or the TPROXY entry captures it while it runs, and counts it; with none of them on it leaves directly.\n"
+      "description": "Process has the probe go out as the traffic of another process does, a browser for one: on plain sockets, and names\nby the system's resolver. The TUN or the TPROXY entry captures it while it runs, and counts it; with none of them on\nit leaves directly. A program that sets the system proxy sends the HTTP requests through that itself.\n"
      },
      "rule": {
       "type": "string"
@@ -5235,15 +5242,37 @@
    },
    "Setting": {
     "required": [
-     "keep"
+     "installed"
     ],
     "type": "object",
     "properties": {
-     "keep": {
+     "installed": {
       "type": "boolean"
      }
     },
-    "description": "Setting is whether JumpWay keeps the privileged service installed.\n"
+    "description": "Setting is whether the privileged service is to be installed.\n"
+   },
+   "Settings": {
+    "type": "object",
+    "allOf": [
+     {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/App"
+       }
+      ],
+      "description": "App are the settings of the app itself, which the runtime knows nothing of.\n"
+     },
+     {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Config"
+       }
+      ],
+      "description": "Config is the configuration of the runtime: what it listens on, the ways it takes and what it captures. A program that\nembeds the runtime may keep it in one file with settings of its own.\n"
+     }
+    ],
+    "description": "Settings is the whole of config.yaml: the settings of the app and the configuration of the runtime, side by side.\n"
    },
    "Snapshot": {
     "required": [
@@ -5308,6 +5337,47 @@
     },
     "description": "Socket is one TCP or UDP socket.\n"
    },
+   "Source": {
+    "required": [
+     "entries",
+     "updated"
+    ],
+    "type": "object",
+    "properties": {
+     "entries": {
+      "type": "integer",
+      "description": "Entries is the number of entries read of it, Ignored that of those that tell nothing a connection is matched by, and\nSkipped that of those that could not be read.\n",
+      "format": "int64"
+     },
+     "error": {
+      "type": "string",
+      "description": "Error is why the last read or download failed; the source holds what it held before.\n"
+     },
+     "format": {
+      "type": "string",
+      "description": "Format is the format it was read in.\n"
+     },
+     "ignored": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "loading": {
+      "type": "boolean",
+      "description": "Loading tells that it is being downloaded, or is about to be.\n"
+     },
+     "skipped": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "updated": {
+      "example": "2006-01-02T15:04:05+08:00",
+      "type": "string",
+      "description": "This is the time string in RFC3339 format\nUpdated is when its file was read, or downloaded when it is; zero before the first time.\n",
+      "format": "data-time"
+     }
+    },
+    "description": "Source is the state of a source of a list.\n"
+   },
    "SourceExit": {
     "required": [
      "source"
@@ -5343,49 +5413,6 @@
      }
     },
     "description": "SourceExit is the address one service saw a request through a way come from.\n"
-   },
-   "SourceStatus": {
-    "required": [
-     "entries",
-     "updated"
-    ],
-    "type": "object",
-    "properties": {
-     "entries": {
-      "type": "integer",
-      "description": "Entries is the number of entries read of it.\n",
-      "format": "int64"
-     },
-     "error": {
-      "type": "string",
-      "description": "Error is why the last read or download failed; the source holds what it held before.\n"
-     },
-     "format": {
-      "type": "string",
-      "description": "Format is the format it was read in, which it told when its source names none.\n"
-     },
-     "ignored": {
-      "type": "integer",
-      "description": "Ignored is the number of its entries that are well written but tell what a connection is not matched by, as the\nrules of a blocker that hide a part of a page, and are left out.\n",
-      "format": "int64"
-     },
-     "loading": {
-      "type": "boolean",
-      "description": "Loading tells that its URL is being downloaded, or is about to be.\n"
-     },
-     "skipped": {
-      "type": "integer",
-      "description": "Skipped is the number of its entries that could not be read.\n",
-      "format": "int64"
-     },
-     "updated": {
-      "example": "2006-01-02T15:04:05+08:00",
-      "type": "string",
-      "description": "This is the time string in RFC3339 format\nUpdated is when its file was read or its URL downloaded; zero before the first time.\n",
-      "format": "data-time"
-     }
-    },
-    "description": "SourceStatus is the state of a source of a list.\n"
    },
    "Sources": {
     "required": [
@@ -5456,17 +5483,6 @@
      }
     },
     "description": "StartupSelection is whether JumpWay launches at startup.\n"
-   },
-   "State": {
-    "enum": [
-     "ready",
-     "loading",
-     "idle",
-     "failed",
-     "disabled"
-    ],
-    "type": "string",
-    "description": "State is how far the databases of the configuration in use are.\n - \"ready\": StateReady means the last lookup read the databases.\n - \"loading\": StateLoading means the databases are being downloaded or read for the first time.\n - \"idle\": StateIdle means no address has been looked up yet, so nothing is downloaded.\n - \"failed\": StateFailed means the last lookup could not read a database; Error says why.\n - \"disabled\": StateDisabled means IP location is turned off.\n"
    },
    "Stats": {
     "required": [
@@ -5549,7 +5565,6 @@
     "required": [
      "supported",
      "elevated",
-     "keep",
      "installed",
      "listening"
     ],
@@ -5563,13 +5578,9 @@
       "type": "boolean",
       "description": "Installed tells whether the service is installed.\n"
      },
-     "keep": {
-      "type": "boolean",
-      "description": "Keep is the saved setting: whether JumpWay keeps the service installed.\n"
-     },
      "listening": {
       "type": "boolean",
-      "description": "Listening tells whether the service starts helpers when asked: it answers, or, as it runs only while a helper\ndoes, the service manager or JumpWay can start it.\n"
+      "description": "Listening tells whether the service runs the transparent proxy when asked: it answers, or, as it runs only while\nthat is on, the service manager or JumpWay can start it.\n"
      },
      "supported": {
       "type": "boolean",
@@ -5637,31 +5648,6 @@
     "description": "Status is what the user interfaces show about the running app: the web UI listener, the language, the launch at\nstartup, the proxy modes and every enabled rule. The tray and the web UI show the same.\n"
    },
    "Status.2": {
-    "required": [
-     "name",
-     "entries"
-    ],
-    "type": "object",
-    "properties": {
-     "entries": {
-      "type": "integer",
-      "description": "Entries is the number of entries the list holds: its own and those read of its sources.\n",
-      "format": "int64"
-     },
-     "name": {
-      "type": "string"
-     },
-     "sources": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/SourceStatus"
-      },
-      "description": "Sources are the states of its sources, in their order.\n"
-     }
-    },
-    "description": "Status is the state of a list.\n"
-   },
-   "Status.3": {
     "enum": [
      "pending",
      "local",
@@ -5670,7 +5656,7 @@
      "disabled"
     ],
     "type": "string",
-    "description": "Status says whether Lookup has an answer.\n - \"pending\": StatusPending means the address is being looked up, and the databases may still be downloading.\n - \"local\": StatusLocal means the address is not public; ScopeOf says what it is.\n - \"found\": StatusFound means Info holds the answer; its fields are empty when the\ndatabases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be loaded; the lookup is retried later.\n - \"disabled\": StatusDisabled means IP location is turned off.\n"
+    "description": "Status says whether an address is located.\n - \"pending\": StatusPending means it is being looked up, or no runtime runs to do so: ask again shortly, and less often in time.\n - \"local\": StatusLocal means the address is not public, so it has no location.\n - \"found\": StatusFound means the answer is there; its fields are empty when the databases have no record of the address.\n - \"failed\": StatusFailed means the databases could not be read, or a host name not be resolved.\n - \"disabled\": StatusDisabled means IP location is turned off.\n"
    },
    "Summary": {
     "required": [
@@ -6100,7 +6086,7 @@
      },
      "mtu": {
       "type": "integer",
-      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000, see DefaultTUNMTU.\n",
+      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000.\n",
       "format": "uint32"
      },
      "name": {
@@ -6126,7 +6112,7 @@
      },
      "stack": {
       "type": "string",
-      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; mixed needs\nan address with a peer; empty means gvisor, see DefaultTUNStack.\n"
+      "description": "Stack chooses what terminates the captured flows: system, the system's TCP, through a listener on the TUN's\naddress, with UDP handed over directly, and ICMP and what of UDP needs it in gVisor; mixed, the system's TCP with\nUDP and ICMP in gVisor; or gvisor, a gVisor netstack for TCP, UDP and ICMP. system and mixed need an address with\na peer; empty means system, or gvisor when no address has a peer.\n"
      },
      "strict_routes": {
       "type": "boolean",
@@ -6151,7 +6137,7 @@
      },
      "mtu": {
       "type": "integer",
-      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000, see DefaultTUNMTU.\n",
+      "description": "MTU is the device's MTU, 1280 to 65535; 0 means 9000.\n",
       "format": "uint32"
      },
      "name": {
@@ -6177,7 +6163,7 @@
      },
      "stack": {
       "type": "string",
-      "description": "Stack chooses what terminates the captured flows: gvisor, a gVisor netstack for TCP, UDP and ICMP, or mixed, the\nsystem's TCP, through a listener on the TUN's address, with UDP and ICMP in gVisor; mixed needs\nan address with a peer; empty means gvisor, see DefaultTUNStack.\n"
+      "description": "Stack chooses what terminates the captured flows: system, the system's TCP, through a listener on the TUN's\naddress, with UDP handed over directly, and ICMP and what of UDP needs it in gVisor; mixed, the system's TCP with\nUDP and ICMP in gVisor; or gvisor, a gVisor netstack for TCP, UDP and ICMP. system and mixed need an address with\na peer; empty means system, or gvisor when no address has a peer.\n"
      },
      "strict_routes": {
       "type": "boolean",
@@ -6420,7 +6406,7 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/Config"
+       "$ref": "#/components/schemas/Settings"
       }
      }
     }
@@ -6450,7 +6436,7 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/DNS.1"
+       "$ref": "#/components/schemas/DNS"
       }
      }
     }
@@ -6782,7 +6768,7 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/DatabaseStatus"
+       "$ref": "#/components/schemas/GeoIP"
       }
      }
     }
@@ -6794,7 +6780,7 @@
       "schema": {
        "type": "array",
        "items": {
-        "$ref": "#/components/schemas/Status.2"
+        "$ref": "#/components/schemas/List.2"
        }
       }
      }
@@ -6968,7 +6954,7 @@
     "content": {
      "application/json": {
       "schema": {
-       "$ref": "#/components/schemas/Config"
+       "$ref": "#/components/schemas/Settings"
       }
      }
     }
@@ -7207,7 +7193,7 @@
  "tags": [
   {
    "name": "PrivilegedService",
-   "description": "PrivilegedService shows the privileged service, which keeps the administrator authorization of the TUN and TPROXY\nentries across restarts, and installs or removes it\n\n\n#path:\"/privileged/\"#"
+   "description": "PrivilegedService shows the privileged service, which runs the transparent proxy with administrator privileges, and\ninstalls or removes it\n\n\n#path:\"/privileged/\"#"
   },
   {
    "name": "ConfigsService",

@@ -87,9 +87,6 @@
 							{#if sets}
 								<p>{t('compatibilitySets', { sets })}</p>
 							{/if}
-							{#if option.tunnel}
-								<p>{t('compatibilityTunnel')}</p>
-							{/if}
 						</div>
 					</div>
 				</li>

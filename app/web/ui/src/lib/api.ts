@@ -168,10 +168,10 @@ const rulePath = (name: string) => CONFIGS + '/rules/' + encodeURIComponent(name
 
 export const privilegedApi = {
 	get: (signal?: AbortSignal) => request<PrivilegedStatus>(PRIVILEGED, { signal }),
-	update: (keep: boolean, signal?: AbortSignal) =>
+	update: (installed: boolean, signal?: AbortSignal) =>
 		request<PrivilegedStatus>(PRIVILEGED, {
 			method: 'PUT',
-			body: { keep },
+			body: { installed },
 			signal,
 			timeoutMs: PRIVILEGED_TIMEOUT_MS
 		})

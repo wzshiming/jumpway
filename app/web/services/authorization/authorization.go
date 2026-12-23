@@ -3,13 +3,11 @@ package authorization
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
-	"github.com/wzshiming/jumpway/app/web/services/configs"
-	"github.com/wzshiming/jumpway/config"
 	"github.com/wzshiming/jumpway/privileged"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 // changeTimeout bounds installing or removing the service, the administrator prompt it may wait for included; the web
@@ -33,18 +31,18 @@ func (system) Remove(ctx context.Context) error  { return privileged.Remove(ctx)
 // System is the Manager of the privileged service of this machine.
 var System Manager = system{}
 
-// PrivilegedService shows the privileged service, which keeps the administrator authorization of the TUN and TPROXY
-// entries across restarts, and installs or removes it
+// PrivilegedService shows the privileged service, which runs the transparent proxy with administrator privileges, and
+// installs or removes it
 // #path:"/privileged/"#
 type PrivilegedService struct {
-	store   *config.Store
+	store   *settings.Store
 	manager Manager
 	mu      sync.Mutex
 }
 
-// NewPrivilegedService returns the service that keeps the setting in the config in store and has manager install
-// or remove the privileged service.
-func NewPrivilegedService(store *config.Store, manager Manager) *PrivilegedService {
+// NewPrivilegedService returns the service that has manager install or remove the privileged service, as the config in
+// store allows.
+func NewPrivilegedService(store *settings.Store, manager Manager) *PrivilegedService {
 	return &PrivilegedService{store: store, manager: manager}
 }
 
@@ -54,47 +52,34 @@ type Status struct {
 	Supported bool `json:"supported"`
 	// Elevated tells whether JumpWay has administrator privileges itself, and needs no service.
 	Elevated bool `json:"elevated"`
-	// Keep is the saved setting: whether JumpWay keeps the service installed.
-	Keep bool `json:"keep"`
 	// Installed tells whether the service is installed.
 	Installed bool `json:"installed"`
-	// Listening tells whether the service starts helpers when asked: it answers, or, as it runs only while a helper
-	// does, the service manager or JumpWay can start it.
+	// Listening tells whether the service runs the transparent proxy when asked: it answers, or, as it runs only while
+	// that is on, the service manager or JumpWay can start it.
 	Listening bool `json:"listening"`
 }
 
-// Setting is whether JumpWay keeps the privileged service installed.
+// Setting is whether the privileged service is to be installed.
 type Setting struct {
-	Keep bool `json:"keep"`
+	Installed bool `json:"installed"`
 }
 
-// status combines the saved setting with what manager reports.
-func (s *PrivilegedService) status() (*Status, error) {
-	conf, err := s.store.Load()
-	if err != nil {
-		return nil, err
-	}
+func (s *PrivilegedService) status() *Status {
 	st := s.manager.Status()
-	return &Status{
-		Supported: st.Supported,
-		Elevated:  st.Elevated,
-		Keep:      conf.KeepPrivilegedService(),
-		Installed: st.Installed,
-		Listening: st.Ready,
-	}, nil
+	return &Status{Supported: st.Supported, Elevated: st.Elevated, Installed: st.Installed, Listening: st.Ready}
 }
 
-// Get whether the privileged service is kept, installed and listening
+// Get whether the privileged service is installed and listening
 // #route:"GET /"#
 func (s *PrivilegedService) Get() (status *Status, err error) {
-	return s.status()
+	return s.status(), nil
 }
 
-// errUnchanged has Update leave config.yaml as it is when it already says the setting.
-var errUnchanged = errors.New("unchanged")
+// errInUse refuses to remove the service from under the rules, which it runs then.
+var errInUse = errors.New("the privileged service runs the transparent proxy: turn that off first")
 
-// Update saves whether JumpWay keeps the privileged service installed, then installs or removes it to match, which
-// may put up the administrator prompt
+// Update installs the privileged service, or removes it, which is refused while the transparent proxy is on; either may
+// put up the administrator prompt
 // #route:"PUT /"#
 func (s *PrivilegedService) Update(setting *Setting) (status *Status, err error) {
 	if setting == nil {
@@ -102,36 +87,29 @@ func (s *PrivilegedService) Update(setting *Setting) (status *Status, err error)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.manager.Status().Supported {
+	st := s.manager.Status()
+	if !st.Supported {
 		return nil, errors.New("this system has no privileged service")
 	}
-	saveErr := s.store.Update(func(conf *config.Config) error {
-		if conf.KeepPrivilegedService() == setting.Keep {
-			return errUnchanged
-		}
-		keep := setting.Keep
-		// Absent is the default, keeping it.
-		if keep {
-			conf.PrivilegedService = nil
-		} else {
-			conf.PrivilegedService = &keep
-		}
-		return nil
-	})
-	if saveErr != nil && !errors.Is(saveErr, errUnchanged) {
-		return nil, saveErr
+	if setting.Installed == st.Installed {
+		return s.status(), nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
-	installed := s.manager.Status().Installed
-	switch {
-	case !setting.Keep && installed:
-		err = s.manager.Remove(ctx)
-	case setting.Keep && !installed:
+	if setting.Installed {
 		err = s.manager.Install(ctx)
+	} else {
+		conf, loadErr := s.store.Load()
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if conf.Capture.Rule != "" && !st.Elevated {
+			return nil, errInUse
+		}
+		err = s.manager.Remove(ctx)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s%w", configs.SavedPrefix, err)
+		return nil, err
 	}
-	return s.status()
+	return s.status(), nil
 }

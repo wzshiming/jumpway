@@ -12,7 +12,7 @@
 	import { SCOPE_ICONS } from './scopeIcons';
 
 	// What an address is: for an IP address its network, country, operator and the domain names
-	// seen resolving to it; for a domain name every address it resolves to, each with its own.
+	// reverse DNS tells; for a domain name every address it resolves to, each with its own.
 	interface Props {
 		value: string;
 	}

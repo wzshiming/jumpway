@@ -7,16 +7,6 @@
             "translation": "系统代理"
         },
         {
-            "id": "TUN",
-            "message": "TUN",
-            "translation": "TUN"
-        },
-        {
-            "id": "TPROXY",
-            "message": "TPROXY",
-            "translation": "TPROXY"
-        },
-        {
             "id": "Transparent Proxy",
             "message": "Transparent Proxy",
             "translation": "透明代理"
@@ -160,6 +150,11 @@
             "translation": "关于"
         },
         {
+            "id": "Stop Proxy and Quit",
+            "message": "Stop Proxy and Quit",
+            "translation": "停止代理并退出"
+        },
+        {
             "id": "Quit",
             "message": "Quit",
             "translation": "退出"
@@ -193,21 +188,6 @@
             "id": "Open File",
             "message": "Open File",
             "translation": "打开文件"
-        },
-        {
-            "id": "Connect",
-            "message": "Connect",
-            "translation": "连接"
-        },
-        {
-            "id": "Use Proxy",
-            "message": "Use Proxy",
-            "translation": "使用代理"
-        },
-        {
-            "id": "Route",
-            "message": "Route",
-            "translation": "路由"
         },
         {
             "id": "List",
@@ -250,29 +230,9 @@
             "translation": "TUN 授权被拒绝；在透明代理菜单中重新选择或重载配置以重试"
         },
         {
-            "id": "TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
-            "message": "TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
-            "translation": "TUN 不可用；在透明代理菜单中重新选择或重载配置以重试"
-        },
-        {
-            "id": "TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
-            "message": "TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry",
-            "translation": "TPROXY 不可用；在透明代理菜单中重新选择或重载配置以重试"
-        },
-        {
             "id": "TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry",
             "message": "TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry",
             "translation": "TPROXY 授权被拒绝；在透明代理菜单中重新选择或重载配置以重试"
-        },
-        {
-            "id": "TUN failed; retrying",
-            "message": "TUN failed; retrying",
-            "translation": "TUN 出错；正在重试"
-        },
-        {
-            "id": "TPROXY failed; retrying",
-            "message": "TPROXY failed; retrying",
-            "translation": "TPROXY 出错；正在重试"
         }
     ]
 }

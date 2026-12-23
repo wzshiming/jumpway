@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/gogpu/systray"
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/control"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
 func TestRuleEntries(test *testing.T) {
-	rules := []engine.Rule{
+	rules := []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 		{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Attempt: 3},
 		{Name: "remote", Address: "0.0.0.0:2097", Remote: true, HTTP: true, Running: true},
@@ -54,9 +55,9 @@ func TestRuleEntries(test *testing.T) {
 
 func TestMenuViewStatus(test *testing.T) {
 	ttForceCaptureSupported(test)
-	state := &ttState{Snapshot: engine.Snapshot{
+	state := &ttState{Snapshot: control.Snapshot{
 		WebAddress: "127.0.0.1:1098",
-		Rules: []engine.Rule{
+		Rules: []api.Rule{
 			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 			{Name: "socks", Address: "127.0.0.1:1081"},
 		},
@@ -82,7 +83,7 @@ func TestMenuViewStatus(test *testing.T) {
 		test.Fatalf("tooltip = %q, want %q", before.tooltip, wantTooltip)
 	}
 
-	state.set(func(s *engine.Snapshot) {
+	state.set(func(s *control.Snapshot) {
 		s.Rules[0].Running, s.Rules[0].Attempt = false, 4
 		s.WebErr = errors.New("bind failed")
 		s.SystemProxyRule, s.TUNRule = "alpha", "socks"
@@ -101,11 +102,11 @@ func TestMenuViewStatus(test *testing.T) {
 		test.Fatalf("tooltip = %q", after.tooltip)
 	}
 
-	state.set(func(s *engine.Snapshot) { s.LastErr = errors.New("config broken\nat line 3") })
+	state.set(func(s *control.Snapshot) { s.LastErr = errors.New("config broken\nat line 3") })
 	if header := app.view().header; header != "\u26a0 config broken\u2026" {
 		test.Fatalf("header with a config error = %q", header)
 	}
-	state.set(func(s *engine.Snapshot) { s.Rules, s.LastErr = nil, nil })
+	state.set(func(s *control.Snapshot) { s.Rules, s.LastErr = nil, nil })
 	if header := app.view().header; header != "JumpWay \u00b7 "+i18n.NoRules() {
 		test.Fatalf("header without rules = %q", header)
 	}
@@ -113,7 +114,7 @@ func TestMenuViewStatus(test *testing.T) {
 
 func TestUpdateStatusRelabels(test *testing.T) {
 	ttForceCaptureSupported(test)
-	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+	state := &ttState{Snapshot: control.Snapshot{Rules: []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
 	}}}
 	labels := map[*systray.MenuItem]string{}
@@ -121,7 +122,7 @@ func TestUpdateStatusRelabels(test *testing.T) {
 	app := ttMenuApp(state)
 	app.buildMenu()
 	items := app.menuItems
-	state.set(func(s *engine.Snapshot) {
+	state.set(func(s *control.Snapshot) {
 		s.WebAddress = "127.0.0.1:1098"
 		s.Rules[0].Running = true
 		s.SystemProxyRule, s.TPROXYRule = "alpha", "alpha"
@@ -151,7 +152,7 @@ func TestUpdateStatusRelabels(test *testing.T) {
 }
 
 func TestUpdateStatusConcurrentRebuild(test *testing.T) {
-	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}}}}
+	state := &ttState{Snapshot: control.Snapshot{Rules: []api.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}}}}
 	app := ttMenuApp(state)
 	app.updateStatus()
 	app.buildMenu()
@@ -160,7 +161,7 @@ func TestUpdateStatusConcurrentRebuild(test *testing.T) {
 	go func() {
 		defer workers.Done()
 		for attempt := 1; attempt <= 20; attempt++ {
-			state.set(func(s *engine.Snapshot) { s.Rules[0].Attempt = attempt })
+			state.set(func(s *control.Snapshot) { s.Rules[0].Attempt = attempt })
 			app.updateStatus()
 		}
 	}()
@@ -174,16 +175,16 @@ func TestUpdateStatusConcurrentRebuild(test *testing.T) {
 }
 
 func TestUpdateStatusRemovedSelection(test *testing.T) {
-	state := &ttState{Snapshot: engine.Snapshot{
+	state := &ttState{Snapshot: control.Snapshot{
 		SystemProxyRule: "alpha",
-		Rules:           []engine.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}},
+		Rules:           []api.Rule{{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true}},
 	}}
 	app := ttMenuApp(state)
 	app.buildMenu()
 	if !app.menuItems.proxies["alpha"].IsChecked() || app.menuItems.manual.IsChecked() {
 		test.Fatal("initial selection missing")
 	}
-	state.set(func(s *engine.Snapshot) { s.Rules = nil })
+	state.set(func(s *control.Snapshot) { s.Rules = nil })
 	app.updateStatus()
 	if app.menuItems.proxies["alpha"].IsChecked() || !app.menuItems.manual.IsChecked() {
 		test.Fatal("removed selection left two checked items before rebuild")

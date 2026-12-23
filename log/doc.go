@@ -1,3 +1,3 @@
-// Package log is the logger of JumpWay: structured logs to stderr or a file of the log directory, errors also
-// shown as desktop alerts, and the record of crashes (crash.go).
+// Package log is the log of the app: structured lines to stderr or to a file of the log directory, the errors also shown
+// as desktop alerts, and the record of crashes (crash.go).
 package log

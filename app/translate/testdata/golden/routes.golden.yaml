@@ -1,0 +1,45 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: auto
+      listen: 127.0.0.1:1087
+      forward_way: auto
+    - name: tproxy 2
+      listen: 127.0.0.1:1088
+      forward_way: tproxy 2
+ways:
+    - name: auto
+      hops:
+        - - socks5://gate.example:1080
+      routes:
+        - match:
+            geoip:
+                - cn
+                - private
+          action: direct
+        - match:
+            not:
+                - port:
+                    - "443"
+            or:
+                - list:
+                    - work
+                - domain:
+                    - '*.example.com'
+            network:
+                - tcp
+          hops:
+            - - socks5://jp.example:1080
+          routes:
+            - match:
+                protocol:
+                    - quic
+              action: reject
+            - forward_way: tproxy 2
+        - forward_way: tproxy 2
+    - name: tproxy 2
+      hops:
+        - - http://us.example:80
+lists:
+    - name: work
+      entries:
+        - work.example

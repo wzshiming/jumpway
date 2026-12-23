@@ -15,7 +15,7 @@ import (
 )
 
 // serviceProcesses counts the processes of the test binary, which the service runs where it is, but this one: the
-// service and the helpers it started.
+// service, also one that waits to go on after a failure.
 func serviceProcesses(t *testing.T) int {
 	t.Helper()
 	image := filepath.Base(testExecutable(t))

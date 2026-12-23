@@ -25,6 +25,15 @@ func socketPath() (string, error) {
 	return filepath.Join(dir, "run", "helper.sock"), nil
 }
 
+// stateDir is where the service keeps its state, in its install directory.
+func stateDir() (string, error) {
+	dir, err := installDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "state"), nil
+}
+
 // logDirectory is empty: Windows services have no output to keep.
 func logDirectory() string { return "" }
 
@@ -36,4 +45,23 @@ func crashDirectory() string {
 		return ""
 	}
 	return filepath.Join(dir, "logs")
+}
+
+// privateDir is where the service keeps what is of a user, in a directory for each: beside its state, which an install
+// removes.
+func privateDir() (string, error) {
+	dir, err := installDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "private"), nil
+}
+
+// socketDir is where the runtime of the service listens for JumpWay, see Host.SocketDir: beside the socket of the service.
+func socketDir() (string, error) {
+	dir, err := installDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "run", "sockets"), nil
 }

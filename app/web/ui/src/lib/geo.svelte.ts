@@ -5,8 +5,10 @@ import type { GeoLocation } from './types';
 
 // Addresses asked for in one tick go out in one request, at most BATCH at a time.
 const BATCH = 256;
-// While the server downloads its databases it answers "pending"; ask again after this long.
+// While the runtime downloads its databases, or none runs, the server answers "pending"; ask again after this long, and
+// twice as long after each such answer in a row, up to GEO_PENDING_MAX_MS.
 export const GEO_PENDING_RETRY_MS = 1_500;
+export const GEO_PENDING_MAX_MS = 10_000;
 // After a failed download or request, wait longer.
 export const GEO_FAILED_RETRY_MS = 60_000;
 // How long an address being typed must stay unchanged before it is looked up.
@@ -17,6 +19,8 @@ const FOUND_TTL_MS = 60 * 60_000;
 const locations = new SvelteMap<string, GeoLocation>();
 // When each address may be asked for again; plain state, as it is written while rendering.
 const nextAsk = new Map<string, number>();
+// How long to wait after the next pending answer of each address whose last one was.
+const pendingDelay = new Map<string, number>();
 const queued = new Set<string>();
 let scheduled = false;
 // Bumped by reset: an answer or retry of a lookup asked before it is dropped.
@@ -56,7 +60,8 @@ async function flush() {
 		return;
 	}
 	if (started !== generation) return;
-	const pending: string[] = [];
+	// The addresses to ask for again, by when.
+	const pending = new Map<number, string[]>();
 	const failed: string[] = [];
 	for (const ip of ips) {
 		const location = answer[ip];
@@ -65,13 +70,19 @@ async function flush() {
 			nextAsk.set(ip, Infinity);
 			continue;
 		}
-		if (location.status === 'pending' || location.names_pending) pending.push(ip);
-		else if (location.status === 'failed') failed.push(ip);
-		else nextAsk.set(ip, Date.now() + FOUND_TTL_MS);
+		if (location.status === 'pending' || location.names_pending) {
+			const delay = pendingDelay.get(ip) ?? GEO_PENDING_RETRY_MS;
+			pendingDelay.set(ip, Math.min(delay * 2, GEO_PENDING_MAX_MS));
+			pending.set(delay, [...(pending.get(delay) ?? []), ip]);
+		} else {
+			pendingDelay.delete(ip);
+			if (location.status === 'failed') failed.push(ip);
+			else nextAsk.set(ip, Date.now() + FOUND_TTL_MS);
+		}
 		// Keep an earlier answer on screen while a refresh is pending.
 		if (location.status !== 'pending' || !locations.has(ip)) locations.set(ip, location);
 	}
-	retry(pending, GEO_PENDING_RETRY_MS);
+	pending.forEach((ips, delay) => retry(ips, delay));
 	retry(failed, GEO_FAILED_RETRY_MS);
 }
 
@@ -94,6 +105,7 @@ export const geo = {
 		generation++;
 		locations.clear();
 		nextAsk.clear();
+		pendingDelay.clear();
 		queued.clear();
 		scheduled = false;
 	}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/kardianos/service"
 	"github.com/wzshiming/jumpway"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 type fakeService struct {
@@ -264,7 +264,7 @@ func TestInstallStillStartsWhenKeepAliveFails(t *testing.T) {
 func TestNewDaemonOnDemand(t *testing.T) {
 	system := &fakeSystem{}
 	useSystems(t, system)
-	dir, err := config.DefaultDir()
+	dir, err := settings.DefaultDir()
 	if err != nil {
 		t.Fatal(err)
 	}

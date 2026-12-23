@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wzshiming/bored/client"
+
+	"github.com/wzshiming/jumpway/app/captureshare"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/hosts"
-	"github.com/wzshiming/jumpway/lists"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 func TestWebUI(t *testing.T) {
@@ -90,36 +92,36 @@ func TestNoProxy(t *testing.T) {
 func TestTopLevelSections(t *testing.T) {
 	for _, testCase := range []struct {
 		name, key, seed, get, put, invalid, invalidError string
-		saved                                            func(config.Config) any
+		saved                                            func(settings.Settings) any
 	}{
 		{
 			// The DNS of an earlier config reads as a DNS of its own, the default.
 			key: "dns", seed: "server: 1.1.1.1:53", get: `{"groups":[{"name":"default","default":true,"servers":["tcp://1.1.1.1:53"]}]}`,
 			put:     `{"groups":[{"name":"remote","default":true,"servers":["tls://dns.google","8.8.8.8:53"],"direct":true,"idle":30}]}`,
 			invalid: `{"groups":[{"name":"a","rule":"a","direct":true}]}`, invalidError: "dns.groups[0].rule and dns.groups[0].direct cannot both be set",
-			saved: func(conf config.Config) any { return conf.DNS },
+			saved: func(conf settings.Settings) any { return conf.DNS },
 		},
 		{
 			// One address alone in the file reads as a list of it.
 			name: "dns hosts", key: "dns", seed: "groups: [{name: lan, hosts: {nas.lan: 192.168.1.2}}]", get: `{"groups":[{"name":"lan","servers":null,"hosts":{"nas.lan":["192.168.1.2"]}}]}`,
 			put:     `{"groups":[{"name":"lan","servers":["1.1.1.1"],"hosts":{"*.dev.example":["127.0.0.1"],"nas.lan":["192.168.1.2","fd00::2"]},"system_hosts":true}]}`,
 			invalid: `{"groups":[{"name":"lan","hosts":{"nas.lan":["192.168.1"]}}]}`, invalidError: `dns.groups[0].hosts["nas.lan"][0] "192.168.1" must be an IP address`,
-			saved: func(conf config.Config) any { return conf.DNS },
+			saved: func(conf settings.Settings) any { return conf.DNS },
 		},
 		{
 			key: "ip", seed: "disable_ipv6: true", get: `{"disable_ipv6":true}`, put: `{"disable_ipv4":true}`,
 			invalid: `{"disable_ipv4":true,"disable_ipv6":true}`, invalidError: "ip.disable_ipv4 and ip.disable_ipv6 cannot both be set",
-			saved: func(conf config.Config) any { return conf.IP },
+			saved: func(conf settings.Settings) any { return conf.IP },
 		},
 		{
 			key: "udp", seed: "nat: symmetric", get: `{"nat":"symmetric"}`, put: `{"mode":"direct","idle":30}`,
 			invalid: `{"mode":"auto"}`, invalidError: `udp.mode "auto" is unknown`,
-			saved: func(conf config.Config) any { return conf.UDP },
+			saved: func(conf settings.Settings) any { return conf.UDP },
 		},
 		{
 			key: "capture", seed: "mode: tun\n  rule: a", get: `{"mode":"tun","rule":"a"}`, put: `{"mode":"auto","rule":"a"}`,
 			invalid: `{"mode":"redirect"}`, invalidError: `capture.mode "redirect" is not one of tun, tproxy, auto`,
-			saved: func(conf config.Config) any { return conf.Capture },
+			saved: func(conf settings.Settings) any { return conf.Capture },
 		},
 	} {
 		t.Run(cmp.Or(testCase.name, testCase.key), func(t *testing.T) {
@@ -237,7 +239,7 @@ func TestTUNAndTPROXY(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &tproxySettings); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(tproxySettings, config.TPROXY{Backend: config.TPROXYBackendPF}) {
+	if !reflect.DeepEqual(tproxySettings, config.TPROXY{Backend: "pf"}) {
 		t.Fatalf("tproxy = %#v, want the seeded backend", tproxySettings)
 	}
 
@@ -426,8 +428,8 @@ func TestCompatibility(t *testing.T) {
 		return options
 	}
 	want := configs.CompatibilityOption{
-		Name: "tailscale", TUNRules: []string{"pass->@tailscale"},
-		Sets: map[string][]string{"tailscale": {"100.64.0.0/10", "fd7a:115c:a1e0::/48"}}, Tunnel: true,
+		Name: "tailscale", TUNRules: []string{"pass:udp<-41641", "pass->@tailscale"}, TPROXYRules: []string{"pass:udp<-41641"},
+		Sets: map[string][]string{"tailscale": {"100.64.0.0/10", "fd7a:115c:a1e0::/48"}},
 	}
 	if got := list(); !reflect.DeepEqual(got, []configs.CompatibilityOption{want}) {
 		t.Fatalf("compatibility = %#v, want tailscale off by default", got)
@@ -477,8 +479,8 @@ func TestSystemHostsAPI(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &systemHosts); err != nil {
 		t.Fatal(err)
 	}
-	if systemHosts.Path != hosts.SystemPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
-		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), hosts.SystemPath())
+	if systemHosts.Path != configs.SystemHostsPath() || systemHosts.Entries == nil || systemHosts.Total == nil {
+		t.Fatalf("system hosts = %s, want the path %s, the entries and their total", response.Body.String(), configs.SystemHostsPath())
 	}
 }
 
@@ -489,9 +491,9 @@ func TestHostsFilesAPI(t *testing.T) {
 	if got := strings.TrimSpace(response.Body.String()); got != "[]" {
 		t.Fatalf("status without hosts files = %s, want []", got)
 	}
-	fake.hostsFiles = []lists.Status{{Name: "main", Entries: 2, Sources: []lists.SourceStatus{{Entries: 2, Skipped: 1, Format: "hosts"}}}}
+	fake.hostsFiles = []client.List{{Name: "main", Entries: 2, Sources: []client.Source{{Entries: 2, Skipped: 1, Format: "hosts"}}}}
 	response = requestAPI(t, handler, http.MethodGet, "/apis/configs/dns/hosts-files/status", "", http.StatusOK)
-	var got []lists.Status
+	var got []client.List
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got, fake.hostsFiles) {
 		t.Fatalf("status = %s, %v, want %+v", response.Body.String(), err, fake.hostsFiles)
 	}
@@ -591,11 +593,11 @@ func TestSystemProxyCopyCommands(t *testing.T) {
 func TestCaptureShareAPI(t *testing.T) {
 	handler, _, store, _ := setupConfigAPI(t)
 	var share struct {
-		Assign   *config.Assign `json:"assign"`
-		Mode     string         `json:"mode"`
-		Defaults bool           `json:"defaults"`
-		TUN      []config.RuleRole
-		TPROXY   []config.RuleRole
+		Assign   *captureshare.Assign `json:"assign"`
+		Mode     string               `json:"mode"`
+		Defaults bool                 `json:"defaults"`
+		TUN      []captureshare.RuleRole
+		TPROXY   []captureshare.RuleRole
 	}
 	read := func(response string) {
 		t.Helper()
@@ -605,7 +607,7 @@ func TestCaptureShareAPI(t *testing.T) {
 		}
 	}
 	read(requestAPI(t, handler, http.MethodGet, "/apis/configs/capture/share", "", http.StatusOK).Body.String())
-	if share.Assign == nil || *share.Assign != config.CapturePresets[config.CaptureTUN] || share.Mode != "tun" || !share.Defaults || len(share.TUN) == 0 || len(share.TPROXY) != 0 {
+	if share.Assign == nil || *share.Assign != captureshare.CapturePresets[config.CaptureTUN] || share.Mode != "tun" || !share.Defaults || len(share.TUN) == 0 || len(share.TPROXY) != 0 {
 		t.Fatalf("share of an empty config = %+v", share)
 	}
 	split := `{"tcp4":"tun","tcp6":"tproxy","udp4":"tun","udp6":"tproxy","dns":"tproxy"}`

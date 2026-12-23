@@ -54,9 +54,6 @@ export function takersOf(status: Status | null | undefined): Taker[] {
 	return takers;
 }
 
-// How many probes run at once: enough to finish a long list soon, few enough not to crowd the way they measure.
-export const PROBE_CONCURRENCY = 4;
-
 // The latency of a request, the time to its first byte, which a site that sends much does not inflate; null when it
 // failed.
 export function latencyOf(result: Latency | null | undefined): number | null {

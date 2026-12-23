@@ -35,8 +35,6 @@ export const rules = {
 	cipher: '加密方式',
 	cipherRequired: 'Shadowsocks 需要加密方式。',
 	passwordRequired: 'Shadowsocks 需要密码。',
-	listenThroughHint:
-		'留空时在本机打开端口；否则由第一个节点在其所在机器上绑定主机和端口（SSH 远程端口转发；远端 sshd 默认仅绑定回环地址，启用 GatewayPorts 后才能绑定其他地址），最后一个节点由本机直接连接。只有 ssh://（包括叠加了其他层的，例如 ssh+tls://）、cmd:、nc: 和 exec: 节点支持监听。',
 	deleteRule: '删除',
 	duplicateRule: '复制规则',
 	confirmDeleteRule: '删除规则“{name}”吗？',
@@ -70,8 +68,6 @@ export const rules = {
 	listenVirtualHint: '不打开端口，只接收其他规则转发到该通道的连接。',
 	forwardTargetHint: '连接到这条规则的流量全部转发到这里。',
 	targetVirtualHint: '把每条连接交给监听该通道的规则，不经过出口链路。',
-	exitChainHint: '连接经由这些代理到达目标。',
-	remoteListen: '在远程机器上监听（高级）',
 	authTitle: '客户端认证',
 	perProtocolCredentials: '按协议设置不同的凭据',
 	listen: '监听',

@@ -33,9 +33,6 @@ test('#/stats shows fixture values per rule; expanding reveals the full band, tr
 	await expect(ruleRows(page)).toHaveCount(4);
 	await expect(page.getByRole('main').locator('table')).toHaveCount(0);
 	await expect(page.getByRole('main')).toContainText('Since');
-	await expect(
-		page.getByRole('main').getByRole('link', { name: 'Prometheus metrics' })
-	).toHaveAttribute('href', '/metrics');
 
 	// Collapsed: identity, state, mode, address and the full band — four labelled columns of
 	// upload over download, then connections, latency and failures.
@@ -264,11 +261,11 @@ test('?rule= pre-expands and focuses once; polls leave focus alone', async ({ pa
 	await expect(stages.nth(1).locator('[data-failures] dd').first()).toHaveText('3 / 3');
 	await expectMetricsFit(page, 'stats-deep-link');
 
-	const link = page.getByRole('main').getByRole('link', { name: 'Prometheus metrics' });
-	await link.focus();
+	const reset = page.getByRole('main').getByRole('button', { name: 'Reset statistics' });
+	await reset.focus();
 	const polls = count(api, 'GET /apis/stats');
 	await expect.poll(() => count(api, 'GET /apis/stats')).toBeGreaterThan(polls + 1);
-	await expect(link).toBeFocused();
+	await expect(reset).toBeFocused();
 });
 
 test('rules named like Object.prototype members expand and focus from ?rule= once their row exists', async ({

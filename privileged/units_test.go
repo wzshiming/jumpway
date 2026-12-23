@@ -22,13 +22,15 @@ func TestSystemdUnitsStartTheServiceOnItsSocket(t *testing.T) {
 	for _, want := range []string{
 		"Requires=" + systemdSocketUnit + "\n",
 		"ExecStart=/usr/local/libexec/jumpway-helper/jumpway privileged-service run -user 1000\n",
+		// And again after a failure, however many.
+		"Restart=on-failure\n", "StartLimitIntervalSec=0\n",
 	} {
 		if !strings.Contains(svc, want) {
 			t.Errorf("service unit lacks %q:\n%s", want, svc)
 		}
 	}
-	// Started by its socket alone, at no boot, and never again after it stops itself.
-	for _, unwanted := range []string{"[Install]", "Restart="} {
+	// Started by its socket alone, at no boot.
+	for _, unwanted := range []string{"[Install]"} {
 		if strings.Contains(svc, unwanted) {
 			t.Errorf("service unit has %q:\n%s", unwanted, svc)
 		}
@@ -55,15 +57,11 @@ func TestLaunchdPlistStartsTheServiceOnItsSocket(t *testing.T) {
 		"<key>SockPathName</key>\n\t\t\t<string>/Library/PrivilegedHelperTools/JumpWayHelper/helper.sock</string>",
 		"<key>SockPathMode</key>\n\t\t\t<integer>438</integer>",
 		"<string>/var/log/JumpWayHelper.err.log</string>",
+		// Again after a failure, and not once it is done.
+		"<key>KeepAlive</key>\n\t<dict>\n\t\t<key>SuccessfulExit</key>\n\t\t<false/>",
 	} {
 		if !strings.Contains(plist, want) {
 			t.Errorf("plist lacks %q:\n%s", want, plist)
-		}
-	}
-	// launchd starts it for a connection alone: not at load, nor again after it stops itself.
-	for _, unwanted := range []string{"RunAtLoad", "KeepAlive"} {
-		if strings.Contains(plist, unwanted) {
-			t.Errorf("plist has %s:\n%s", unwanted, plist)
 		}
 	}
 	if plist := launchdPlist("/a&b<c>", "1", "/s", ""); !strings.Contains(plist, "<string>/a&amp;b&lt;c&gt;</string>") || strings.Contains(plist, "StandardOutPath") {
