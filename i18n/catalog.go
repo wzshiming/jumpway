@@ -39,111 +39,93 @@ func init() {
 }
 
 var messageKeyToIndex = map[string]int{
-	"%d/%d rules running":   14,
-	"About":                 25,
-	"Alert %s":              38,
-	"Args":                  31,
-	"Connect":               33,
-	"Copy Proxy Command":    15,
-	"Crashed Last Time":     29,
-	"Edit Config":           22,
-	"Follow System":         18,
-	"Init Config":           28,
-	"Language":              17,
-	"Launch at Startup":     21,
-	"List":                  36,
-	"Listen %s":             37,
-	"No enabled local rule": 6,
-	"No rules":              13,
-	"Off":                   4,
-	"Open Config Folder":    19,
-	"Open File":             32,
-	"Open Log":              20,
-	"Open Web UI":           11,
-	"Proxy Mode":            5,
-	"Quit":                  26,
-	"Redirect Log":          27,
-	"Reload Config":         23,
-	"Remote":                10,
-	"Retrying (%d)":         8,
-	"Route":                 35,
-	"Rules":                 12,
-	"Running":               7,
-	"Settings":              16,
-	"Stopped":               9,
+	"%d/%d rules running":   12,
+	"About":                 23,
+	"Alert %s":              34,
+	"Args":                  30,
+	"Copy Proxy Command":    13,
+	"Crashed Last Time":     28,
+	"Edit Config":           20,
+	"Follow System":         16,
+	"Init Config":           27,
+	"Language":              15,
+	"Launch at Startup":     19,
+	"List":                  32,
+	"Listen %s":             33,
+	"No enabled local rule": 4,
+	"No rules":              11,
+	"Off":                   2,
+	"Open Config Folder":    17,
+	"Open File":             31,
+	"Open Log":              18,
+	"Open Web UI":           9,
+	"Proxy Mode":            3,
+	"Quit":                  25,
+	"Redirect Log":          26,
+	"Reload Config":         21,
+	"Remote":                8,
+	"Retrying (%d)":         6,
+	"Rules":                 10,
+	"Running":               5,
+	"Settings":              14,
+	"Stop Proxy and Quit":   24,
+	"Stopped":               7,
 	"System Proxy":          0,
-	"TPROXY":                2,
-	"TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry": 42,
-	"TPROXY failed; retrying": 44,
-	"TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry": 41,
-	"TUN": 1,
-	"TUN denied; re-select it in the Transparent Proxy menu or reload config to retry": 39,
-	"TUN failed; retrying": 43,
-	"TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry": 40,
-	"Transparent Proxy": 3,
-	"Use Proxy":         34,
-	"Web UI":            24,
-	"Write Clipboard":   30,
+	"TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry": 36,
+	"TUN denied; re-select it in the Transparent Proxy menu or reload config to retry":    35,
+	"Transparent Proxy": 1,
+	"Web UI":            22,
+	"Write Clipboard":   29,
 }
 
-var enIndex = []uint32{ // 46 elements
+var enIndex = []uint32{ // 38 elements
 	// Entry 0 - 1F
-	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
-	0x0000002a, 0x0000002e, 0x00000039, 0x0000004f,
-	0x00000057, 0x00000068, 0x00000070, 0x00000077,
-	0x00000083, 0x00000089, 0x00000092, 0x000000ac,
-	0x000000bf, 0x000000c8, 0x000000d1, 0x000000df,
-	0x000000f2, 0x000000fb, 0x0000010d, 0x00000119,
-	0x00000127, 0x0000012e, 0x00000134, 0x00000139,
-	0x00000146, 0x00000152, 0x00000164, 0x00000174,
+	0x00000000, 0x0000000d, 0x0000001f, 0x00000023,
+	0x0000002e, 0x00000044, 0x0000004c, 0x0000005d,
+	0x00000065, 0x0000006c, 0x00000078, 0x0000007e,
+	0x00000087, 0x000000a1, 0x000000b4, 0x000000bd,
+	0x000000c6, 0x000000d4, 0x000000e7, 0x000000f0,
+	0x00000102, 0x0000010e, 0x0000011c, 0x00000123,
+	0x00000129, 0x0000013d, 0x00000142, 0x0000014f,
+	0x0000015b, 0x0000016d, 0x0000017d, 0x00000182,
 	// Entry 20 - 3F
-	0x00000179, 0x00000183, 0x0000018b, 0x00000195,
-	0x0000019b, 0x000001a0, 0x000001ad, 0x000001b9,
-	0x0000020a, 0x00000260, 0x000002b9, 0x0000030d,
-	0x00000322, 0x0000033a,
-} // Size: 208 bytes
+	0x0000018c, 0x00000191, 0x0000019e, 0x000001aa,
+	0x000001fb, 0x0000024f,
+} // Size: 176 bytes
 
-const enData string = "" + // Size: 826 bytes
-	"\x02System Proxy\x02TUN\x02TPROXY\x02Transparent Proxy\x02Off\x02Proxy M" +
-	"ode\x02No enabled local rule\x02Running\x02Retrying (%[1]d)\x02Stopped" +
-	"\x02Remote\x02Open Web UI\x02Rules\x02No rules\x02%[1]d/%[2]d rules runn" +
-	"ing\x02Copy Proxy Command\x02Settings\x02Language\x02Follow System\x02Op" +
-	"en Config Folder\x02Open Log\x02Launch at Startup\x02Edit Config\x02Relo" +
-	"ad Config\x02Web UI\x02About\x02Quit\x02Redirect Log\x02Init Config\x02C" +
-	"rashed Last Time\x02Write Clipboard\x02Args\x02Open File\x02Connect\x02U" +
-	"se Proxy\x02Route\x02List\x02Listen %[1]s\x02Alert %[1]s\x02TUN denied; " +
-	"re-select it in the Transparent Proxy menu or reload config to retry\x02" +
-	"TUN unavailable; re-select it in the Transparent Proxy menu or reload co" +
-	"nfig to retry\x02TPROXY unavailable; re-select it in the Transparent Pro" +
-	"xy menu or reload config to retry\x02TPROXY denied; re-select it in the " +
-	"Transparent Proxy menu or reload config to retry\x02TUN failed; retrying" +
-	"\x02TPROXY failed; retrying"
+const enData string = "" + // Size: 591 bytes
+	"\x02System Proxy\x02Transparent Proxy\x02Off\x02Proxy Mode\x02No enabled" +
+	" local rule\x02Running\x02Retrying (%[1]d)\x02Stopped\x02Remote\x02Open " +
+	"Web UI\x02Rules\x02No rules\x02%[1]d/%[2]d rules running\x02Copy Proxy C" +
+	"ommand\x02Settings\x02Language\x02Follow System\x02Open Config Folder" +
+	"\x02Open Log\x02Launch at Startup\x02Edit Config\x02Reload Config\x02Web" +
+	" UI\x02About\x02Stop Proxy and Quit\x02Quit\x02Redirect Log\x02Init Conf" +
+	"ig\x02Crashed Last Time\x02Write Clipboard\x02Args\x02Open File\x02List" +
+	"\x02Listen %[1]s\x02Alert %[1]s\x02TUN denied; re-select it in the Trans" +
+	"parent Proxy menu or reload config to retry\x02TPROXY denied; re-select " +
+	"it in the Transparent Proxy menu or reload config to retry"
 
-var zhIndex = []uint32{ // 46 elements
+var zhIndex = []uint32{ // 38 elements
 	// Entry 0 - 1F
-	0x00000000, 0x0000000d, 0x00000011, 0x00000018,
-	0x00000025, 0x0000002c, 0x00000039, 0x00000055,
-	0x0000005f, 0x00000071, 0x0000007b, 0x00000082,
-	0x00000095, 0x0000009c, 0x000000a9, 0x000000c8,
-	0x000000db, 0x000000e2, 0x000000e9, 0x000000f6,
-	0x00000109, 0x00000116, 0x00000123, 0x00000130,
-	0x0000013d, 0x0000014a, 0x00000151, 0x00000158,
-	0x00000168, 0x0000017e, 0x00000191, 0x000001a4,
+	0x00000000, 0x0000000d, 0x0000001a, 0x00000021,
+	0x0000002e, 0x0000004a, 0x00000054, 0x00000066,
+	0x00000070, 0x00000077, 0x0000008a, 0x00000091,
+	0x0000009e, 0x000000bd, 0x000000d0, 0x000000d7,
+	0x000000de, 0x000000eb, 0x000000fe, 0x0000010b,
+	0x00000118, 0x00000125, 0x00000132, 0x0000013f,
+	0x00000146, 0x0000015c, 0x00000163, 0x00000173,
+	0x00000189, 0x0000019c, 0x000001af, 0x000001b6,
 	// Entry 20 - 3F
-	0x000001ab, 0x000001b8, 0x000001bf, 0x000001cc,
-	0x000001d3, 0x000001da, 0x000001e7, 0x000001f4,
-	0x00000247, 0x00000294, 0x000002e4, 0x0000033a,
-	0x00000354, 0x00000371,
-} // Size: 208 bytes
+	0x000001c3, 0x000001ca, 0x000001d7, 0x000001e4,
+	0x00000237, 0x0000028d,
+} // Size: 176 bytes
 
-const zhData string = "" + // Size: 881 bytes
-	"\x02系统代理\x02TUN\x02TPROXY\x02透明代理\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中\x02重" +
-	"试中 (%[1]d)\x02已停止\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运行中" +
-	"\x02复制代理命令\x02设置\x02语言\x02跟随系统\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置" +
-	"\x02网页配置\x02关于\x02退出\x02重定向日志\x02初始化加载配置\x02上次运行崩溃\x02导出到剪切板\x02参数\x02打开" +
-	"文件\x02连接\x02使用代理\x02路由\x02列表\x02监听 %[1]s\x02警告 %[1]s\x02TUN 授权被拒绝；在透明代" +
-	"理菜单中重新选择或重载配置以重试\x02TUN 不可用；在透明代理菜单中重新选择或重载配置以重试\x02TPROXY 不可用；在透明代理菜单" +
-	"中重新选择或重载配置以重试\x02TPROXY 授权被拒绝；在透明代理菜单中重新选择或重载配置以重试\x02TUN 出错；正在重试\x02T" +
-	"PROXY 出错；正在重试"
+const zhData string = "" + // Size: 653 bytes
+	"\x02系统代理\x02透明代理\x02关闭\x02代理模式\x02没有启用的本地规则\x02运行中\x02重试中 (%[1]d)\x02已停止" +
+	"\x02远端\x02打开网页配置\x02规则\x02没有规则\x02%[1]d/%[2]d 条规则运行中\x02复制代理命令\x02设置\x02" +
+	"语言\x02跟随系统\x02打开配置目录\x02打开日志\x02开机启动\x02编辑配置\x02重载配置\x02网页配置\x02关于\x02" +
+	"停止代理并退出\x02退出\x02重定向日志\x02初始化加载配置\x02上次运行崩溃\x02导出到剪切板\x02参数\x02打开文件" +
+	"\x02列表\x02监听 %[1]s\x02警告 %[1]s\x02TUN 授权被拒绝；在透明代理菜单中重新选择或重载配置以重试\x02TPRO" +
+	"XY 授权被拒绝；在透明代理菜单中重新选择或重载配置以重试"
 
-	// Total table size 2123 bytes (2KiB); checksum: 2F83BF6A
+	// Total table size 1596 bytes (1KiB); checksum: 3114D6B8

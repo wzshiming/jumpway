@@ -283,7 +283,7 @@
 					</ul>
 				{:else}
 					<p class="text-fg-muted">
-						{t('nodes.sshNone', { file: view.ssh_path ?? '~/.ssh/config' })}
+						{t('nodes.sshNone', { file: view.ssh_config.file || '~/.ssh/config' })}
 					</p>
 				{/if}
 			</div>

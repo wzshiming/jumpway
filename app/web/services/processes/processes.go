@@ -10,18 +10,27 @@ import (
 
 	gnet "github.com/shirou/gopsutil/v4/net"
 	"github.com/shirou/gopsutil/v4/process"
-	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/app/traffic"
 )
 
 // Source lists the running rules' current connections and targets.
 type Source interface {
-	LiveClients() []metrics.LiveClient
+	LiveClients() []traffic.LiveClient
 	// TUNAddresses are the TUN device's addresses.
 	TUNAddresses() []netip.Addr
-	// Host is the name a DNS reply last answered with an IP, or empty.
-	Host(netip.Addr) string
+	// Hosts are the names a DNS reply last answered with each of addrs, or empty.
+	Hosts(addrs []netip.Addr) []string
 	// Since is when the statistics were last reset, which also clears the observed targets.
 	Since() time.Time
+}
+
+// Runtime is the process the rules run in, one of JumpWay's own.
+type Runtime interface {
+	// PID is its process ID; it may change, and be that of this process.
+	PID() int
+	// Listening are the TCP addresses its rules listen on: a runtime with administrator privileges hides its sockets
+	// from a JumpWay without them.
+	Listening() []netip.AddrPort
 }
 
 // reuse is how long a report answers further requests, so that several open
@@ -31,7 +40,8 @@ const reuse = time.Second
 // ProcessesService exposes the local processes that hold network sockets
 // #path:"/processes/"#
 type ProcessesService struct {
-	source Source
+	source  Source
+	runtime Runtime
 
 	mu      sync.Mutex
 	report  Report
@@ -53,12 +63,14 @@ type cachedInfo struct {
 	info    Info
 }
 
-// NewProcessesService returns the service that scans this machine's sockets and matches them to the connections of source.
-func NewProcessesService(source Source) *ProcessesService {
+// NewProcessesService returns the service that scans this machine's sockets and matches them to the connections of source, which
+// those of runtime carry.
+func NewProcessesService(source Source, runtime Runtime) *ProcessesService {
 	return &ProcessesService{
-		source: source,
-		cache:  make(map[int32]cachedInfo),
-		now:    time.Now,
+		source:  source,
+		runtime: runtime,
+		cache:   make(map[int32]cachedInfo),
+		now:     time.Now,
 		connections: func(ctx context.Context) ([]gnet.ConnectionStat, error) {
 			return gnet.ConnectionsWithContext(ctx, "inet")
 		},
@@ -107,7 +119,8 @@ func (s *ProcessesService) scan() error {
 	}
 	seen := make(map[int32]bool)
 	b := build{
-		self:     s.self,
+		self:     map[int32]bool{s.self: true, int32(s.runtime.PID()): true},
+		rules:    s.runtime.Listening(),
 		clients:  s.source.LiveClients(),
 		localIPs: s.localIPs(),
 		tun:      s.source.TUNAddresses(),
@@ -118,7 +131,7 @@ func (s *ProcessesService) scan() error {
 	}
 	s.report = b.report(stats)
 	s.scanned = now
-	s.seen.record(now, s.source.Since(), b.direct, s.source.Host)
+	s.seen.record(now, s.source.Since(), b.direct, s.source.Hosts)
 	for pid := range s.cache {
 		if !seen[pid] {
 			delete(s.cache, pid)

@@ -5,13 +5,16 @@ import (
 	"sort"
 
 	gnet "github.com/shirou/gopsutil/v4/net"
-	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/app/traffic"
 )
 
 // build makes one Report from a scan of the system's sockets.
 type build struct {
-	self     int32
-	clients  []metrics.LiveClient
+	// self are the processes of jumpway: the app and the runtime.
+	self map[int32]bool
+	// rules are the addresses the rules listen on, see Runtime.Listening.
+	rules    []netip.AddrPort
+	clients  []traffic.LiveClient
 	localIPs []netip.Addr
 	// tun are the TUN device's addresses: a socket bound to one is routed through the TUN.
 	tun       []netip.Addr
@@ -27,7 +30,7 @@ type build struct {
 
 func (b *build) report(stats []gnet.ConnectionStat) Report {
 	sockets, hidden := partition(stats)
-	b.indexSelf(sockets)
+	b.indexSelf(sockets, stats)
 	report := Report{Processes: b.groupByPID(sockets, newClientIndex(b.clients)), Unattributed: hidden}
 	sortReport(&report)
 	return report
@@ -49,11 +52,25 @@ func partition(stats []gnet.ConnectionStat) (sockets []socket, hidden int) {
 
 // indexSelf records what jumpway's own sockets and TUN addresses tell about the others:
 // its listeners, its connections' peers and the TUN addresses.
-func (b *build) indexSelf(sockets []socket) {
+func (b *build) indexSelf(sockets []socket, stats []gnet.ConnectionStat) {
 	b.listeners = newListeners(b.self, b.localIPs, sockets)
+	for _, address := range b.rules {
+		b.listeners.add(address)
+	}
 	b.selfPeers = make(map[addrKey]bool)
 	for _, s := range sockets {
-		if s.pid == b.self && s.remote.IsValid() {
+		if b.self[s.pid] && s.remote.IsValid() {
+			b.selfPeers[addrKey{s.proto, s.remote}] = true
+		}
+	}
+	// The connections a runtime with administrator privileges captured are among those whose owner is hidden, and tell
+	// themselves by a local address that is of no interface: the one the client meant to reach.
+	for _, stat := range stats {
+		if !unattributed(stat) {
+			continue
+		}
+		s, ok := parseSocket(stat)
+		if ok && s.remote.IsValid() && !s.local.Addr().IsUnspecified() && !s.local.Addr().IsLoopback() && !b.listeners.local[s.local.Addr()] {
 			b.selfPeers[addrKey{s.proto, s.remote}] = true
 		}
 	}
@@ -71,7 +88,7 @@ func (b *build) groupByPID(sockets []socket, clients clientIndex) []Process {
 		process := byPID[s.pid]
 		if process == nil {
 			info := b.info(s.pid)
-			process = &Process{PID: s.pid, Name: info.Name, Exe: info.Exe, User: info.User, Self: s.pid == b.self}
+			process = &Process{PID: s.pid, Name: info.Name, Exe: info.Exe, User: info.User, Self: b.self[s.pid]}
 			byPID[s.pid] = process
 		}
 		entry := Socket{Proto: s.proto, Family: s.family, State: s.state, Local: s.local.String()}

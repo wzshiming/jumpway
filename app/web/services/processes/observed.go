@@ -67,7 +67,7 @@ type direct struct {
 
 // record adds the direct sockets of a scan at now. An address can also be a rule target: a process
 // may reach it directly while the TUN or TPROXY entry carries another process's traffic to it.
-func (o *observed) record(now, since time.Time, sockets []direct, host func(netip.Addr) string) {
+func (o *observed) record(now, since time.Time, sockets []direct, hosts func([]netip.Addr) []string) {
 	if !since.Equal(o.since) {
 		o.since = since
 		o.entries = nil
@@ -110,8 +110,13 @@ func (o *observed) record(now, since time.Time, sockets []direct, host func(neti
 		}
 	}
 	o.sockets = current
+	entries := make([]*observedEntry, 0, len(o.entries))
+	addrs := make([]netip.Addr, 0, len(o.entries))
 	for key, entry := range o.entries {
-		entry.target.Host = host(key.addr.Addr())
+		entries, addrs = append(entries, entry), append(addrs, key.addr.Addr())
+	}
+	for i, host := range hosts(addrs) {
+		entries[i].target.Host = host
 	}
 }
 

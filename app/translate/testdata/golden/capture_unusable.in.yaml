@@ -1,0 +1,3 @@
+rules: [{name: home, listen: {port: 1087}, disabled: true}]
+capture: {mode: auto, rule: home}
+ip: {disable_ipv4: true}

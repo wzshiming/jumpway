@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 func TestHeadlessMode(t *testing.T) {
@@ -23,7 +23,7 @@ func TestHeadlessMode(t *testing.T) {
 		{name: "unreadable config", config: "tray: [\n", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := config.NewStore(t.TempDir())
+			store := settings.NewStore(t.TempDir())
 			if tc.config != "" {
 				if err := os.MkdirAll(filepath.Dir(store.Path()), 0755); err != nil {
 					t.Fatal(err)

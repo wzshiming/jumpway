@@ -1,0 +1,4 @@
+rules: [{name: home, listen: {port: 1087}}]
+capture: {mode: tproxy, rule: home}
+tproxy: {backend: nftables}
+ip: {disable_ipv6: true}

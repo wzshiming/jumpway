@@ -30,7 +30,6 @@ export const nodes = {
 	'nodes.sshSave': '保存后加载主机。',
 	'nodes.sshError': '无法读取 SSH 配置：{error}',
 	'nodes.tag.node': '节点',
-	'nodes.tag.ssh': 'ssh',
 	'nodes.hopPlaceholder': 'socks5://user:pass@host:1080，或节点名',
 	'nodes.hopPick': '选择节点',
 	'nodes.hopPickNone': '还没有节点：请在“节点”页面添加。',

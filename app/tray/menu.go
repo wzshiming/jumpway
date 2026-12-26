@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/gogpu/systray"
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/api"
 	"github.com/wzshiming/jumpway/i18n"
 	"github.com/wzshiming/jumpway/log"
 )
@@ -23,7 +23,8 @@ import (
 //	─────
 //	Settings                      ▸  config, logs, launch at startup and the language
 //	About
-//	Quit
+//	Stop Proxy and Quit
+//	Quit                             leaves the runtime running
 //
 // The web UI shows and changes the same: the modes, saved but for the system proxy; the launch at startup, which is
 // the OS service; and the language, saved in the config, whose reload rebuilds the menu in it. Rebuild builds it again
@@ -57,7 +58,7 @@ func newMenuItems() *menuItems {
 	}
 }
 
-// buildMenu builds the menu of the engine's state and routes status updates to its items.
+// buildMenu builds the menu of the controller's state and routes status updates to its items.
 func (a *App) buildMenu() *systray.Menu {
 	v := a.view()
 	locals := v.localProxies()
@@ -94,11 +95,11 @@ func (a *App) addHeader(menu *systray.Menu, items *menuItems, v menuView) {
 func (a *App) addSystemProxyMenu(menu *systray.Menu, items *menuItems, v menuView, locals []ruleEntry) {
 	proxies := systray.NewMenu()
 	items.manual = proxies.AddCheckbox(i18n.Off(), v.selected == "", func() {
-		a.engine.SelectSystemProxy("")
+		a.control.SelectSystemProxy("")
 	})
 	for _, rule := range locals {
 		items.proxies[rule.name] = proxies.AddCheckbox(rule.label, v.selected == rule.name, func() {
-			a.engine.SelectSystemProxy(rule.name)
+			a.control.SelectSystemProxy(rule.name)
 		})
 	}
 	if len(locals) == 0 {
@@ -112,7 +113,7 @@ func (a *App) addSystemProxyMenu(menu *systray.Menu, items *menuItems, v menuVie
 // addCaptureMenus adds the Transparent Proxy submenu where this platform offers it.
 func (a *App) addCaptureMenus(menu *systray.Menu, items *menuItems, v menuView) {
 	if transparentSupported() {
-		items.transparentMenu, items.transparentOff = addCaptureMenu(menu, v.transparentLabel, v.transparent, v.captureRules, items.transparent, a.engine.SelectTransparentProxy)
+		items.transparentMenu, items.transparentOff = addCaptureMenu(menu, v.transparentLabel, v.transparent, v.captureRules, items.transparent, a.control.SelectTransparentProxy)
 	}
 }
 
@@ -164,11 +165,11 @@ func (a *App) addSettingsMenu(menu *systray.Menu, items *menuItems, v menuView) 
 func (a *App) addLanguageMenu(menu *systray.Menu, items *menuItems, v menuView) {
 	languages := systray.NewMenu()
 	system := i18n.FollowSystem() + " (" + i18n.LanguageName(i18n.SystemLanguage()) + ")"
-	items.languages[""] = languages.AddCheckbox(system, v.language == "", func() { a.engine.SelectLanguageAsync("") })
+	items.languages[""] = languages.AddCheckbox(system, v.language == "", func() { a.control.SelectLanguageAsync("") })
 	languages.AddSeparator()
 	for _, code := range i18n.Languages {
 		items.languages[code] = languages.AddCheckbox(i18n.LanguageName(code), v.language == code, func() {
-			a.engine.SelectLanguageAsync(code)
+			a.control.SelectLanguageAsync(code)
 		})
 	}
 	menu.AddSubmenu(i18n.Language(), languages)
@@ -242,7 +243,7 @@ func (a *App) updateTooltip(text string) {
 }
 
 // transparentSupported reports whether this platform offers the transparent proxy, through the TUN or the TPROXY entry.
-var transparentSupported = func() bool { return engine.TUNSupported() || engine.TPROXYSupported() }
+var transparentSupported = func() bool { return api.TUNSupported || api.TPROXYSupported }
 
 // addCaptureMenu adds the submenu of the transparent proxy: Off, then one checkbox per rule into items, selected checked;
 // it returns the entry and its Off item.

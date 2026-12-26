@@ -1,0 +1,3 @@
+rules: [{name: home, listen: {port: 1087}}]
+capture: {mode: auto, rule: home}
+compatibility: {tailscale: true}

@@ -1,6 +1,7 @@
 package privileged
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -13,8 +14,8 @@ import (
 // `remove`, `status`, and `run`, which the service itself runs.
 const Command = "privileged-service"
 
-// Main runs `jumpway privileged-service args…` and returns its exit code.
-func Main(args []string) int {
+// Main runs `jumpway privileged-service args…`, the service with serve, and returns its exit code.
+func Main(args []string, serve func(context.Context, Host) error) int {
 	if len(args) == 0 {
 		usage(os.Stderr)
 		return 2
@@ -23,7 +24,7 @@ func Main(args []string) int {
 	switch command, rest := args[0], args[1:]; command {
 	case "install":
 		fs := flag.NewFlagSet(Command+" install", flag.ContinueOnError)
-		user := fs.String("user", "", "the user the service starts helpers for: a user ID, or a SID on Windows; by default the user who asked for administrator privileges")
+		user := fs.String("user", "", "the user the service runs the transparent proxy for: a user ID, or a SID on Windows; by default the user who asked for administrator privileges")
 		if err := fs.Parse(rest); err != nil {
 			return 2
 		}
@@ -39,11 +40,11 @@ func Main(args []string) int {
 		err = logStatus()
 	case "run":
 		fs := flag.NewFlagSet(Command+" run", flag.ContinueOnError)
-		user := fs.String("user", "", "the user the service starts helpers for")
+		user := fs.String("user", "", "the user the service runs the transparent proxy for")
 		if err := fs.Parse(rest); err != nil {
 			return 2
 		}
-		err = runBroker(*user)
+		err = runService(*user, serve)
 	default:
 		usage(os.Stderr)
 		return 2

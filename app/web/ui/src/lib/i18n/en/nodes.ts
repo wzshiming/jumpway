@@ -31,7 +31,6 @@ export const nodes = {
 	'nodes.sshSave': 'Save to load the hosts.',
 	'nodes.sshError': 'The SSH config could not be read: {error}',
 	'nodes.tag.node': 'node',
-	'nodes.tag.ssh': 'ssh',
 	'nodes.hopPlaceholder': 'socks5://user:pass@host:1080, or a node',
 	'nodes.hopPick': 'Choose a node',
 	'nodes.hopPickNone': 'No nodes yet: add them on the Nodes page.',

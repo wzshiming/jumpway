@@ -8,7 +8,7 @@ import (
 	"github.com/kardianos/service"
 
 	"github.com/wzshiming/jumpway"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 var (
@@ -28,7 +28,7 @@ func NoDesktop() bool { return runtime.GOOS != "darwin" && !service.Interactive(
 
 // defaultLogDirectory is the logs directory of JumpWay's config directory, or empty when there is none.
 func defaultLogDirectory() string {
-	dir, err := config.DefaultDir()
+	dir, err := settings.DefaultDir()
 	if err != nil {
 		return ""
 	}

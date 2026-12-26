@@ -3,7 +3,6 @@ package web
 import (
 	"compress/gzip"
 	"encoding/json"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -19,7 +18,8 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 const testConfigYAML = "web_ui:\n" +
@@ -36,19 +36,15 @@ const testConfigYAML = "web_ui:\n" +
 	"            - socks5://127.0.0.1:1080\n" +
 	"# keep me\n"
 
-func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *config.Store, *fakeSource) {
+func setupConfigAPI(t *testing.T) (http.Handler, *fakeRuntime, *settings.Store, *fakeSource) {
 	t.Helper()
-	store := config.NewStore(t.TempDir())
-	fake := &fakeRuntime{}
+	store := settings.NewStore(t.TempDir())
+	fake := &fakeRuntime{dir: store.Dir()}
 	source := &fakeSource{}
 	if err := os.WriteFile(store.Path(), []byte(testConfigYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	metricsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		fmt.Fprint(w, "# stub metrics\n")
-	})
-	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source), geo.NewGeoService(fakeGeo{}), authorization.NewPrivilegedService(store, &fakePrivileged{}), diagnostics.NewDiagnosticsService(&fakeProber{}), metricsHandler), fake, store, source
+	return NewHandler(configs.NewConfigsService(store, fake), stats.NewStatsService(source), processes.NewProcessesService(source, fakeProcess{}), geo.NewGeoService(fake, store.Dir()), authorization.NewPrivilegedService(store, &fakePrivileged{}), diagnostics.NewDiagnosticsService(&fakeProber{})), fake, store, source
 }
 
 // webUIHost is the Host the tests' requests carry: the web UI's own, as a browser that opened it sends.
@@ -99,7 +95,7 @@ func gunzip(t *testing.T, response *httptest.ResponseRecorder) []byte {
 	return data
 }
 
-func assertConfigYAML(t *testing.T, store *config.Store, want string) {
+func assertConfigYAML(t *testing.T, store *settings.Store, want string) {
 	t.Helper()
 	data, err := os.ReadFile(store.Path())
 	if err != nil {

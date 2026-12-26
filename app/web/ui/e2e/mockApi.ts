@@ -117,7 +117,7 @@ export interface MockApi {
 	lists: Lists;
 	// GET /apis/configs/lists/status: how the lists run. A saved list that is new starts counting
 	// its manual entries, its URLs being downloaded; a refresh ends the downloads. The format a
-	// source that names none was read in is saved as its own by then, as the engine saves it.
+	// source that names none was read in is saved as its own by then, as the app saves it.
 	listStatus: ListStatus[];
 	// GET /apis/configs/dns/hosts-files/status: how the hosts files of each DNS run, kept as the
 	// lists' are.
@@ -208,7 +208,7 @@ function sourcesStatus(
 		});
 }
 
-// Like the engine, the format a source that names none was read in saved as its own.
+// Like the app, the format a source that names none was read in saved as its own.
 function saveDetected(lists: Lists, statuses: ListStatus[]) {
 	for (const status of statuses) {
 		(status.sources ?? []).forEach((state, index) => {
@@ -510,7 +510,7 @@ export async function installMockApi(
 					if (typeof hop !== 'object' || Array.isArray(hop) || !hop) continue;
 					const missing = (hop.lb ?? []).find((entry) => !entry.includes(':') && !names.has(entry));
 					if (missing)
-						return `rules[${index}]: proxy URL ${JSON.stringify(missing)} has no scheme (e.g. socks5://host:1080) and names no node of nodes`;
+						return `rules[${index}].forward.way[0]: ${JSON.stringify(missing)} is neither a proxy URL (e.g. socks5://host:1080) nor one of nodes`;
 				}
 			}
 		}

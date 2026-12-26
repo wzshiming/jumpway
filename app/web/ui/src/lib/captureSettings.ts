@@ -17,7 +17,7 @@ export interface TUNDraft {
 	sets: string;
 	// 'on' takes the routes even where a narrower route of the main table, a LAN's or a VPN's, would keep them.
 	strictRoutes: '' | 'on';
-	// What terminates the captured flows; mixed when neither the stored settings nor the defaults name one.
+	// What terminates the captured flows; system when neither the stored settings nor the defaults name one.
 	stack: NonNullable<TUN['stack']>;
 	// The DNS the captured queries are answered by: '' for the default one, or the name of a group.
 	dns: string;
@@ -65,7 +65,7 @@ export const tunDraftFrom = (tun: TUN | null | undefined, defaults: TUN = {}): T
 	rules: lines(stored(tun?.rules, defaults.rules)),
 	sets: setLines(Object.keys(tun?.sets ?? {}).length ? tun?.sets : defaults.sets),
 	strictRoutes: (tun?.strict_routes ?? defaults.strict_routes) ? 'on' : '',
-	stack: tun?.stack ?? defaults.stack ?? 'gvisor',
+	stack: tun?.stack ?? defaults.stack ?? 'system',
 	dns: dnsName(tun?.dns)
 });
 

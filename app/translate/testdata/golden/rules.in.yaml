@@ -1,0 +1,17 @@
+rules:
+  - name: office
+    listen: {port: 1087, username: u, password: p, cipher: aes-256-gcm, protocols: [{type: http}, {type: ss, password: s}]}
+    forward:
+      way: [{lb: [hk, "socks5://a.example:1080", hk]}, {lb: ["ssh://b.example:22?identity_file=~/.ssh/id&hostkey_file=keys/b.pub"]}]
+      dns: corp/lan
+  - {name: tun, listen: {host: 0.0.0.0, port: 0}, disabled: true}
+  - {name: " a ", listen: {virtual: inner}}
+  - {name: a, listen: {host: "::1", port: 1090}}
+  - {name: far, listen: {port: 80, way: [{lb: [hk]}]}, forward: {host: 10.0.0.1, port: 8080, way: [{lb: ["http://c.example:80"]}]}}
+  - {name: chan, listen: {port: 81}, forward: {virtual: inner}}
+  - {name: far.listen, listen: {port: 82}}
+nodes:
+  - {name: hk, entries: ["socks5://hk.example:1080?tls_ca_file=/etc/ca.pem"]}
+  - {name: all, entries: [hk, "http://d.example:80"]}
+dns:
+  groups: [{name: corp/lan, servers: [10.0.0.53]}]

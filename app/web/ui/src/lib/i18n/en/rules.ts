@@ -35,8 +35,6 @@ export const rules = {
 	cipher: 'Cipher',
 	cipherRequired: 'Shadowsocks needs a cipher.',
 	passwordRequired: 'Shadowsocks needs a password.',
-	listenThroughHint:
-		'Leave empty to open the port on this machine. Otherwise the first hop binds host:port on its side (SSH remote forwarding; the remote sshd binds loopback unless GatewayPorts is enabled) and the last hop is dialed from this machine. Only ssh:// (also over layers, such as ssh+tls://), cmd:, nc: and exec: hops can bind.',
 	deleteRule: 'Delete',
 	duplicateRule: 'Duplicate rule',
 	confirmDeleteRule: 'Delete rule "{name}"?',
@@ -74,8 +72,6 @@ export const rules = {
 	forwardTargetHint: 'Every connection to this rule is forwarded here.',
 	targetVirtualHint:
 		'Hands each connection to the rule listening on this channel, without an exit chain.',
-	exitChainHint: 'The proxies connections go through to reach their destination.',
-	remoteListen: 'Listen on a remote machine (advanced)',
 	authTitle: 'Client authentication',
 	perProtocolCredentials: 'Different credentials per protocol',
 	listen: 'Listen',

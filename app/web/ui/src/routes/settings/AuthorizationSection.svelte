@@ -13,9 +13,8 @@
 	import { createSectionForm } from './sectionForm.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 
-	// The privileged service, which keeps the administrator authorization of the TUN and TPROXY
-	// entries: whether it is installed and runs, and whether JumpWay keeps it installed. Saving the
-	// setting off uninstalls it, on installs it; either may put up the administrator prompt.
+	// The privileged service, which runs the transparent proxy: whether it is installed and ready.
+	// Saving the switch off uninstalls it, on installs it; either may put up the administrator prompt.
 	interface Props {
 		stored: PrivilegedStatus;
 		shown: boolean;
@@ -31,11 +30,11 @@
 
 	const form = createSectionForm({
 		section: 'authorization',
-		draftFrom: () => ({ keep: stored.keep }),
-		snapshot: (draft) => String(draft.keep),
-		read: (draft) => ({ ok: true, body: draft.keep }),
-		write: async (keep, { setSaving, setFailure, rebaseline }) => {
-			if (!keep && current.installed) {
+		draftFrom: () => ({ installed: stored.installed }),
+		snapshot: (draft) => String(draft.installed),
+		read: (draft) => ({ ok: true, body: draft.installed }),
+		write: async (installed, { setSaving, setFailure, rebaseline }) => {
+			if (!installed && current.installed) {
 				const sure = await confirm({
 					title: t('privilegedRemoveTitle'),
 					message: t('privilegedRemoveMessage'),
@@ -50,22 +49,16 @@
 			let updated = current;
 			setSaving(true);
 			const result = await writeConfig(async () => {
-				updated = await privilegedApi.update(keep);
+				updated = await privilegedApi.update(installed);
 			});
 			setSaving(false);
 			if (result.kind === 'failed') {
 				setFailure(writeFailure(result.reason));
-				return;
-			}
-			if (result.kind === 'saved') {
-				// The setting is saved, which writeConfig warned of; the service did not follow it.
-				current = { ...current, keep };
-				rebaseline();
 				void refresh();
 				return;
 			}
 			current = updated;
-			form.draft = { keep: updated.keep };
+			form.draft = { installed: updated.installed };
 			rebaseline();
 			if (wasInstalled && !current.installed) toasts.success(t('privilegedRemoved'));
 			else if (!wasInstalled && current.installed) toasts.success(t('privilegedInstalled'));
@@ -118,14 +111,18 @@
 			<span class="text-sm font-medium">{t('privilegedService')}</span>
 			<StatusChip state={chip.state} label={chip.label} />
 		</div>
-		<Field id="privileged-keep" label={t('privilegedKeep')} hint={t('privilegedKeepHint')}>
+		<Field
+			id="privileged-installed"
+			label={t('privilegedInstall')}
+			hint={t('privilegedInstallHint')}
+		>
 			{#snippet children({ describedBy })}
 				<input
-					id="privileged-keep"
+					id="privileged-installed"
 					type="checkbox"
 					role="switch"
 					class="switch"
-					bind:checked={form.draft.keep}
+					bind:checked={form.draft.installed}
 					aria-describedby={describedBy}
 				/>
 			{/snippet}

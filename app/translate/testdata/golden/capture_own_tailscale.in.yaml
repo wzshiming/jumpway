@@ -1,0 +1,4 @@
+rules: [{name: home, listen: {port: 1087}}]
+capture: {mode: tproxy, rule: home}
+compatibility: {tailscale: true}
+tproxy: {rules: ["pass:udp->3478", "udp->53", "pass:udp->8.8.8.8<-41641", "pass->@tailscale", tcp, udp]}

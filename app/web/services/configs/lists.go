@@ -3,11 +3,15 @@ package configs
 import (
 	"context"
 	"errors"
+	"time"
 
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/engine/api"
-	"github.com/wzshiming/jumpway/lists"
-	"github.com/wzshiming/jumpway/route"
+	"github.com/wzshiming/bored/client"
+	boredconfig "github.com/wzshiming/bored/config"
+
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/lists"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // Routing is what the routes of the rules and the lists of the config can be made of, for the interfaces to offer it:
@@ -56,14 +60,12 @@ func (s *ConfigsService) GetRouting() (routing *Routing, err error) {
 		Actions:               []string{config.RouteDirect, config.RouteReject},
 		Formats:               []ListFormat{},
 		DefaultFormat:         lists.FormatAuto,
-		DefaultUpdateInterval: lists.DefaultInterval.String(),
-		MinUpdateInterval:     lists.MinInterval.String(),
+		DefaultUpdateInterval: time.Duration(boredconfig.Default().Download.Interval).String(),
+		MinUpdateInterval:     config.MinUpdateInterval.String(),
 		CacheDir:              config.ListCacheDir(s.store.Dir()),
 	}
-	for _, name := range route.Kinds() {
-		if kind, ok := route.KindOf(name); ok {
-			routing.Kinds = append(routing.Kinds, RouteKind{Name: kind.Name, Values: kind.Values, Sniffs: kind.Sniffs})
-		}
+	for _, kind := range config.Kinds {
+		routing.Kinds = append(routing.Kinds, RouteKind(kind))
 	}
 	for _, name := range lists.Formats() {
 		if format, ok := lists.FormatOf(name); ok {
@@ -92,7 +94,7 @@ func (s *ConfigsService) UpdateLists(all *[]config.List /* #in:"body"# */) (err 
 	if all == nil || *all == nil {
 		return errors.New("lists is nil")
 	}
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		conf.Lists = *all
 		if len(conf.Lists) == 0 {
 			conf.Lists = nil
@@ -103,10 +105,10 @@ func (s *ConfigsService) UpdateLists(all *[]config.List /* #in:"body"# */) (err 
 
 // ListListStatus tells the state of each list as it runs, sorted by name: how many entries it holds, when its file or its URL was last read, why that failed, and whether its URL is being downloaded
 // #route:"GET /lists/status"#
-func (s *ConfigsService) ListListStatus() (statuses []lists.Status, err error) {
-	statuses = s.runtime.Lists()
+func (s *ConfigsService) ListListStatus() (statuses []client.List, err error) {
+	statuses = s.control.Lists()
 	if statuses == nil {
-		statuses = []lists.Status{}
+		statuses = []client.List{}
 	}
 	return statuses, nil
 }
@@ -114,7 +116,7 @@ func (s *ConfigsService) ListListStatus() (statuses []lists.Status, err error) {
 // RefreshList reads the file of a list again, or has its URL downloaded again without waiting for it; the status tells when it is done
 // #route:"POST /lists/{name}/refresh"#
 func (s *ConfigsService) RefreshList(name string /* #name:"name"# */) (err error) {
-	return s.runtime.RefreshList(name)
+	return s.control.RefreshList(name)
 }
 
 // RouteTraceRequest is a connection to trace along routes.
@@ -136,7 +138,7 @@ func (s *ConfigsService) TraceRoute(request *RouteTraceRequest) (trace *api.Rout
 	if request == nil {
 		return nil, errors.New("request is nil")
 	}
-	traced, err := s.runtime.TraceRoute(context.Background(), request.Routes, request.Network, request.Address, request.Protocol)
+	traced, err := s.control.TraceRoute(context.Background(), request.Routes, request.Network, request.Address, request.Protocol)
 	if err != nil {
 		return nil, err
 	}

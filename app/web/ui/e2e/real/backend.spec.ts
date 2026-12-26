@@ -293,10 +293,8 @@ test('overview, sidebar status and resource links reflect the live backend', asy
 	const links = await aside
 		.locator('a[href^="/"]')
 		.evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute('href')!));
-	expect(links).toEqual(expect.arrayContaining(['/metrics', '/swaggerui/', '/debug/pprof/']));
+	expect(links).toEqual(expect.arrayContaining(['/swaggerui/', '/debug/pprof/']));
 	for (const href of links) await ok(await request.get(href));
-	const exposition = await (await request.get('/metrics')).text();
-	expect(exposition).toMatch(/^# TYPE jumpway_\w+ /m);
 });
 
 // A proxy rule saved from #/new lists the protocols it serves: to the backend an empty list

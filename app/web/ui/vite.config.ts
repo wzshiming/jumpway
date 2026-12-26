@@ -9,7 +9,7 @@ const backend = process.env.JUMPWAY_URL ?? 'http://127.0.0.1:1088';
 // The tray icon bitmaps double as the web brand; the dev server must be allowed to read them.
 const brandDir = fileURLToPath(new URL('../../../icon', import.meta.url));
 // Tests compare the form defaults with the config the binary embeds.
-const configDir = fileURLToPath(new URL('../../../config', import.meta.url));
+const settingsDir = fileURLToPath(new URL('../../../settings', import.meta.url));
 
 // Vite serves dev assets outside its root under /@fs/.
 export const brandInDev = (dir: string): Plugin => {
@@ -36,10 +36,8 @@ export default defineConfig({
 		emptyOutDir: true
 	},
 	server: {
-		fs: { allow: ['.', brandDir, ...(process.env.VITEST ? [configDir] : [])] },
-		proxy: Object.fromEntries(
-			['/apis', '/metrics', '/swaggerui', '/debug'].map((prefix) => [prefix, backend])
-		)
+		fs: { allow: ['.', brandDir, ...(process.env.VITEST ? [settingsDir] : [])] },
+		proxy: Object.fromEntries(['/apis', '/swaggerui', '/debug'].map((prefix) => [prefix, backend]))
 	},
 	resolve: {
 		alias: { $brand: brandDir },

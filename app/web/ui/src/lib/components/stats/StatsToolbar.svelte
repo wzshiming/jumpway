@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconExternalLink from '~icons/lucide/external-link';
 	import IconRotateCcw from '~icons/lucide/rotate-ccw';
 	import { errorMessage } from '../../api';
 	import { busy } from '../../busy.svelte';
@@ -29,10 +28,6 @@
 <p class="text-sm text-fg-muted tabular-nums" data-since>
 	{#if stats.data}{since[0]}<Time value={stats.data.since} />{since[1]}{:else}{DASH}{/if}
 </p>
-<a href="/metrics" class="btn btn-secondary">
-	{t('prometheus')}
-	<IconExternalLink class="size-3.5 text-fg-muted" aria-hidden="true" />
-</a>
 <Button variant="secondary" disabled={busy.value} onclick={() => void reset()}>
 	<IconRotateCcw class="size-4" aria-hidden="true" />
 	{t('resetStats')}

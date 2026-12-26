@@ -13,6 +13,8 @@ type rotatingFile struct {
 	dir string
 	max int64
 	now func() time.Time
+	// do does what touches the directory, see RedirectDirAs.
+	do func(func() error) error
 
 	// mu guards the file the lines go to, its path and its size.
 	mu   sync.Mutex
@@ -38,13 +40,25 @@ func (r *rotatingFile) Write(p []byte) (int, error) {
 // current file, until a later line finds a new name.
 func (r *rotatingFile) rotate() {
 	path := filepath.Join(r.dir, r.now().Format(stampLayout)+".log")
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	var f *os.File
+	err := r.do(func() (err error) {
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		return err
+	})
 	if err != nil {
 		return
 	}
 	_ = r.file.Close()
 	r.path, r.file, r.size = path, f, 0
-	pruneOldest(r.dir, logPattern, keepLogs)
+	r.prune()
+}
+
+// prune removes the oldest files of the directory.
+func (r *rotatingFile) prune() {
+	_ = r.do(func() error {
+		pruneOldest(r.dir, logPattern, keepLogs)
+		return nil
+	})
 }
 
 // current is the path of the file the lines go to.

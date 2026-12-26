@@ -43,7 +43,7 @@ export const ipLocation = {
 	resolveProxyHostsIncluded: '已包含在解析所有域名中。',
 	resolveDomains: '在本机解析域名的 IP 和 IP 的域名',
 	resolveDomainsHint:
-		'在域名旁显示 IP，在 IP 旁显示域名（先是解析到它的域名，再是反向 DNS）。DNS 查询由本机直接发出，不经过代理，结果也可能与代理出口解析的不同。',
+		'在域名旁显示 IP，在 IP 旁显示反向 DNS 给出的域名。DNS 查询由本机直接发出，不经过代理，结果也可能与代理出口解析的不同。',
 	namesHere: '域名：{names}',
 	geoFailed: 'IP 位置查询失败'
 } satisfies Record<keyof typeof en, string>;

@@ -56,7 +56,7 @@ func requestHost(hostport string) string {
 	return normalizeHost(host)
 }
 
-// normalizeHost lowercases a host name and drops the dot that ends a fully qualified one.
+// normalizeHost lowercases a host name, trims the whitespace around it, as the address listened at has it, and drops the dot that ends a fully qualified one.
 func normalizeHost(host string) string {
-	return strings.TrimSuffix(strings.ToLower(host), ".")
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
 }

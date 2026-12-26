@@ -335,10 +335,9 @@ export function respond(method: string, url: string, body: unknown): Response {
 			return json(geoSourcesFixture);
 		case '/apis/privileged': {
 			if (method === 'GET') return json(settings.privileged);
-			const keep = (body as { keep: boolean }).keep;
-			settings.privileged = { ...settings.privileged, keep };
+			const { installed } = body as { installed: boolean };
 			if (injected !== undefined) return text(400, injected);
-			settings.privileged = { ...settings.privileged, installed: keep, listening: keep };
+			settings.privileged = { ...settings.privileged, installed, listening: installed };
 			return json(settings.privileged);
 		}
 		case '/apis/configs/raw':

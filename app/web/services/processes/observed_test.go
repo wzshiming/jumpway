@@ -22,7 +22,13 @@ func TestObservedRecord(t *testing.T) {
 	var o observed
 	start := time.Unix(1000, 0)
 	hosts := map[netip.Addr]string{netip.MustParseAddr("198.51.100.7"): "example.com"}
-	host := func(ip netip.Addr) string { return hosts[ip] }
+	host := func(addrs []netip.Addr) []string {
+		names := make([]string, len(addrs))
+		for i, addr := range addrs {
+			names[i] = hosts[addr]
+		}
+		return names
+	}
 
 	o.record(start, time.Time{}, []direct{
 		observedSocket("tcp", "ESTABLISHED", "10.0.0.2:50001", "198.51.100.7:443", "curl"),
@@ -67,7 +73,7 @@ func TestObservedRecord(t *testing.T) {
 func TestObservedEvictsOldest(t *testing.T) {
 	var o observed
 	start := time.Unix(1000, 0)
-	none := func(netip.Addr) string { return "" }
+	none := func(addrs []netip.Addr) []string { return make([]string, len(addrs)) }
 	for i := 0; i < maxObserved; i++ {
 		remote := netip.AddrPortFrom(netip.AddrFrom4([4]byte{10, 1, byte(i >> 8), byte(i)}), 443)
 		s := direct{socket: socket{proto: "tcp", state: "ESTABLISHED", local: netip.MustParseAddrPort("10.0.0.2:1"), remote: remote}}
@@ -98,7 +104,7 @@ func TestGetTargets(t *testing.T) {
 		fakeSource: fakeSource{{ID: 1, Rule: "tun", Network: "tcp", Client: netip.MustParseAddrPort("198.18.0.1:50002"), Target: "203.0.113.5:443"}},
 		tun:        []netip.Addr{netip.MustParseAddr("198.18.0.1")},
 	}
-	s := NewProcessesService(source)
+	s := NewProcessesService(source, fakeRuntime(1))
 	now := time.Unix(1000, 0)
 	s.now = func() time.Time { return now }
 	s.self = self

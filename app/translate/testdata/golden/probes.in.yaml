@@ -1,0 +1,4 @@
+rules:
+  - {name: home, listen: {port: 1087}, disabled: true, forward: {way: [{lb: [hk]}]}}
+  - {name: port, listen: {port: 1088}, forward: {host: 10.0.0.1, port: 80}}
+nodes: [{name: hk, entries: ["socks5://hk.example:1080"]}]

@@ -103,7 +103,7 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 		'aria-expanded',
 		'false'
 	);
-	await expect(aside.locator('ul[aria-label] a[href="/metrics"]')).toBeVisible();
+	await expect(aside.locator('ul[aria-label] a[href="/swaggerui/"]')).toBeVisible();
 	await aside.locator('button[popovertarget="preferences-menu"]').click();
 	await expect(popup).toBeVisible();
 	await popup.getByRole('button', { name: '深色', exact: true }).focus();
@@ -122,8 +122,8 @@ test('desktop sidebar becomes a persistent icon rail with working preferences', 
 	await page.keyboard.press('Escape');
 	await page.setViewportSize({ width: 1024, height: 600 });
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(64);
-	await aside.locator('a[href="/metrics"]').scrollIntoViewIfNeeded();
-	await expect(aside.locator('a[href="/metrics"]')).toBeVisible();
+	await aside.locator('a[href="/swaggerui/"]').scrollIntoViewIfNeeded();
+	await expect(aside.locator('a[href="/swaggerui/"]')).toBeVisible();
 	await expect(page.locator('#navigation-drawer[open]')).toHaveCount(0);
 	await page.getByRole('button', { name: '展开侧边栏', exact: true }).click();
 	await expect.poll(async () => (await aside.boundingBox())?.width).toBe(224);

@@ -84,7 +84,6 @@ func TestGuardRefusesOtherHosts(t *testing.T) {
 		{http.MethodGet, "/apis/configs/raw", ""},
 		{http.MethodPost, "/apis/configs/rules", attackRule},
 		{http.MethodGet, "/debug/pprof/cmdline", ""},
-		{http.MethodGet, "/metrics", ""},
 		{http.MethodGet, "/", ""},
 	} {
 		response := serve(handler, test.method, test.target, test.body, func(request *http.Request) {

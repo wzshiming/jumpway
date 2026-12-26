@@ -10,8 +10,7 @@ export const compatibility = {
 	compatibilityTUNRules: 'First in the default TUN rules: {rules}',
 	compatibilityTPROXYRules: 'First in the default TPROXY rules: {rules}',
 	compatibilitySets: 'Sets: {sets}',
-	compatibilityTunnel: 'Its VPN tunnels leave the capture.',
 	'compatibility.tailscale': 'Tailscale',
 	'compatibility.tailscale.help':
-		"Pass Tailscale's networks, 100.64.0.0/10 and fd7a:115c:a1e0::/48 (the set @tailscale), whatever the TUN rules say, and have the WireGuard and disco UDP that Tailscale sends to its peers leave from this machine instead of going through the rule's way, so that Tailscale keeps working while TUN or TPROXY is on."
+		"Pass Tailscale's networks, 100.64.0.0/10 and fd7a:115c:a1e0::/48 (the set @tailscale), in the default TUN rules, and have the UDP that Tailscale sends to its peers from its usual port, 41641, leave from this machine instead of going through the rule's way, whatever the rules of TUN and TPROXY say, so that Tailscale keeps working."
 };

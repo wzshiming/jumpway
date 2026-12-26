@@ -6,11 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // ruleIndex is the index of the rule called name, or -1.
-func ruleIndex(conf *config.Config, name string) int {
+func ruleIndex(conf *settings.Settings, name string) int {
 	return slices.IndexFunc(conf.Rules, func(candidate config.Rule) bool {
 		return candidate.Name == name
 	})
@@ -22,7 +23,7 @@ func ruleNotFound(name string) error {
 }
 
 // checkRuleNameFree refuses a rule name the config already holds.
-func checkRuleNameFree(conf *config.Config, name string) error {
+func checkRuleNameFree(conf *settings.Settings, name string) error {
 	if ruleIndex(conf, name) != -1 {
 		return fmt.Errorf("rule %q already exists", name)
 	}
@@ -61,7 +62,7 @@ func (s *ConfigsService) CreateRule(r *config.Rule) (err error) {
 	if err := checkRuleNameAddressable(r.Name); err != nil {
 		return err
 	}
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		if err := checkRuleNameFree(conf, r.Name); err != nil {
 			return err
 		}
@@ -90,7 +91,7 @@ func (s *ConfigsService) UpdateRule(name string /* #name:"name"# */, r *config.R
 	if r == nil {
 		return errors.New("rule is nil")
 	}
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		index := ruleIndex(conf, name)
 		if index == -1 {
 			return ruleNotFound(name)
@@ -117,7 +118,7 @@ func (s *ConfigsService) UpdateRule(name string /* #name:"name"# */, r *config.R
 // DeleteRule removes one rule
 // #route:"DELETE /rules/{name}"#
 func (s *ConfigsService) DeleteRule(name string /* #name:"name"# */) (err error) {
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		index := ruleIndex(conf, name)
 		if index == -1 {
 			return ruleNotFound(name)

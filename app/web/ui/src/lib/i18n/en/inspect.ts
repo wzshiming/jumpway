@@ -13,9 +13,8 @@ export const inspect = {
 	'inspect.location': 'Location',
 	'inspect.as': 'Operator',
 	'inspect.names': 'Domain names',
-	'inspect.namesHelp':
-		'Names seen resolving to this IP on this machine, latest first, then its reverse DNS names.',
-	'inspect.noNames': 'None seen',
+	'inspect.namesHelp': 'The names reverse DNS tells of this IP.',
+	'inspect.noNames': 'None',
 	'inspect.namesPending': 'Looking up reverse DNS…',
 	'inspect.resolvesTo': 'Resolves to',
 	'inspect.resolvesToHelp':

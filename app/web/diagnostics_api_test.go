@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/wzshiming/jumpway/app/api"
 	"github.com/wzshiming/jumpway/app/web/services/diagnostics"
-	"github.com/wzshiming/jumpway/engine/api"
 )
 
 func TestDiagnosticsVias(t *testing.T) {

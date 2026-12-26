@@ -1,0 +1,3 @@
+rules: [{name: home, listen: {port: 1087}}]
+capture: {rule: home}
+tun: {name: utun9, addresses: [10.99.0.1/24], mtu: 1400, stack: mixed, strict_routes: true, sets: {office: [10.0.0.0/8]}, rules: ["tcp->@office", "reject->@public_ipv6", "udp"]}

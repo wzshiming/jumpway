@@ -17,7 +17,8 @@ import (
 )
 
 // On Linux with systemd, systemd listens on the socket of the service from boot and starts the service when JumpWay
-// connects to it; the service stops itself once idle. With another init system, the service runs from boot.
+// connects to it, and again after it failed; the service stops itself once it is done. With another init system, the
+// service runs from boot.
 
 var (
 	// systemdUnitDir is where the units of the service go.
@@ -53,7 +54,7 @@ const listenFDsStart = 3
 // not run under systemd.
 func activatedListener() (net.Listener, error) {
 	n := listenFDs(os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS"), os.Getpid())
-	// The helpers the service starts are not handed the socket.
+	// The programs the service starts are not handed the socket.
 	for _, name := range []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"} {
 		_ = os.Unsetenv(name)
 	}
@@ -78,7 +79,7 @@ func listenFDs(listenPID, listenFDs string, pid int) int {
 	return n
 }
 
-// ready tells whether the service starts helpers when asked: with systemd, whether systemd listens on the socket, which
+// ready tells whether the service runs the runtime when asked: with systemd, whether systemd listens on the socket, which
 // connecting to would start the service; otherwise, whether the service answers.
 func ready(socket string) bool {
 	if isSystemd() {
@@ -124,6 +125,9 @@ func uninstallService(exe string) {
 	if !isSystemd() {
 		uninstallKardianos(exe)
 		return
+	}
+	if dir, err := stateDir(); err == nil {
+		defer func() { _ = os.RemoveAll(dir) }()
 	}
 	socketPath := filepath.Join(systemdUnitDir, systemdSocketUnit)
 	servicePath := filepath.Join(systemdUnitDir, systemdServiceUnit)
