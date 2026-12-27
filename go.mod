@@ -16,7 +16,7 @@ require (
 	// Pinned: later releases pull in ebitengine/purego on darwin, whose fakecgo
 	// clashes with goffi's (duplicated _cgo_init), breaking the macOS link.
 	github.com/shirou/gopsutil/v4 v4.24.8
-	github.com/wzshiming/bored v0.0.0-20261227143731-4156d5768fc4
+	github.com/wzshiming/bored v0.0.0-20261227145614-c18840779c27
 	github.com/wzshiming/bridge v0.15.1-0.20261224141649-fd7d82d9e751
 	github.com/wzshiming/elevate v0.0.0-20261223100849-237f294cfa51
 	github.com/wzshiming/netflow v0.0.0-20261225062448-d0ccceb1771e

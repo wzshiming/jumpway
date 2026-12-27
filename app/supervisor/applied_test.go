@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"errors"
+	"github.com/wzshiming/bored"
 	"io"
 	"net"
 	"net/http"
@@ -18,7 +19,6 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/wzshiming/jumpway/app/lists"
-	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // TestARuntimeTakenUpIsShown has the next run of the app show what the runtime runs before any Apply, as while the
@@ -145,7 +145,7 @@ func TestNoProxyFollowsItsDownload(t *testing.T) {
 	close(release)
 	a.waitNoProxy("early.example", "late.example")
 	// Another download, as the runtime has one after a while.
-	files, err := filepath.Glob(filepath.Join(config.NoProxyCacheDir(a.options.Dir), "*"))
+	files, err := filepath.Glob(filepath.Join(bored.NoProxyCacheDir(a.options.Dir), "*"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("the downloads are %q, %v", files, err)
 	}

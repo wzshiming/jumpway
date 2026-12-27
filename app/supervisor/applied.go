@@ -65,7 +65,7 @@ func (s *Supervisor) takeApplied(generated *boredconfig.Config) {
 	// As where the user declined the privileges.
 	s.how.withoutCapture = captures(wanted) && !captures(generated)
 	s.wanted = conf
-	noProxy := conf.NoProxy.GetList(s.options.Dir)
+	noProxy := s.noProxyOf(conf)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.conf, s.names, s.noProxy = conf, names, noProxy

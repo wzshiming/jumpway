@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/wzshiming/bored"
 	"os"
 	"reflect"
 	"slices"
@@ -275,16 +276,16 @@ func (s *Supervisor) hear(l *live, d time.Duration) {
 // last time. work is held.
 func (s *Supervisor) followNoProxy(before *string) {
 	view := s.current()
-	if view.conf == nil || len(view.conf.NoProxy.URLs()) == 0 || s.ctx.Err() != nil {
+	if view.conf == nil || len(bored.NoProxyURLs(translate.NoProxy(view.conf, translationOf(s.options.Dir)))) == 0 || s.ctx.Err() != nil {
 		return
 	}
 	// Ahead of the files, for what comes meanwhile to be read the next time.
-	now := stampOf(config.NoProxyCacheDir(s.options.Dir))
+	now := stampOf(bored.NoProxyCacheDir(s.options.Dir))
 	if now == *before {
 		return
 	}
 	*before = now
-	noProxy := view.conf.NoProxy.GetList(s.options.Dir)
+	noProxy := s.noProxyOf(view.conf)
 	if slices.Equal(noProxy, view.noProxy) {
 		return
 	}
