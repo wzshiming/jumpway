@@ -14,8 +14,8 @@ import (
 	"sync"
 
 	"github.com/pkg/browser"
+	"github.com/wzshiming/bored/atomicfile"
 	"github.com/wzshiming/jumpway/app/lists"
-	"github.com/wzshiming/jumpway/atomicfile"
 	"github.com/wzshiming/jumpway/settings/config"
 	"github.com/wzshiming/jumpway/settings/yamlnode"
 	"gopkg.in/yaml.v3"

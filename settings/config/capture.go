@@ -1,14 +1,11 @@
 package config
 
 import (
+	"github.com/wzshiming/bored"
 	"net/netip"
 	"slices"
 
-	boredconfig "github.com/wzshiming/bored/config"
-
 	"github.com/wzshiming/jumpway/settings/plugin"
-	"github.com/wzshiming/netflow/netset"
-	"github.com/wzshiming/netflow/rule"
 )
 
 // IP is the IP families the TUN and TPROXY entries use, as when the way or the network has no IPv6; at most one is disabled.
@@ -135,33 +132,18 @@ func (c Capture) Uses(entry string) bool {
 func (c Capture) Shared() bool { return len(c.Entries()) == 2 }
 
 // NoProxySet is the set of the TUN and TPROXY rules that holds the IP and CIDR entries of no_proxy.
-const NoProxySet = "no_proxy"
+const NoProxySet = bored.NoProxySet
 
 // FakeIPSet is the set of the TUN and TPROXY rules that holds the ranges of the fake addresses, see FakeIP: none while
 // fake IP is off, when a rule that names it alone matches nothing and is left out.
-const FakeIPSet = "fake_ip"
+const FakeIPSet = bored.FakeIPSet
 
 // TUNAddressesSet is the set of the TUN and TPROXY rules that holds the TUN's own addresses, those of tun.addresses or
 // the default ones, whether the TUN runs or not. What the system routes into the TUN leaves from one of them, unless
 // its socket is bound to another; a socket bound to an interface, as WebRTC binds one to each, leaves through that
 // interface past the routes of the TUN. Beside the TUN, the TPROXY entry lets through only what comes from these
 // addresses of the share of the TUN, AutoTUNShareRule, and captures the rest wherever it leaves.
-const TUNAddressesSet = "tun_addresses"
-
-// TUNAddressHosts are the TUN's own addresses of addresses, those of tun.addresses, as host prefixes, the set
-// TUNAddressesSet; the default ones when addresses holds none.
-func TUNAddressHosts(addresses []string) []netip.Prefix {
-	var hosts []netip.Prefix
-	for _, text := range addresses {
-		if p, err := netip.ParsePrefix(text); err == nil {
-			hosts = append(hosts, netip.PrefixFrom(p.Addr(), p.Addr().BitLen()))
-		}
-	}
-	if len(hosts) == 0 && len(addresses) == 0 {
-		return TUNAddressHosts(boredconfig.Default().TUN.Addresses)
-	}
-	return hosts
-}
+const TUNAddressesSet = bored.TUNAddressesSet
 
 // DefaultTPROXYRules capture the DNS queries to every server, over UDP and TCP, then let the reserved blocks, the machine itself
 // and no_proxy through with the rule of DefaultTUNRules, and capture every other TCP connection and UDP datagram. The UDP a machine needs
@@ -206,33 +188,15 @@ func FamilyRejectRules(ip IP) []string {
 }
 
 // PublicIPv4Set and PublicIPv6Set are the sets of the TUN and TPROXY rules that hold the public addresses of a family,
-// all of it but the blocks reserved by the IANA, @reserved, see PublicPrefixes.
+// all of it but the blocks reserved by the IANA, @reserved, see bored.PublicPrefixes.
 const (
 	PublicIPv4Set = "public_ipv4"
 	PublicIPv6Set = "public_ipv6"
 )
 
-// PublicPrefixes returns the networks of the set PublicIPv6Set when is6, PublicIPv4Set otherwise: the blocks reserved
-// by the IANA taken out of the whole of IPv4, or of 2000::/3, the global unicast addresses of IPv6, which the Internet
-// routes. The rest of IPv6 is unassigned or reserved, and splitting ::/0 around its narrow reserved blocks, as ::1/128,
-// would take hundreds of networks.
-func PublicPrefixes(is6 bool) []netip.Prefix {
-	all := netip.MustParsePrefix("0.0.0.0/0")
-	if is6 {
-		all = netip.MustParsePrefix("2000::/3")
-	}
-	var reserved []netip.Prefix
-	for _, p := range rule.ReservedPrefixes() {
-		if p.Addr().Is6() == is6 {
-			reserved = append(reserved, p)
-		}
-	}
-	return netset.PrefixesOf(all).Difference(netset.PrefixesOf(reserved...)).Prefixes()
-}
-
 // PublicSets are the sets PublicIPv4Set and PublicIPv6Set with their networks.
 func PublicSets() map[string][]netip.Prefix {
-	return map[string][]netip.Prefix{PublicIPv4Set: PublicPrefixes(false), PublicIPv6Set: PublicPrefixes(true)}
+	return map[string][]netip.Prefix{PublicIPv4Set: bored.PublicPrefixes(false), PublicIPv6Set: bored.PublicPrefixes(true)}
 }
 
 // TPROXYBaseRules are DefaultTPROXYRules with FamilyRejectRules after the rules that capture the DNS queries and let

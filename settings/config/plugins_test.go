@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/wzshiming/bored"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -50,7 +51,7 @@ func TestReachable(t *testing.T) {
 		return rules
 	}
 	sets := rule.Sets{"tailscale": {netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}}
-	got := Reachable(parse("pass->@tailscale", "pass->100.64.0.0/10,fd7a:115c:a1e0::/48", "tcp->100.100.0.0/16", "pass->100.64.0.0/10,10.0.0.0/8", "tcp", "tcp->443", "udp"), sets)
+	got := bored.ReachableRules(parse("pass->@tailscale", "pass->100.64.0.0/10,fd7a:115c:a1e0::/48", "tcp->100.100.0.0/16", "pass->100.64.0.0/10,10.0.0.0/8", "tcp", "tcp->443", "udp"), sets)
 	if want := parse("pass->@tailscale", "pass->100.64.0.0/10,10.0.0.0/8", "tcp", "udp"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Reachable = %v, want %v", got, want)
 	}

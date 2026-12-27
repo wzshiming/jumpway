@@ -14,7 +14,7 @@ import (
 
 	"github.com/wzshiming/sysproxy"
 
-	"github.com/wzshiming/jumpway/atomicfile"
+	"github.com/wzshiming/bored/atomicfile"
 	"github.com/wzshiming/jumpway/settings"
 )
 

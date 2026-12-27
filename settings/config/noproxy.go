@@ -2,14 +2,12 @@ package config
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/wzshiming/bored"
 	"io"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -28,27 +26,19 @@ type NoProxy struct {
 }
 
 // NoProxyCacheDir is where the URLs of from_file are downloaded, under the config directory,
-// see downloadedFile.
-func NoProxyCacheDir(configDir string) string {
-	return filepath.Join(configDir, "cache", "no_proxy")
-}
+// see bored.CacheFile.
+func NoProxyCacheDir(configDir string) string { return bored.NoProxyCacheDir(configDir) }
 
 // URLs are the sources of from_file that are http or https URLs.
 func (n *NoProxy) URLs() []string {
 	return slices.DeleteFunc(slices.Clone(n.FromFile), func(file string) bool { return !isHTTP(file) })
 }
 
-// downloadedFile is the file in dir that the runtime keeps what url served in.
-func downloadedFile(dir, url string) string {
-	sum := sha256.Sum256([]byte(url))
-	return filepath.Join(dir, hex.EncodeToString(sum[:16]))
-}
-
 // openSource opens a source of from_file: what an http or https URL was downloaded into, or a local file, a path or a
 // file URL, see localPath.
 func openSource(configDir, file string) (*os.File, error) {
 	if isHTTP(file) {
-		return os.Open(downloadedFile(NoProxyCacheDir(configDir), file))
+		return os.Open(bored.CacheFile(NoProxyCacheDir(configDir), file))
 	}
 	u, err := url.Parse(file)
 	if err != nil {

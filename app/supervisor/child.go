@@ -22,10 +22,10 @@ import (
 	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
 
+	"github.com/wzshiming/bored/atomicfile"
 	headless "github.com/wzshiming/jumpway/app/bored"
 	"github.com/wzshiming/jumpway/app/boredapi"
 	"github.com/wzshiming/jumpway/app/systemproxy"
-	"github.com/wzshiming/jumpway/atomicfile"
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/privileged"

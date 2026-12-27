@@ -1,12 +1,7 @@
 package config
 
 import (
-	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/wzshiming/jumpway/settings/plugin"
-	"github.com/wzshiming/netflow/rule"
 )
 
 // WithDefaults is t as the TUN of the transparent proxy of mode takes it: its rules, or TUNDefaultRules when it has
@@ -31,20 +26,4 @@ func orDefault(list, defaults []string) []string {
 		return defaults
 	}
 	return list
-}
-
-// Reachable is rules less each rule that one before it leaves unreached, matching all of its traffic, as rule.Check
-// finds it: such as a rule of the entry's own that a rule of a plugin before it already decides, or one that the
-// networks of an empty no_proxy no longer set apart. Such a rule matches nothing, and would keep the rules from being installed.
-func Reachable(rules []rule.Rule, sets rule.Sets) []rule.Rule {
-	kept := make([]rule.Rule, 0, len(rules))
-	for _, r := range rules {
-		candidate := append(slices.Clone(kept), r)
-		if err := rule.Check(candidate, sets); err != nil &&
-			strings.HasPrefix(err.Error(), fmt.Sprintf("rule %d ", len(candidate))) && strings.Contains(err.Error(), " is never reached, ") {
-			continue
-		}
-		kept = append(kept, r)
-	}
-	return kept
 }
