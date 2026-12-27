@@ -93,8 +93,8 @@ github.com/tklauser/numcpus v0.12.0 h1:NR85qdvHA9pFse3x3weVZ0r0ST8R6l5RHbZrlRaqo
 github.com/tklauser/numcpus v0.12.0/go.mod h1:ABHeXzJnr/qqwguhClkZKT1/8VABcYrsyUiUGobwWJg=
 github.com/wzshiming/anyproxy v0.10.1-0.20261226090534-ebd44c0d56a5 h1:6Rn5FZZTSKD3oHQfDZ9txZi+qi/PL/xOSaq1ZQ76ef8=
 github.com/wzshiming/anyproxy v0.10.1-0.20261226090534-ebd44c0d56a5/go.mod h1:TgsTbMEJ3DhgabLTQRHJD8DGeOyrsRKYYj02WFID3i4=
-github.com/wzshiming/bored v0.0.0-20261227145614-c18840779c27 h1:qAi0HZOQC7RmegD0BFQ2tc3qUwrBYbSTEpCb+W0WUcA=
-github.com/wzshiming/bored v0.0.0-20261227145614-c18840779c27/go.mod h1:g6nzp3Tj4Df30GkRJrPWcg3dT1hy3lBCXcpACtA/se8=
+github.com/wzshiming/bored v0.0.0-20261227151953-fcd3acd0c2ef h1:RCA/gwfWYweJBaAi8e9iPSYua+NofL9fci3Ov3mTw2I=
+github.com/wzshiming/bored v0.0.0-20261227151953-fcd3acd0c2ef/go.mod h1:g6nzp3Tj4Df30GkRJrPWcg3dT1hy3lBCXcpACtA/se8=
 github.com/wzshiming/bridge v0.15.1-0.20261224141649-fd7d82d9e751 h1:MuOiOM0yuMxyYV+slyUOLjZmzzawrWP6SdtjxOWLjO8=
 github.com/wzshiming/bridge v0.15.1-0.20261224141649-fd7d82d9e751/go.mod h1:v8EdRNTi6g2FZcNE1S95pypLy+YC+eaxsJhhXSFoKSQ=
 github.com/wzshiming/bsbf v0.0.0-20261214085723-64290e412c34 h1:ZhwlrX3hTA1GSXWkTLLbqXlBXIv96sWCDg3KeuBDsrg=
