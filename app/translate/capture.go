@@ -116,7 +116,7 @@ func captureRules(section string, own, defaults []string, sets map[string][]stri
 	if parsed == nil {
 		return texts, written
 	}
-	reached := config.Reachable(parsed, resolved)
+	reached := bored.ReachableRules(parsed, resolved)
 	var rules []string
 	for i, r := range parsed {
 		if len(rules) < len(reached) && reflect.DeepEqual(r, reached[len(rules)]) {
@@ -156,7 +156,7 @@ func namedSets(texts []string, sets map[string][]string, plugins []plugin.Plugin
 	// What stands for the sets the runtime fills, as bored has it when it checks the rules.
 	resolved := rule.Sets{
 		config.NoProxySet: networks("100::/64"), config.FakeIPSet: networks(boredconfig.Default().DNS.FakeIP.Ranges...),
-		config.TUNAddressesSet: config.TUNAddressHosts(nil),
+		config.TUNAddressesSet: bored.TUNAddressHosts(nil),
 	}
 	var written []boredconfig.NetworkSet
 	for _, name := range slices.Sorted(maps.Keys(known)) {

@@ -4,6 +4,7 @@
 package captureshare
 
 import (
+	"github.com/wzshiming/bored"
 	"net/netip"
 	"slices"
 
@@ -396,7 +397,7 @@ func withPublicSets(r rule.Rule) rule.Rule {
 
 // tunAddressOf is the TUN's default address of the family of addr.
 func tunAddressOf(addr netip.Addr) netip.Addr {
-	for _, host := range config.TUNAddressHosts(nil) {
+	for _, host := range bored.TUNAddressHosts(nil) {
 		if host.Addr().Is4() == addr.Is4() {
 			return host.Addr()
 		}
@@ -413,7 +414,7 @@ func withTUNAddresses(r rule.Rule) rule.Rule {
 	if len(r.SourceSets) == 0 {
 		r.SourceSets = nil
 	}
-	r.Sources = append(slices.Clone(r.Sources), config.TUNAddressHosts(nil)...)
+	r.Sources = append(slices.Clone(r.Sources), bored.TUNAddressHosts(nil)...)
 	return r
 }
 

@@ -18,7 +18,7 @@ import (
 )
 
 func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T) {
-	got, err := explainTUN(boredconfig.TUN{Addresses: []string{"198.18.0.1/30"}, Rules: []string{"pass->@no_proxy", "reject:quic", "tcp", "udp"}}, facts{noProxy: []string{"11.0.0.0/8"}})
+	got, err := explainTUN(&boredconfig.Config{TUN: boredconfig.TUN{Addresses: []string{"198.18.0.1/30"}, Rules: []string{"pass->@no_proxy", "reject:quic", "tcp", "udp"}}, NoProxy: boredconfig.NoProxy{List: []string{"11.0.0.0/8"}}}, "")
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T
 		test.Fatalf("explainTUN process %+v, want %+v", got.Process, wantProcess)
 	}
 	// Each rule tells what it matches, and the sets it names are listed with their networks, @reserved's included.
-	got, err = explainTUN(boredconfig.TUN{Rules: []string{"udp->53", "office=tcp->@office,*.example.com<-10.1.0.0/16", "pass->@reserved,@no_proxy,@local", "reject:tls->ads.example", "tcp"}, Sets: []boredconfig.NetworkSet{{Name: "office", Networks: []string{"10.8.0.0/16", "192.0.2.10"}}}}, facts{noProxy: []string{"203.0.113.0/24"}})
+	got, err = explainTUN(&boredconfig.Config{TUN: boredconfig.TUN{Rules: []string{"udp->53", "office=tcp->@office,*.example.com<-10.1.0.0/16", "pass->@reserved,@no_proxy,@local", "reject:tls->ads.example", "tcp"}, Sets: []boredconfig.NetworkSet{{Name: "office", Networks: []string{"10.8.0.0/16", "192.0.2.10"}}}}, NoProxy: boredconfig.NoProxy{List: []string{"203.0.113.0/24"}}}, "")
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -62,14 +62,14 @@ func TestExplainTUNShowsTheRoutesOfTheRulesAndWhatJumpWayDecides(test *testing.T
 		len(got.Process.Sets[1].Networks) != len(rule.ReservedPrefixes()) || !slices.Equal(got.Process.Sets[2].Networks, []string{"203.0.113.0/24"}) {
 		test.Errorf("sets = %+v", got.Process.Sets)
 	}
-	if _, err := explainTUN(boredconfig.TUN{Rules: []string{"pass->10.0.0.0/8"}}, facts{}); err == nil {
+	if _, err := explainTUN(&boredconfig.Config{TUN: boredconfig.TUN{Rules: []string{"pass->10.0.0.0/8"}}}, ""); err == nil {
 		test.Fatal("explainTUN of rules that capture nothing succeeded, want the error Serve would give")
 	}
 }
 
 func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 	for _, backend := range tproxy.AllBackends() {
-		got, err := explainTPROXY(boredconfig.TPROXY{Backend: backend}, facts{noProxy: []string{"203.0.113.0/24"}})
+		got, err := explainTPROXY(&boredconfig.Config{TPROXY: boredconfig.TPROXY{Backend: backend}, NoProxy: boredconfig.NoProxy{List: []string{"203.0.113.0/24"}}}, "")
 		if err != nil {
 			test.Fatalf("%s: %v", backend, err)
 		}
@@ -94,7 +94,7 @@ func TestExplainTPROXYShowsWhatEveryBackendInstalls(test *testing.T) {
 // TestExplainTPROXYWithNoSetsSendsAnEmptyList checks that rules naming no set give sets as an empty list, not null, which
 // the web UI iterates.
 func TestExplainTPROXYWithNoSetsSendsAnEmptyList(test *testing.T) {
-	got, err := explainTPROXY(boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"udp->53", "tcp", "udp"}}, facts{})
+	got, err := explainTPROXY(&boredconfig.Config{TPROXY: boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"udp->53", "tcp", "udp"}}}, "")
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestExplainTPROXYWithNoSetsSendsAnEmptyList(test *testing.T) {
 // rules the packet filter installs, those a rule does alike for TCP and UDP in one row, the sets with their networks split by
 // family, the narrow destinations JumpWay lets through, the process rules once when they are the same, and the parts of the commands every family runs alike.
 func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
-	got, err := explainTPROXY(boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: []boredconfig.NetworkSet{{Name: "office", Networks: []string{"93.184.216.34"}}}}, facts{noProxy: []string{"203.0.113.0/24"}})
+	got, err := explainTPROXY(&boredconfig.Config{TPROXY: boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"udp->53", "pass->@reserved,@no_proxy,@local", "tcp->@office", "tcp", "udp"}, Sets: []boredconfig.NetworkSet{{Name: "office", Networks: []string{"93.184.216.34"}}}}, NoProxy: boredconfig.NoProxy{List: []string{"203.0.113.0/24"}}}, "")
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestExplainTPROXYTellsBothFamiliesOnce(test *testing.T) {
 	if narrow := got.Rules[1].Narrow; !slices.Contains(narrow, "203.0.113.0/24") || !slices.Contains(narrow, "192.0.2.0/24") || slices.Contains(narrow, "10.0.0.0/8") {
 		test.Errorf("the narrow destinations of the pass rule are %v, want no_proxy and the narrow reserved blocks", narrow)
 	}
-	same, err := explainTPROXY(boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"pass->10.0.0.0/8", "tcp"}}, facts{})
+	same, err := explainTPROXY(&boredconfig.Config{TPROXY: boredconfig.TPROXY{Backend: boredconfig.BackendPF, Rules: []string{"pass->10.0.0.0/8", "tcp"}}}, "")
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestExplainTPROXYRejectsDisabledFamilyInThePacketFilter(t *testing.T) {
 	} {
 		for _, mode := range []string{config.CaptureTPROXY, config.CaptureAuto} {
 			settings := boredconfig.TPROXY{Rules: config.TPROXYDefaultRules(mode, test.ip, nil), Sets: publicSets()}
-			e, err := explainTPROXY(settings, facts{noProxy: []string{"192.0.2.7", "2001:db8::7"}, tunHosts: config.TUNAddressHosts(nil)})
+			e, err := explainTPROXY(&boredconfig.Config{TUN: boredconfig.TUN{Enabled: true}, TPROXY: settings, NoProxy: boredconfig.NoProxy{List: []string{"192.0.2.7", "2001:db8::7"}}}, "")
 			if err != nil {
 				t.Fatalf("%s %+v: %v", mode, test.ip, err)
 			}

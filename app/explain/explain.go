@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/wzshiming/bored"
 	boredconfig "github.com/wzshiming/bored/config"
 	"github.com/wzshiming/jumpway/app/api"
 	"github.com/wzshiming/jumpway/app/translate"
@@ -31,11 +32,11 @@ func New(conf func() *config.Config, options func() translate.Options) *Explaine
 func (e *Explainer) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) {
 	conf := *e.conf()
 	conf.TUN = settings
-	out, facts, err := e.translate(&conf)
+	out, dir, err := e.translate(&conf)
 	if err != nil {
 		return api.TUNExplanation{}, err
 	}
-	return explainTUN(out.TUN, facts)
+	return explainTUN(out, dir)
 }
 
 // ExplainTPROXY tells how the TPROXY entry with settings in place of its own would split its traffic, as tproxy.Explain
@@ -43,39 +44,41 @@ func (e *Explainer) ExplainTUN(settings config.TUN) (api.TUNExplanation, error) 
 func (e *Explainer) ExplainTPROXY(settings config.TPROXY) (api.TPROXYExplanation, error) {
 	conf := *e.conf()
 	conf.TPROXY = settings
-	out, facts, err := e.translate(&conf)
+	out, dir, err := e.translate(&conf)
 	if err != nil {
 		return api.TPROXYExplanation{}, err
 	}
-	return explainTPROXY(out.TPROXY, facts)
+	return explainTPROXY(out, dir)
 }
 
-// translate is what the runtime would run of conf, and the facts its captures go by.
-func (e *Explainer) translate(conf *config.Config) (*boredconfig.Config, facts, error) {
+// translate is what the runtime would run of conf, with the entries of capture on, whether a rule carries them or not,
+// and the directory of its files.
+func (e *Explainer) translate(conf *config.Config) (*boredconfig.Config, string, error) {
 	options := e.options()
 	options.WithoutCapture = false
 	out, _, err := translate.Config(conf, options)
 	if err != nil {
-		return nil, facts{}, err
+		return nil, "", err
 	}
-	return out, factsOf(out, conf.Capture, options.ConfigDir), nil
+	out.TUN.Enabled = conf.Capture.Uses(config.CaptureTUN)
+	return out, options.ConfigDir, nil
 }
 
-func explainTUN(settings boredconfig.TUN, facts facts) (api.TUNExplanation, error) {
-	cfg, rules, sets := tunPlan(settings, facts)
-	e, err := tun.Explain(cfg, tun.Options{Rules: rules, Sets: sets})
+func explainTUN(conf *boredconfig.Config, dir string) (api.TUNExplanation, error) {
+	plan := bored.TUNPlanOf(conf.TUN, bored.CaptureFactsOf(conf, dir))
+	e, err := tun.Explain(plan.Device, tun.Options{Rules: plan.Rules, Sets: plan.Sets})
 	if err != nil {
 		return api.TUNExplanation{}, err
 	}
-	out := api.TUNExplanation{Routes: make([]string, 0, len(e.Routes)), Process: processRules(e.Process, sets)}
+	out := api.TUNExplanation{Routes: make([]string, 0, len(e.Routes)), Process: processRules(e.Process, plan.Sets)}
 	for _, route := range e.Routes {
 		out.Routes = append(out.Routes, route.String())
 	}
 	return out, nil
 }
 
-func explainTPROXY(settings boredconfig.TPROXY, facts facts) (api.TPROXYExplanation, error) {
-	cfg := tproxyPlan(settings, facts)
+func explainTPROXY(conf *boredconfig.Config, dir string) (api.TPROXYExplanation, error) {
+	cfg := bored.TPROXYPlanOf(conf.TPROXY, bored.CaptureFactsOf(conf, dir)).Config
 	e, err := tproxy.Explain(cfg)
 	if err != nil {
 		return api.TPROXYExplanation{}, err

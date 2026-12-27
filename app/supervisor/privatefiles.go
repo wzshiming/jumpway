@@ -17,7 +17,7 @@ import (
 	boredconfig "github.com/wzshiming/bored/config"
 	"github.com/wzshiming/permuteproxy"
 
-	"github.com/wzshiming/jumpway/atomicfile"
+	"github.com/wzshiming/bored/atomicfile"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/privileged/asuser"
 )

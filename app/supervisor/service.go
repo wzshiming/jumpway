@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wzshiming/jumpway/atomicfile"
+	"github.com/wzshiming/bored/atomicfile"
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/privileged"

@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/wzshiming/bored/atomicfile"
 	"github.com/wzshiming/bored/reload"
 	"github.com/wzshiming/jumpway/app/systemproxy"
-	"github.com/wzshiming/jumpway/atomicfile"
 	"github.com/wzshiming/jumpway/keepalive"
 	"github.com/wzshiming/jumpway/log"
 	"github.com/wzshiming/jumpway/privileged"

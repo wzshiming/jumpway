@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/wzshiming/bored"
 	boredconfig "github.com/wzshiming/bored/config"
 	"github.com/wzshiming/jumpway/app/translate"
 	"github.com/wzshiming/jumpway/settings/config"
@@ -47,8 +48,8 @@ func TestDefaultsAreWhatTheEntriesApply(test *testing.T) {
 		}
 		// The defaults, stored, open the same device as none.
 		stored := boredconfig.TUN{Name: translate.TUNName(runtime.GOOS), Addresses: got.TUN.Addresses, MTU: got.TUN.MTU, Rules: got.TUN.Rules, Stack: got.TUN.Stack}
-		device, _, _ := tunPlan(stored, facts{})
-		if absent, _, _ := tunPlan(boredconfig.TUN{}, facts{}); !reflect.DeepEqual(device, absent) {
+		device := bored.TUNPlanOf(stored, bored.CaptureFacts{}).Device
+		if absent := bored.TUNPlanOf(boredconfig.TUN{Name: stored.Name}, bored.CaptureFacts{}).Device; !reflect.DeepEqual(device, absent) {
 			test.Errorf("%s: the stored defaults open %+v, want %+v", goos, device, absent)
 		}
 	}

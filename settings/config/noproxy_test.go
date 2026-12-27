@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/wzshiming/bored"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,7 +54,7 @@ func TestNoProxyGetListOfDownloads(t *testing.T) {
 	if got := noProxy.GetList(dir); !slices.Equal(got, []string{"inline.example"}) {
 		t.Fatalf("GetList before the download = %v", got)
 	}
-	file := downloadedFile(NoProxyCacheDir(dir), url)
+	file := bored.CacheFile(NoProxyCacheDir(dir), url)
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
 	}
