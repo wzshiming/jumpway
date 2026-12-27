@@ -1,6 +1,7 @@
 package control
 
 import (
+	"github.com/wzshiming/bored"
 	"net/netip"
 	"runtime"
 	"slices"
@@ -8,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/wzshiming/jumpway/log"
-	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // systemProxyGOOS is the system whose bypass list systemBypass writes; the tests replace it.
@@ -31,7 +31,7 @@ func systemBypass(noProxy []string, goos string) (list, skipped []string) {
 		}
 	}
 	for _, entry := range noProxy {
-		if prefix, err := config.ParseNetwork(entry); err == nil && strings.Contains(entry, "/") {
+		if prefix, err := bored.ParseNetwork(entry); err == nil && strings.Contains(entry, "/") {
 			if wildcards, ok := windowsWildcards(prefix); ok {
 				add(wildcards...)
 			} else {

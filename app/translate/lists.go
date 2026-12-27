@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	boredconfig "github.com/wzshiming/bored/config"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // lists writes the lists, and the defaults of what is downloaded.
@@ -47,6 +48,13 @@ func (t *translator) geoip() {
 	}
 	out.ResolveDomains = location.ResolveDomains
 	out.Download = t.download("ip_location", location.UpdateInterval, location.DownloadRule, location.DownloadDirect)
+}
+
+// NoProxy is the section no_proxy of conf as o translates it, for bored.NoProxyList to read it as the runtime does.
+func NoProxy(conf *config.Config, o Options) boredconfig.NoProxy {
+	t := &translator{Options: o, conf: conf, names: newNames(conf), out: boredconfig.Default()}
+	t.noProxy()
+	return t.out.NoProxy
 }
 
 // noProxy writes no_proxy, with the entries of the environment among those of the list: the runtime may have another one.

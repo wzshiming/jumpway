@@ -238,6 +238,18 @@ func New(options Options) *Supervisor {
 	return s
 }
 
+// noProxyOf is the list of no_proxy of conf, as the runtime reads it.
+func (s *Supervisor) noProxyOf(conf *config.Config) []string {
+	section := translate.NoProxy(conf, translationOf(s.options.Dir))
+	return bored.NoProxyList(section, s.options.Dir, func(err error, file string, line int) {
+		if line == 0 {
+			log.Warn(i18n.OpenFile(), "err", err, "file", file)
+			return
+		}
+		log.Warn(i18n.OpenFile(), "err", err, "file", file, "line", line)
+	})
+}
+
 // translationOf is how the settings of the config directory dir are translated, but for where the runtime serves.
 func translationOf(dir string) translate.Options {
 	home, _ := os.UserHomeDir()
@@ -542,7 +554,7 @@ func (s *Supervisor) run(conf *config.Config, as how) error {
 		}
 		return err
 	}
-	noProxy := conf.NoProxy.GetList(s.options.Dir)
+	noProxy := s.noProxyOf(conf)
 	s.mu.Lock()
 	s.conf, s.names, s.noProxy = conf, names, noProxy
 	s.mu.Unlock()

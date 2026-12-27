@@ -172,7 +172,7 @@ func namedSets(texts []string, sets map[string][]string, plugins []plugin.Plugin
 func networks(list ...string) []netip.Prefix {
 	var prefixes []netip.Prefix
 	for _, text := range list {
-		if prefix, err := config.ParseNetwork(text); err == nil {
+		if prefix, err := bored.ParseNetwork(text); err == nil {
 			prefixes = append(prefixes, prefix)
 		}
 	}

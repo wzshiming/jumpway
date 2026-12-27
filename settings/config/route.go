@@ -384,11 +384,6 @@ func ListCacheDir(configDir string) string {
 	return filepath.Join(configDir, "cache", "lists")
 }
 
-// isHTTP reports whether file is an http or https URL.
-func isHTTP(file string) bool {
-	return strings.HasPrefix(file, "http://") || strings.HasPrefix(file, "https://")
-}
-
 // ListNamed returns the list named name.
 func (c *Config) ListNamed(name string) (List, bool) {
 	for _, list := range c.Lists {
@@ -397,22 +392,6 @@ func (c *Config) ListNamed(name string) (List, bool) {
 		}
 	}
 	return List{}, false
-}
-
-// localPath is the path of a local file of the config: a leading "~" is the home directory, a leading "." configDir, which
-// other relative paths are under as well.
-func localPath(configDir, file string) (string, error) {
-	if strings.HasPrefix(file, "~") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(home, file[1:]), nil
-	}
-	if strings.HasPrefix(file, ".") {
-		return filepath.Join(configDir, file[1:]), nil
-	}
-	return InConfigDir(configDir, file), nil
 }
 
 // InConfigDir is path under configDir unless it is absolute or empty. One of Windows from the root of a drive is on that of
