@@ -38,7 +38,7 @@ func socketsOf(path string) string {
 
 // socketDirs makes the directory of the sockets conf names where it is not that of the task of j.
 func (j *job) socketDirs(conf *boredconfig.Config) error {
-	for _, address := range []boredconfig.Address{conf.API.Listen, conf.Metrics.Listen} {
+	for _, address := range []boredconfig.Address{conf.Admin.API.Listen, conf.Admin.Metrics.Listen} {
 		if path := address.Unix(); path != "" && j.private == "" && filepath.Dir(path) != filepath.Dir(j.path) {
 			if err := ownDir(filepath.Dir(path)); err != nil {
 				return err
@@ -61,7 +61,7 @@ func (j *job) giveSockets(conf *boredconfig.Config) error {
 	if j.private == "" || j.user == nil {
 		return nil
 	}
-	for _, address := range []boredconfig.Address{conf.API.Listen, conf.Metrics.Listen} {
+	for _, address := range []boredconfig.Address{conf.Admin.API.Listen, conf.Admin.Metrics.Listen} {
 		if path := address.Unix(); path != "" {
 			if err := j.user.Own(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err

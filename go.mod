@@ -16,10 +16,9 @@ require (
 	// Pinned: later releases pull in ebitengine/purego on darwin, whose fakecgo
 	// clashes with goffi's (duplicated _cgo_init), breaking the macOS link.
 	github.com/shirou/gopsutil/v4 v4.24.8
-	github.com/wzshiming/bored v0.0.0-20261227133833-43c6461db391
+	github.com/wzshiming/bored v0.0.0-20261227142836-4f3b1aa85a9e
 	github.com/wzshiming/bridge v0.15.1-0.20261224141649-fd7d82d9e751
 	github.com/wzshiming/elevate v0.0.0-20261223100849-237f294cfa51
-	github.com/wzshiming/iplocation v0.3.0
 	github.com/wzshiming/netflow v0.0.0-20261225062448-d0ccceb1771e
 	github.com/wzshiming/netflow/netset v0.0.0-20261215140056-bbbfe9f1d8b6
 	github.com/wzshiming/notify v0.1.1
@@ -67,6 +66,7 @@ require (
 	github.com/wzshiming/hostmatcher v0.0.4 // indirect
 	github.com/wzshiming/httpproxy v0.7.2-0.20261226082527-17fa16a13296 // indirect
 	github.com/wzshiming/httpseek v0.8.0 // indirect
+	github.com/wzshiming/iplocation v0.3.0 // indirect
 	github.com/wzshiming/netflow/defaultroute v0.0.0-20261215140056-bbbfe9f1d8b6 // indirect
 	github.com/wzshiming/shadowsocks v0.6.1-0.20261226082319-230d3afb70be // indirect
 	github.com/wzshiming/sni v0.0.10 // indirect

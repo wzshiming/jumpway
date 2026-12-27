@@ -206,7 +206,7 @@ func TestTheServiceOfRootRunsForAUser(t *testing.T) {
 	p := place{path: savedPath(home), privileged: userService{service, user}}
 	j := task{ID: "a", Elevated: true, Dir: home, File: beside(p.path, generatedFile), WorkDir: home, Logs: filepath.Join(home, "logs"),
 		Environ: []string{"HOME=" + home, "PATH=/nowhere"}}
-	const text = "api: {listen: 'unix:///etc/a', endpoints: [status, geoip]}\nmetrics: {listen: 'unix:///etc/m'}\ngeoip: {country: iptoasn-ip2asn-country, asn: iptoasn-ip2asn-asn}\nproxies: [{name: a, listen: '127.0.0.1:0'}]\nlists: [{name: l, sources: [{file: ~/l.txt, format: text}, {file: /etc/shadow, format: text}]}]\n"
+	const text = "admin: {api: {listen: 'unix:///etc/a', endpoints: [status, geoip]}, metrics: {listen: 'unix:///etc/m'}}\ngeoip: {country: iptoasn-ip2asn-country, asn: iptoasn-ip2asn-asn}\nproxies: [{name: a, listen: '127.0.0.1:0'}]\nlists: [{name: l, sources: [{file: ~/l.txt, format: text}, {file: /etc/shadow, format: text}]}]\n"
 	as(func() error {
 		// What the user downloaded before is taken over, by the names of its URLs.
 		databases := filepath.Join(home, "cache", "iplocation-downloads")

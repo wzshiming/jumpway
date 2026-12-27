@@ -2,7 +2,11 @@
 // none: the runtime does.
 package lists
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/wzshiming/bored"
+)
 
 // The formats, by which a source names how it is read.
 const (
@@ -33,23 +37,11 @@ type Format struct {
 	Options []string
 }
 
-// formats are those the runtime reads, sorted by name.
-var formats = []Format{
-	{Name: FormatABP},
-	{Name: FormatAuto},
-	{Name: FormatAutoProxy},
-	{Name: FormatClash, Options: []string{"behavior"}},
-	{Name: FormatGeoIP, Options: []string{"code"}},
-	{Name: FormatGeoSite, Options: []string{"code", "attribute"}},
-	{Name: FormatSingBox},
-	{Name: FormatText},
-}
-
-// Formats are the names of the formats, sorted.
+// Formats are the names of the formats the runtime reads, sorted.
 func Formats() []string {
-	names := make([]string, len(formats))
-	for i, format := range formats {
-		names[i] = format.Name
+	var names []string
+	for _, format := range bored.ListFormats() {
+		names = append(names, format.Name)
 	}
 	return names
 }
@@ -59,17 +51,10 @@ func FormatOf(name string) (Format, bool) {
 	if name == "" {
 		name = FormatAuto
 	}
-	i := slices.IndexFunc(formats, func(format Format) bool { return format.Name == name })
+	formats := bored.ListFormats()
+	i := slices.IndexFunc(formats, func(format bored.ListFormat) bool { return format.Name == name })
 	if i < 0 {
 		return Format{}, false
 	}
-	format := formats[i]
-	if name == FormatAuto {
-		for _, other := range formats {
-			format.Options = append(format.Options, other.Options...)
-		}
-		slices.Sort(format.Options)
-		format.Options = slices.Compact(format.Options)
-	}
-	return format, true
+	return Format(formats[i]), true
 }

@@ -41,8 +41,8 @@ func TestRuntime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			conf := boredconfig.Default()
 			conf.Proxies = []boredconfig.Proxy{{Name: "main", Listen: "127.0.0.1:0"}}
-			conf.API = boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(at[0])}, Endpoints: boredconfig.AllEndpoints}
-			conf.Metrics.Listen = boredconfig.Address(at[1])
+			conf.Admin.API = boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(at[0])}, Endpoints: boredconfig.AllEndpoints}
+			conf.Admin.Metrics.Listen = boredconfig.Address(at[1])
 			text, err := yaml.Marshal(conf)
 			if err != nil {
 				t.Fatal(err)

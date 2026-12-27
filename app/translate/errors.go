@@ -12,7 +12,7 @@ import (
 
 // fields are the fields of the configuration of bored that have others in the settings.
 var fields = map[string]string{
-	"metrics.listen":             "metrics",
+	"admin.metrics.listen":       "metrics",
 	"tun.forward_way":            "capture.rule",
 	"tproxy.forward_way":         "capture.rule",
 	"download.forward_way":       "defaults.download_rule",

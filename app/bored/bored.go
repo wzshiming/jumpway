@@ -26,6 +26,7 @@ import (
 	"syscall"
 
 	"github.com/wzshiming/bored"
+	"github.com/wzshiming/bored/reload"
 	"github.com/wzshiming/elevate"
 
 	"github.com/wzshiming/jumpway/settings"
@@ -60,7 +61,7 @@ func execute(args []string, stderr io.Writer) error {
 		return fmt.Errorf("unexpected arguments %q: flags go before the command", flags.Args()[1:])
 	}
 	if *pid != 0 {
-		return SendReload(*pid)
+		return reload.Send(*pid)
 	}
 	t, err := targetOf(*dir, *file)
 	if err != nil {
@@ -115,7 +116,7 @@ func (t target) check() error {
 // serve has run run t until a signal.
 func serve(t target, run func(context.Context, target, <-chan struct{}, io.Writer) error) error {
 	// First thing, as SIGHUP ends a process that does not ask for it.
-	reloads, stopReloads, err := NotifyReloads()
+	reloads, stopReloads, err := reload.Notify()
 	if err != nil {
 		return err
 	}

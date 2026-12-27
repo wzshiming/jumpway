@@ -42,18 +42,19 @@ geoip:
     asn: sapics-origin-asn
 download:
     interval: 24h0m0s
-metrics:
-    listen: 127.0.0.1:11089
-api:
-    listen: unix:///run/api.sock
-    endpoints:
-        - status
-        - connections
-        - disconnect
-        - trace
-        - lists
-        - hosts_files
-        - refresh
-        - reset
-        - geoip
-        - servers
+admin:
+    api:
+        listen: unix:///run/api.sock
+        endpoints:
+            - status
+            - connections
+            - disconnect
+            - trace
+            - lists
+            - hosts_files
+            - refresh
+            - reset
+            - geoip
+            - servers
+    metrics:
+        listen: 127.0.0.1:11089

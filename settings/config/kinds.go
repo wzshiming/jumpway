@@ -3,7 +3,7 @@ package config
 import (
 	"strings"
 
-	"github.com/wzshiming/netflow/rule"
+	"github.com/wzshiming/bored"
 )
 
 // Kind is a kind of condition of a route, see Match, as the interfaces offer it.
@@ -22,13 +22,20 @@ const KindList = "list"
 // Private is the value of the kind geoip that matches the addresses not routed on the Internet.
 const Private = "private"
 
-// Networks are the values of the kind network.
-var Networks = []string{"tcp", "udp"}
+// Networks and Protocols are the values of the kinds network and protocol, the latter the protocols sniffing tells.
+var (
+	Networks  = valuesOf("network")
+	Protocols = valuesOf("protocol")
+)
 
-// Protocols are the values of the kind protocol: the protocols sniffing tells.
-var Protocols = []string{
-	string(rule.TLS), string(rule.HTTP), string(rule.HTTP2), string(rule.SSH),
-	string(rule.SOCKS4), string(rule.SOCKS5), string(rule.QUIC), string(rule.Unknown),
+// valuesOf are the values of the kind name of the runtime.
+func valuesOf(name string) []string {
+	for _, kind := range bored.RouteKinds() {
+		if kind.Name == name {
+			return kind.Values
+		}
+	}
+	return nil
 }
 
 // Countries are the country codes of ISO 3166-1 alpha-2, as a route writes them: those the kind geoip offers to
@@ -62,17 +69,18 @@ var Countries = strings.Fields(`
 `)
 
 // Kinds are the kinds of condition the runtime knows, sorted by name.
-var Kinds = []Kind{
-	{Name: "asn"},
-	{Name: "domain", Sniffs: true},
-	{Name: "geoip", Values: append([]string{Private}, Countries...)},
-	{Name: "ip"},
-	{Name: KindList, Sniffs: true},
-	{Name: "network", Values: Networks},
-	{Name: "port"},
-	{Name: "process"},
-	{Name: "protocol", Values: Protocols, Sniffs: true},
-	{Name: "source"},
+var Kinds = kinds()
+
+// kinds are those of the runtime, with the countries to choose among for geoip, which takes others too.
+func kinds() []Kind {
+	var all []Kind
+	for _, kind := range bored.RouteKinds() {
+		if kind.Name == "geoip" {
+			kind.Values = append([]string{Private}, Countries...)
+		}
+		all = append(all, Kind(kind))
+	}
+	return all
 }
 
 // The keys of a match that put matches together.

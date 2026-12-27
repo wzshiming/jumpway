@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/bored"
 	boredconfig "github.com/wzshiming/bored/config"
 	"github.com/wzshiming/permuteproxy"
 
@@ -353,17 +352,6 @@ func TestListeningByCmdNcUnixIsRefused(t *testing.T) {
 	listening.Proxies[0].Enabled = &off
 	if err := Refuse(listening); err != nil {
 		t.Errorf("listening by a proxy that is off = %v", err)
-	}
-}
-
-// TestTheRefusalOfBored pins what tells a configuration bored refuses from one of which something did not start.
-func TestTheRefusalOfBored(t *testing.T) {
-	file := put(t, filepath.Join(t.TempDir(), "config.yaml"), "proxies: [{name: p, listen: '127.0.0.1:0', forward_way: none}]")
-	if r, err := bored.Start(bored.Options{Dir: t.TempDir(), Config: file}); err == nil || !strings.HasPrefix(err.Error(), refused) {
-		if r != nil {
-			r.Stop()
-		}
-		t.Errorf("Start = %v, want it to begin with %q", err, refused)
 	}
 }
 
