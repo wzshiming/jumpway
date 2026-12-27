@@ -2695,7 +2695,7 @@
         "$ref": "#/components/schemas/NoProxy.1"
        }
       ],
-      "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
+      "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into. Every source may\nhold comma-separated entries. The runtime reads them, see bored.NoProxyList.\n"
      },
      "nodes": {
       "type": "array",
@@ -4074,7 +4074,7 @@
       }
      }
     },
-    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into. Every source may\nhold comma-separated entries. The runtime reads them, see bored.NoProxyList.\n"
    },
    "NoProxy.1": {
     "required": [
@@ -4103,7 +4103,7 @@
       }
      }
     },
-    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into, see\nNoProxyCacheDir. Every source may hold comma-separated entries.\n"
+    "description": "NoProxy lists the hosts and networks that bypass the proxies: entries given inline, read from environment\nvariables such as NO_PROXY, and read line by line from files or from what URLs were downloaded into. Every source may\nhold comma-separated entries. The runtime reads them, see bored.NoProxyList.\n"
    },
    "Node": {
     "required": [
