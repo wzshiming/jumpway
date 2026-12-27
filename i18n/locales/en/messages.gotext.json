@@ -7,11 +7,6 @@
             "translation": "System Proxy"
         },
         {
-            "id": "TUN",
-            "message": "TUN",
-            "translation": "TUN"
-        },
-        {
             "id": "Off",
             "message": "Off",
             "translation": "Off"
@@ -107,21 +102,6 @@
             "translation": "Open File"
         },
         {
-            "id": "Connect",
-            "message": "Connect",
-            "translation": "Connect"
-        },
-        {
-            "id": "Use Proxy",
-            "message": "Use Proxy",
-            "translation": "Use Proxy"
-        },
-        {
-            "id": "Route",
-            "message": "Route",
-            "translation": "Route"
-        },
-        {
             "id": "List",
             "message": "List",
             "translation": "List"
@@ -155,41 +135,6 @@
                     "expr": "message"
                 }
             ]
-        },
-        {
-            "id": "TUN denied; re-select it in the TUN menu or reload config to retry",
-            "message": "TUN denied; re-select it in the TUN menu or reload config to retry",
-            "translation": "TUN denied; re-select it in the TUN menu or reload config to retry"
-        },
-        {
-            "id": "TUN unavailable; re-select it in the TUN menu or reload config to retry",
-            "message": "TUN unavailable; re-select it in the TUN menu or reload config to retry",
-            "translation": "TUN unavailable; re-select it in the TUN menu or reload config to retry"
-        },
-        {
-            "id": "TPROXY",
-            "message": "TPROXY",
-            "translation": "TPROXY"
-        },
-        {
-            "id": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry",
-            "message": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry",
-            "translation": "TPROXY unavailable; re-select it in the TPROXY menu or reload config to retry"
-        },
-        {
-            "id": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
-            "message": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry",
-            "translation": "TPROXY denied; re-select it in the TPROXY menu or reload config to retry"
-        },
-        {
-            "id": "TUN failed; retrying",
-            "message": "TUN failed; retrying",
-            "translation": "TUN failed; retrying"
-        },
-        {
-            "id": "TPROXY failed; retrying",
-            "message": "TPROXY failed; retrying",
-            "translation": "TPROXY failed; retrying"
         }
     ]
 }

@@ -30,7 +30,7 @@ func (a *App) action(label string, fn func() error) {
 // openWebUI opens the Web UI, from its menu entry and from a left click on the icon.
 func (a *App) openWebUI() {
 	a.action(i18n.WebUI(), func() error {
-		url := a.engine.WebURL()
+		url := a.control.WebURL()
 		if url == "" {
 			return errors.New("the Web UI is not listening")
 		}
@@ -59,7 +59,7 @@ func (a *App) itemStartup(menu *systray.Menu, items *menuItems, v menuView) {
 		return
 	}
 	items.startup = menu.AddCheckbox(i18n.LaunchAtStartup(), v.startup.Enabled, func() {
-		a.engine.SetStartupAsync(!a.snapshot().Startup.Enabled)
+		a.control.SetStartupAsync(!a.snapshot().Startup.Enabled)
 	})
 }
 
@@ -68,7 +68,7 @@ func (a *App) itemEditConfig(menu *systray.Menu) {
 }
 
 func (a *App) itemReloadConfig(menu *systray.Menu) {
-	menu.Add(i18n.ReloadConfig(), func() { a.engine.ReloadAsync() })
+	menu.Add(i18n.ReloadConfig(), func() { a.control.ReloadAsync() })
 }
 
 func (a *App) itemOpenConfigDir(menu *systray.Menu) {
@@ -90,5 +90,6 @@ func (a *App) itemAbout(menu *systray.Menu) {
 }
 
 func (a *App) itemQuit(menu *systray.Menu) {
-	menu.Add(i18n.Quit(), func() { a.Quit() })
+	menu.Add(i18n.StopAndQuit(), a.StopAndQuit)
+	menu.Add(i18n.Quit(), a.Quit)
 }

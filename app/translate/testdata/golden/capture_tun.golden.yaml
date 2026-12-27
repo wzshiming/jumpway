@@ -1,0 +1,64 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: home
+      listen: 127.0.0.1:1087
+      forward_way: home
+tun:
+    enabled: true
+    forward_way: home
+    name: utun9
+    addresses:
+        - 10.99.0.1/24
+    mtu: 1400
+    rules:
+        - tcp->@office
+        - reject->@public_ipv6
+        - udp
+    sets:
+        - name: office
+          networks:
+            - 10.0.0.0/8
+        - name: public_ipv6
+          networks:
+            - 2000::/16
+            - 2001::/21
+            - 2001:800::/22
+            - 2001:c00::/24
+            - 2001:d00::/25
+            - 2001:d80::/27
+            - 2001:da0::/28
+            - 2001:db0::/29
+            - 2001:db9::/32
+            - 2001:dba::/31
+            - 2001:dbc::/30
+            - 2001:dc0::/26
+            - 2001:e00::/23
+            - 2001:1000::/20
+            - 2001:2000::/19
+            - 2001:4000::/18
+            - 2001:8000::/17
+            - 2002::/15
+            - 2004::/14
+            - 2008::/13
+            - 2010::/12
+            - 2020::/11
+            - 2040::/10
+            - 2080::/9
+            - 2100::/8
+            - 2200::/7
+            - 2400::/6
+            - 2800::/5
+            - 3000::/4
+    strict_routes: true
+    stack: mixed
+tproxy:
+    forward_way: home
+    rules:
+        - ->@fake_ip
+        - udp->53
+        - tcp->53
+        - pass->@reserved,@local,@no_proxy
+        - tcp
+        - udp
+ways:
+    - name: home

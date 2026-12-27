@@ -4,5 +4,5 @@ package privileged
 
 import "os/exec"
 
-// hideWindow does nothing: only Windows opens windows for the helpers.
-func hideWindow(*exec.Cmd) {}
+// HideWindow does nothing: only Windows opens windows for them.
+func HideWindow(*exec.Cmd) {}

@@ -13,19 +13,19 @@ import (
 	"time"
 )
 
-// Redirect closes the file it logged to before, and Close the one it logs to, so that the directory of the log can
+// RedirectDir closes the file it logged to before, and Close the one it logs to, so that the directory of the log can
 // be removed, as Windows refuses for a file still open.
 func TestRedirectAndCloseCloseTheLogFile(t *testing.T) {
 	dir := t.TempDir()
-	if err := Redirect(filepath.Join(dir, "first.log")); err != nil {
+	if _, err := RedirectDir(filepath.Join(dir, "first")); err != nil {
 		t.Fatal(err)
 	}
 	first := file
-	if err := Redirect(filepath.Join(dir, "second.log")); err != nil {
+	if _, err := RedirectDir(filepath.Join(dir, "second")); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.Close(); !errors.Is(err, os.ErrClosed) {
-		t.Fatalf("closing the first log file after the second Redirect = %v, want it closed already", err)
+		t.Fatalf("closing the first log file after the second RedirectDir = %v, want it closed already", err)
 	}
 	second := file
 	if err := Close(); err != nil {

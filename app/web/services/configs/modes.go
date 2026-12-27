@@ -18,7 +18,7 @@ func (s *ConfigsService) UpdateMode(mode string /* #name:"mode"# */, selection *
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.runtime.SelectMode(mode, selection.Rule)
+	return s.control.SelectMode(mode, selection.Rule)
 }
 
 // LanguageSelection is the language the tray and the web UI show.
@@ -35,7 +35,7 @@ func (s *ConfigsService) UpdateLanguage(language *LanguageSelection) (err error)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.runtime.SelectLanguage(language.Language)
+	return s.control.SelectLanguage(language.Language)
 }
 
 // StartupSelection is whether JumpWay launches at startup.
@@ -52,5 +52,5 @@ func (s *ConfigsService) UpdateStartup(startup *StartupSelection) (err error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.runtime.SetStartup(startup.Enabled)
+	return s.control.SetStartup(startup.Enabled)
 }

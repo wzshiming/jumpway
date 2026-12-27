@@ -6,7 +6,7 @@ import type { Address, DefaultSettings, GeoSources, IPLocation, NoProxy } from '
 // The web UI, no-proxy, IP location and default settings as the Settings page edits them.
 
 // The web UI address and no-proxy lists of the configuration JumpWay writes on its first start
-// (config/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
+// (settings/config.yaml, embedded in the binary): what the reset buttons of those fields put back.
 export const DEFAULT_WEB_UI = { host: '127.0.0.1', port: '1088' } as const;
 export const DEFAULT_NO_PROXY = {
 	list: [

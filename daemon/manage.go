@@ -190,7 +190,7 @@ func logStatus() {
 }
 
 // Startup launches JumpWay at startup through the OS service, a login item on macOS and a system service elsewhere,
-// as engine.Options.Startup takes it.
+// as control.Options.Startup takes it.
 type Startup struct{}
 
 func (Startup) Supported() bool { return Supported() }

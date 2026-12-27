@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/control"
+	"github.com/wzshiming/jumpway/settings"
 )
 
 func captureClipboard(test *testing.T) *[]string {
@@ -26,18 +27,18 @@ func captureClipboard(test *testing.T) *[]string {
 
 // exportKind is the default command of Copy Proxy Command named label, with command expanding it for an address.
 type exportKind struct {
-	config.CopyCommand
+	settings.CopyCommand
 	command func(address string) string
 }
 
 func exportKindByLabel(test *testing.T, label string) exportKind {
 	test.Helper()
-	for _, kind := range config.DefaultCopyCommands {
+	for _, kind := range settings.DefaultCopyCommands {
 		if kind.Name == label {
-			return exportKind{kind, func(address string) string { return kind.Expand(config.CopyValues{Address: address}) }}
+			return exportKind{kind, func(address string) string { return kind.Expand(settings.CopyValues{Address: address}) }}
 		}
 	}
-	test.Fatalf("export kind %q missing from %+v", label, config.DefaultCopyCommands)
+	test.Fatalf("export kind %q missing from %+v", label, settings.DefaultCopyCommands)
 	return exportKind{}
 }
 
@@ -57,7 +58,7 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	// log.Error raises a desktop alert through these.
 	stubCommands(test, "", "osascript", "notify-send")
 	written := captureClipboard(test)
-	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+	state := &ttState{Snapshot: control.Snapshot{Rules: []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
 		{Name: "remote", Address: "127.0.0.1:2097", Remote: true, HTTP: true},
 		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
@@ -74,7 +75,7 @@ func TestExportCommandUsesLiveLocalRule(test *testing.T) {
 	}
 	app.exportCommand(shell.CopyCommand, "wildcard")
 	app.exportCommand(shell.CopyCommand, "alpha")
-	state.set(func(s *engine.Snapshot) { s.Rules[0].Address = "127.0.0.1:1199" })
+	state.set(func(s *control.Snapshot) { s.Rules[0].Address = "127.0.0.1:1199" })
 	app.exportCommand(shell.CopyCommand, "alpha")
 	want := []string{
 		"export http_proxy=http://127.0.0.1:1197\nexport https_proxy=http://127.0.0.1:1197\nexport no_proxy=''\nexport HTTP_PROXY=http://127.0.0.1:1197\nexport HTTPS_PROXY=http://127.0.0.1:1197\nexport NO_PROXY=''",
@@ -97,14 +98,14 @@ func TestExportCommandKinds(test *testing.T) {
 		{"PowerShell", "$env:http_proxy='http://127.0.0.1:1097'\n$env:https_proxy='http://127.0.0.1:1097'\n$env:no_proxy='localhost,*.local'"},
 		{"PowerShell git", "$env:GIT_SSH_COMMAND='ssh -o ProxyCommand=\"connect -S 127.0.0.1:1097 %h %p\"'\n$env:http_proxy='http://127.0.0.1:1097'\n$env:https_proxy='http://127.0.0.1:1097'\n$env:no_proxy='localhost,*.local'"},
 	}
-	if len(config.DefaultCopyCommands) != len(want) {
-		test.Fatalf("%d export kinds, want %d", len(config.DefaultCopyCommands), len(want))
+	if len(settings.DefaultCopyCommands) != len(want) {
+		test.Fatalf("%d export kinds, want %d", len(settings.DefaultCopyCommands), len(want))
 	}
-	for index, kind := range config.DefaultCopyCommands {
+	for index, kind := range settings.DefaultCopyCommands {
 		if kind.Name != want[index].label {
 			test.Errorf("export kind %d = %q, want %q", index, kind.Name, want[index].label)
 		}
-		if got := kind.Expand(config.CopyValues{Address: "127.0.0.1:1097", NoProxy: []string{"localhost", "*.local"}}); got != want[index].command {
+		if got := kind.Expand(settings.CopyValues{Address: "127.0.0.1:1097", NoProxy: []string{"localhost", "*.local"}}); got != want[index].command {
 			test.Errorf("%s:\n got %q\nwant %q", kind.Name, got, want[index].command)
 		}
 	}
@@ -158,9 +159,9 @@ func TestExportCommandGitProxyCommands(test *testing.T) {
 }
 
 func TestExportCommandsFromConfig(test *testing.T) {
-	commands := []config.CopyCommand{{Name: "curl", Command: "curl -x http://{address} --noproxy {no_proxy} # {host}:{port} {pac}"}}
-	state := &ttState{Snapshot: engine.Snapshot{SystemProxy: config.SystemProxy{CopyCommands: commands, PAC: "http://{address}/p.pac"},
-		NoProxy: []string{"localhost", "10.0.0.0/8"}, Rules: []engine.Rule{
+	commands := []settings.CopyCommand{{Name: "curl", Command: "curl -x http://{address} --noproxy {no_proxy} # {host}:{port} {pac}"}}
+	state := &ttState{Snapshot: control.Snapshot{SystemProxy: settings.SystemProxy{CopyCommands: commands, PAC: "http://{address}/p.pac"},
+		NoProxy: []string{"localhost", "10.0.0.0/8"}, Rules: []api.Rule{
 			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
 		}}}
 	app := ttMenuApp(state)
@@ -176,7 +177,7 @@ func TestExportShellSetsVariables(test *testing.T) {
 	if runtime.GOOS == "windows" {
 		test.Skip("needs sh")
 	}
-	shell := exportKindByLabel(test, "Shell").CopyCommand.Expand(config.CopyValues{
+	shell := exportKindByLabel(test, "Shell").CopyCommand.Expand(settings.CopyValues{
 		Address: "127.0.0.1:1097", NoProxy: []string{"localhost", "*.local", "10.0.0.0/8"},
 	})
 	dir := test.TempDir()

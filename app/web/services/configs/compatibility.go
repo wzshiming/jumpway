@@ -6,8 +6,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/plugin"
+	"github.com/wzshiming/jumpway/app/translate"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/plugin"
 )
 
 // CompatibilityOption is a compatibility option, a plugin of package plugin, as the Settings page shows it: what it adds
@@ -24,8 +25,6 @@ type CompatibilityOption struct {
 	TPROXYRules []string `json:"tproxy_rules,omitempty"`
 	// Sets are the sets of IPs and CIDRs the option adds to those the rules name.
 	Sets map[string][]string `json:"sets,omitempty"`
-	// Tunnel is whether the option tells the datagrams of VPN tunnels apart, for their UDP sessions to leave the capture.
-	Tunnel bool `json:"tunnel"`
 }
 
 // ListCompatibility lists the compatibility options, by name, with whether the config turns each on
@@ -41,9 +40,15 @@ func (s *ConfigsService) ListCompatibility() (options []CompatibilityOption, err
 	}
 	options = []CompatibilityOption{}
 	for _, p := range plugin.All() {
+		tunRules, tproxyRules := slices.Clone(p.TUNRules), slices.Clone(p.TPROXYRules)
+		if p.Name == plugin.Tailscale.Name {
+			// Not a rule of the plugin: the rules written down, which captureshare compares, do not have it.
+			tunRules = slices.Insert(tunRules, 0, translate.TailscaleRule)
+			tproxyRules = slices.Insert(tproxyRules, 0, translate.TailscaleRule)
+		}
 		options = append(options, CompatibilityOption{
 			Name: p.Name, Default: p.Default, Enabled: enabled[p.Name],
-			TUNRules: p.TUNRules, TPROXYRules: p.TPROXYRules, Sets: p.Sets, Tunnel: p.Tunnel != nil,
+			TUNRules: tunRules, TPROXYRules: tproxyRules, Sets: p.Sets,
 		})
 	}
 	return options, nil
@@ -59,7 +64,7 @@ func (s *ConfigsService) UpdateCompatibility(switches *map[string]bool) (err err
 	if err := plugin.Check(*switches); err != nil {
 		return fmt.Errorf("compatibility: %w", err)
 	}
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		conf.Compatibility = mergeSwitches(conf.Compatibility, *switches)
 		return nil
 	})

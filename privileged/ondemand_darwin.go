@@ -15,7 +15,7 @@ import (
 )
 
 // On macOS, launchd listens on the socket of the service once it loads its job, at boot, and starts the service when
-// JumpWay connects to it; the service stops itself once idle.
+// JumpWay connects to it, and again after it failed; the service stops itself once it is done.
 
 // serviceInstalled reports whether the launch daemon of the service is installed.
 func serviceInstalled() bool {
@@ -53,7 +53,7 @@ func activatedListener() (net.Listener, error) {
 	return fileListener(uintptr(fds[0]))
 }
 
-// ready tells whether the service starts helpers when asked: whether launchd listens on its socket, which connecting
+// ready tells whether the service runs the runtime when asked: whether launchd listens on its socket, which connecting
 // to would start the service.
 func ready(socket string) bool { return isSocket(socket) }
 
@@ -82,7 +82,9 @@ func uninstallService(string) {
 			log.Warn("Remove the launch daemon of the privileged service", "err", err)
 		}
 	}
-	_ = os.RemoveAll(legacySocketDir)
+	if dir, err := stateDir(); err == nil {
+		_ = os.RemoveAll(dir)
+	}
 }
 
 // launchActivateSocket returns the descriptors of the sockets of the job's plist named name, which launchd listens on,

@@ -3,19 +3,78 @@
 package privileged
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
 
+func TestMain(m *testing.M) {
+	if code, ok := Dispatch(os.Args[1:], standIn); ok {
+		os.Exit(code)
+	}
+	os.Exit(m.Run())
+}
+
+// answer is what standIn answers.
+type answer struct {
+	PID      int
+	Elevated bool
+	// Resumed tells that it goes on after a failure.
+	Resumed bool
+}
+
+// standIn stands in for the runtime: it takes commands from connections, "begin" to have something to do until "end",
+// and "crash" to fail.
+func standIn(ctx context.Context, host Host) error {
+	context.AfterFunc(ctx, func() { _ = host.Listener.Close() })
+	state := filepath.Join(host.StateDir, StateFile)
+	_, err := os.Stat(state)
+	a := answer{PID: os.Getpid(), Elevated: isElevated(), Resumed: err == nil}
+	idle := time.AfterFunc(host.Idle, func() { _ = host.Listener.Close() })
+	if a.Resumed || host.Idle == 0 {
+		idle.Stop()
+	}
+	for {
+		conn, err := host.Listener.Accept()
+		if err != nil {
+			return nil
+		}
+		var command string
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		if json.NewDecoder(conn).Decode(&command) == nil {
+			switch command {
+			case "begin":
+				idle.Stop()
+				err = os.WriteFile(state, []byte("{}"), 0o600)
+			case "crash":
+				return errors.New("told to fail")
+			case "end":
+				err = os.Remove(state)
+			}
+			if err != nil {
+				return err
+			}
+			_ = json.NewEncoder(conn).Encode(a)
+		}
+		_ = conn.Close()
+		if command == "end" {
+			return nil
+		}
+	}
+}
+
 // The e2e tests of the privileged service install it on this machine as JumpWay does, with the test binary as the jumpway
-// it runs, start helpers through it as the user it was installed for, and remove it. They run in three steps, each a
+// it runs and standIn as the runtime, use it as the user it was installed for, and remove it. They run in three steps, each a
 // run of the test binary of its own with JUMPWAY_SERVICE_E2E=1: TestE2EServiceInstall and then TestE2EServiceRemove with
 // administrator privileges, and between them TestE2EServiceUse as the user, the one sudo names on Unix.
 //
-// Each step checks what this build is for: that no process of the service is left once no helper runs.
+// Each step checks what this build is for: that the service manager starts a service again that failed, and that no process of it is left once it is done.
 
-// e2eStopWait bounds how long the service may take to stop once no helper runs.
+// e2eStopWait bounds how long the service may take to stop once it is done.
 const e2eStopWait = idleTimeout + 20*time.Second
 
 func requireServiceE2E(t *testing.T, elevated bool) {
@@ -32,7 +91,17 @@ func requireServiceE2E(t *testing.T, elevated bool) {
 // connection on the socket they listen on before the service they start for it runs.
 const e2eQuiet = 3 * time.Second
 
-// waitNoServiceProcess fails t unless no process of the service, nor helper, is left within e2eStopWait, for e2eQuiet.
+// testExecutable is the test binary.
+func testExecutable(t *testing.T) string {
+	t.Helper()
+	exe, err := selfExecutable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return exe
+}
+
+// waitNoServiceProcess fails t unless no process of the service is left within e2eStopWait, for e2eQuiet.
 func waitNoServiceProcess(t *testing.T) {
 	t.Helper()
 	start := time.Now()
@@ -44,11 +113,11 @@ func waitNoServiceProcess(t *testing.T) {
 			quiet = now
 		}
 		if n == 0 && now.Sub(quiet) >= e2eQuiet {
-			t.Logf("no process of the service left %s after the last helper exited", quiet.Sub(start).Round(time.Second))
+			t.Logf("no process of the service left %s after it was done", quiet.Sub(start).Round(time.Second))
 			return
 		}
 		if now.After(deadline) {
-			t.Fatalf("%d processes of the service left %s after the last helper exited", n, e2eStopWait)
+			t.Fatalf("%d processes of the service left %s after it was done", n, e2eStopWait)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -73,6 +142,21 @@ func TestE2EServiceInstall(t *testing.T) {
 	}
 }
 
+// ask connects to the service, starting it, and returns what it answers command, see standIn.
+func ask(t *testing.T, command string) (a answer, err error) {
+	t.Helper()
+	conn, err := Service{}.Dial(t.Context())
+	if err != nil {
+		return a, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	if err := json.NewEncoder(conn).Encode(command); err != nil {
+		return a, err
+	}
+	return a, json.NewDecoder(conn).Decode(&a)
+}
+
 func TestE2EServiceUse(t *testing.T) {
 	requireServiceE2E(t, false)
 	if st := Status(); !st.Installed || !st.Ready {
@@ -80,37 +164,37 @@ func TestE2EServiceUse(t *testing.T) {
 	}
 	checkUserMayStart(t)
 	if n := serviceProcesses(t); n != 0 {
-		t.Fatalf("%d processes of the service run with no helper", n)
+		t.Fatalf("%d processes of the service run with nothing to do", n)
 	}
-	socket, err := socketPath()
-	if err != nil {
-		t.Fatal(err)
+	// Twice, as it starts again for the next one.
+	for range 2 {
+		first, err := ask(t, "begin")
+		if err != nil {
+			t.Fatalf("the service did not begin: %v", err)
+		}
+		if !first.Elevated || first.Resumed || !(Service{}).Pending() {
+			t.Fatalf("answer %+v, pending %v; want it to begin with administrator privileges", first, Service{}.Pending())
+		}
+		// The service manager starts it again, with nobody connecting.
+		_, _ = ask(t, "crash")
+		deadline := time.Now().Add(30 * time.Second)
+		for start := time.Now(); serviceProcesses(t) == 0 || time.Since(start) < e2eQuiet; time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the service was not started again after it failed")
+			}
+		}
+		second, err := ask(t, "begin")
+		if err != nil || !second.Resumed || second.PID == first.PID {
+			t.Fatalf("answer %+v, %v after %+v failed; want another process that goes on", second, err, first)
+		}
+		if _, err := ask(t, "end"); err != nil {
+			t.Fatal(err)
+		}
+		waitNoServiceProcess(t)
+		if (Service{}).Pending() {
+			t.Error("the service is pending once it is done")
+		}
 	}
-	launch := serviceLauncher(socket)
-	exe := testExecutable(t)
-
-	// The test binary stands in for the helper, which waits a while.
-	proc, err := launch(t.Context(), exe, []string{helperCommands[0], "wait", "3s"})
-	if err != nil {
-		t.Fatalf("the service did not start the helper: %v", err)
-	}
-	if n := serviceProcesses(t); n < 2 {
-		t.Fatalf("%d processes of the service while its helper runs, want the service and the helper", n)
-	}
-	if err := proc.Wait(); err != nil {
-		t.Fatalf("helper: %v", err)
-	}
-	waitNoServiceProcess(t)
-
-	// The next helper starts it again.
-	proc, err = launch(t.Context(), exe, []string{helperCommands[0], "wait", "0s"})
-	if err != nil {
-		t.Fatalf("the service did not start again for the next helper: %v", err)
-	}
-	if err := proc.Wait(); err != nil {
-		t.Fatalf("helper: %v", err)
-	}
-	waitNoServiceProcess(t)
 }
 
 func TestE2EServiceRemove(t *testing.T) {

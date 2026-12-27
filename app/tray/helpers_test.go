@@ -5,16 +5,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/control"
 )
 
 // ttState is the state a test tray shows, as its engine would report it.
 type ttState struct {
 	mu sync.Mutex
-	engine.Snapshot
+	control.Snapshot
 }
 
-func (s *ttState) get() engine.Snapshot {
+func (s *ttState) get() control.Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	snapshot := s.Snapshot
@@ -22,7 +22,7 @@ func (s *ttState) get() engine.Snapshot {
 	return snapshot
 }
 
-func (s *ttState) set(fn func(*engine.Snapshot)) {
+func (s *ttState) set(fn func(*control.Snapshot)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fn(&s.Snapshot)

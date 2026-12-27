@@ -12,16 +12,23 @@ import (
 	"time"
 
 	gnet "github.com/shirou/gopsutil/v4/net"
-	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/app/traffic"
 )
 
-type fakeSource []metrics.LiveClient
+type fakeSource []traffic.LiveClient
 
-func (f fakeSource) LiveClients() []metrics.LiveClient { return f }
+func (f fakeSource) LiveClients() []traffic.LiveClient { return f }
 
 func (fakeSource) TUNAddresses() []netip.Addr { return nil }
 
-func (fakeSource) Host(netip.Addr) string { return "" }
+func (fakeSource) Hosts(addrs []netip.Addr) []string { return make([]string, len(addrs)) }
+
+// fakeRuntime is a runtime in a process, listening on nothing it hides.
+type fakeRuntime int
+
+func (f fakeRuntime) PID() int { return int(f) }
+
+func (fakeRuntime) Listening() []netip.AddrPort { return nil }
 
 func (fakeSource) Since() time.Time { return time.Time{} }
 
@@ -58,8 +65,8 @@ func stat(kind uint32, pid int32, status, local, remote string) gnet.ConnectionS
 func TestReport(t *testing.T) {
 	const self, curl, server = 100, 200, 300
 	b := build{
-		self: self,
-		clients: []metrics.LiveClient{
+		self: map[int32]bool{self: true},
+		clients: []traffic.LiveClient{
 			{ID: 7, Rule: "work", Client: netip.MustParseAddrPort("127.0.0.1:50001"), Target: "example.com:443"},
 		},
 		localIPs: []netip.Addr{netip.MustParseAddr("192.168.1.5")},
@@ -132,8 +139,8 @@ func TestReport(t *testing.T) {
 func TestReportCapturedFlows(t *testing.T) {
 	const self, browser, game = 100, 200, 300
 	b := build{
-		self: self,
-		clients: []metrics.LiveClient{
+		self: map[int32]bool{self: true},
+		clients: []traffic.LiveClient{
 			// Captured by the TUN entry: the client is the app's own socket on the TUN address.
 			{ID: 1, Rule: "work", Network: "tcp", Client: netip.MustParseAddrPort("198.18.0.1:50001"), Target: "203.0.113.1:443"},
 			// Captured by the TPROXY entry: the client is the app's socket on the LAN address.
@@ -197,7 +204,7 @@ func TestGetReusesRecentScan(t *testing.T) {
 	now := time.Unix(1000, 0)
 	scans, lookups := 0, 0
 	created := int64(1)
-	s := NewProcessesService(fakeSource{})
+	s := NewProcessesService(fakeSource{}, fakeRuntime(1))
 	s.self = 1
 	s.now = func() time.Time { return now }
 	s.localIPs = func() []netip.Addr { return nil }
@@ -255,7 +262,7 @@ func TestGetSelf(t *testing.T) {
 	}
 	defer accepted.Close()
 
-	report, err := NewProcessesService(fakeSource{}).Get()
+	report, err := NewProcessesService(fakeSource{}, fakeRuntime(os.Getpid())).Get()
 	if err != nil {
 		t.Skip("platform cannot list connections:", err)
 	}
@@ -281,5 +288,31 @@ func TestGetSelf(t *testing.T) {
 		if !found {
 			t.Errorf("missing %+v in %+v", socket, self.Sockets)
 		}
+	}
+}
+
+// TestReportOfARuntimeThatHides has the runtime run with administrator privileges, its sockets then those of no process
+// this one sees.
+func TestReportOfARuntimeThatHides(t *testing.T) {
+	const self, browser = 100, 200
+	b := build{
+		self:     map[int32]bool{self: true, 101: true},
+		rules:    []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:1080"), netip.MustParseAddrPort("[::]:1081")},
+		localIPs: []netip.Addr{netip.MustParseAddr("192.168.1.5")},
+		info:     func(pid int32) Info { return Info{} },
+	}
+	report := b.report([]gnet.ConnectionStat{
+		// The runtime accepted a connection to the rule, and one it captured.
+		tcp(0, "ESTABLISHED", "127.0.0.1:1080", "127.0.0.1:50001"),
+		tcp(0, "ESTABLISHED", "203.0.113.2:443", "192.168.1.5:50002"),
+		// Another hidden process serves the browser on this machine, which is no capture.
+		tcp(0, "ESTABLISHED", "192.168.1.5:631", "192.168.1.5:50003"),
+		tcp(browser, "ESTABLISHED", "127.0.0.1:50001", "127.0.0.1:1080"),
+		tcp(browser, "ESTABLISHED", "192.168.1.5:50002", "203.0.113.2:443"),
+		tcp(browser, "ESTABLISHED", "192.168.1.5:50003", "192.168.1.5:631"),
+		tcp(browser, "ESTABLISHED", "192.168.1.5:50004", "203.0.113.3:443"),
+	})
+	if want := (Counts{Jumpway: 2, Direct: 1, Local: 1}); len(report.Processes) != 1 || report.Processes[0].Counts != want {
+		t.Fatalf("report = %+v, want the browser with %+v", report, want)
 	}
 }

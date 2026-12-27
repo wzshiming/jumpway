@@ -10,7 +10,7 @@ import (
 )
 
 // fileListener returns the listener of the socket of descriptor fd, which the service manager handed the service, and
-// closes fd in place of a duplicate that the helpers the service starts do not inherit.
+// closes fd in place of a duplicate that the programs the service starts do not inherit.
 func fileListener(fd uintptr) (net.Listener, error) {
 	f := os.NewFile(fd, "activated socket")
 	defer func() { _ = f.Close() }()
@@ -21,11 +21,11 @@ func fileListener(fd uintptr) (net.Listener, error) {
 	return ln, nil
 }
 
-// startedOnDemand tells whether the service stops once idle: when the service manager started it on its socket.
+// startedOnDemand tells whether the service ends once it is done: when the service manager started it on its socket.
 func startedOnDemand(activated bool) bool { return activated }
 
-// stopIdleService has the service stop, as a signal does.
-func stopIdleService(p *program) { p.endRunWait() }
+// stopService has the service stop, as a signal does.
+func stopService(p *program) { p.endRunWait() }
 
 // startOnDemand does nothing: the service manager starts the service when JumpWay connects to its socket.
 func startOnDemand(context.Context, string) error { return nil }

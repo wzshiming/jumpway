@@ -16,11 +16,11 @@ func IsInstalled() bool { return serviceInstalled() }
 type State struct {
 	// Supported tells whether this system has the service.
 	Supported bool
-	// Elevated tells whether JumpWay has administrator privileges itself, and needs neither the service nor the prompt.
+	// Elevated tells whether JumpWay has administrator privileges itself, and needs no service.
 	Elevated bool
 	// Installed tells whether the service is installed.
 	Installed bool
-	// Ready tells whether the service starts helpers when JumpWay asks: where the service manager starts it on demand,
+	// Ready tells whether the service runs the runtime when JumpWay asks: where the service manager starts it on demand,
 	// whether it is ready to, and otherwise whether it answers on its socket, as it does while it runs.
 	Ready bool
 	// Socket is where the service listens.
@@ -43,7 +43,7 @@ func isSocket(path string) bool {
 }
 
 // answers reports whether something listens on socket: a socket left by a service that ended, or none, refuses the
-// connection. The broker drops a connection that sends no request. Where the service manager listens on the socket,
+// connection. The service drops a connection that says nothing. Where the service manager listens on the socket,
 // connecting starts the service.
 func answers(socket string) bool {
 	conn, err := net.DialTimeout("unix", socket, time.Second)

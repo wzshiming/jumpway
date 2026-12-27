@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
 )
 
 // serveSpeed points the bandwidth tests at a server that sends the bytes asked for and reads any body.

@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 import { privilegedFixture } from '../../e2e/fixtures/api';
-import { SAVED_PREFIX } from '../lib/api';
 import { i18n } from '../lib/i18n.svelte';
 import { en } from '../lib/i18n/en';
 import { zh } from '../lib/i18n/zh';
@@ -55,16 +54,16 @@ const authorizationForm = () =>
 	target.querySelector<HTMLFormElement>('form[aria-labelledby="authorization-heading"]')!;
 const serviceState = () =>
 	authorizationForm().querySelector('[data-state]')?.textContent?.trim() ?? null;
-const keepSwitch = () => field('privileged-keep') as HTMLInputElement;
-const toggleKeep = () => click(keepSwitch());
+const installSwitch = () => field('privileged-installed') as HTMLInputElement;
+const toggleInstalled = () => click(installSwitch());
 
 test('Authorization: the privileged service shows whether it runs, and saving it off uninstalls it after asking', async () => {
 	await render('#/settings/authorization');
 	expect(target.querySelector('h1')?.textContent).toBe('Authorization');
 	expect(serviceState()).toBe('Installed, runs when needed');
-	expect(keepSwitch().checked).toBe(true);
+	expect(installSwitch().checked).toBe(true);
 
-	toggleKeep();
+	toggleInstalled();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
 	const question = confirmDialog()!;
@@ -78,61 +77,67 @@ test('Authorization: the privileged service shows whether it runs, and saving it
 	click(question.querySelectorAll('button')[0]);
 	await settle();
 	expect(writes()).toEqual([]);
-	expect(keepSwitch().checked).toBe(false);
+	expect(installSwitch().checked).toBe(false);
 
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
 	click(confirmDialog()!.querySelectorAll('button')[1]);
 	await settle();
-	expect(writes()).toEqual([{ method: 'PUT', url: '/apis/privileged', body: { keep: false } }]);
+	expect(writes()).toEqual([
+		{ method: 'PUT', url: '/apis/privileged', body: { installed: false } }
+	]);
 	expect(serviceState()).toBe('Not installed');
 	expect(toasts.list.map((toast) => toast.message)).toEqual(['Privileged service uninstalled.']);
 
 	// On again installs it, without asking.
-	toggleKeep();
+	toggleInstalled();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
 	expect(confirmDialog()).toBeNull();
-	expect(writes().at(-1)).toEqual({ method: 'PUT', url: '/apis/privileged', body: { keep: true } });
+	expect(writes().at(-1)).toEqual({
+		method: 'PUT',
+		url: '/apis/privileged',
+		body: { installed: true }
+	});
 	expect(serviceState()).toBe('Installed, runs when needed');
 });
 
-test('Authorization: a setting saved whose service change failed is reported as a warning', async () => {
-	fail.set('PUT /apis/privileged', SAVED_PREFIX + 'elevate: administrator privileges denied');
+test('Authorization: a change of the service that failed is told, and can be tried again', async () => {
+	fail.set('PUT /apis/privileged', 'elevate: administrator privileges denied');
 	await render('#/settings/authorization');
-	toggleKeep();
+	toggleInstalled();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
 	click(confirmDialog()!.querySelectorAll('button')[1]);
 	await settle();
-	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
+	expect(authorizationForm().textContent).toContain('administrator privileges denied');
 	expect(serviceState()).toBe('Installed, runs when needed');
-	expect(keepSwitch().checked).toBe(false);
+	expect(installSwitch().checked).toBe(false);
 });
 
 test('Authorization: a status read that a later save overtakes does not replace its answer', async () => {
 	await render('#/settings/authorization');
-	fail.set('PUT /apis/privileged', SAVED_PREFIX + 'elevate: administrator privileges denied');
+	fail.set('PUT /apis/privileged', 'elevate: administrator privileges denied');
 	let answerRead!: () => void;
 	delay.set('GET /apis/privileged', new Promise<void>((resolve) => (answerRead = resolve)));
-	// The service stops meanwhile: the read after the warning says so, but its answer is slow.
+	// The service stops meanwhile: the read after the failure says so, but its answer is slow.
 	privileged = { ...privileged, listening: false };
-	toggleKeep();
+	toggleInstalled();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
 	click(confirmDialog()!.querySelectorAll('button')[1]);
 	await settle();
-	expect(toasts.list.map((toast) => toast.kind)).toEqual(['warning']);
 
-	// Saved on again before that answer: the service is reinstalled and runs.
+	// Saved again before that answer: the service is gone.
 	fail.delete('PUT /apis/privileged');
-	toggleKeep();
 	click(button('Save & Apply', authorizationForm()));
 	await settle();
-	expect(serviceState()).toBe('Installed, runs when needed');
+	click(confirmDialog()!.querySelectorAll('button')[1]);
+	await settle();
+	expect(serviceState()).toBe('Not installed');
 	answerRead();
 	await settle();
-	expect(serviceState()).toBe('Installed, runs when needed');
+	expect(serviceState()).toBe('Not installed');
 });
 
 test('Authorization: a system without the privileged service says so, with nothing to save', async () => {

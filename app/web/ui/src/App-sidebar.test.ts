@@ -220,7 +220,7 @@ test('the desktop sidebar collapses to an icon rail that keeps every control rea
 		Array.from(target.querySelectorAll('aside [aria-label="Resources"] a')).map((a) =>
 			a.getAttribute('aria-label')
 		)
-	).toEqual(['Prometheus metrics', 'API docs', 'pprof', 'GitHub']);
+	).toEqual(['API docs', 'pprof', 'GitHub']);
 	click(menu.querySelector('[aria-label="Dark"]')!);
 	flushSync();
 	expect(document.documentElement.dataset.theme).toBe('dark');

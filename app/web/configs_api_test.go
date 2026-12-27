@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
 )
 
 func TestGetConfig(t *testing.T) {
@@ -250,7 +251,7 @@ func TestConfigStatus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler, fake, _, _ := setupConfigAPI(t)
-			fake.status = api.Status{
+			fake.status = appapi.Status{
 				Address: "127.0.0.1:1088",
 				Running: true,
 				Error:   test.err,
@@ -320,8 +321,8 @@ func TestUnknownAPIRoute(t *testing.T) {
 func TestConfigAPIIsolation(t *testing.T) {
 	handler, fake, store, _ := setupConfigAPI(t)
 	otherHandler, otherFake, otherStore, _ := setupConfigAPI(t)
-	fake.status = api.Status{Address: "127.0.0.1:1088", Running: true}
-	otherFake.status = api.Status{Address: "127.0.0.1:1089", Error: "not running"}
+	fake.status = appapi.Status{Address: "127.0.0.1:1088", Running: true}
+	otherFake.status = appapi.Status{Address: "127.0.0.1:1089", Error: "not running"}
 	requestAPI(t, handler, http.MethodPut, "/apis/configs", `{"web_ui":{"port":1098}}`, http.StatusOK)
 	if fake.reloads != 1 || otherFake.reloads != 0 {
 		t.Fatalf("reloads = %d, %d; want 1, 0", fake.reloads, otherFake.reloads)
@@ -334,9 +335,9 @@ func TestConfigAPIIsolation(t *testing.T) {
 		t.Fatalf("saved web_ui.port = %d, want 1098", conf.WebUI.Port)
 	}
 	assertConfigYAML(t, otherStore, testConfigYAML)
-	for candidate, want := range map[http.Handler]api.Status{handler: fake.status, otherHandler: otherFake.status} {
+	for candidate, want := range map[http.Handler]appapi.Status{handler: fake.status, otherHandler: otherFake.status} {
 		response := requestAPI(t, candidate, http.MethodGet, "/apis/configs/status", "", http.StatusOK)
-		var got api.Status
+		var got appapi.Status
 		if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}

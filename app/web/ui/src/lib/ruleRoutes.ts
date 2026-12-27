@@ -382,14 +382,6 @@ export function findPicked(legs: readonly Leg[], picked: Picked | null): Found |
 	return null;
 }
 
-// What picks something found again.
-export const pickedOf = (found: Found): Picked =>
-	found.kind === 'hop'
-		? { kind: 'hop', id: found.hop.id }
-		: found.kind === 'route'
-			? { kind: 'route', id: found.route.id }
-			: { kind: 'rest', owner: found.leg.owner?.id ?? null };
-
 // Adds a hop to a way after `gap` of its hops, counted as connections pass them: a way is written
 // from its far end, so after all of them is its start.
 export function addHopAt(hops: HopDraft[], gap: number): HopDraft {
@@ -632,11 +624,6 @@ export const outlineRoutes = (routes: Route[] | null | undefined, prefix = ''): 
 			routes: after
 		};
 	});
-
-// The routes of a draft as they read, whatever of them does not save yet: a hop with nothing
-// written is none.
-export const outlineDrafts = (drafts: readonly RouteDraft[]): RouteOutline[] =>
-	outlineRoutes(readRoutes(drafts, {}));
 
 // Where the hops of the ways of the routes are in the numbering of the server, which counts them
 // after those of the way they fork: each way in turn, then the ways of the routes after it.

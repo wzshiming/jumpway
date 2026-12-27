@@ -15,8 +15,11 @@ import (
 )
 
 var (
-	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// mu guards all of these. No line goes to the file before once Redirect, RedirectDir or Close returned.
 	mu     sync.RWMutex
+	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	// output is where the lines of logger go.
+	output io.Writer = os.Stderr
 	// noAlerts keeps errors out of desktop alerts, as a service with no desktop must.
 	noAlerts bool
 	// file is the file Redirect or RedirectDir logs to, nil while logging to stderr.
@@ -37,18 +40,41 @@ const maxLogSize = 16 << 20
 // pile up; and once the file holds maxLogSize it moves on to a new one, so that a run that lasts does not fill the
 // disk either. Path tells the file it logs to.
 func RedirectDir(dir string) (string, error) {
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return "", err
-	}
-	logfile := filepath.Join(dir, time.Now().Format(stampLayout)+".log")
-	f, err := os.OpenFile(logfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	return RedirectDirAs(dir, func(f func() error) error { return f() })
+}
+
+// RedirectDirAs is RedirectDir with all that touches dir, then and as the log moves on, done by do: with administrator
+// privileges, as the user who names dir, see package asuser.
+func RedirectDirAs(dir string, do func(func() error) error) (string, error) {
+	r := &rotatingFile{dir: dir, path: filepath.Join(dir, time.Now().Format(stampLayout)+".log"), max: maxLogSize, now: time.Now, do: do}
+	err := do(func() (err error) {
+		if err = os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
+		r.file, err = os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
-	install(&rotatingFile{dir: dir, path: logfile, file: f, max: maxLogSize, now: time.Now})
-	pruneOldest(dir, logPattern, keepLogs)
-	return logfile, nil
+	install(r)
+	r.prune()
+	return r.path, nil
 }
+
+// Handler logs records among the lines of this package, for a library that logs by package slog.
+func Handler() slog.Handler { return slog.NewTextHandler(lineWriter{}, nil) }
+
+// lineWriter writes what slog writes at once, a line, by WriteLine.
+type lineWriter struct{}
+
+func (lineWriter) Write(line []byte) (int, error) {
+	WriteLine(string(line))
+	return len(line), nil
+}
+
+// Pattern is where the files RedirectDir makes in dir are, for filepath.Glob: their names sort by time.
+func Pattern(dir string) string { return filepath.Join(dir, logPattern) }
 
 // Path is the file the log goes to, empty while it goes to stderr.
 func Path() string {
@@ -70,34 +96,27 @@ func DisableAlerts() {
 	noAlerts = true
 }
 
-// Redirect logs to logfile, truncated, in place of stderr or the previous file.
-func Redirect(logfile string) error {
-	f, err := os.OpenFile(logfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-	install(f)
-	return nil
-}
-
 // install logs to f in place of stderr or the previous file, which it closes.
 func install(f io.WriteCloser) {
 	mu.Lock()
 	defer mu.Unlock()
 
+	setOutput(f)
 	if file != nil {
 		_ = file.Close()
 	}
 	file = f
-	logger = slog.New(slog.NewTextHandler(f, nil))
 }
 
-// Close closes the file Redirect logs to, if any, and logs to stderr again.
+// setOutput has every later line written to w; the caller holds mu.
+func setOutput(w io.Writer) { logger, output = slog.New(slog.NewTextHandler(w, nil)), w }
+
+// Close closes the log file, if any, and logs to stderr again.
 func Close() error {
 	mu.Lock()
 	defer mu.Unlock()
 
-	logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	setOutput(os.Stderr)
 	if file == nil {
 		return nil
 	}
@@ -106,11 +125,12 @@ func Close() error {
 	return err
 }
 
-// Error logs err and shows it as a desktop alert, unless alerts are off.
-func Error(err error, msg string, keysAndValues ...any) {
-	// The line is logged under the lock, in order with the others; the alert, which can block, is shown after.
+// Alert shows an error that the runtime logged, in another process, as a desktop alert, unless alerts are off.
+func Alert(err error, msg string) { alert(err, msg) }
+
+// alert shows an error that was logged as a desktop alert, unless alerts are off.
+func alert(err error, msg string) {
 	mu.RLock()
-	write(slog.LevelError, msg, "err", err, keysAndValues)
 	quiet := noAlerts
 	mu.RUnlock()
 
@@ -122,11 +142,29 @@ func Error(err error, msg string, keysAndValues ...any) {
 		detail = err.Error()
 	}
 	if e := sysnotify.Alert(jumpway.AppName+" "+msg, detail, ""); e != nil {
-		// Logged to the current logger, as a Redirect while the alert showed closed the one before.
-		mu.RLock()
-		logger.Error(i18n.Alert(msg), "err", e)
-		mu.RUnlock()
+		ErrorQuietly(e, i18n.Alert(msg))
 	}
+}
+
+// WriteLine writes line, which ends in a newline, among those logged: one that another process logged.
+func WriteLine(line string) {
+	mu.Lock()
+	defer mu.Unlock()
+	_, _ = io.WriteString(output, line)
+}
+
+// Error logs err and shows it as a desktop alert, unless alerts are off.
+func Error(err error, msg string, keysAndValues ...any) {
+	ErrorQuietly(err, msg, keysAndValues...)
+	alert(err, msg)
+}
+
+// ErrorQuietly logs err as Error does, without an alert.
+func ErrorQuietly(err error, msg string, keysAndValues ...any) {
+	mu.RLock()
+	defer mu.RUnlock()
+
+	write(slog.LevelError, msg, "err", err, keysAndValues)
 }
 
 // Warn logs a warning.

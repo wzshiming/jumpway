@@ -1,0 +1,75 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+proxies:
+    - name: office
+      listen: 127.0.0.1:1087
+      protocols:
+        - type: http
+        - type: ss
+          password: s
+      username: u
+      password: p
+      cipher: aes-256-gcm
+      forward_way: office
+    - name: a 2
+      listen: virtual://inner
+      forward_way: a 2
+    - name: a
+      listen: '[::1]:1090'
+      forward_way: a
+    - name: far.listen
+      listen: 127.0.0.1:82
+      forward_way: far.listen
+forwards:
+    - name: far
+      listen: 127.0.0.1:80
+      listen_way: far.listen 2
+      forward: 10.0.0.1:8080
+      forward_way: far
+    - name: chan
+      listen: 127.0.0.1:81
+      forward: virtual://inner
+ways:
+    - name: office
+      hops:
+        - - hk
+          - socks5://a.example:1080
+        - - ssh://b.example:22?identity_file=/home/me/.ssh/id&hostkey_file=/etc/jumpway/keys/b.pub
+      dns: corp-lan
+    - name: a 2
+    - name: a
+    - name: far
+      hops:
+        - - http://c.example:80
+    - name: far.listen
+    - name: far.listen 2
+      hops:
+        - - hk
+servers:
+    - name: hk
+      urls:
+        - socks5://hk.example:1080?tls_ca_file=/etc/ca.pem
+    - name: all
+      urls:
+        - hk
+        - http://d.example:80
+dns:
+    resolvers:
+        - name: corp-lan
+          servers:
+            - 10.0.0.53
+    fake_ip:
+        ranges:
+            - 198.19.0.0/16
+            - fd00:6a77:7761:1::/64
+        filter:
+            - '*.lan'
+            - '*.local'
+            - '*.localdomain'
+            - '*.localhost'
+            - '*.home.arpa'
+            - '*.internal'
+            - '*.msftncsi.com'
+            - '*.msftconnecttest.com'
+            - '*.ntp.org'
+            - time.*.com
+            - '*.ts.net'

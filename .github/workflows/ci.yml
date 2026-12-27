@@ -14,7 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job per OS runs vet, the unit tests and both privileged capture e2e runs, so Go is set up once and the race build is reused.
+  # One job per OS runs vet, the unit tests and the e2e tests that need privileges or the services of the system, so Go is
+  # set up once. The captures by themselves are tested by github.com/wzshiming/bored, the runtime.
   go:
     name: go (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -50,6 +51,10 @@ jobs:
         CGO_ENABLED: "0"
       run: go build ./...
 
+    - name: Verify go.mod
+      if: ${{ !cancelled() && runner.os == 'Linux' }}
+      run: go mod tidy -diff
+
     # The web API routes and spec are generated from the services' doc comments, so a commit that leaves them stale fails here.
     - name: Verify generated web API
       if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -64,9 +69,9 @@ jobs:
       shell: bash
       run: go test -c -tags e2e -o "$RUNNER_TEMP/privileged-e2e.test$EXE" ./privileged
 
-    # Installs the privileged service as JumpWay does, with administrator privileges, starts helpers through it as the
-    # user it was installed for, who is the runner's on Unix, and checks that no process of it is left once they exit;
-    # then removes it, whatever failed before.
+    # Installs the privileged service as JumpWay does, with administrator privileges, uses it as the user it was
+    # installed for, who is the runner's on Unix, and checks that it is started again after it failed and that no process
+    # of it is left once it is done; then removes it, whatever failed before.
     - name: Privileged service on demand
       if: ${{ !cancelled() && steps.service-e2e.outcome == 'success' }}
       shell: bash
@@ -94,65 +99,62 @@ jobs:
         Windows) sc qc JumpWayHelper || true; sc sdshow JumpWayHelper || true ;;
         esac
 
-    - name: Build tray e2e
-      id: e2e
-      if: ${{ !cancelled() }}
-      shell: bash
-      run: go test -c -race -tags e2e -o "$RUNNER_TEMP/tray-e2e.test$EXE" ./engine
-
-    - name: Tray TUN capture
-      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
-      shell: bash
-      run: |
-        set -o pipefail
-        $SUDO env JUMPWAY_TUN_E2E=1 "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 6m -test.run '^TestE2E' | tee "$RUNNER_TEMP/tun-e2e.log"
-        for test in TestE2ETrayTUNCaptureThroughRule TestE2ETrayTUNUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tun-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
-        done
-
     # A redirected connection arrives as inbound traffic from the address of its destination, which the runner's firewall would drop.
     - name: Disable the firewall (Windows)
-      if: ${{ !cancelled() && steps.e2e.outcome == 'success' && runner.os == 'Windows' }}
+      if: ${{ !cancelled() && runner.os == 'Windows' }}
       shell: pwsh
       run: Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled False
 
-    # The capture runs in the test process with no prompt, its flows and sockets still relayed as from a child with administrator privileges.
-    - name: Tray TPROXY capture
-      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+    # The app runs as the user of the runner, without administrator privileges but on Windows, and has the privileged
+    # service take over to capture, which still runs the commands of the configuration as that user, and goes on once killed.
+    - name: Transparent proxy of the app
+      if: ${{ !cancelled() }}
       shell: bash
       run: |
         set -o pipefail
-        $SUDO env JUMPWAY_TPROXY_E2E=1 "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 6m -test.run '^TestE2ETrayTPROXY' | tee "$RUNNER_TEMP/tproxy-e2e.log"
-        for test in TestE2ETrayTPROXYCaptureThroughRule TestE2ETrayTPROXYUDPThroughRule; do
-          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/tproxy-e2e.log" || { echo "::error::$test did not pass"; exit 1; }
+        go test -c -tags e2e -o "$RUNNER_TEMP/app-e2e.test$EXE" ./app/supervisor
+        env JUMPWAY_RUNTIME_E2E=1 "$RUNNER_TEMP/app-e2e.test$EXE" -test.v -test.timeout 5m -test.run '^TestE2ETransparentProxyOfTheApp$' | tee "$RUNNER_TEMP/app-e2e.log"
+        grep -qF -- "--- PASS: TestE2ETransparentProxyOfTheApp (" "$RUNNER_TEMP/app-e2e.log" || { echo "::error::TestE2ETransparentProxyOfTheApp did not pass"; exit 1; }
+
+    # The service manager of the user runs the runtime, and starts it again once it is killed with the app gone. That of
+    # Linux needs no session of the user, as the runner has none, once they linger.
+    - name: Runtime under the service manager (Unix)
+      if: ${{ !cancelled() && runner.os != 'Windows' }}
+      run: |
+        set -o pipefail
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.2; done
+        fi
+        go test -c -o "$RUNNER_TEMP/keeper.test" ./app/supervisor
+        env JUMPWAY_KEEPER_E2E=1 "$RUNNER_TEMP/keeper.test" -test.v -test.timeout 5m -test.run '^(TestARuntimeThatFailsGoesOnWithoutTheApp|TestStoppedWhileTheRuntimeIsDown)$' | tee "$RUNNER_TEMP/keeper.log"
+        for test in TestARuntimeThatFailsGoesOnWithoutTheApp TestStoppedWhileTheRuntimeIsDown; do
+          grep -qF -- "--- PASS: $test (" "$RUNNER_TEMP/keeper.log" || { echo "::error::$test did not pass"; exit 1; }
         done
 
-    # The transparent proxy on one rule: the preset auto, with the TPROXY capture and the TUN side by side; each preset
-    # against every kind of traffic, which must all go through the rule; and a real Chrome gathering WebRTC candidates,
-    # whose public address must be the one the rule's proxy answers STUN with. It runs with the defaults, with the TUN's
-    # other stack, mixed, and on Linux with the other TPROXY backend, nftables.
-    - name: Tray transparent proxy
-      if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+    # jumpway bored as a service: of the user by launchd or the systemd that lingers since the step above, of the system on
+    # Windows.
+    - name: bored as a service
+      if: ${{ !cancelled() }}
       shell: bash
       run: |
         set -o pipefail
-        variants=(default JUMPWAY_E2E_TUN_STACK=mixed)
-        if [ "$RUNNER_OS" = Linux ]; then
-          command -v nft || { sudo apt-get update -q && sudo apt-get install -y -q nftables; }
-          variants+=(JUMPWAY_E2E_TPROXY_BACKEND=nftables)
-        fi
-        failed=0
-        for variant in "${variants[@]}"; do
-          echo "=== $variant"
-          log="$RUNNER_TEMP/transparent-e2e-${variant#*=}.log"
-          vars=(JUMPWAY_TUN_E2E=1 JUMPWAY_TPROXY_E2E=1)
-          if [ "$variant" != default ]; then vars+=("$variant"); fi
-          $SUDO env "${vars[@]}" "$RUNNER_TEMP/tray-e2e.test$EXE" -test.v -test.timeout 10m -test.run '^TestE2ETransparent' | tee "$log" || failed=1
-          for test in TestE2ETransparentAutoThroughRule TestE2ETransparentNoLeak TestE2ETransparentRejectsDisabledFamily TestE2ETransparentWebRTC; do
-            grep -qF -- "--- PASS: $test (" "$log" || { echo "::error::$test did not pass with $variant"; failed=1; }
-          done
-        done
-        exit "$failed"
+        if [ "$RUNNER_OS" = Linux ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
+        go build -o "$RUNNER_TEMP/jumpway-bored-e2e$EXE" ./cmd/jumpway
+        go test -c -tags e2e -o "$RUNNER_TEMP/bored-e2e.test$EXE" ./app/bored
+        env JUMPWAY_BORED_E2E="$RUNNER_TEMP/jumpway-bored-e2e$EXE" "$RUNNER_TEMP/bored-e2e.test$EXE" -test.v -test.timeout 5m -test.run '^TestE2EService$' | tee "$RUNNER_TEMP/bored-e2e.log"
+        grep -qF -- "--- PASS: TestE2EService (" "$RUNNER_TEMP/bored-e2e.log" || { echo "::error::TestE2EService did not pass"; exit 1; }
+
+    # Needs root to become another user, in a directory that user can read.
+    - name: Root as the user (Unix)
+      if: ${{ !cancelled() && runner.os != 'Windows' }}
+      run: |
+        set -o pipefail
+        dir=$(mktemp -d /tmp/asuser.XXXXXX) && chmod 755 "$dir"
+        go test -c -o "$dir/asuser.test" ./privileged/asuser
+        cd "$dir" && $SUDO ./asuser.test -test.v -test.timeout 2m | tee "$RUNNER_TEMP/asuser.log"
+        grep -qF -- "--- PASS: TestRootDoesThingsAsTheUser (" "$RUNNER_TEMP/asuser.log" || { echo "::error::TestRootDoesThingsAsTheUser did not pass"; exit 1; }
 
     - name: Network state
       if: ${{ failure() && runner.os != 'Windows' }}

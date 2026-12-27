@@ -8,9 +8,9 @@ import (
 const launchdLabel = serviceName
 
 // launchdPlist is the plist of the launch daemon of the privileged service, which runs exe for user on the socket launchd
-// listens on, socket, from when it loads the job: launchd starts the service when JumpWay connects to the socket, and not
-// at load nor again after it exits, as it stops itself once idle. Everyone may connect: the broker lets in only the user
-// it starts helpers for. Its output goes to logDir, unless it is empty.
+// listens on, socket, from when it loads the job: launchd starts the service when JumpWay connects to the socket, and
+// again after it failed. KeepAlive has launchd start it when it loads the job as well, which it ends soon, with nothing to
+// do. Everyone may connect: the service serves only its user. Its output goes to logDir, unless it is empty.
 func launchdPlist(exe, user, socket, logDir string) string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -36,6 +36,13 @@ func launchdPlist(exe, user, socket, logDir string) string {
 			<integer>438</integer>
 		</dict>
 	</dict>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
 	<key>ThrottleInterval</key>
 	<integer>1</integer>
 `)

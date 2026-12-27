@@ -1,0 +1,13 @@
+rules:
+  - name: auto
+    listen: {port: 1087}
+    forward:
+      way: [{lb: ["socks5://gate.example:1080"]}]
+      routes:
+        - {match: {geoip: [cn, private]}, action: direct}
+        - match: {network: tcp, not: {port: 443}, or: [{list: work}, {domain: "*.example.com"}]}
+          way: [{lb: ["socks5://jp.example:1080"]}]
+          routes: [{match: {protocol: quic}, action: reject}, {rule: tproxy}]
+        - {rule: tproxy}
+  - {name: tproxy, listen: {port: 1088}, forward: {way: [{lb: ["http://us.example:80"]}]}}
+lists: [{name: work, entries: [work.example]}]

@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
 )
 
 func TestUpdateMode(t *testing.T) {
@@ -68,12 +69,12 @@ func TestUpdateStartup(t *testing.T) {
 
 func TestStatusModesAndLanguage(t *testing.T) {
 	handler, fake, _, _ := setupConfigAPI(t)
-	fake.status = api.Status{
+	fake.status = appapi.Status{
 		Address:  "127.0.0.1:1088",
 		Running:  true,
-		Language: api.Language{Current: "zh", System: "zh"},
-		Startup:  api.Startup{Supported: true, Enabled: true},
-		Modes: api.Modes{
+		Language: appapi.Language{Current: "zh", System: "zh"},
+		Startup:  appapi.Startup{Supported: true, Enabled: true},
+		Modes: appapi.Modes{
 			SystemProxy:      api.Mode{Supported: true, Rule: "a", Rules: []string{"a"}},
 			TransparentProxy: api.Mode{Supported: true, Rules: []string{"a"}},
 		},

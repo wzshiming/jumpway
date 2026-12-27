@@ -7,15 +7,16 @@ import (
 	"testing"
 
 	"github.com/gogpu/systray"
-	"github.com/wzshiming/jumpway/engine"
-	"github.com/wzshiming/jumpway/engine/api"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
+	"github.com/wzshiming/jumpway/app/control"
 	"github.com/wzshiming/jumpway/i18n"
 )
 
 func TestBuildMenuRuleItems(test *testing.T) {
-	state := &ttState{Snapshot: engine.Snapshot{
+	state := &ttState{Snapshot: control.Snapshot{
 		WebAddress: "127.0.0.1:1098",
-		Rules: []engine.Rule{
+		Rules: []api.Rule{
 			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 			{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
 			{Name: "remote", Address: "127.0.0.1:2097", Remote: true, HTTP: true},
@@ -47,7 +48,7 @@ func TestBuildMenuRuleItems(test *testing.T) {
 			test.Fatalf("missing or selected local proxy %q", name)
 		}
 	}
-	state.set(func(s *engine.Snapshot) { s.SystemProxyRule = "beta" })
+	state.set(func(s *control.Snapshot) { s.SystemProxyRule = "beta" })
 	app.buildMenu()
 	if app.menuItems == items || app.menuItems.manual.IsChecked() || !app.menuItems.proxies["beta"].IsChecked() || app.menuItems.proxies["alpha"].IsChecked() {
 		test.Fatal("rebuild lost the exclusive proxy selection")
@@ -58,7 +59,7 @@ func TestBuildMenuRuleItems(test *testing.T) {
 	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1099" {
 		test.Fatalf("rule address = %q", address)
 	}
-	state.set(func(s *engine.Snapshot) { s.Rules[1].Address = "127.0.0.1:1199" })
+	state.set(func(s *control.Snapshot) { s.Rules[1].Address = "127.0.0.1:1199" })
 	if address := app.snapshot().LocalProxyAddress("beta"); address != "127.0.0.1:1199" {
 		test.Fatalf("export retained a stale address: %q", address)
 	}
@@ -70,7 +71,7 @@ func TestBuildMenuRuleItems(test *testing.T) {
 }
 
 func TestBuildMenuSingleLocalProxy(test *testing.T) {
-	app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+	app := ttMenuApp(&ttState{Snapshot: control.Snapshot{Rules: []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 	}}})
@@ -86,13 +87,13 @@ func TestBuildMenuSingleLocalProxy(test *testing.T) {
 }
 
 func TestBuildMenuNoLocalProxy(test *testing.T) {
-	for _, rules := range [][]engine.Rule{nil, {
+	for _, rules := range [][]api.Rule{nil, {
 		{Name: "remote", Remote: true, HTTP: true},
 		{Name: "forward", Target: "127.0.0.1:5432"},
 		{Name: "virtual", Address: "virtual://x", Virtual: true, HTTP: true, Running: true},
 		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
 	}} {
-		app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: rules}})
+		app := ttMenuApp(&ttState{Snapshot: control.Snapshot{Rules: rules}})
 		app.buildMenu()
 		items := app.menuItems
 		if !items.manual.IsChecked() || len(items.proxies) != 0 || len(items.exports) != 0 || items.noLocalRule == nil || !items.noLocalRule.IsDisabled() {
@@ -107,7 +108,7 @@ func TestBuildMenuNoLocalProxy(test *testing.T) {
 func TestBuildMenuTransparentProxyItems(test *testing.T) {
 	ttForceCaptureSupported(test)
 	transparentSupported = func() bool { return false }
-	state := &ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+	state := &ttState{Snapshot: control.Snapshot{Rules: []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 		{Name: "database", Address: "127.0.0.1:15432", Target: "10.0.0.5:5432"},
 		{Name: "socks", Address: "127.0.0.1:1081", Running: true},
@@ -124,15 +125,15 @@ func TestBuildMenuTransparentProxyItems(test *testing.T) {
 	// Remote and virtual rules cannot carry the transparent proxy, nor a port forward, which is no proxy.
 	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "socks", "alpha", "socks")
 	// The rule of the TPROXY entry alone, as of the preset tproxy, is that of the transparent proxy as well.
-	state.set(func(s *engine.Snapshot) { s.TUNRule, s.TPROXYRule = "", "alpha" })
+	state.set(func(s *control.Snapshot) { s.TUNRule, s.TPROXYRule = "", "alpha" })
 	app.updateStatus()
 	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "alpha", "alpha", "socks")
-	state.set(func(s *engine.Snapshot) { s.TPROXYRule = "" })
+	state.set(func(s *control.Snapshot) { s.TPROXYRule = "" })
 	app.updateStatus()
 	ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "", "alpha", "socks")
 	// A selection the menu does not list checks Off.
 	for _, unlisted := range []string{"remote", "database"} {
-		state.set(func(s *engine.Snapshot) { s.TUNRule = unlisted })
+		state.set(func(s *control.Snapshot) { s.TUNRule = unlisted })
 		app.updateStatus()
 		ttAssertCaptureMenu(test, "Transparent Proxy", app.menuItems.transparentOff, app.menuItems.transparent, "", "alpha", "socks")
 	}
@@ -159,10 +160,10 @@ func ttAssertCaptureMenu(test *testing.T, label string, off *systray.MenuItem, i
 }
 
 func TestBuildMenuLanguageItems(test *testing.T) {
-	state := &ttState{Snapshot: engine.Snapshot{}}
+	state := &ttState{Snapshot: control.Snapshot{}}
 	app := ttMenuApp(state)
 	for _, setting := range []string{"", i18n.Chinese, i18n.English} {
-		state.set(func(s *engine.Snapshot) { s.Language = setting })
+		state.set(func(s *control.Snapshot) { s.Language = setting })
 		app.buildMenu()
 		items := app.menuItems.languages
 		if got, want := slices.Sorted(maps.Keys(items)), []string{"", i18n.English, i18n.Chinese}; !slices.Equal(got, want) {
@@ -184,14 +185,14 @@ func TestBuildMenuStartupItem(test *testing.T) {
 		test.Fatal("Launch at Startup is offered without a service manager")
 	}
 	for _, enabled := range []bool{false, true} {
-		state.set(func(s *engine.Snapshot) { s.Startup = api.Startup{Supported: true, Enabled: enabled} })
+		state.set(func(s *control.Snapshot) { s.Startup = appapi.Startup{Supported: true, Enabled: enabled} })
 		app.buildMenu()
 		item := app.menuItems.startup
 		if item == nil || item.IsChecked() != enabled {
 			test.Fatalf("Launch at Startup item = %v with the service installed = %v", item, enabled)
 		}
 		// A change from the web UI checks the item of the menu as it is.
-		state.set(func(s *engine.Snapshot) { s.Startup.Enabled = !enabled })
+		state.set(func(s *control.Snapshot) { s.Startup.Enabled = !enabled })
 		app.updateStatus()
 		if item.IsChecked() == enabled {
 			test.Fatalf("Launch at Startup checked = %v once the service installed = %v", item.IsChecked(), !enabled)
@@ -201,9 +202,9 @@ func TestBuildMenuStartupItem(test *testing.T) {
 
 func TestMenuViewCaptureUp(test *testing.T) {
 	ttForceCaptureSupported(test)
-	state := &ttState{Snapshot: engine.Snapshot{
+	state := &ttState{Snapshot: control.Snapshot{
 		TUNRule: "alpha",
-		Rules: []engine.Rule{
+		Rules: []api.Rule{
 			{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true, Running: true},
 			{Name: "beta", Address: "127.0.0.1:1099", HTTP: true, Running: true},
 		},
@@ -213,7 +214,7 @@ func TestMenuViewCaptureUp(test *testing.T) {
 	if label := app.view().transparentLabel; label != i18n.TransparentProxy()+" \u00b7 alpha" {
 		test.Fatalf("Transparent Proxy entry before it is up = %q", label)
 	}
-	state.set(func(s *engine.Snapshot) { s.Rules[0].Tun = "utun4" })
+	state.set(func(s *control.Snapshot) { s.Rules[0].Tun = "utun4" })
 	view := app.view()
 	if want := i18n.TransparentProxy() + " \u00b7 alpha (utun4)"; view.transparentLabel != want {
 		test.Fatalf("Transparent Proxy entry once up = %q, want %q", view.transparentLabel, want)
@@ -222,11 +223,11 @@ func TestMenuViewCaptureUp(test *testing.T) {
 		test.Fatalf("tooltip = %q", view.tooltip)
 	}
 	// Both entries up: what each runs on.
-	state.set(func(s *engine.Snapshot) { s.Rules[0].TProxy, s.TPROXYRule = "nftables", "alpha" })
+	state.set(func(s *control.Snapshot) { s.Rules[0].TProxy, s.TPROXYRule = "nftables", "alpha" })
 	if want := i18n.TransparentProxy() + " \u00b7 alpha (utun4 + nftables)"; app.view().transparentLabel != want {
 		test.Fatalf("Transparent Proxy entry with both up = %q, want %q", app.view().transparentLabel, want)
 	}
-	state.set(func(s *engine.Snapshot) {
+	state.set(func(s *control.Snapshot) {
 		s.Rules[0].Tun, s.Rules[0].TProxy, s.TUNRule, s.TPROXYRule = "", "", "", ""
 	})
 	if view = app.view(); view.transparentLabel != i18n.TransparentProxy()+" \u00b7 "+i18n.Off() {

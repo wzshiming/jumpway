@@ -4,12 +4,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wzshiming/jumpway/engine"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/control"
 )
 
 func TestCopyAddress(test *testing.T) {
 	written := captureClipboard(test)
-	app := ttMenuApp(&ttState{Snapshot: engine.Snapshot{Rules: []engine.Rule{
+	app := ttMenuApp(&ttState{Snapshot: control.Snapshot{Rules: []api.Rule{
 		{Name: "alpha", Address: "127.0.0.1:1097", HTTP: true},
 		{Name: "remote", Address: "example.com:2097", Remote: true},
 	}}})

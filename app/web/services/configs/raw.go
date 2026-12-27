@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
 	"gopkg.in/yaml.v3"
 )
 
@@ -32,11 +32,11 @@ func (s *ConfigsService) UpdateRaw(raw *RawConfig) (err error) {
 		return errors.New("config is empty")
 	}
 	data := []byte(raw.YAML)
-	var conf config.Config
+	var conf settings.Settings
 	if err := yaml.Unmarshal(data, &conf); err != nil {
 		return err
 	}
-	if err := config.Validate(&conf); err != nil {
+	if err := s.control.Check(&conf); err != nil {
 		return err
 	}
 	if err := s.store.SaveRaw(data); err != nil {

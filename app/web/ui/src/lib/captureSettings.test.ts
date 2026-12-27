@@ -37,7 +37,7 @@ describe('global TUN settings', () => {
 				rules: ['pass->@office', 'reject:quic', 'tcp', 'udp'],
 				sets: { office: ['203.0.113.0/24', '192.0.2.1'] },
 				strict_routes: true,
-				stack: 'mixed'
+				stack: 'gvisor'
 			}
 		] as TUN[]) {
 			expect(savedTUN(tun), JSON.stringify(tun)).toEqual(tun);
@@ -54,7 +54,7 @@ describe('global TUN settings', () => {
 				rules: '',
 				sets: '',
 				strictRoutes: '',
-				stack: 'gvisor',
+				stack: 'system',
 				dns: ''
 			});
 			expect(readTUN(draft)).toEqual({ ok: true, tun: {} });
@@ -139,7 +139,7 @@ describe('defaults', () => {
 		addresses: ['198.18.0.1/30', 'fd00:6a77:7761::1/64'],
 		mtu: 9000,
 		rules: ['pass->@reserved,@local,@no_proxy', 'tcp', 'udp'],
-		stack: 'gvisor'
+		stack: 'system'
 	};
 
 	test('unset TUN fields show their defaults, are unchanged and are not saved', () => {
@@ -151,7 +151,7 @@ describe('defaults', () => {
 			rules: 'pass->@reserved,@local,@no_proxy\ntcp\nudp',
 			sets: '',
 			strictRoutes: '',
-			stack: 'gvisor',
+			stack: 'system',
 			dns: ''
 		});
 		expect(Object.values(tunChanged(draft, tunDefaults)).some(Boolean)).toBe(false);
@@ -182,12 +182,12 @@ describe('defaults', () => {
 
 	test('the stack is saved only when it differs from the default', () => {
 		const draft = tunDraftFrom({}, tunDefaults);
-		expect(tunChanged({ ...draft, stack: 'mixed' }, tunDefaults).stack).toBe(true);
-		expect(readTUN({ ...draft, stack: 'mixed' }, tunDefaults)).toEqual({
+		expect(tunChanged({ ...draft, stack: 'gvisor' }, tunDefaults).stack).toBe(true);
+		expect(readTUN({ ...draft, stack: 'gvisor' }, tunDefaults)).toEqual({
 			ok: true,
-			tun: { stack: 'mixed' }
+			tun: { stack: 'gvisor' }
 		});
-		expect(readTUN(tunDraftFrom({ stack: 'gvisor' }, tunDefaults), tunDefaults)).toEqual({
+		expect(readTUN(tunDraftFrom({ stack: 'system' }, tunDefaults), tunDefaults)).toEqual({
 			ok: true,
 			tun: {}
 		});

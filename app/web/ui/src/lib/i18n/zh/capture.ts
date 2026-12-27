@@ -121,15 +121,16 @@ export const capture = {
 		'仅 Linux。默认情况下，比默认路由更具体的路由（如局域网或 VPN 的路由）所覆盖的目标不进入 TUN；严格模式下规则路由的目标一律进入 TUN。',
 	tunStack: '网络栈',
 	'tunStack.gvisor': 'gVisor（全部在用户态）',
-	'tunStack.mixed': '混合（系统 TCP）',
+	'tunStack.mixed': '混合（系统 TCP，UDP 用 gVisor）',
+	'tunStack.system': '系统（系统 TCP，UDP 直接处理）',
 	tunStackHelp:
-		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。混合模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载），UDP 和 ICMP 仍由 gVisor 处理；需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：gVisor。',
+		'由谁终结捕获的流量。gVisor 在 JumpWay 自带的用户态网络栈中处理 TCP、UDP 和 ICMP。系统模式把 TCP 交给本机系统的 TCP（使用系统的拥塞控制、缓冲区和卸载），UDP 不经网络栈直接处理，ICMP 和部分 UDP 仍由 gVisor 处理；混合模式的 TCP 相同，UDP 全部由 gVisor 处理。这两种模式都需要网卡地址所在子网中还有其他地址，如 /30 或更大。默认：系统；网卡地址不满足时用 gVisor。',
 	tunRules: '规则',
 	tunRulesHelp:
 		'每行一条，写法与 TPROXY 规则相同，例如 pass->@office 或 reject:quic；按顺序第一条匹配的规则生效，都不匹配的流量放行。TUN 路由规则可能捕获或拒绝的目标，减去前面的规则无论流量如何都放行的目标（如 pass->@reserved），每条连接的其余条件（协议、端口、域名、来源）由 JumpWay 按规则判定。这里写的规则按原样生效，不会额外添加。留空时使用默认规则：捕获 Fake IP 地址（@fake_ip），“兼容”中开启的兼容项的规则（tailscale 放行叠加网络，集合 @tailscale），放行保留网段、本机和 no_proxy，在包过滤器中直接拒绝 IP 设置关闭的协议族的公网地址（@public_ipv4 或 @public_ipv6），让应用立刻回退到另一协议族，捕获其余全部 TCP 和 UDP。',
 	tunSets: '集合',
 	tunSetsHelp:
-		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、tun_routes、public_ipv4 和 public_ipv6 为保留名称。',
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、ip_off、public_ipv4 和 public_ipv6 为保留名称。',
 	tunExplain: '预览生成的路由',
 	tunExplainHelp:
 		'按当前设置（含未保存的修改）由规则生成的进入 TUN 的路由，以及 JumpWay 对路由进来的连接仍要按顺序判定的规则。不会应用任何改动。',
@@ -195,5 +196,5 @@ export const capture = {
 		'每行一条，格式为 [名称=][pass:|capture:|reject:][tcp|udp|协议][->目标][<-来源]，例如 udp->53 或 pass:tls->*.example.com；按顺序第一条匹配的规则生效，都不匹配的流量放行。协议可以是 tls、http、http2、ssh、socks4、socks5、quic 和 unknown。目标和来源可以是 IP、CIDR、端口（如 443 或 8000..8999）、域名，以及 @ 开头的集合：@reserved、@local、@no_proxy（“不走代理”中的 IP 和 CIDR）、@fake_ip（Fake IP 地址，关闭时为空）、下方定义的集合，以及“兼容”中开启的兼容项的集合（如 @tailscale）。这里写的规则按原样生效，不会额外添加。留空时使用默认规则：透明代理模式为“自动”时，先把来自 TUN 自身地址的流量（pass<-@tun_addresses，即系统路由进 TUN 的全部流量，含 DNS）放行给 TUN，IPv4 与 IPv6 相同；然后捕获 Fake IP 地址，这些兼容项的规则，捕获发往任何服务器的 DNS，放行保留网段、本机和 no_proxy，在包过滤器中直接拒绝 IP 设置关闭的协议族的公网地址（@public_ipv4 或 @public_ipv6），让应用立刻回退到另一协议族，捕获其余全部 TCP 和 UDP。',
 	tproxySets: '集合',
 	tproxySetsHelp:
-		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、tun_routes、public_ipv4 和 public_ipv6 为保留名称。'
+		'供规则引用的具名 IP 和 CIDR 集合，每行一个，格式为 名称 = IP 和 CIDR，用逗号分隔。reserved、local、no_proxy、fake_ip、tun_addresses、ip_off、public_ipv4 和 public_ipv6 为保留名称。'
 } satisfies Record<keyof typeof en, string>;

@@ -2,13 +2,18 @@ package log
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 )
+
+// here does f as this process runs.
+func here(f func() error) error { return f() }
 
 func TestRotatingFileMovesOnPastMax(t *testing.T) {
 	dir := t.TempDir()
@@ -18,7 +23,7 @@ func TestRotatingFileMovesOnPastMax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rotatingFile{dir: dir, path: first, file: f, max: 100, now: func() time.Time { return now }}
+	r := &rotatingFile{dir: dir, path: first, file: f, max: 100, now: func() time.Time { return now }, do: here}
 	defer r.Close()
 	line := []byte(fmt.Sprintf("%039d\n", 0)) // 40 bytes
 	write := func() {
@@ -58,7 +63,7 @@ func TestRotatingFileKeepsTheLatestLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rotatingFile{dir: dir, path: first, file: f, max: 1, now: func() time.Time { return now }}
+	r := &rotatingFile{dir: dir, path: first, file: f, max: 1, now: func() time.Time { return now }, do: here}
 	defer r.Close()
 	for range 2 * keepLogs {
 		now = now.Add(time.Second)
@@ -75,12 +80,6 @@ func TestRotatingFileKeepsTheLatestLogs(t *testing.T) {
 func TestPathFollowsTheLogFile(t *testing.T) {
 	t.Cleanup(func() { _ = Close() })
 	dir := t.TempDir()
-	if err := Redirect(filepath.Join(dir, "plain.log")); err != nil {
-		t.Fatal(err)
-	}
-	if got := Path(); got != filepath.Join(dir, "plain.log") {
-		t.Fatalf("Path after Redirect = %s", got)
-	}
 	current, err := RedirectDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -93,5 +92,52 @@ func TestPathFollowsTheLogFile(t *testing.T) {
 	}
 	if got := Path(); got != "" {
 		t.Fatalf("Path after Close = %s, want empty", got)
+	}
+}
+
+// TestRedirectDirAsTouchesTheDirectoryOnlyByDo has nothing done in the directory but by do, at first and as the log moves on.
+func TestRedirectDirAsTouchesTheDirectoryOnlyByDo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "logs")
+	// Before the directory goes, which Windows does not remove with the file open.
+	t.Cleanup(func() { _ = Close() })
+	refused := errors.New("refused")
+	if _, err := RedirectDirAs(dir, func(func() error) error { return refused }); !errors.Is(err, refused) {
+		t.Fatalf("RedirectDirAs = %v, want what do failed with", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the directory is there without do: %v", err)
+	}
+
+	allowed, asked := true, 0
+	first, err := RedirectDirAs(dir, func(f func() error) error {
+		asked++
+		if !allowed {
+			return refused
+		}
+		return f()
+	})
+	if err != nil || asked < 2 {
+		t.Fatalf("RedirectDirAs = %v after %d calls of do, want it opened and pruned by do", err, asked)
+	}
+	r := file.(*rotatingFile)
+	r.max, r.now = 1, func() time.Time { return time.Now().Add(time.Hour) }
+	allowed = false
+	slog.New(Handler()).Info("one")
+	slog.New(Handler()).Info("two")
+	if Path() != first {
+		t.Fatalf("Path = %s, want %s while do refuses", Path(), first)
+	}
+	allowed = true
+	slog.New(Handler()).Info("three")
+	if Path() == first {
+		t.Fatal("the log did not move on")
+	}
+	files, _ := filepath.Glob(Pattern(dir))
+	if len(files) != 2 || files[1] != Path() {
+		t.Fatalf("Pattern finds %q, want both files, %s last", files, Path())
+	}
+	data, err := os.ReadFile(first)
+	if err != nil || !bytes.Contains(data, []byte("msg=one\n")) || !bytes.Contains(data, []byte("msg=two\n")) {
+		t.Fatalf("%s = %q, %v; want the lines of Handler", first, data, err)
 	}
 }

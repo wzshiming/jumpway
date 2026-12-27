@@ -11,8 +11,7 @@ export const compatibility = {
 	compatibilityTUNRules: 'TUN 默认规则最前面的规则：{rules}',
 	compatibilityTPROXYRules: 'TPROXY 默认规则最前面的规则：{rules}',
 	compatibilitySets: '集合：{sets}',
-	compatibilityTunnel: '其 VPN 隧道离开捕获。',
 	'compatibility.tailscale': 'Tailscale',
 	'compatibility.tailscale.help':
-		'无论 TUN 规则如何，都放行 Tailscale 的网段 100.64.0.0/10 和 fd7a:115c:a1e0::/48（集合 @tailscale），并让 Tailscale 发往对端的 WireGuard 和 disco UDP 从本机直接发出，而不经由规则的代理链，使 TUN 或 TPROXY 开启时 Tailscale 仍能正常工作。'
+		'在默认的 TUN 规则中放行 Tailscale 的网段 100.64.0.0/10 和 fd7a:115c:a1e0::/48（集合 @tailscale），并且无论 TUN 和 TPROXY 的规则如何，让 Tailscale 从其默认端口 41641 发往对端的 UDP 从本机直接发出，而不经由规则的代理链，使 Tailscale 仍能正常工作。'
 } satisfies Record<keyof typeof en, string>;

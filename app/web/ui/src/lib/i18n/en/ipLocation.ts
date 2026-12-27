@@ -43,7 +43,7 @@ export const ipLocation = {
 	resolveProxyHostsIncluded: 'Included in resolving all domain names.',
 	resolveDomains: 'Resolve domain names to IPs, and IPs to domain names, on this machine',
 	resolveDomainsHint:
-		"Shows the IP beside a domain name and the domain names beside an IP: names seen resolving to it, then reverse DNS. The DNS queries go straight to this machine's resolver, not through the proxies, and the answer may differ from what a proxy's exit resolves.",
+		"Shows the IP beside a domain name and the domain names reverse DNS tells beside an IP. The DNS queries go straight to this machine's resolver, not through the proxies, and the answer may differ from what a proxy's exit resolves.",
 	namesHere: 'Domain names: {names}',
 	geoFailed: 'IP location failed'
 };

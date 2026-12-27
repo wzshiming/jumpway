@@ -22,9 +22,7 @@ import {
 	newGroup,
 	newRest,
 	newRoute,
-	outlineDrafts,
 	outlineRoutes,
-	pickedOf,
 	PICKER_FROM,
 	readRoutes,
 	ruleOf,
@@ -222,13 +220,6 @@ describe('the routes that fork a way', () => {
 				routes: readRoutes(routesDraftFrom(tree[2].routes), {})
 			}
 		]);
-		// The outline of a draft reads the same way: the routes of a way that is not taken are none.
-		const numbers = (routes: ReturnType<typeof outlineDrafts>): string[] =>
-			routes.flatMap((entry) => [entry.number, ...numbers(entry.routes)]);
-		expect(numbers(outlineDrafts([route]))).toEqual(['1', '1.1', '1.2']);
-		route.target = HERE;
-		expect(numbers(outlineDrafts([route]))).toEqual(['1']);
-		expect(outlineDrafts([])).toEqual([]);
 	});
 
 	test('values are separated by commas or blanks, and a kind named twice has those of both', () => {
@@ -558,17 +549,12 @@ describe('the legs of a way and what is picked of them', () => {
 		const inner = routes[2].routes[1];
 		const found = findPicked(legs, { kind: 'route', id: inner.id });
 		expect(found).toEqual({ kind: 'route', leg: legs[1], index: 1, route: inner, number: '3.2' });
-		expect(pickedOf(found!)).toEqual({ kind: 'route', id: inner.id });
 
 		// The rest of the fork of the rule is its last route, which has no conditions; picked by
 		// its id it is still the rest. The fork after tokyo has none: its rest is no route yet.
 		const rest = { kind: 'rest', leg: legs[0], route: routes[3], number: '4' };
 		expect(findPicked(legs, { kind: 'rest', owner: null })).toEqual(rest);
 		expect(findPicked(legs, { kind: 'route', id: routes[3].id })).toEqual(rest);
-		expect(pickedOf(findPicked(legs, { kind: 'route', id: routes[3].id })!)).toEqual({
-			kind: 'rest',
-			owner: null
-		});
 		expect(findPicked(legs, { kind: 'rest', owner: routes[2].id })).toEqual({
 			kind: 'rest',
 			leg: legs[1],

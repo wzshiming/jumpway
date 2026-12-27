@@ -51,22 +51,22 @@ func TestCachedFollowsLanguage(test *testing.T) {
 	test.Cleanup(func() { SetLanguage("") })
 	SetLanguage(English)
 	for range 2 {
-		if got := Connect(); got != "Connect" {
-			test.Fatalf("Connect() = %q in English", got)
+		if got := List(); got != "List" {
+			test.Fatalf("List() = %q in English", got)
 		}
 	}
 	SetLanguage(Chinese)
-	want := message.NewPrinter(language.Chinese).Sprintf("Connect")
-	if want == "Connect" {
-		test.Fatalf("Connect has no Chinese translation to tell the languages apart")
+	want := message.NewPrinter(language.Chinese).Sprintf("List")
+	if want == "List" {
+		test.Fatalf("List has no Chinese translation to tell the languages apart")
 	}
 	for range 2 {
-		if got := Connect(); got != want {
-			test.Fatalf("Connect() = %q in Chinese after English, want %q", got, want)
+		if got := List(); got != want {
+			test.Fatalf("List() = %q in Chinese after English, want %q", got, want)
 		}
 	}
 	SetLanguage(English)
-	if got := Connect(); got != "Connect" {
-		test.Fatalf("Connect() = %q in English after Chinese", got)
+	if got := List(); got != "List" {
+		test.Fatalf("List() = %q in English after Chinese", got)
 	}
 }

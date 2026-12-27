@@ -3,7 +3,8 @@ package configs
 import (
 	"errors"
 
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // Nodes are the nodes of the config, the proxy servers and the groups of them that the hops of the rules name, and
@@ -13,8 +14,6 @@ type Nodes struct {
 	Nodes []config.Node `json:"nodes"`
 	// SSHConfig tells whether nodes are loaded from an SSH config, and from which.
 	SSHConfig config.SSHConfig `json:"ssh_config"`
-	// SSHPath is the file the SSH config is read from.
-	SSHPath string `json:"ssh_path,omitempty"`
 	// SSHNodes are the nodes the SSH config gives, by its Host, but those Nodes takes the names of.
 	SSHNodes []config.Node `json:"ssh_nodes"`
 	// SSHError is why the SSH config could not be read.
@@ -34,9 +33,6 @@ func (s *ConfigsService) GetNodes() (nodes *Nodes, err error) {
 	if nodes.Nodes == nil {
 		nodes.Nodes = []config.Node{}
 	}
-	if path, err := conf.SSHConfig.Path(); err == nil {
-		nodes.SSHPath = path
-	}
 	if err := conf.LoadSSHNodes(); err != nil {
 		nodes.SSHError = err.Error()
 	}
@@ -48,11 +44,11 @@ func (s *ConfigsService) GetNodes() (nodes *Nodes, err error) {
 
 // UpdateNodes replaces the nodes and the SSH config they are loaded from (the hops that name a node it renames follow it); a node a hop still names cannot be left out
 // #route:"PUT /nodes"#
-func (s *ConfigsService) UpdateNodes(nodes *config.NodesChange /* #in:"body"# */) (err error) {
+func (s *ConfigsService) UpdateNodes(nodes *settings.NodesChange /* #in:"body"# */) (err error) {
 	if nodes == nil {
 		return errors.New("nodes is nil")
 	}
-	return s.modify(func(conf *config.Config) error {
+	return s.modify(func(conf *settings.Settings) error {
 		nodes.Apply(conf)
 		return nil
 	})

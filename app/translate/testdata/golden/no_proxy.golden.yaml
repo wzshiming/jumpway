@@ -1,0 +1,19 @@
+# Written by JumpWay from its settings, change those instead. Serial 7.
+no_proxy:
+    list:
+        - localhost
+        - 10.0.0.0/8
+        - .corp.example
+        - 192.0.2.1
+    from_file:
+        - /home/me/no%20proxy.txt
+        - /etc/jumpway/bypass
+        - /etc/bypass%20list
+        - https://example.com/bypass
+udp:
+    nat: symmetric
+    idle: 2m0s
+geoip:
+    enabled: false
+    country: sapics-geolite2-country
+    asn: sapics-origin-asn

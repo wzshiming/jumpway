@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/wzshiming/jumpway/app/web/services/configs"
-	"github.com/wzshiming/jumpway/config"
+	"github.com/wzshiming/jumpway/settings/config"
 )
 
 // The nodes are read and replaced as a whole, with the rules that name each; a renamed node is followed by the hops
@@ -58,7 +58,7 @@ func TestNodes(t *testing.T) {
 
 	// Left out while the rule names it, it is refused.
 	response := requestAPI(t, handler, http.MethodPut, "/apis/configs/nodes", `{"nodes": []}`, http.StatusBadRequest)
-	if !strings.Contains(response.Body.String(), `"abroad" has no scheme`) {
+	if !strings.Contains(response.Body.String(), `rules[0].forward.way[0]: "abroad" is neither a proxy URL`) {
 		t.Fatalf("body = %q", response.Body.String())
 	}
 	response = requestAPI(t, handler, http.MethodPut, "/apis/configs/nodes", `{"nodes": [{"name": "x"}]}`, http.StatusBadRequest)

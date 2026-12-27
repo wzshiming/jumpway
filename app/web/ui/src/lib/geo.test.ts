@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { countryName, describeLocation, flagOf, hostOf, ipOf, portOf, sourceGroups } from './geo';
-import { GEO_FAILED_RETRY_MS, GEO_PENDING_RETRY_MS, geo } from './geo.svelte';
+import { GEO_FAILED_RETRY_MS, GEO_PENDING_MAX_MS, GEO_PENDING_RETRY_MS, geo } from './geo.svelte';
 import type { GeoLocation } from './types';
 
 describe('ipOf', () => {
@@ -183,6 +183,37 @@ describe('geo store', () => {
 		await vi.advanceTimersByTimeAsync(GEO_PENDING_RETRY_MS);
 		expect(bodies).toEqual([['1.1.1.1'], ['1.1.1.1']]);
 		expect(geo.of('1.1.1.1')).toEqual({ status: 'found', country: 'AU' });
+	});
+
+	test('asks ever less often while the answers stay pending, and anew after a reset', async () => {
+		answer = () => ({ status: 'pending' });
+		geo.of('1.1.1.1');
+		await settle();
+		// After 1.5, 4.5, 10.5 seconds and then every ten.
+		await vi.advanceTimersByTimeAsync(10_500);
+		expect(bodies).toHaveLength(4);
+		await vi.advanceTimersByTimeAsync(10 * GEO_PENDING_MAX_MS);
+		expect(bodies).toHaveLength(14);
+
+		geo.reset();
+		geo.of('1.1.1.1');
+		await settle();
+		await vi.advanceTimersByTimeAsync(GEO_PENDING_RETRY_MS);
+		expect(bodies).toHaveLength(16);
+	});
+
+	test('an address that was answered is asked for soon again once it is pending', async () => {
+		answer = () => ({ status: 'pending' });
+		geo.of('1.1.1.1');
+		await vi.advanceTimersByTimeAsync(3 * GEO_PENDING_RETRY_MS - 1);
+		expect(bodies).toHaveLength(2);
+		answer = () => ({ status: 'failed' });
+		await vi.advanceTimersByTimeAsync(1);
+		answer = () => ({ status: 'pending' });
+		await vi.advanceTimersByTimeAsync(GEO_FAILED_RETRY_MS);
+		expect(bodies).toHaveLength(4);
+		await vi.advanceTimersByTimeAsync(GEO_PENDING_RETRY_MS);
+		expect(bodies).toHaveLength(5);
 	});
 
 	test('shows a found answer at once and asks again while its names are pending', async () => {

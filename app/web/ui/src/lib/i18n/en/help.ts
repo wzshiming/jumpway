@@ -43,14 +43,6 @@ export const help = {
 		'State: whether the rule\u2019s listener is running. Retrying: it could not be started yet; the count is the consecutive failed attempts.',
 	'help.mode':
 		'Mode: a proxy rule serves HTTP, SOCKS4, SOCKS5 and SSH clients that pick their own destination; a port-forward rule pipes every connection to one target.',
-	'help.route.entry':
-		'Entry: where clients connect. On this machine, on the side of the first listen hop (which binds the port and carries connections back here), or on a virtual channel another rule forwards into.',
-	'help.route.listenChain':
-		'Listen chain: the proxies that bring connections from the remote entry back to this machine, in the order connections pass through them. Hop 1 binds the port; the last hop is dialed from this machine.',
-	'help.route.target':
-		'Target: where connections end, reached from the last hop of the exit chain. A port-forward rule pipes every connection to one host:port; a proxy rule takes the host:port each client asks for; a virtual channel hands connections to the rule listening on it.',
-	'help.route.exitChain':
-		'Exit chain: the proxies connections leave through, in the order they pass through them. The first is dialed from this machine; the last is the exit node that reaches the target. Direct means no proxy.',
 	'help.endpoints':
 		'Endpoints: the distinct proxy URLs on this host, as scheme://host:port, across all rules and hops.',
 	'help.path':

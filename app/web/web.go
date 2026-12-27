@@ -12,6 +12,8 @@ import (
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
+	"github.com/wzshiming/jumpway/app/api"
+	"github.com/wzshiming/jumpway/app/appapi"
 	"github.com/wzshiming/jumpway/app/web/route"
 	"github.com/wzshiming/jumpway/app/web/services/authorization"
 	"github.com/wzshiming/jumpway/app/web/services/configs"
@@ -19,34 +21,35 @@ import (
 	"github.com/wzshiming/jumpway/app/web/services/geo"
 	"github.com/wzshiming/jumpway/app/web/services/processes"
 	"github.com/wzshiming/jumpway/app/web/services/stats"
-	"github.com/wzshiming/jumpway/config"
-	"github.com/wzshiming/jumpway/engine/api"
-	"github.com/wzshiming/jumpway/geoip"
-	"github.com/wzshiming/jumpway/metrics"
+	"github.com/wzshiming/jumpway/settings"
 	"github.com/wzshiming/openapiui/v2/swaggerui"
 )
 
-// NewRuntimeHandler is the web UI of runtime, which applies the config in store, counts its traffic in registry,
-// locates addresses with resolver and dials the latency and leak tests through prober.
-func NewRuntimeHandler(store *config.Store, runtime api.Runtime, prober api.Prober, registry *metrics.Registry, resolver *geoip.Resolver) http.Handler {
+// Traffic is the traffic of the rules.
+type Traffic interface {
+	stats.Source
+	processes.Source
+}
+
+// NewRuntimeHandler is the web UI of control, which applies the config in store: traffic is that of its runtime, which process
+// tells of. It dials the latency and leak tests through prober.
+func NewRuntimeHandler(store *settings.Store, control appapi.Control, prober api.Prober, traffic Traffic, process processes.Runtime) http.Handler {
 	return NewHandler(
-		configs.NewConfigsService(store, runtime),
-		stats.NewStatsService(registry),
-		processes.NewProcessesService(registry),
-		geo.NewGeoService(resolver),
+		configs.NewConfigsService(store, control),
+		stats.NewStatsService(traffic),
+		processes.NewProcessesService(traffic, process),
+		geo.NewGeoService(control, store.Dir()),
 		authorization.NewPrivilegedService(store, authorization.System),
 		diagnostics.NewDiagnosticsService(prober),
-		metrics.NewHandler(registry),
 	)
 }
 
 // NewHandler routes the web UI: the static app at /, the JSON API under /apis/, Swagger UI under /swaggerui/,
-// Prometheus metrics at /metrics and pprof under /debug/pprof/. It refuses requests of other web sites, see guard.
-func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, diagnosticsSvc *diagnostics.DiagnosticsService, metricsHandler http.Handler) http.Handler {
+// and pprof under /debug/pprof/. It refuses requests of other web sites, see guard.
+func NewHandler(svc *configs.ConfigsService, statsSvc *stats.StatsService, processesSvc *processes.ProcessesService, geoSvc *geo.GeoService, privilegedSvc *authorization.PrivilegedService, diagnosticsSvc *diagnostics.DiagnosticsService) http.Handler {
 	m := mux.NewRouter()
 	routeDebug(m)
 	routeSwagger(m)
-	m.Handle("/metrics", metricsHandler)
 	// The generated Router builds a zero-value service; register the injected instance here.
 	apis := route.RouteConfigsService(mux.NewRouter(), svc)
 	route.RouteStatsService(apis, statsSvc)

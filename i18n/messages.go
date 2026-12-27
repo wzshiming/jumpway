@@ -124,20 +124,6 @@ func SystemProxy() string {
 	})
 }
 
-// TUN names the TUN capture mode, in the tray, its tooltip and the log.
-func TUN() string {
-	return cached("TUN", func() string {
-		return printer().Sprintf("TUN")
-	})
-}
-
-// TPROXY names the TPROXY capture mode, in the tray, its tooltip and the log.
-func TPROXY() string {
-	return cached("TPROXY", func() string {
-		return printer().Sprintf("TPROXY")
-	})
-}
-
 // TransparentProxy names the transparent proxy mode, which captures the traffic of the machine through the TUN, the
 // TPROXY entry or both, in the tray, its tooltip and the log.
 func TransparentProxy() string {
@@ -300,7 +286,14 @@ func About() string {
 	})
 }
 
-// Quit is the entry that quits JumpWay.
+// StopAndQuit is the entry that stops the rules and quits JumpWay.
+func StopAndQuit() string {
+	return cached("Stop Proxy and Quit", func() string {
+		return printer().Sprintf("Stop Proxy and Quit")
+	})
+}
+
+// Quit is the entry that quits JumpWay, whose rules run on.
 func Quit() string {
 	return cached("Quit", func() string {
 		return printer().Sprintf("Quit")
@@ -351,27 +344,6 @@ func OpenFile() string {
 	})
 }
 
-// Connect is the log context of a connection that a rule makes, through its proxy or not.
-func Connect() string {
-	return cached("Connect", func() string {
-		return printer().Sprintf("Connect")
-	})
-}
-
-// UseProxy is the log context of a rule dialing the first proxy of its forward chain.
-func UseProxy() string {
-	return cached("Use Proxy", func() string {
-		return printer().Sprintf("Use Proxy")
-	})
-}
-
-// Route is the log context of a connection that a route of a rule sends another way than the rule's own.
-func Route() string {
-	return cached("Route", func() string {
-		return printer().Sprintf("Route")
-	})
-}
-
 // List is the log context of a list of the routes being read or downloaded.
 func List() string {
 	return cached("List", func() string {
@@ -398,37 +370,9 @@ func TUNDenied() string {
 	})
 }
 
-// TUNUnavailable tells that TUN could not start, for a cause that a retry would not fix.
-func TUNUnavailable() string {
-	return cached("TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
-		return printer().Sprintf("TUN unavailable; re-select it in the Transparent Proxy menu or reload config to retry")
-	})
-}
-
-// TPROXYUnavailable tells that TPROXY could not start, for a cause that a retry would not fix.
-func TPROXYUnavailable() string {
-	return cached("TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
-		return printer().Sprintf("TPROXY unavailable; re-select it in the Transparent Proxy menu or reload config to retry")
-	})
-}
-
 // TPROXYDenied tells that the privileges TPROXY needs were denied; it is not retried.
 func TPROXYDenied() string {
 	return cached("TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry", func() string {
 		return printer().Sprintf("TPROXY denied; re-select it in the Transparent Proxy menu or reload config to retry")
-	})
-}
-
-// TUNFailed tells that TUN failed and is retried.
-func TUNFailed() string {
-	return cached("TUN failed; retrying", func() string {
-		return printer().Sprintf("TUN failed; retrying")
-	})
-}
-
-// TPROXYFailed tells that TPROXY failed and is retried.
-func TPROXYFailed() string {
-	return cached("TPROXY failed; retrying", func() string {
-		return printer().Sprintf("TPROXY failed; retrying")
 	})
 }

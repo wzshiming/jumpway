@@ -101,9 +101,9 @@ export interface TUN {
 	sets?: Nullable<Record<string, Nullable<string[]>>>;
 	// Linux: take the routes even where a narrower route of the main table would keep them.
 	strict_routes?: boolean;
-	// What terminates the captured flows: gvisor, a gVisor netstack for all of them, or mixed, the system's TCP
-	// with UDP and ICMP in gVisor; absent means gvisor.
-	stack?: 'gvisor' | 'mixed';
+	// What terminates the captured flows: system, the system's TCP with UDP handed over directly, mixed, the
+	// system's TCP with UDP in gVisor, or gvisor, all of them there; absent means system, or gvisor without a peer.
+	stack?: 'system' | 'mixed' | 'gvisor';
 	// The DNS of DNS.groups the TUN answers the queries it captures by; absent means the default one.
 	dns?: string;
 }
@@ -270,8 +270,6 @@ export interface SSHConfig {
 export interface Nodes {
 	nodes: Nullable<ProxyNode[]>;
 	ssh_config: SSHConfig;
-	// The file the SSH config is read from.
-	ssh_path?: string;
 	// The nodes of the SSH config that no node of the config takes the name of.
 	ssh_nodes: Nullable<ProxyNode[]>;
 	// Why the SSH config could not be read.
@@ -460,20 +458,16 @@ export interface CompatibilityOption {
 	tproxy_rules?: Nullable<string[]>;
 	// The sets of IPs and CIDRs it adds for the rules to name.
 	sets?: Nullable<Record<string, string[]>>;
-	// Whether it tells the UDP of VPN tunnels apart, for it to leave the capture.
-	tunnel: boolean;
 }
 
-// The privileged service, which keeps the administrator authorization of the TUN and TPROXY entries.
+// The privileged service, which runs the transparent proxy with administrator privileges.
 export interface PrivilegedStatus {
 	// This system has the service.
 	supported: boolean;
 	// JumpWay has administrator privileges itself, and needs no service.
 	elevated: boolean;
-	// The saved setting: JumpWay keeps the service installed.
-	keep: boolean;
 	installed: boolean;
-	// The service starts helpers when asked: it answers, or, as it runs only while a helper does, it can be started.
+	// The service runs the transparent proxy when asked: it answers, or, as it runs only while that is on, it can be started.
 	listening: boolean;
 }
 
@@ -763,12 +757,11 @@ export interface GeoLocation {
 	ip?: string;
 	// Every address a domain name resolved to; absent for IP addresses.
 	resolved?: string[];
-	// The domain names of an IP address: those seen resolving to it on the jumpway machine, latest
-	// first, then its reverse DNS names.
+	// The domain names of an IP address, which reverse DNS tells.
 	names?: string[];
 	// Reverse DNS has not answered yet; ask again shortly.
 	names_pending?: boolean;
-	// Why the databases could not be read, for status "failed".
+	// Why the databases could not be read, or the domain name not be resolved.
 	error?: string;
 }
 
