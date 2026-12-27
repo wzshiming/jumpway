@@ -192,6 +192,6 @@ func (t *translator) checkRules() {
 		TPROXY: boredconfig.TPROXY{Rules: tproxy.Rules, Sets: setsOf(tproxy.Rules, tproxy.Sets)},
 	})
 	if err != nil {
-		t.fail("%s", t.names.Error(err.Error()))
+		t.fail("%s", t.names.Refused(err))
 	}
 }

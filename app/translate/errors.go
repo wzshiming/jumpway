@@ -4,10 +4,11 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	boredconfig "github.com/wzshiming/bored/config"
 )
 
 // fields are the fields of the configuration of bored that have others in the settings.
@@ -38,24 +39,37 @@ var (
 		"listen_way": "listen.way", "forward_way": "forward.way", "protocols": "listen.protocols",
 		"username": "listen.username", "password": "listen.password", "cipher": "listen.cipher",
 	}
-	// words are what the errors call the sections.
+	// terms are the words of a refusal that the settings have others for, see boredconfig.Term.
+	terms = map[string]string{
+		"server": "node", "servers": "nodes", "ways": "rules", "hops": "way", "dns.resolvers": "dns.groups", "off": "set",
+		"download is": "download_rule, download_direct and update_interval are",
+	}
+	// words are those of a failure that the runtime tells as a text, as of the routes of a trace.
 	words = strings.NewReplacer(
-		"one of ways", "one of rules", "of the ways they name", "of the rules they name", "one of dns.resolvers", "one of dns.groups",
-		"one of servers", "one of nodes", "a loop of ways", "a loop of rules",
-		"] leads back round a loop of servers", "].entries lead back round a loop of nodes",
-		"ip.disable_ipv4 off", "ip.disable_ipv4 set", "ip.disable_ipv6 off", "ip.disable_ipv6 set",
-		"] download is only used with url", "] download_rule, download_direct and update_interval are only used with url",
-		"it takes no hops", "it takes no way", "names no server", "names no node", "] defaults.update_interval ", "] update_interval ",
+		"one of ways", "one of rules", "of the ways they name", "of the rules they name", "one of servers", "one of nodes",
+		"it takes no hops", "it takes no way", "names no server", "names no node",
 	)
 )
 
-// Error replaces in the text of an error the names and paths of the generated configuration by those of the settings.
-func (n *Names) Error(text string) string {
+// Refused is why bored refused the generated configuration, in the names and paths of the settings.
+func (n *Names) Refused(err error) string {
 	if n == nil || n.conf == nil {
-		return text
+		return err.Error()
 	}
-	// The items by the names an error gives them, and what the settings call them.
-	items := map[string]string{}
+	text := n.said(err, n.items(), false).Error()
+	// A name of a list that is refused is told without its item; of two lists of one name it is the later.
+	for i := len(n.conf.Lists) - 1; i >= 0; i-- {
+		if rest, ok := strings.CutPrefix(text, fmt.Sprintf("lists: the name %q", n.conf.Lists[i].Name)); ok {
+			text = fmt.Sprintf("%s.name: the name %q%s", item("lists", i), n.conf.Lists[i].Name, rest)
+			break
+		}
+	}
+	return n.Error(text)
+}
+
+// items are what the settings call the items of the generated configuration, and the fields that are others.
+func (n *Names) items() map[string]string {
+	items := maps.Clone(fields)
 	for i, rule := range n.conf.Rules {
 		to, name := item("rules", i), n.entryOf[rule.Name]
 		items[item("proxies", name)], items[item("forwards", name)] = to, to
@@ -65,24 +79,13 @@ func (n *Names) Error(text string) string {
 		}
 	}
 	for i, node := range n.conf.Nodes {
-		server, to := item("servers", node.Name), item("nodes", i)
-		items[server] = to
-		for j, entry := range node.Entries {
-			// The runtime tells which entry it refuses by its text alone.
-			for _, before := range []string{"", "invalid proxy URL "} {
-				told := fmt.Sprintf(": %s%q", before, entry)
-				items[server+".urls"+told] = item(to+".entries", j) + told
-			}
-		}
+		items[item("servers", node.Name)] = item("nodes", i)
 	}
 	for i, group := range n.conf.DNS.Groups {
 		items[item("dns.resolvers", n.resolverOf[group.Name])] = item("dns.groups", i)
 	}
 	for i, list := range n.conf.Lists {
 		items[item("lists", list.Name)] = item("lists", i)
-		// A name that is refused is told without its item; of two lists of one name it is the later.
-		told := fmt.Sprintf(": the name %q", list.Name)
-		items["lists"+told] = item("lists", i) + ".name" + told
 	}
 	for name := range n.conf.TUN.Sets {
 		items[item("tun.sets", name)] = "tun.sets." + name
@@ -90,31 +93,78 @@ func (n *Names) Error(text string) string {
 	for name := range n.conf.TPROXY.Sets {
 		items[item("tproxy.sets", name)] = "tproxy.sets." + name
 	}
-	for from, to := range fields {
-		items[from] = to
+	return items
+}
+
+// said is err with what it names called as the settings do; nested tells that it is within another, whose fields are then
+// those below an item.
+func (n *Names) said(err error, items map[string]string, nested bool) error {
+	refusal, ok := err.(*boredconfig.Error)
+	if !ok {
+		return err
 	}
-	keys := sortedByLength(items)
-	for i, key := range keys {
-		keys[i] = regexp.QuoteMeta(key)
+	args := slices.Clone(refusal.Args)
+	for i, arg := range args {
+		switch arg := arg.(type) {
+		case boredconfig.Term:
+			args[i] = n.term(string(arg), refusal.Args, items, nested)
+		case error:
+			args[i] = n.said(arg, items, true)
+		}
 	}
-	field := regexp.MustCompile(`(?m)(^|[\s(])(` + strings.Join(keys, "|") + `)((?:\.[a-z_]+|\[(?:[0-9]+|"(?:[^"\\]|\\.)*")\])*)([\s:,)]|$)`)
-	text = field.ReplaceAllStringFunc(text, func(found string) string {
-		parts := field.FindStringSubmatch(found)
-		rest := itemFields.Replace(parts[3])
-		switch {
-		case parts[2] == "geoip" && (parts[4] != ":" || strings.HasSuffix(text[:strings.Index(text, found)], " format")):
-			// The word, not the section.
-			return found
-		case parts[3] != "" && (strings.HasPrefix(parts[2], "proxies[") || strings.HasPrefix(parts[2], "forwards[")):
-			end := strings.IndexAny(parts[3][1:]+".", ".[") + 1
-			rest = "." + cmp.Or(entryFields[parts[3][1:end]], parts[3][1:end]) + parts[3][end:]
-			if strings.HasPrefix(rest, ".listen.protocols[") && strings.HasSuffix(rest, "]") {
-				// A protocol told by itself is one of an unknown or a repeated type.
-				rest += ".type"
+	return fmt.Errorf(refusal.Format, args...)
+}
+
+// term is what the settings call term, one of a refusal with args.
+func (n *Names) term(term string, args []any, items map[string]string, nested bool) string {
+	if to, ok := terms[term]; ok {
+		return to
+	}
+	// The runtime tells which entry of a node it refuses by its text alone.
+	for i, node := range n.conf.Nodes {
+		if term != item("servers", node.Name)+".urls" {
+			continue
+		}
+		for j, entry := range node.Entries {
+			if slices.Contains(args, any(entry)) {
+				return item(item("nodes", i)+".entries", j)
 			}
 		}
-		return parts[1] + items[parts[2]] + rest + parts[4]
-	})
+	}
+	// A download within another is that of the item the other names.
+	if nested && strings.HasPrefix(term, "download.") {
+		return strings.TrimPrefix(itemFields.Replace("."+term), ".")
+	}
+	key := ""
+	for from := range items {
+		rest, ok := strings.CutPrefix(term, from)
+		if ok && len(from) > len(key) && (rest == "" || rest[0] == '.' || rest[0] == '[') {
+			key = from
+		}
+	}
+	if key == "" {
+		return term
+	}
+	rest := term[len(key):]
+	if rest != "" && (strings.HasPrefix(key, "proxies[") || strings.HasPrefix(key, "forwards[")) {
+		end := strings.IndexAny(rest[1:]+".", ".[") + 1
+		field := rest[1:end]
+		rest = "." + cmp.Or(entryFields[field], field) + rest[end:]
+		if strings.HasPrefix(rest, ".listen.protocols[") && strings.HasSuffix(rest, "]") {
+			// A protocol told by itself is one of an unknown or a repeated type.
+			rest += ".type"
+		}
+		return items[key] + rest
+	}
+	return items[key] + itemFields.Replace(rest)
+}
+
+// Error replaces in a failure that the runtime tells as a text the names and files of the generated configuration by
+// those of the settings.
+func (n *Names) Error(text string) string {
+	if n == nil || n.conf == nil {
+		return text
+	}
 	text = words.Replace(text)
 
 	// The names that are others, quoted, and before what an entry failed with.
@@ -137,6 +187,11 @@ func (n *Names) Error(text string) string {
 	for name, resolver := range n.resolverOf {
 		if name != resolver {
 			quoted = append(quoted, strconv.Quote(resolver), strconv.Quote(name))
+		}
+	}
+	for i, line := range lines {
+		if rest, ok := strings.CutPrefix(line, "geoip: "); ok {
+			lines[i] = "ip_location: " + rest
 		}
 	}
 	text = strings.NewReplacer(quoted...).Replace(strings.Join(lines, "\n"))

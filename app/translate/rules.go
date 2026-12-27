@@ -63,7 +63,7 @@ func (t *translator) checkUnwritten() {
 		Ways: slices.Concat(t.out.Ways, t.unwritten), Proxies: t.offProxies,
 	})
 	if err != nil {
-		t.fail("%s", t.names.Error(err.Error()))
+		t.fail("%s", t.names.Refused(err))
 	}
 }
 

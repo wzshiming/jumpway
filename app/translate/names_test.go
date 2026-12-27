@@ -176,6 +176,11 @@ func TestRoutesOfADraft(t *testing.T) {
 	}
 }
 
+// refusal and term make a refusal as bored does.
+var refusal = boredconfig.Errorf
+
+func term(text string) boredconfig.Term { return boredconfig.Term(text) }
+
 func TestError(t *testing.T) {
 	conf := settings(t, `
 rules:
@@ -190,24 +195,33 @@ tun: {sets: {office: [10.0.0.0/8]}}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := bored.Validate(out); err == nil || !strings.HasPrefix(names.Error(err.Error()), "rules[0].forward.routes[0].match.geoip: ") {
+	if err := bored.Validate(out); err == nil || !strings.HasPrefix(names.Refused(err), "rules[0].forward.routes[0].match.geoip: ") {
 		t.Errorf("refused as %v", err)
 	}
+	for want, err := range map[string]error{
+		`rules[0].forward.way[0] has an empty proxy URL`:     refusal("%s has an empty proxy URL", term("ways[tun 2].hops[0]")),
+		`rules[0].listen.way[1] is`:                          refusal("%s is", term("ways[tun 2.listen].hops[1]")),
+		`rules[0].listen.protocols[0].cipher is`:             refusal("%s is", term("proxies[tun 2].protocols[0].cipher")),
+		`metrics 127.0.0.1:1088 is already used by rules[1]`: refusal("%s 127.0.0.1:1088 is already used by %s", term("admin.metrics.listen"), term("forwards[b]")),
+		`nodes[0].entries[0] is`:                             refusal("%s is", term("servers[hk].urls[0]")),
+		`dns.groups[0].hosts_files[0].download_rule is`:      refusal("%s is", term("dns.resolvers[x-y].hosts_files[0].download.forward_way")),
+		`lists[0].sources[0].update_interval is`:             refusal("%s is", term("lists[ads].sources[0].download.interval")),
+		`lists[0]: sources[0] update_interval is`:            refusal("%s: %w", term("lists[ads]"), refusal("sources[0] %w", refusal("%s is", term("download.interval")))),
+		`tun.sets.office[0] is`:                              refusal("%s is", term("tun.sets[office].networks[0]")),
+		`ip_location: unknown`:                               refusal("%s: unknown", term("geoip")),
+	} {
+		if got := names.Refused(err); got != want {
+			t.Errorf("Refused(%q) = %q, want %q", err, got, want)
+		}
+	}
 	for text, want := range map[string]string{
-		`ways[tun 2].hops[0] has an empty proxy URL`:                             `rules[0].forward.way[0] has an empty proxy URL`,
-		`ways[tun 2.listen].hops[1]: "x" is neither a URL nor one of servers`:    `rules[0].listen.way[1]: "x" is neither a URL nor one of nodes`,
-		`ways[tun 2].routes[0].routes[1].forward_way "tun 2" is not one of ways`: `rules[0].forward.routes[0].routes[1].rule "tun" is not one of rules`,
-		`proxies[tun 2].protocols[0].cipher is only used by ss`:                  `rules[0].listen.protocols[0].cipher is only used by ss`,
-		`admin.metrics.listen 127.0.0.1:1088 is already used by forwards[b]`:     `metrics 127.0.0.1:1088 is already used by rules[1]`,
-		`servers[hk].urls[0] is`:                                                 `nodes[0].entries[0] is`,
-		`dns.resolvers[x-y].hosts_files[0].download.forward_way "x" is`:          `dns.groups[0].hosts_files[0].download_rule "x" is`,
-		`lists[ads].sources[0].download.interval 1s is shorter`:                  `lists[0].sources[0].update_interval 1s is shorter`,
-		`tun.sets[office].networks[0] "x" must`:                                  `tun.sets.office[0] "x" must`,
-		`geoip: unknown country source "x"`:                                      `ip_location: unknown country source "x"`,
-		`open /etc/jumpway/ads.txt: no such file`:                                `open ./ads.txt: no such file`,
-		"tun 2: listen tcp 127.0.0.1:1087: in use\nb: listen tcp: in use":        "tun: listen tcp 127.0.0.1:1087: in use\nb: listen tcp: in use",
-		`open /home/me/hosts: permission denied`:                                 `open ~/hosts: permission denied`,
-		`the download of geoip data failed`:                                      `the download of geoip data failed`,
+		`geoip: the download failed`:                                      `ip_location: the download failed`,
+		`way "tun 2" does not exist`:                                      `way "tun" does not exist`,
+		`"x" is neither one of servers`:                                   `"x" is neither one of nodes`,
+		`open /etc/jumpway/ads.txt: no such file`:                         `open ./ads.txt: no such file`,
+		"tun 2: listen tcp 127.0.0.1:1087: in use\nb: listen tcp: in use": "tun: listen tcp 127.0.0.1:1087: in use\nb: listen tcp: in use",
+		`open /home/me/hosts: permission denied`:                          `open ~/hosts: permission denied`,
+		`the download of geoip data failed`:                               `the download of geoip data failed`,
 	} {
 		if strings.HasPrefix(text, "open ") {
 			text = filepath.FromSlash(text)

@@ -276,7 +276,7 @@ func check(conf *config.Config, options translate.Options, elevated bool) (*bore
 		err = Refuse(generated)
 	}
 	if err != nil {
-		return nil, errors.New(names.Error(err.Error()))
+		return nil, errors.New(names.Refused(err))
 	}
 	return generated, nil
 }
