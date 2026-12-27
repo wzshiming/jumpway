@@ -17,6 +17,7 @@ import (
 
 	"github.com/wzshiming/bored"
 	boredconfig "github.com/wzshiming/bored/config"
+	"github.com/wzshiming/bored/reload"
 	"github.com/wzshiming/sshd"
 	"golang.org/x/crypto/ssh"
 	"gopkg.in/yaml.v3"
@@ -66,7 +67,7 @@ func Main(args []string) int {
 // runSaved runs what path has saved.
 func runSaved(ctx context.Context, path string) error {
 	// First thing, as SIGHUP ends a process that does not ask for it.
-	reloads, stop, err := headless.NotifyReloads()
+	reloads, stop, err := reload.Notify()
 	if err != nil {
 		return err
 	}
@@ -155,9 +156,6 @@ type job struct {
 // guard checks that others than administrators cannot change a file; a variable for the tests.
 var guard = headless.Guard
 
-// refused begins the error of bored for a configuration it does not take, which it has no name for; a test pins it.
-const refused = "the configuration is refused"
-
 // run runs the task that path holds, if it is for this process, until path no longer holds it, or ctx ends, which has it
 // forgotten. It fails for what started this process to start it again.
 func (j *job) run(ctx context.Context) error {
@@ -194,7 +192,6 @@ func (j *job) run(ctx context.Context) error {
 		before, _ := readResult(j.path)
 		again = before.ID == j.ID
 	}
-	handler := headless.WithStartError(log.Handler())
 	var running *bored.Runtime
 	last, taken := j.apply(func(conf *boredconfig.Config) (err error) {
 		if running != nil {
@@ -205,10 +202,10 @@ func (j *job) run(ctx context.Context) error {
 			// The app could not tell that this one runs.
 			return downError{fmt.Errorf("api: %w", err)}
 		}
-		if running, err = bored.Start(bored.Options{Dir: dir, Config: config, Log: handler}); err != nil {
+		if running, err = bored.Start(bored.Options{Dir: dir, Config: config, Log: log.Handler()}); err != nil {
 			return err
 		}
-		if err = handler.Err(); err != nil && unasked(conf, err) {
+		if err = running.StartError(); err != nil && unasked(conf, err) {
 			// The app could not ask this one, which is started again.
 			running.Stop()
 			running = nil
@@ -283,9 +280,7 @@ func (j *job) answers(ctx context.Context) error {
 
 // unasked tells whether err, with which the runtime started on conf, is that it does not serve at a socket the app asks.
 func unasked(conf *boredconfig.Config, err error) bool {
-	return slices.ContainsFunc(strings.Split(err.Error(), "\n"), func(line string) bool {
-		return strings.HasPrefix(line, "api: ") || conf.Metrics.Listen.Unix() != "" && strings.HasPrefix(line, "metrics: ")
-	})
+	return errors.Is(err, bored.ErrAPI) || conf.Admin.Metrics.Listen.Unix() != "" && errors.Is(err, bored.ErrMetrics)
 }
 
 // reload has running take conf, which is in its file.
@@ -386,7 +381,7 @@ func (j *job) apply(run func(*boredconfig.Config) error) (result, bool) {
 			err = j.takePrivate(conf)
 		}
 		if err != nil {
-			err = fmt.Errorf("%s: %w", refused, err)
+			err = fmt.Errorf("%w: %w", bored.ErrRefused, err)
 		} else {
 			err = run(conf)
 			if given := j.giveSockets(conf); given != nil {
@@ -395,10 +390,10 @@ func (j *job) apply(run func(*boredconfig.Config) error) (result, bool) {
 		}
 		if err != nil {
 			r.Error = err.Error()
-			r.Refused = strings.HasPrefix(r.Error, refused)
+			r.Refused = errors.Is(err, bored.ErrRefused)
 		}
 		if !r.Refused {
-			j.api, j.metrics = string(conf.API.Listen), string(conf.Metrics.Listen)
+			j.api, j.metrics = string(conf.Admin.API.Listen), string(conf.Admin.Metrics.Listen)
 			j.asked.Store(new(j.api))
 		}
 		r.API, r.Metrics = j.api, j.metrics
@@ -437,11 +432,11 @@ func (j *job) takePrivate(conf *boredconfig.Config) error {
 		return err
 	}
 	// Not where the user tells: they could have another file in the place of the socket.
-	if conf.API.Listen.Unix() != "" {
-		conf.API.Listen = boredconfig.Address(socketAt(j.sockets, apiSocket))
+	if conf.Admin.API.Listen.Unix() != "" {
+		conf.Admin.API.Listen = boredconfig.Address(socketAt(j.sockets, apiSocket))
 	}
-	if conf.Metrics.Listen.Unix() != "" {
-		conf.Metrics.Listen = boredconfig.Address(socketAt(j.sockets, metricsSocket))
+	if conf.Admin.Metrics.Listen.Unix() != "" {
+		conf.Admin.Metrics.Listen = boredconfig.Address(socketAt(j.sockets, metricsSocket))
 	}
 	if err := j.files.take(conf); err != nil {
 		return err

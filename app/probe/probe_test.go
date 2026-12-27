@@ -38,7 +38,7 @@ func serve(t *testing.T) (direct, hop Proxy, stop func()) {
 		Proxies: []boredconfig.Proxy{proxy("direct", "127.0.0.1:0", ""), proxy("hop", "127.0.0.1:0", "hop"), proxy("upstream", upstream, "")},
 		Ways:    []boredconfig.Way{{Name: "hop", Hops: []boredconfig.Hop{{"socks5://probe:secret@" + upstream}}}},
 		UDP:     boredconfig.UDP{Mode: boredconfig.UDPModeProxy},
-		API:     boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(api)}, Endpoints: []string{boredconfig.EndpointStatus}},
+		Admin:   boredconfig.Admin{API: boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(api)}, Endpoints: []string{boredconfig.EndpointStatus}}},
 	}
 	text, err := yaml.Marshal(conf)
 	if err != nil {

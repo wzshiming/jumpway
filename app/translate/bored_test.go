@@ -95,7 +95,7 @@ rules:
 	}
 	addresses := map[Entry]string{}
 	for range 100 {
-		ask(t, "GET", "http://"+string(out.API.Listen)+"/apis/status", nil, &status)
+		ask(t, "GET", "http://"+string(out.Admin.API.Listen)+"/apis/status", nil, &status)
 		for _, entry := range status.Rules {
 			of, ok := names.Entry(entry.Name)
 			if !ok {
@@ -124,7 +124,7 @@ rules:
 		conn.Close()
 	}
 
-	response, err := http.Get("http://" + string(out.Metrics.Listen) + "/metrics")
+	response, err := http.Get("http://" + string(out.Admin.Metrics.Listen) + "/metrics")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ rules:
 		t.Fatal(err)
 	}
 	var trace struct{ Path []int }
-	ask(t, "POST", "http://"+string(out.API.Listen)+"/apis/routes/trace", map[string]any{"routes": converted, "address": "192.0.2.1:10"}, &trace)
+	ask(t, "POST", "http://"+string(out.Admin.API.Listen)+"/apis/routes/trace", map[string]any{"routes": converted, "address": "192.0.2.1:10"}, &trace)
 	own, handoffs := names.Handoffs(draft, trace.Path)
 	if want := []api.RouteHandoff{{Rule: "tproxy", Path: []int{2}}}; !slices.Equal(own, []int{1}) || !reflect.DeepEqual(handoffs, want) {
 		t.Errorf("the trace %v is %v, %v", trace.Path, own, handoffs)

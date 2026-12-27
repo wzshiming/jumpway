@@ -21,9 +21,9 @@ import (
 
 	"github.com/wzshiming/bored/client"
 	boredconfig "github.com/wzshiming/bored/config"
+	"github.com/wzshiming/bored/reload"
 
 	"github.com/wzshiming/jumpway/app/api"
-	headless "github.com/wzshiming/jumpway/app/bored"
 	"github.com/wzshiming/jumpway/app/boredapi"
 	"github.com/wzshiming/jumpway/app/translate"
 	"github.com/wzshiming/jumpway/log"
@@ -218,7 +218,7 @@ func TestTheConfigurationIsTakenOnce(t *testing.T) {
 
 // TestNoOtherProcessIsSignalled has the process ID of a result be used again.
 func TestNoOtherProcessIsSignalled(t *testing.T) {
-	signals, stop, err := headless.NotifyReloads()
+	signals, stop, err := reload.Notify()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	headless "github.com/wzshiming/jumpway/app/bored"
+	"github.com/wzshiming/bored/reload"
 	"github.com/wzshiming/jumpway/app/systemproxy"
 	"github.com/wzshiming/jumpway/atomicfile"
 	"github.com/wzshiming/jumpway/keepalive"
@@ -80,7 +80,7 @@ func (p place) nudge(ctx context.Context, elevated bool) error {
 	// Nobody else is signalled: the process that holds the lock told that it is the runtime. One that starts yet reads
 	// both by itself, and is told again if it did too early.
 	if s := p.look(); s.told() && !s.result.Elevated {
-		return headless.SendReload(s.pid)
+		return reload.Send(s.pid)
 	}
 	return nil
 }

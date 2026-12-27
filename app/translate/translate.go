@@ -136,8 +136,8 @@ func (t *translator) udp() {
 }
 
 func (t *translator) endpoints() {
-	t.out.Metrics.Listen = boredconfig.Address(t.Metrics)
+	t.out.Admin.Metrics.Listen = boredconfig.Address(t.Metrics)
 	if t.API != "" {
-		t.out.API.Listen, t.out.API.Endpoints = boredconfig.Address(t.API), slices.Clone(boredconfig.AllEndpoints)
+		t.out.Admin.API.Listen, t.out.Admin.API.Endpoints = boredconfig.Address(t.API), slices.Clone(boredconfig.AllEndpoints)
 	}
 }

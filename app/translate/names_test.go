@@ -198,7 +198,7 @@ tun: {sets: {office: [10.0.0.0/8]}}
 		`ways[tun 2.listen].hops[1]: "x" is neither a URL nor one of servers`:    `rules[0].listen.way[1]: "x" is neither a URL nor one of nodes`,
 		`ways[tun 2].routes[0].routes[1].forward_way "tun 2" is not one of ways`: `rules[0].forward.routes[0].routes[1].rule "tun" is not one of rules`,
 		`proxies[tun 2].protocols[0].cipher is only used by ss`:                  `rules[0].listen.protocols[0].cipher is only used by ss`,
-		`metrics.listen 127.0.0.1:1088 is already used by forwards[b]`:           `metrics 127.0.0.1:1088 is already used by rules[1]`,
+		`admin.metrics.listen 127.0.0.1:1088 is already used by forwards[b]`:     `metrics 127.0.0.1:1088 is already used by rules[1]`,
 		`servers[hk].urls[0] is`:                                                 `nodes[0].entries[0] is`,
 		`dns.resolvers[x-y].hosts_files[0].download.forward_way "x" is`:          `dns.groups[0].hosts_files[0].download_rule "x" is`,
 		`lists[ads].sources[0].download.interval 1s is shorter`:                  `lists[0].sources[0].update_interval 1s is shorter`,

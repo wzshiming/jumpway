@@ -71,8 +71,8 @@ func startRuntime(t *testing.T, conf *boredconfig.Config, api, metrics string) *
 	noProxy, onlyProxy := chain.NoProxy, chain.OnlyProxy
 	chain.NoProxy, chain.OnlyProxy = nil, nil
 	t.Cleanup(func() { chain.NoProxy, chain.OnlyProxy = noProxy, onlyProxy })
-	conf.API = boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(api)}, Endpoints: boredconfig.AllEndpoints}
-	conf.Metrics = boredconfig.Endpoint{Listen: boredconfig.Address(metrics)}
+	conf.Admin.API = boredconfig.API{Endpoint: boredconfig.Endpoint{Listen: boredconfig.Address(api)}, Endpoints: boredconfig.AllEndpoints}
+	conf.Admin.Metrics = boredconfig.Endpoint{Listen: boredconfig.Address(metrics)}
 	text, err := yaml.Marshal(conf)
 	if err != nil {
 		t.Fatal(err)
