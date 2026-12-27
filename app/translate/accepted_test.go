@@ -56,7 +56,7 @@ func TestAccepted(t *testing.T) {
 			t.Errorf("%d: read %+v, %v, want %+v", i, read, err, out)
 		}
 		if err := bored.Validate(out); err != nil {
-			told[names.Error(err.Error())] = true
+			told[names.Refused(err)] = true
 		}
 	}
 	if want := map[string]bool{refused[0]: true, refused[1]: true, refused[2]: true}; !reflect.DeepEqual(told, want) {

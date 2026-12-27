@@ -28,7 +28,7 @@ func check(t *testing.T, text string) error {
 		return err
 	}
 	if err := bored.Validate(out); err != nil {
-		return errors.New(names.Error(err.Error()))
+		return errors.New(names.Refused(err))
 	}
 	return nil
 }
@@ -83,9 +83,9 @@ func TestRefused(t *testing.T) {
 		{"unknown_udp_nat", `udp: {nat: cone}`, `udp.nat "cone" is unknown`},
 		// Of the nodes.
 		{"node_unknown_entry", `nodes: [{name: g, entries: [x]}]`, `nodes[0].entries[0]: "x" is neither a proxy URL`},
-		{"node_loop", `nodes: [{name: g, entries: [h]}, {name: h, entries: ["socks5://a:1", g]}]`, `nodes[0].entries lead back round a loop of nodes: g → h → g`},
+		{"node_loop", `nodes: [{name: g, entries: [h]}, {name: h, entries: ["socks5://a:1", g]}]`, `nodes[0] leads back round a loop of nodes: g → h → g`},
 		{"node_bad_url", `nodes: [{name: a, entries: ["%:x"]}]`, `nodes[0].entries[0]: invalid proxy URL "%:x"`},
-		{"node_self", `nodes: [{name: g, entries: [g]}]`, `nodes[0].entries lead back round a loop of nodes: g → g`},
+		{"node_self", `nodes: [{name: g, entries: [g]}]`, `nodes[0] leads back round a loop of nodes: g → g`},
 		{"unknown_node", `rules: [{name: a, listen: {port: 1087}, forward: {way: [{lb: [hk]}]}}]`, `rules[0].forward.way[0]: "hk" is neither a proxy URL`},
 		// Of the routes and the lists.
 		{"action_with_way", `rules: [{name: auto, forward: {routes: [{action: direct}, {way: [{lb: ["socks5://jp.example:1080"]}], action: direct}]}}, {name: fixed, forward: {host: example.com, port: 22}}]`, `rules[0].forward.routes[1].action "direct" ends the path: it takes no way and no routes`},
