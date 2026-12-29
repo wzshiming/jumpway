@@ -21,3 +21,14 @@ func pruneOldest(dir, pattern string, keep int) {
 		_ = os.Remove(old)
 	}
 }
+
+// restrictFiles takes the access of the other users away from the log files that are in dir, as JumpWay used to write
+// them readable by everyone. It is best effort: a file it cannot change is left as it is.
+func restrictFiles(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.log"))
+	for _, path := range files {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o077 != 0 {
+			_ = os.Chmod(path, info.Mode().Perm()&^0o077)
+		}
+	}
+}

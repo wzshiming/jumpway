@@ -32,6 +32,10 @@ const keepLogs = 20
 // logPattern matches the files RedirectDir names after the time, and no other file of the directory.
 const logPattern = "[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9][0-9].log"
 
+// fileMode is the mode of the files of a log directory: they tell where the user connects to, and may quote what the
+// config keeps from the other users, so only their owner may read them.
+const fileMode = 0o600
+
 // maxLogSize is the size past which RedirectDir moves on to a new log file.
 const maxLogSize = 16 << 20
 
@@ -51,7 +55,8 @@ func RedirectDirAs(dir string, do func(func() error) error) (string, error) {
 		if err = os.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
-		r.file, err = os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+		restrictFiles(dir)
+		r.file, err = os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fileMode)
 		return err
 	})
 	if err != nil {
