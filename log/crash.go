@@ -28,6 +28,7 @@ func CaptureCrashes(dir string) (previous string, err error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
+	restrictFiles(dir)
 	path := filepath.Join(dir, crashFile)
 	// Let go of the file an earlier call opened, as Windows renames no file that is still open.
 	if err := debug.SetCrashOutput(nil, debug.CrashOptions{}); err != nil {
@@ -40,7 +41,7 @@ func CaptureCrashes(dir string) (previous string, err error) {
 		}
 		pruneOldest(dir, crashPrefix+"*.log", keepCrashes)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fileMode)
 	if err != nil {
 		return previous, err
 	}

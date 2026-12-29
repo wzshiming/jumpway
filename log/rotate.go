@@ -42,7 +42,7 @@ func (r *rotatingFile) rotate() {
 	path := filepath.Join(r.dir, r.now().Format(stampLayout)+".log")
 	var f *os.File
 	err := r.do(func() (err error) {
-		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 		return err
 	})
 	if err != nil {
